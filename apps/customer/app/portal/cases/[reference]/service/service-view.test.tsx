@@ -558,7 +558,7 @@ describe("service and permissions", () => {
     }
   })
 
-  it("ticks Google access and service activation from stored activation stages", () => {
+  it("does not treat stored activation stages as current Google access", () => {
     render(<ServiceView service={view({
       case: {
         reference: "RV-26-QATEST",
@@ -585,11 +585,11 @@ describe("service and permissions", () => {
       }),
       actions: [],
     })} workStage="READY_TO_SUBMIT" />)
-    expect(screen.getByText("Google Manager access verified")).toBeTruthy()
-    expect(screen.getByText("Service activation")).toBeTruthy()
+    expect(screen.getByText("Google Manager access — status not yet confirmed")).toBeTruthy()
+    expect(screen.getByText(/Historical service activation recorded/)).toBeTruthy()
     const completed = [...document.querySelectorAll(".service-setup-item.is-completed")].map(item => item.textContent)
-    expect(completed.join(" ")).toMatch(/Google Manager access verified/)
-    expect(completed.join(" ")).toMatch(/Service activation/)
+    expect(completed.join(" ")).not.toMatch(/Google Manager access/)
+    expect(completed.join(" ")).not.toMatch(/Service activation/)
   })
 
   it("does not present Managed Google or permission requirements as required on Guided", () => {

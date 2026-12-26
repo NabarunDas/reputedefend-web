@@ -79,7 +79,7 @@ describe("permissions page", () => {
       loaded: true,
       agreement: revoked,
       permission: expired,
-    })).toMatchObject({ agreement: "revoked", permission: "unknown", google: "accepted" })
+    })).toMatchObject({ agreement: "revoked", permission: "unavailable", google: "unknown", historicalActivation: false })
   })
 
   it("marks Guided Google and case-management permission as not applicable", () => {
@@ -89,5 +89,35 @@ describe("permissions page", () => {
     }), { loaded: true, agreement: null, permission: null })
     expect(card.permission).toBe("not_applicable")
     expect(card.google).toBe("not_applicable")
+    expect(card.historicalActivation).toBe(false)
+  })
+
+  it("does not treat later work stages as current Google access", () => {
+    const card = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
+      loaded: true,
+      agreement: {
+        title: "Service agreement",
+        body: "Body",
+        scope: "Scope text for this case.",
+        versionNumber: 1,
+        status: "accepted",
+        acceptedAt: submittedAt,
+        canAccept: false,
+        canDecline: false,
+      },
+      permission: {
+        title: "Case-management permission",
+        body: "Body",
+        scope: "Scope text for this case.",
+        versionNumber: 1,
+        status: "accepted",
+        acceptedAt: submittedAt,
+        canAccept: false,
+        canDecline: false,
+      },
+    })
+    expect(card.google).toBe("unknown")
+    expect(card.historicalActivation).toBe(true)
+    expect(card.outstanding).toBe("Status not yet confirmed")
   })
 })

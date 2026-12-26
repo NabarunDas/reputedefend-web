@@ -3,7 +3,7 @@ import { presentCase, type PresentedCase } from "@/lib/portal/cases/model"
 import type { CustomerCasePage, CustomerCaseRow, WorkStage } from "@/lib/portal/cases/parse"
 import type { ServiceAgreement } from "@/lib/portal/service/parse"
 
-export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unknown"
+export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unavailable" | "unknown"
 
 export type PermissionRecords = {
   loaded: boolean
@@ -16,6 +16,7 @@ type PermissionCard = {
   agreement: SetupStatus
   permission: SetupStatus
   google: SetupStatus
+  historicalActivation: boolean
   outstanding: string
   owner: string
   href: string
@@ -23,8 +24,8 @@ type PermissionCard = {
   startedLabel: string
 }
 
-const GOOGLE_RECORDED: ReadonlySet<WorkStage> = new Set([
-  "PREPARATION", "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
+const HISTORICAL_ACTIVATION: ReadonlySet<WorkStage> = new Set([
+  "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
 ])
 
 function fromRecord(
@@ -37,7 +38,7 @@ function fromRecord(
     if (record.status === "declined") return "declined"
     if (record.status === "revoked") return "revoked"
     if (record.status === "review" || record.status === "review_required") return attention ? "required" : "waiting"
-    if (record.status === "unavailable") return attention ? "required" : "unknown"
+    if (record.status === "unavailable") return "unavailable"
   }
   if (attention) return "required"
   if (!loaded) return "unknown"
@@ -46,7 +47,6 @@ function fromRecord(
 
 function googleStatus(row: CustomerCaseRow): SetupStatus {
   if (row.serviceTrack !== "MANAGED") return "not_applicable"
-  if (GOOGLE_RECORDED.has(row.workStage)) return "accepted"
   if (row.workStage === "AUTHORIZATION_REQUIRED") return "waiting"
   return "unknown"
 }
@@ -57,6 +57,7 @@ function statusLabel(status: SetupStatus, pending: string, done: string): string
   if (status === "declined") return "Declined"
   if (status === "revoked") return "Revoked"
   if (status === "not_applicable") return "Not applicable"
+  if (status === "unavailable") return "Not available"
   if (status === "unknown") return "Status not yet confirmed"
   return "Waiting for ProfileRelaunch"
 }
@@ -86,13 +87,14 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
     )
     : "not_applicable"
   const google = googleStatus(row)
+  const historicalActivation = managed && HISTORICAL_ACTIVATION.has(row.workStage)
   const step = item.attention.find(entry =>
     entry.label === "Accept your service agreement" || entry.label === "Confirm case-management permission",
   ) ?? item.attention[0] ?? null
   const outstanding = step?.label
     ?? (google === "waiting" && agreement !== "required" && permission !== "required"
       ? "Google Manager access verification"
-      : agreement === "unknown" || permission === "unknown"
+      : agreement === "unknown" || permission === "unknown" || google === "unknown"
         ? "Status not yet confirmed"
         : "No customer action required")
   const owner = step ? "You" : google === "waiting" ? "ProfileRelaunch" : "No action needed"
@@ -102,6 +104,7 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
     agreement,
     permission,
     google,
+    historicalActivation,
     outstanding,
     owner,
     href,
@@ -164,7 +167,7 @@ export function PermissionsView({
                     <div>
                       <dt>Google Manager access</dt>
                       <dd className={statusClass(card.google)}>
-                        {statusLabel(card.google, "Still required", "Recorded")}
+                        {statusLabel(card.google, "Still required", "Verified")}
                       </dd>
                     </div>
                   ) : null}
@@ -183,6 +186,9 @@ export function PermissionsView({
                 </dl>
                 {card.google === "waiting" && card.owner !== "You" ? (
                   <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access.</p>
+                ) : null}
+                {card.historicalActivation ? (
+                  <p>Earlier service activation on this case is recorded progress. It is not current Google Manager access.</p>
                 ) : null}
                 {card.actionLabel ? (
                   <p className="attention-action">

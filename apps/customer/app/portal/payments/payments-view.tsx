@@ -75,7 +75,7 @@ function successFeePresentation(order: PaymentOrder): {
   if (order.paymentModel !== "SUCCESS_FEE") return null
   const obligation = order.obligations.find(item => item.kind === "success_fee") ?? order.obligations[0] ?? null
   const invoice = obligation?.invoice ?? null
-  const paid = obligation?.state === "PAID" || invoice?.status === "PAID" || order.receipts.length > 0
+  const paid = obligation?.state === "PAID" || invoice?.status === "PAID"
   const failed = obligation?.state === "FAILED"
   const pending = obligation?.state === "COLLECTING" || obligation?.state === "AUTHENTICATION_REQUIRED"
   const issued = invoice?.status === "ISSUED"

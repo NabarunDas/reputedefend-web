@@ -65,6 +65,7 @@ export type CaseScopedSimulation = {
 }
 
 const PUBLIC_REF = /^RV-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
+/** Process-local guard against genuine VERIFIED writes. Not hosted rehearsal evidence. */
 const simulationsByCase = new Map<string, CaseScopedSimulation>()
 
 export function isDesignatedManagedQaFixture(caseRef: string): boolean {

@@ -9,6 +9,12 @@ import { communicationsSendEnabled, sendDisabledReason } from "./gate"
 import { deriveCommunicationActionId, prepareCommunicationAccessLink } from "./link"
 import { confirmedReplyMailbox } from "./brand-email"
 import { mailFromAddress } from "./mail"
+import {
+  authorizationRequestKindFromAgreement,
+  draftAuthorizationRequest,
+} from "./authorization-request-draft"
+import type { CaseAuthorization } from "../authorization/model"
+import type { CaseDetail } from "../cases/model"
 
 const reply = (message: string, status = 200, extra: Record<string, unknown> = {}) =>
   NextResponse.json({ message, ...extra }, { status, headers: privateResponseHeaders })
@@ -40,6 +46,7 @@ function mapStatus(status: string | undefined): number {
 
 const messages: Record<string, string> = {
   draft: "The communication was drafted. It has not been sent.",
+  draft_authorization: "The authorization request was drafted for review. It has not been sent.",
   review: "The communication was marked reviewed.",
   queue: "The communication was queued for the durable email worker.",
   cancel: "The communication was cancelled.",
@@ -72,7 +79,50 @@ export async function communicationsCommand(request: NextRequest) {
       return reply("Check the fields before saving.", 400)
     }
     const operation = (body as { operation: string }).operation
-    if (!["draft", "review", "queue", "cancel", "resend_draft", "reconcile_acceptance"].includes(operation)) return reply("Check the fields before saving.", 400)
+    if (!["draft", "draft_authorization", "review", "queue", "cancel", "resend_draft", "reconcile_acceptance"].includes(operation)) return reply("Check the fields before saving.", 400)
+    if (operation === "draft_authorization") {
+      const bodyRecord = body as Record<string, unknown>
+      if (!isUuid(bodyRecord.caseId) || !isUuid(bodyRecord.actionId)) return reply("Check the fields before saving.", 400)
+      if (!config.customerOrigin) return reply("The customer site origin is not configured.", 503)
+      const loaded = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+        p_token: tokenHash(token),
+        p_case: bodyRecord.caseId,
+      })
+      if (loaded == null) return reply("Your session has ended. Please sign in again.", 401)
+      if ("missing" in loaded) return reply("That communication cannot be changed that way.", 403)
+      const action = loaded.actions.find(item => item.id === bodyRecord.actionId)
+      const version = action?.agreementVersionId
+        ? loaded.agreements.find(item => item.id === action.agreementVersionId)
+        : null
+      const kind = authorizationRequestKindFromAgreement(version?.kind || "")
+      if (!action || action.status !== "OPEN" || !kind) return reply("That communication cannot be changed that way.", 403)
+      const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
+        p_token: tokenHash(token),
+        p_id: bodyRecord.caseId,
+        p_before: null,
+      })
+      if (detail == null) return reply("Your session has ended. Please sign in again.", 401)
+      if (!detail || "missing" in detail) return reply("That communication cannot be changed that way.", 403)
+      const drafted = await draftAuthorizationRequest({
+        rpc: backend(),
+        tokenHash: tokenHash(token),
+        requestId: key,
+        caseId: bodyRecord.caseId,
+        actionId: action.id,
+        kind,
+        caseRef: loaded.reference,
+        businessName: detail.business,
+        origin: config.customerOrigin,
+        expiresAt: action.expiresAt,
+      })
+      if (drafted?.status === "success" && drafted.id) {
+        return reply(messages.draft_authorization, 200, { id: drafted.id, version: drafted.version, replay: drafted.replay === true })
+      }
+      if (drafted?.status === "unauthorized") return reply("Your session has ended. Please sign in again.", 401)
+      if (drafted?.status === "conflict") return reply("That communication changed. Reload the page and try again.", 409)
+      if (drafted?.status === "denied") return reply("That authorization request cannot be drafted.", 403)
+      return reply("We couldn’t save that communication.", mapStatus(drafted?.status))
+    }
     if (operation === "reconcile_acceptance") {
       const bodyRecord = body as Record<string, unknown>
       const version = bodyRecord.version

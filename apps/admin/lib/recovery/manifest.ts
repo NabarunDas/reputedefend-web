@@ -4,7 +4,8 @@
  * Current verified state (2026-12-26): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 192 repository
  * migration versions are applied there through 20261226200000.
- * pendingMigrations() is empty. Hosted ledger count is 193 because of a
+ * pendingMigrations() contains 20261226220000_authorization_request_draft_v1.sql.
+ * Hosted ledger count is 193 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3111,6 +3112,23 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.quote_offer_snapshot_reason_v1",
     },
   },
+  {
+    // Source-only. Not applied to hosted canonical DEV. Do not apply without
+    // separate owner approval. Do not apply to Production. Do not replay
+    // 20261226200000. Adds admin_draft_authorization_request_v1 and CASE_UPDATE
+    // origin extraction in communication_load_send_v1.
+    version: "20261226220000",
+    filename: "20261226220000_authorization_request_draft_v1.sql",
+    step: "Authorization request draft",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "authorization request draft",
+      probe: "public.admin_draft_authorization_request_v1",
+    },
+  },
 ]
 
 /**
@@ -3123,8 +3141,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-26): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 193 entries, latest applied version
- * `20261226200000`. Repository chain 192 versions. pendingMigrations() is empty.
- * Do not replay 20261226200000. Do not apply it to Production.
+ * `20261226200000`. Repository chain 193 versions, latest source
+ * `20261226220000`. pendingMigrations() contains
+ * 20261226220000_authorization_request_draft_v1.sql. Do not apply it to hosted
+ * DEV without owner approval. Do not apply it to Production.
+ * Do not replay 20261226200000. Do not apply 20261226200000 to Production.
  * Do not replay 20261226180000. Do not apply it to Production.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure
  * provenance and is not in this chain. See apps/admin/lib/recovery/canonical-dev.ts.

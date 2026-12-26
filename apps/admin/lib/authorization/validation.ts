@@ -60,17 +60,11 @@ export function authorizationArgs(operation: AuthorizationOperation, raw: unknow
     const title = note(body.title, 1, 200), bodyText = note(body.bodyText, 20, 50000), scopeText = note(body.scopeText, 10, 5000)
     const expires = expiresAt(body.expiresAt)
     if (!title || !bodyText || !scopeText || !expires) return null
-    const hasTemplateId = body.templateId !== undefined
-    const hasTemplateVersion = body.templateVersion !== undefined
-    if (hasTemplateId !== hasTemplateVersion) return null
-    if (hasTemplateId) {
-      if (typeof body.templateId !== "string" || typeof body.templateVersion !== "string") return null
-      const templateId = body.templateId.trim()
-      const templateVersion = body.templateVersion.trim()
-      if (!templateId || !templateVersion || templateId.length > 80 || templateVersion.length > 80) return null
-      return { caseId: body.caseId, kind: body.kind, title, bodyText, scopeText, expiresAt: expires, templateId, templateVersion }
-    }
-    return { caseId: body.caseId, kind: body.kind, title, bodyText, scopeText, expiresAt: expires }
+    if (typeof body.templateId !== "string" || typeof body.templateVersion !== "string") return null
+    const templateId = body.templateId.trim()
+    const templateVersion = body.templateVersion.trim()
+    if (!templateId || !templateVersion || templateId.length > 80 || templateVersion.length > 80) return null
+    return { caseId: body.caseId, kind: body.kind, title, bodyText, scopeText, expiresAt: expires, templateId, templateVersion }
   }
   if (operation === "revoke_action") {
     if (!onlyKeys(body, ["operation", "caseId", "actionId", "reason", "confirmed"]) || !isUuid(body.actionId) || body.confirmed !== true) return null

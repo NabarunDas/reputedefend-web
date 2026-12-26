@@ -293,4 +293,54 @@ describe("communications admin commands", () => {
     expect(await response.json()).toEqual({ message: "The communication was queued for the durable email worker." })
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_communication_command_v1"])
   })
+
+  it("drafts branded authorization mail from the issued action, not browser wording", async () => {
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    vi.stubEnv("COMMUNICATIONS_FROM_EMAIL", "ops@example.com")
+    vi.stubEnv("COMMUNICATIONS_REPLY_TO_EMAIL", "support@profilerelaunch.com")
+    vi.stubEnv("COMMUNICATIONS_REPLY_TO_CONFIRMED", "monitored")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          reference: "RV-26-QATEST",
+          actions: [{
+            id: actionId,
+            status: "OPEN",
+            agreementVersionId: versionId,
+            expiresAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+          }],
+          agreements: [{ id: versionId, kind: "SERVICE_AGREEMENT" }],
+        }
+      }
+      if (name === "admin_case_detail_v1") return { business: "North Harbour Clinic" }
+      if (name === "admin_draft_authorization_request_v1") {
+        return { status: "success", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", version: 1 }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "draft_authorization",
+      caseId,
+      actionId,
+      subject: "Attacker subject",
+      bodyText: "Attacker body for this case",
+    }))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({
+      id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      version: 1,
+      message: expect.stringMatching(/drafted for review/),
+    })
+    const payload = mocks.rpc.mock.calls.find(call => call[0] === "admin_draft_authorization_request_v1")?.[1] as {
+      p_payload: { subject: string; bodyText: string; bodyHtml: string; customerOrigin: string }
+    }
+    expect(payload.p_payload.subject).toContain("Your service agreement is ready")
+    expect(payload.p_payload.subject).toContain("RV-26-QATEST")
+    expect(payload.p_payload.bodyText).not.toContain("Attacker body")
+    expect(payload.p_payload.bodyText).toContain("https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service")
+    expect(payload.p_payload.bodyHtml).not.toContain("#t=")
+    expect(payload.p_payload.bodyHtml).not.toContain("/action/")
+    expect(payload.p_payload.customerOrigin).toBe("https://customer.profilerelaunch.com")
+  })
 })

@@ -24,9 +24,9 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261226200000_managed_quote_offer_email_snapshot_v1.sql")
-    expect(migrationHead.version).toBe("20261226200000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261226220000_authorization_request_draft_v1.sql")
+    expect(migrationHead.version).toBe("20261226220000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -81,7 +81,7 @@ describe("the migration chain manifest", () => {
     expect(Buffer.byteLength(handoverSql)).toBe(82240)
     expect(createHash("md5").update(handoverSql).digest("hex")).toBe("2235ba113bdfd0c5f81c7d10fd755a43")
     expect(createHash("sha256").update(handoverSql).digest("hex")).toBe("eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const connectionAgreementSql = readFileSync(new URL("20261220210000_telloya_connection_agreement_v1.sql", directory), "utf8")
@@ -379,7 +379,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -558,7 +558,7 @@ describe("the migration chain manifest", () => {
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.containsDataChange).toBe(true)
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.appliedToDev).toBe(true)
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261209160000_telloya_voice_operations_v1.sql")?.verification).toEqual({
@@ -690,8 +690,8 @@ describe("the migration chain manifest", () => {
       probe: "admin_private.quote_offer_snapshot_reason_v1",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "quotation email snapshot",
-      probe: "admin_private.quote_offer_snapshot_reason_v1",
+      category: "authorization request draft",
+      probe: "public.admin_draft_authorization_request_v1",
     })
     expect(findMigration("20261209140000_telloya_customer_experience_v1.sql")?.verification).toEqual({
       category: "Telloya customer experience",

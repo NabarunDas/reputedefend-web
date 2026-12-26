@@ -8,12 +8,11 @@ import {
 import {
   NO_OPERATIVE_TEMPLATE_NOTICE,
   draftTemplates,
-  operativeTemplates,
+  issuableTemplates,
   renderOperationalTemplate,
   unapprovedDraftWording,
   type OperationalTemplateKind,
 } from "@/lib/authorization/operational-templates"
-import { authorizationCaseUpdateFields } from "../../../../../lib/email/authorization-request"
 import {
   DEV_QA_MANAGED_FIXTURES,
   SIMULATED_LABEL,
@@ -21,7 +20,6 @@ import {
   isPreservedMeadowCase,
   isSimulatedEvidence,
 } from "@/lib/dev-qa/managed-journey"
-import { CaseUpdateDraftForm } from "./communications/forms"
 import { Badge } from "../../ui"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "@/lib/admin/reauth-copy"
 
@@ -37,13 +35,6 @@ function CopyOnceLink({ url }: { url: string }) {
   </p>
 }
 
-function authorizationMailDefaults(kind: string, caseRef: string) {
-  return authorizationCaseUpdateFields(
-    kind === "CASE_MANAGEMENT_PERMISSION" ? "CASE_MANAGEMENT_PERMISSION" : "SERVICE_AGREEMENT",
-    caseRef,
-  )
-}
-
 function IssueActionForm({
   caseId, caseRef, businessName = "the named business", operation, extra, allowPermission = false,
 }: {
@@ -56,11 +47,17 @@ function IssueActionForm({
 }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [link, setLink] = useState<string | null>(null)
   const [kind, setKind] = useState<OperationalTemplateKind>("SERVICE_AGREEMENT")
-  const [title, setTitle] = useState(""), [bodyText, setBodyText] = useState(""), [scopeText, setScopeText] = useState("")
+  const [templateId, setTemplateId] = useState("")
   const [issuedKind, setIssuedKind] = useState<string | null>(null)
+  const [actionId, setActionId] = useState<string | null>(null)
   const commandKey = useRef<string | null>(null)
   const drafts = draftTemplates(kind)
-  const approved = operativeTemplates(kind)
+  const allowDevIsolated = isDesignatedManagedQaFixture(caseRef)
+  const issuable = issuableTemplates(kind, allowDevIsolated)
+  const selected = issuable.find(item => item.id === templateId) ?? issuable[0] ?? null
+  const selectedRender = selected
+    ? renderOperationalTemplate(selected, { caseRef, businessName, locationName: null })
+    : null
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || link) return
@@ -69,36 +66,48 @@ function IssueActionForm({
     setBusy(true); setMessage("")
     try {
       const expiresAt = new Date(String(form.get("expiresAt") || "")).toISOString()
-      const wording = `${form.get("title") || ""}\n${form.get("bodyText") || ""}\n${form.get("scopeText") || ""}`
-      if (operation === "create_agreement_action" && unapprovedDraftWording(wording)) {
-        setMessage("Draft templates are for owner review only and cannot be issued as customer acceptance actions.")
-        commandKey.current = null
-        return
+      if (operation === "create_agreement_action") {
+        if (!selected || !selectedRender) {
+          setMessage("No approved operative template is available to issue.")
+          commandKey.current = null
+          return
+        }
+        const wording = `${selectedRender.title}\n${selectedRender.body}\n${selectedRender.scope}`
+        if (unapprovedDraftWording(wording)) {
+          setMessage("Draft templates are for owner review only and cannot be issued as customer acceptance actions.")
+          commandKey.current = null
+          return
+        }
       }
-      const payload = operation === "create_agreement_action" ? {
-        operation, caseId, kind: form.get("kind"), title: form.get("title"), bodyText: form.get("bodyText"),
-        scopeText: form.get("scopeText"), expiresAt,
+      const payload = operation === "create_agreement_action" && selected && selectedRender ? {
+        operation, caseId, kind, title: selectedRender.title, bodyText: selectedRender.body,
+        scopeText: selectedRender.scope, expiresAt, templateId: selected.id, templateVersion: selected.version,
       } : operation === "create_case_access_action" ? { operation, caseId, expiresAt }
         : { operation, caseId, authorizationId: extra?.authorizationId, expiresAt }
       const response = await fetch(authEndpoint, {
         method: "POST", headers: { "content-type": "application/json", "idempotency-key": commandKey.current },
         body: JSON.stringify(payload),
       })
-      const result = await response.json() as { message?: string; actionUrl?: string }
+      const result = await response.json() as { message?: string; actionUrl?: string; id?: string; communicationId?: string }
       setMessage(result.message || "")
       if (response.ok && result.actionUrl) {
         setLink(result.actionUrl)
-        const issued = String(form.get("kind") || kind)
-        setIssuedKind(issued)
-        const mail = authorizationMailDefaults(issued, caseRef)
-        const drafted = await fetch("/api/operations/communications", {
-          method: "POST",
-          headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
-          body: JSON.stringify({ operation: "draft", templateKey: "CASE_UPDATE", caseId, ...mail }),
-        })
-        if (drafted.ok) {
+        setIssuedKind(kind)
+        if (result.id) setActionId(result.id)
+        if (result.communicationId) {
           window.location.assign(`/cases/${caseId}/communications`)
           return
+        }
+        if (result.id) {
+          const drafted = await fetch("/api/operations/communications", {
+            method: "POST",
+            headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
+            body: JSON.stringify({ operation: "draft_authorization", caseId, actionId: result.id }),
+          })
+          if (drafted.ok) {
+            window.location.assign(`/cases/${caseId}/communications`)
+            return
+          }
         }
       } else if (!response.ok) commandKey.current = null
     } catch { setMessage("We couldn’t confirm the change. Reload the case before trying again.") }
@@ -111,13 +120,23 @@ function IssueActionForm({
           <p className="notice-danger">{AGREEMENT_WORDING_NOTICE}</p>
           <p className="muted">{NO_OPERATIVE_TEMPLATE_NOTICE}</p>
           <label>Agreement kind
-            <select name="kind" required value={kind} onChange={event => setKind(event.target.value as OperationalTemplateKind)}>
+            <select name="kind" required value={kind} onChange={event => {
+              const next = event.target.value as OperationalTemplateKind
+              setKind(next)
+              setTemplateId("")
+            }}>
               <option value="SERVICE_AGREEMENT">Service agreement</option>
               {allowPermission && <option value="CASE_MANAGEMENT_PERMISSION">Case-management permission</option>}
             </select>
           </label>
-          {approved.length > 0 ? (
-            <p className="muted">Approved operative templates: {approved.map(item => item.version).join(", ")}. The server checks identity and version before issuance.</p>
+          {issuable.length > 0 ? (
+            <label>Approved template
+              <select name="templateId" required value={selected?.id ?? ""} onChange={event => setTemplateId(event.target.value)}>
+                {issuable.map(item => (
+                  <option key={item.id} value={item.id}>{item.version}{item.status === "DEV_ISOLATED_OPERATIVE" ? " · DEV isolated" : ""}</option>
+                ))}
+              </select>
+            </label>
           ) : (
             <p className="muted">No approved operative template is selectable. Drafts below are for owner review only.</p>
           )}
@@ -133,26 +152,29 @@ function IssueActionForm({
               </details>
             )
           })}
-          <label>Title<input name="title" required minLength={1} maxLength={200} value={title} onChange={event => setTitle(event.target.value)} /></label>
-          <label>Approved body text<textarea name="bodyText" required minLength={20} maxLength={50000} rows={8} value={bodyText} onChange={event => setBodyText(event.target.value)} /></label>
-          <label>Scope<textarea name="scopeText" required minLength={10} maxLength={5000} rows={4} value={scopeText} onChange={event => setScopeText(event.target.value)} /></label>
+          {selectedRender ? (
+            <div className="notice">
+              <p>The server issues this approved wording. Browser edits are not used.</p>
+              <p>{selectedRender.title}</p>
+              <p className="preserve-lines">{selectedRender.body}</p>
+              <p className="preserve-lines">{selectedRender.scope}</p>
+            </div>
+          ) : null}
         </>}
         <label>Link expiry<input name="expiresAt" type="datetime-local" required defaultValue={defaultExpiryIso().slice(0, 16)} /></label>
         <p className="muted">Internal security control. Maximum 7 days. Default 48 hours. This is not a customer service promise.</p>
-        <button type="submit">{busy ? "Saving…" : operation === "create_agreement_action" ? "Create customer action" : operation === "create_case_access_action" ? "Issue customer case-access link" : "Issue revocation action"}</button>
+        <button type="submit" disabled={operation === "create_agreement_action" && !selected}>
+          {busy ? "Saving…" : operation === "create_agreement_action" ? "Create customer action" : operation === "create_case_access_action" ? "Issue customer case-access link" : "Issue revocation action"}
+        </button>
       </fieldset>
       <p role="status">{message}</p>
     </form>
     {link && operation === "create_agreement_action" && issuedKind ? (
       <div className="authorization-send">
         <h4>Review and send the customer communication</h4>
-        <p>The dedicated authorization request is drafted as a case update. It does not include the one-time secret. Open case communications to review the recipient, case, expiry and signed-in portal destination, then send.</p>
+        <p>The dedicated authorization request is drafted from the issued action. It does not include the one-time secret. Open case communications to review the recipient, case, expiry and signed-in portal destination, then send.</p>
         <p><a className="button-link" href={`/cases/${caseId}/communications`}>Open case communications to review and send</a></p>
-        <CaseUpdateDraftForm
-          caseId={caseId}
-          defaults={authorizationMailDefaults(issuedKind, caseRef)}
-          submitLabel="Draft agreement or permission email"
-        />
+        {actionId ? <p className="muted">Action {actionId.slice(0, 8)} is ready. If the draft did not appear, use case communications to draft the authorization request from this action.</p> : null}
         <details>
           <summary>One-time secure link fallback</summary>
           <p className="muted">{LOST_LINK_NOTE}</p>

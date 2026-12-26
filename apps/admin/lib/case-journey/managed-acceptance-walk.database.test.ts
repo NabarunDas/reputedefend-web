@@ -1,5 +1,8 @@
 /**
  * Composed Managed acceptance walks on the full migration chain in PGlite.
+ * This is the runnable remaining-journey rehearsal for the designated
+ * isolated fixture path. It uses the actual workflow commands. The
+ * process-local simulation Map is not rehearsal evidence.
  *
  * Both cases use the existing commands. Nothing here inserts a success-fee
  * approval, an obligation, an invoice, a receipt, or a VOID row. Settlement

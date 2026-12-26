@@ -21,10 +21,12 @@ function loaded(overrides: Record<string, unknown> = {}) {
     contentLocked: true,
     deliveryStatus: "NONE",
     recipient: "alex@example.com",
-    subject: "An update on your enquiry — RV-26-QATEST",
-    bodyText: `${fields.fact} ${fields.effect} ${fields.nextStep}`,
-    bodyHtml: `<p>${fields.nextStep}</p>`,
+    subject: branded.subject,
+    bodyText: branded.text,
+    bodyHtml: branded.html,
     templateKey: "CASE_UPDATE",
+    customerActionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    casePublicRef: "RV-26-QATEST",
     customerOrigin: origin,
     contentVersion: 1,
     senderAddress: "ops@example.com",
@@ -48,12 +50,12 @@ function rpcFor(row: Record<string, unknown>, calls: string[] = []) {
 }
 
 describe("authorization request dispatch", () => {
-  it("brands a CASE_UPDATE authorization draft onto the dedicated renderer with the signed-in portal destination", async () => {
-    const sent: Array<{ to: string; text: string; html?: string | null }> = []
+  it("sends the locked authorization snapshot without rewriting it", async () => {
+    const sent: Array<{ to: string; subject?: string; text: string; html?: string | null }> = []
     const calls: string[] = []
     const result = await sendEmailHandler({}, {
       async send(message) {
-        sent.push({ to: message.to, text: message.text, html: message.html })
+        sent.push({ to: message.to, subject: message.subject, text: message.text, html: message.html })
         return { ok: true, providerMessageId: "msg_auth", replay: false }
       },
     }).execute({
@@ -63,11 +65,46 @@ describe("authorization request dispatch", () => {
     })
     expect(result.ok).toBe(true)
     expect(sent[0]?.to).toBe("alex@example.com")
-    expect(sent[0]?.text).toContain(branded.text.slice(0, 40))
+    expect(sent[0]?.subject).toBe(branded.subject)
+    expect(sent[0]?.text).toBe(branded.text)
+    expect(sent[0]?.html).toBe(branded.html)
     expect(sent[0]?.html).toContain(`${origin}/portal/cases/RV-26-QATEST/service`)
     expect(sent[0]?.text).not.toContain("#t=")
     expect(sent[0]?.html).not.toContain("/action/")
     expect(calls).toContain("communication_begin_provider_attempt_v1")
+  })
+
+  it("identifies authorization mail from the linked action, not subject wording", async () => {
+    const sent: string[] = []
+    const result = await sendEmailHandler({}, {
+      async send(message) {
+        sent.push(message.text)
+        return { ok: true, providerMessageId: "msg_meta", replay: false }
+      },
+    }).execute({
+      idempotencyKey: "send-email:auth:v1",
+      payload: { communicationId: "comm", contentVersion: 1 },
+      rpc: rpcFor(loaded({
+        customerActionId: null,
+        subject: "An update on your enquiry — RV-26-QATEST",
+        bodyText: `${fields.fact} ${fields.effect} ${fields.nextStep}`,
+        bodyHtml: `<p>${fields.nextStep}</p>`,
+      })),
+    })
+    expect(result.ok).toBe(true)
+    expect(sent[0]).toBe(`${fields.fact} ${fields.effect} ${fields.nextStep}`)
+    expect(sent[0]).not.toContain("Review service agreement")
+  })
+
+  it("refuses an authorization CASE_UPDATE without the linked case reference", async () => {
+    const result = await sendEmailHandler({}, {
+      async send() { return { ok: true, providerMessageId: "msg", replay: false } },
+    }).execute({
+      idempotencyKey: "send-email:auth:v1",
+      payload: { communicationId: "comm", contentVersion: 1 },
+      rpc: rpcFor(loaded({ casePublicRef: null })),
+    })
+    expect(result).toMatchObject({ ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" })
   })
 
   it("refuses an authorization CASE_UPDATE without a trusted portal destination", async () => {
@@ -92,6 +129,7 @@ describe("authorization request dispatch", () => {
       idempotencyKey: "send-email:generic:v1",
       payload: { communicationId: "comm", contentVersion: 1 },
       rpc: rpcFor(loaded({
+        customerActionId: null,
         subject: "A note on your case",
         bodyText: "We have reviewed the case and will write again.",
         bodyHtml: "<p>We have reviewed the case and will write again.</p>",

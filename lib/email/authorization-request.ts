@@ -20,6 +20,29 @@ export function authorizationPortalUrl(origin: string, caseRef: string): string 
   return trustedCustomerLink(url) ? url : null
 }
 
+export function authorizationExpiresLabel(expiresAt: string): string | null {
+  const at = Date.parse(expiresAt)
+  if (!Number.isFinite(at)) return null
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(at))
+}
+
+export function authorizationDestinationValid(input: {
+  origin: string | null | undefined
+  caseRef: string
+  subject: string
+  bodyText: string
+  bodyHtml?: string | null
+}): boolean {
+  const origin = (input.origin || "").trim().replace(/\/$/, "")
+  const portalUrl = authorizationPortalUrl(origin, input.caseRef)
+  if (!portalUrl) return false
+  const body = `${input.subject}\n${input.bodyText}\n${input.bodyHtml ?? ""}`
+  if (body.includes("#t=") || body.includes("/action/")) return false
+  if (!body.includes(portalUrl)) return false
+  if (!input.subject.includes(input.caseRef) || !input.bodyText.includes(input.caseRef)) return false
+  return true
+}
+
 export function isAuthorizationCaseUpdate(subject: string, body: string): boolean {
   return /operational service agreement|case-management permission/i.test(`${subject}\n${body}`)
 }

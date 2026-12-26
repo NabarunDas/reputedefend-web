@@ -39,10 +39,7 @@ export function ServiceUnavailable() {
   )
 }
 
-const GOOGLE_RECORDED: ReadonlySet<WorkStage> = new Set([
-  "PREPARATION", "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
-])
-const ACTIVATION_RECORDED: ReadonlySet<WorkStage> = new Set([
+const HISTORICAL_ACTIVATION: ReadonlySet<WorkStage> = new Set([
   "READY_TO_SUBMIT", "SUBMITTED", "WAITING_GOOGLE", "OWNER_ACTION", "FURTHER_REVIEW", "OUTCOME_REVIEW", "FINISHED",
 ])
 
@@ -130,8 +127,8 @@ export function ServiceView({ service, workStage = null }: { service: CustomerCa
   const agreementAccepted = setupDone(service.serviceAgreement?.status)
   const permissionAccepted = setupDone(service.casePermission?.status)
   const managed = item.serviceTrack === "MANAGED"
-  const googleDone = managed && workStage != null && GOOGLE_RECORDED.has(workStage)
-  const activationDone = managed && workStage != null && ACTIVATION_RECORDED.has(workStage)
+  const googleWaiting = managed && workStage === "AUTHORIZATION_REQUIRED"
+  const historicalActivation = managed && workStage != null && HISTORICAL_ACTIVATION.has(workStage)
   const outstandingKind = !quoteAccepted
     ? null
     : agreementAction ? "agreement" : permissionAction ? "permission" : null
@@ -258,19 +255,23 @@ export function ServiceView({ service, workStage = null }: { service: CustomerCa
                   pending={setupPending(service.casePermission?.status, "Case-management permission still required", "Case-management permission")}
                 />
                 <SetupItem
-                  done={googleDone}
-                  current={Boolean(quoteAccepted && agreementAccepted && permissionAccepted && !outstandingKind && !googleDone)}
+                  done={false}
+                  current={Boolean(quoteAccepted && agreementAccepted && permissionAccepted && !outstandingKind && googleWaiting)}
                   label="Google Manager access verified"
                   pending={quoteAccepted && agreementAccepted && permissionAccepted
-                    ? workStage == null
-                      ? "Google Manager access — status not yet confirmed"
-                      : "Google Manager access verification — waiting for ProfileRelaunch"
+                    ? googleWaiting
+                      ? "Google Manager access verification — waiting for ProfileRelaunch"
+                      : "Google Manager access — status not yet confirmed"
                     : "Google Manager access verification"}
                 />
                 <SetupItem
-                  done={activationDone}
+                  done={false}
                   label="Service activation"
-                  pending={workStage == null ? "Service activation — status not yet confirmed" : "Service activation"}
+                  pending={historicalActivation
+                    ? "Historical service activation recorded — this is not current Google access"
+                    : workStage == null
+                      ? "Service activation — status not yet confirmed"
+                      : "Service activation"}
                 />
               </>
             ) : null}

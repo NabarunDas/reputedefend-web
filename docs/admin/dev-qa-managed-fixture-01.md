@@ -44,9 +44,16 @@ Hosted Next.js Preview (`VERCEL_ENV=preview`, including `NODE_ENV=production`) i
 
 ## Remaining Managed journey rehearsal
 
-Do not use hosted Google or live payment for the remaining journey. Use:
+Do not use hosted Google or live payment for the remaining journey. The in-memory simulation Map is only a process-local guard against genuine `VERIFIED` Google writes. It is not evidence that the hosted Managed workflow can be rehearsed.
 
-- the disposable PGlite walk in `apps/admin/lib/case-journey/managed-acceptance-walk.database.test.ts`
-- the CaseFlow rehearsal in `apps/admin/lib/dev-qa/managed-journey-rehearsal.test.ts`
+Runnable remaining-journey rehearsal uses the actual workflow commands on a disposable PGlite database:
 
-Those cover preparation, submission tracking, outcome verification, conditional success-fee eligibility and closure without real Google or payment activity.
+```bash
+npx vitest run apps/admin/lib/case-journey/managed-acceptance-walk.database.test.ts
+```
+
+That walk covers preparation, submission recording, outcome verification, success-fee eligibility, simulated test-mode payment, closure, two verification checks at least 48 hours apart, review reappearance, duplicate invoices, and unsuccessful payments. It does not weaken production authorisation or financial controls.
+
+The CaseFlow suite in `apps/admin/lib/dev-qa/managed-journey-rehearsal.test.ts` checks stored-fact denials only. It is not a hosted end-to-end substitute.
+
+Hosted fixture provisioning for `RV-26-QATEST` / `VC-26-QATEST` is not created by this change. Additive migration `20261226220000_authorization_request_draft_v1.sql` is source-only (`appliedToDev: false`). Do not apply either to hosted DEV without separate owner approval. Do not apply them to Production. Do not seed, reset, or modify Meadow.

@@ -118,13 +118,26 @@ describe("payment return view", () => {
       orderRef: "SO-26-GUARD2",
       serviceName: "Relaunch Guard",
       paymentModel: "RECURRING_MONTHLY",
-      obligations: [],
+      obligations: [{ ...order().obligations[0], state: "PAID", amountMinor: 2900 }],
       receipts: [{ ...receipt, amountMinor: 2900 }],
       amountMinor: 2900,
     })
     const view = paymentReturnView({ status: "ready", payments: payments(guard, "MANAGED") }, null)
     expect(view.paragraphs.join(" ")).toMatch(/Guard subscription becomes current only after a confirmed recurring invoice payment/)
     expect(view.paragraphs.join(" ")).not.toMatch(/Guided pack/)
+  })
+
+  it("does not treat a receipt alone as payment collected", () => {
+    const view = paymentReturnView({
+      status: "ready",
+      payments: payments(order({
+        obligations: [{ ...order().obligations[0], state: "DUE" }],
+        receipts: [receipt],
+      })),
+    }, "SO-26-GHHRGY")
+    expect(view.tone).toBe("pending")
+    expect(view.heading).not.toBe("Payment received")
+    expect(view.paragraphs.join(" ")).not.toMatch(/Amount received/)
   })
 
   it("ignores a provider id or an order the customer does not own", () => {

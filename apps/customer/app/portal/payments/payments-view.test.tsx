@@ -469,6 +469,14 @@ describe("payment amount headings", () => {
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "VOID", invoice: { status: "VOID", hostedAvailable: false } })])]} />)
     expect(screen.getByText("Status: Invoice voided")).toBeTruthy()
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
+    cleanup()
+    render(<PaymentsView focused cases={[managed(
+      [obligation({ kind: "success_fee", state: "DUE", invoice: { status: "ISSUED", hostedAvailable: true } })],
+      [receipt(9900, "ab")],
+    )]} />)
+    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
+    expect(screen.queryByText("Status: Payment collected")).toBeNull()
+    expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
   })
 
   it("lists every receipt and does not replace them with one inferred balance", async () => {

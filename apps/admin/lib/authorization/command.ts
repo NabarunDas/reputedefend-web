@@ -19,7 +19,9 @@ import {
   simulationTargetMatchesFixture,
   type SimulationTarget,
 } from "../dev-qa/managed-journey"
-import { meadowWordingForbidden, unapprovedDraftWording, approvedOperativeTemplate } from "./operational-templates"
+import { meadowWordingForbidden, unapprovedDraftWording, issuableTemplate, renderOperationalTemplate } from "./operational-templates"
+import { draftAuthorizationRequest, authorizationRequestKindFromAgreement } from "../communications/authorization-request-draft"
+import type { CaseDetail } from "../cases/model"
 import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation, type CaseAuthorization } from "./model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 
@@ -89,26 +91,51 @@ export async function authorizationCommand(request: NextRequest) {
     const operation = (body as { operation: AuthorizationOperation }).operation
     const args = authorizationArgs(operation, body)
     if (!args) return reply("Check the fields before saving.", 400)
+    const customerOrigin = issuesCustomerLink(operation) ? config.customerOrigin : null
+    if (issuesCustomerLink(operation) && !customerOrigin) return reply("The workspace is unavailable. Please try again shortly.", 503)
+    let issuedTitle = "title" in args ? args.title : ""
+    let issuedBody = "bodyText" in args ? args.bodyText : ""
+    let issuedScope = "scopeText" in args ? args.scopeText : ""
     if (operation === "create_agreement_action" && "bodyText" in args) {
-      const wording = `${args.title}\n${args.bodyText}\n${args.scopeText}`
+      if (!args.templateId || !args.templateVersion) {
+        return reply("Approved template identity and version are required.", 403)
+      }
+      const loadedCase = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+        p_token: tokenHash(token),
+        p_case: args.caseId,
+      })
+      if (loadedCase == null) return reply("Please sign in again.", 401)
+      if ("missing" in loadedCase) return reply("The case could not be confirmed.", 403)
+      const fixture = simulationTargetMatchesFixture(targetFromAuthorization(loadedCase))
+      const environment = managedJourneySimulationGate(currentManagedJourneyEnvironment(loadedCase.reference))
+      const allowDevIsolated = fixture.allowed && environment.allowed
+      const template = issuableTemplate(args.templateId, args.templateVersion, args.kind, allowDevIsolated)
+      if (!template) {
+        return reply("That template is not an approved operative version and cannot be issued.", 403)
+      }
+      const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
+        p_token: tokenHash(token),
+        p_id: args.caseId,
+        p_before: null,
+      })
+      if (detail == null) return reply("Please sign in again.", 401)
+      if (!detail || "missing" in detail) return reply("The case could not be confirmed.", 403)
+      const rendered = renderOperationalTemplate(template, {
+        caseRef: loadedCase.reference,
+        businessName: detail.business,
+        locationName: null,
+      })
+      const wording = `${rendered.title}\n${rendered.body}\n${rendered.scope}`
       if (unapprovedDraftWording(wording) || meadowWordingForbidden(wording)) {
         return reply("Draft templates are for owner review only and cannot be issued as customer acceptance actions.", 403)
       }
-      if (args.templateId || args.templateVersion) {
-        if (!args.templateId || !args.templateVersion) {
-          return reply("Approved template identity and version are required together.", 403)
-        }
-        const template = approvedOperativeTemplate(args.templateId, args.templateVersion, args.kind)
-        if (!template) {
-          return reply("That template is not an approved operative version and cannot be issued.", 403)
-        }
-      }
+      issuedTitle = rendered.title
+      issuedBody = rendered.body
+      issuedScope = rendered.scope
     }
-    const customerOrigin = issuesCustomerLink(operation) ? config.customerOrigin : null
-    if (issuesCustomerLink(operation) && !customerOrigin) return reply("The workspace is unavailable. Please try again shortly.", 503)
     const secret = issuesCustomerLink(operation) ? newToken() : ""
     const payload = operation === "create_agreement_action" && "bodyText" in args ? {
-      kind: args.kind, title: args.title, bodyText: args.bodyText, scopeText: args.scopeText, expiresAt: args.expiresAt, secretHash: tokenHash(secret),
+      kind: args.kind, title: issuedTitle, bodyText: issuedBody, scopeText: issuedScope, expiresAt: args.expiresAt, secretHash: tokenHash(secret),
     } : operation === "revoke_action" && "actionId" in args && "reason" in args && !("authorizationId" in args) ? {
       actionId: args.actionId, reason: args.reason, confirmed: true,
     } : operation === "create_revocation_action" && "authorizationId" in args && "expiresAt" in args ? {
@@ -126,12 +153,46 @@ export async function authorizationCommand(request: NextRequest) {
     })
     if (result.status !== "success") return reply(commandMessage(result.status), mapStatus(result.status))
     const issued = issuesCustomerLink(operation) && result.replay !== true && result.id && customerOrigin
+    const extra: Record<string, unknown> = issued
+      ? { id: result.id, actionUrl: actionLink(customerOrigin!, result.id!, secret), expiresAt: result.expiresAt, versionNumber: result.versionNumber }
+      : { id: result.id, actionStatus: result.actionStatus, authorizationStatus: result.authorizationStatus, recordVersion: result.recordVersion }
+    if (issued && operation === "create_agreement_action" && "kind" in args && result.id && result.expiresAt) {
+      const kind = authorizationRequestKindFromAgreement(args.kind)
+      const loadedCase = await backend().rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+        p_token: tokenHash(token),
+        p_case: args.caseId,
+      })
+      const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
+        p_token: tokenHash(token),
+        p_id: args.caseId,
+        p_before: null,
+      })
+      if (kind && loadedCase && !("missing" in loadedCase) && detail && !("missing" in detail)) {
+        const drafted = await draftAuthorizationRequest({
+          rpc: backend(),
+          tokenHash: tokenHash(token),
+          requestId: crypto.randomUUID(),
+          caseId: args.caseId,
+          actionId: result.id,
+          kind,
+          caseRef: loadedCase.reference,
+          businessName: detail.business,
+          origin: customerOrigin!,
+          expiresAt: result.expiresAt,
+        })
+        if (drafted?.status === "success" && drafted.id) extra.communicationId = drafted.id
+      }
+    }
     return reply(
-      issued ? `The secure customer action is ready. ${LOST_LINK_NOTE}` : issuesCustomerLink(operation)
-        ? "This action was already created. The secret cannot be shown again. Revoke it and create a new action if the link was lost."
+      issued
+        ? extra.communicationId
+          ? `The secure customer action is ready and the authorization request is drafted for review. ${LOST_LINK_NOTE}`
+          : `The secure customer action is ready. ${LOST_LINK_NOTE}`
+        : issuesCustomerLink(operation)
+          ? "This action was already created. The secret cannot be shown again. Revoke it and create a new action if the link was lost."
         : "The authorisation record has been updated. This does not change the case stage or take payment.",
       200,
-      issued ? { id: result.id, actionUrl: actionLink(customerOrigin!, result.id!, secret), expiresAt: result.expiresAt, versionNumber: result.versionNumber } : { id: result.id, actionStatus: result.actionStatus, authorizationStatus: result.authorizationStatus, recordVersion: result.recordVersion },
+      extra,
     )
   } catch {
     return reply("We couldn’t confirm the change. Reload the case before trying again.", 503)

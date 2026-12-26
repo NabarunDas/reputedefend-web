@@ -6,7 +6,8 @@ import { linkSecretForVersion, materializeInvitationUrl, materializeUploadUrl, p
 import { evidenceBodiesSharePortal } from "./snapshot"
 import { profilerelaunchFromDisplay } from "../../../../lib/email/profilerelaunch-brand"
 import { isTelloyaCustomerTemplate, telloyaFromDisplay } from "../../../../lib/email/telloya-brand"
-import { brandAuthorizationCaseUpdate, isAuthorizationCaseUpdate } from "../../../../lib/email/authorization-request"
+import { authorizationDestinationValid } from "../../../../lib/email/authorization-request"
+import { strictCaseReference } from "../../../../lib/email/customer-reference"
 import { resolveMailProvider, type OutgoingMailProvider } from "./mail"
 
 type LoadedSend = {
@@ -19,6 +20,7 @@ type LoadedSend = {
   suppressed?: boolean
   templateKey?: string
   customerActionId?: string | null
+  casePublicRef?: string | null
   customerOrigin?: string | null
   firstProviderAttemptAt?: string | null
   contentVersion?: number
@@ -126,19 +128,20 @@ export function sendEmailHandler(env: EnvMap = process.env, provider?: OutgoingM
           return { ok: false, retryable: false, error: "Secure payment page cannot be confirmed" }
         }
       }
-      if (loaded.templateKey === "CASE_UPDATE" && isAuthorizationCaseUpdate(loaded.subject || "", loaded.bodyText)) {
-        const branded = brandAuthorizationCaseUpdate({
-          subject: loaded.subject || "",
-          bodyText: loaded.bodyText,
-          origin: loaded.customerOrigin || "",
-          replyTo: loaded.replyToAddress ?? null,
-        })
-        if (!branded) return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
-        if (branded.text.includes("#t=") || branded.html.includes("#t=") || branded.text.includes("/action/") || branded.html.includes("/action/")) {
+      if (loaded.templateKey === "CASE_UPDATE" && loaded.customerActionId) {
+        const caseRef = loaded.casePublicRef || ""
+        if (!strictCaseReference(caseRef) || !loaded.customerOrigin) {
           return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
         }
-        text = branded.text
-        html = branded.html
+        if (!authorizationDestinationValid({
+          origin: loaded.customerOrigin,
+          caseRef,
+          subject: loaded.subject || "",
+          bodyText: text,
+          bodyHtml: html,
+        })) {
+          return { ok: false, retryable: false, error: "Authorization request destination cannot be confirmed" }
+        }
       }
       const begun = await input.rpc.rpc<BeginAttempt>("communication_begin_provider_attempt_v1", {
         p_communication: communicationId,

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest"
 import {
   approvedOperativeTemplate,
+  issuableTemplate,
+  issuableTemplates,
   meadowWordingForbidden,
   NO_OPERATIVE_TEMPLATE_NOTICE,
   OPERATIONAL_TEMPLATES,
@@ -12,9 +14,10 @@ import {
 
 describe("operational templates", () => {
   it("keeps drafts for owner review and has no operative production wording", () => {
-    expect(OPERATIONAL_TEMPLATES.every(item => item.status === "DRAFT_FOR_OWNER_REVIEW")).toBe(true)
+    expect(OPERATIONAL_TEMPLATES.filter(item => item.status === "APPROVED_OPERATIVE")).toEqual([])
     expect(operativeTemplates("SERVICE_AGREEMENT")).toEqual([])
     expect(operativeTemplates("CASE_MANAGEMENT_PERMISSION")).toEqual([])
+    expect(issuableTemplates("SERVICE_AGREEMENT", false)).toEqual([])
     expect(NO_OPERATIVE_TEMPLATE_NOTICE).toMatch(/owner review/)
     expect(NO_OPERATIVE_TEMPLATE_NOTICE).toMatch(/Meadow DEV wording is never a production template/)
   })
@@ -50,5 +53,32 @@ describe("operational templates", () => {
     expect(unapprovedDraftWording("This draft is for owner review. It is not an approved production contract.")).toBe(true)
     expect(unapprovedDraftWording("This is the owner-approved service wording for this exact case snapshot.")).toBe(false)
     expect(approvedOperativeTemplate("oa-managed-service-agreement-v1-draft", "OA-DRAFT-2026-12-26.1", "SERVICE_AGREEMENT")).toBeNull()
+    expect(issuableTemplate("oa-managed-service-agreement-v1-draft", "OA-DRAFT-2026-12-26.1", "SERVICE_AGREEMENT", true)).toBeNull()
+  })
+
+  it("isolates DEV fictional templates and stamps issued identity", () => {
+    const isolated = issuableTemplate(
+      "oa-managed-service-agreement-v1-dev-isolated",
+      "OA-DEV-ISOLATED-2026-12-26.1",
+      "SERVICE_AGREEMENT",
+      true,
+    )
+    expect(isolated).toBeTruthy()
+    expect(issuableTemplate(
+      "oa-managed-service-agreement-v1-dev-isolated",
+      "OA-DEV-ISOLATED-2026-12-26.1",
+      "SERVICE_AGREEMENT",
+      false,
+    )).toBeNull()
+    const rendered = renderOperationalTemplate(isolated!, {
+      caseRef: "RV-26-QATEST",
+      businessName: "North Harbour Clinic",
+      locationName: "High Street",
+    })
+    expect(rendered.operative).toBe(true)
+    expect(rendered.body).toContain("DEV-only fictional agreement")
+    expect(rendered.body).toContain("Issued operational template: oa-managed-service-agreement-v1-dev-isolated OA-DEV-ISOLATED-2026-12-26.1")
+    expect(unapprovedDraftWording(rendered.body)).toBe(false)
+    expect(meadowWordingForbidden(rendered.body)).toBe(false)
   })
 })

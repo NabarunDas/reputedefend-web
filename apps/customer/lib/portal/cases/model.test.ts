@@ -113,6 +113,14 @@ describe("customer case presentation", () => {
       })
       expect(presentAttention({ code, expiresAt: due }).href).toBeNull()
     }
+    expect(presentAttention({ code: "MANAGED_PAYMENT_SETUP", expiresAt: due }, "PR-26-ABCDEF", "PROFILE_RECOVERY")).toMatchObject({
+      label: "Managed fee follows verified successful restoration",
+      support: "The Managed success fee is invoiced only after the contractually defined and verified successful restoration. No automatic card charge.",
+    })
+    expect(presentAttention({ code: "MANAGED_PAYMENT_SETUP", expiresAt: due }, "RV-26-ABCDEF", "REVIEW_PROTECTION")).toMatchObject({
+      label: "Managed fee follows verified successful removal",
+      support: "The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge.",
+    })
     const presented = presentCase({ ...base, serviceTrack: "MANAGED", attentionItems: [{ code: "QUOTE_ACCEPTANCE", expiresAt: due }] })
     expect(presented).toMatchObject({
       caseTypeLabel: "Profile Recovery",

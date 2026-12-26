@@ -74,12 +74,17 @@ describe("recorded case commerce", () => {
       obligations: [],
     })]))).toEqual({
       purchasedService: "Managed Profile Recovery",
-      payment: "The success fee is payable only after the contractually defined and verified successful removal",
+      payment: "The success fee is payable only after the contractually defined and verified successful restoration",
     })
     expect(presentCaseCommerce(item([order({
       serviceName: "Managed Profile Recovery",
       paymentModel: "SUCCESS_FEE",
       obligations: [obligation({ kind: "success_fee", state: "DUE", amountMinor: 25000 })],
+    })])).payment).toBe("The success fee is payable only after the contractually defined and verified successful restoration")
+    expect(presentCaseCommerce(item([order({
+      serviceName: "Managed Review",
+      paymentModel: "SUCCESS_FEE",
+      obligations: [],
     })])).payment).toBe("The success fee is payable only after the contractually defined and verified successful removal")
     expect(presentCaseCommerce(item([order({
       serviceName: "Managed Profile Recovery",

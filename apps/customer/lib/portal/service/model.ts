@@ -3,7 +3,10 @@ import type { CaseType } from "@/lib/portal/cases/parse"
 import { formatMoney } from "../../../../../lib/money"
 import { customerFacingTaxNote } from "../../../../../lib/pricing"
 import type { PaymentOrder } from "@/lib/portal/payments/parse"
+import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 import type { AgreementStatus, PaymentNext, ServiceAgreement, ServiceQuote, TaxBehaviour } from "./parse"
+
+export { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 
 export function moneyLabel(minor: number, currency: string): string {
   return formatMoney(minor, currency)
@@ -19,13 +22,6 @@ export function quoteStatusText(quote: ServiceQuote): string {
   if (quote.status === "declined") return "You declined this quote."
   if (quote.status === "expired") return "This quote has expired."
   return "This quote is no longer available."
-}
-
-export function verifiedSuccessPhrase(serviceCode?: string | null): string {
-  if (serviceCode === "MANAGED_RELAUNCH" || serviceCode === "GUIDED_RELAUNCH") {
-    return "the contractually defined and verified successful restoration"
-  }
-  return "the contractually defined and verified successful removal"
 }
 
 export function paymentFollowUp(next: PaymentNext, serviceCode?: string | null): string {

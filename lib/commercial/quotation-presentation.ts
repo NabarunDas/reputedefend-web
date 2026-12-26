@@ -38,7 +38,8 @@ const WORK: Record<string, { provider: string; customer: string }> = {
 
 const PAYMENT_BASIS = {
   UPFRONT: "Payable after acceptance, before work starts",
-  SUCCESS_FEE: "Payable only after the contractually defined and verified successful removal",
+  SUCCESS_FEE_REMOVAL: "Payable only after the contractually defined and verified successful removal",
+  SUCCESS_FEE_RESTORATION: "Payable only after the contractually defined and verified successful restoration",
   RECURRING_MONTHLY: "Billed monthly after monitoring starts",
 } as const
 
@@ -102,7 +103,9 @@ function paymentBasisFor(input: CustomerQuotationInput): string | null {
   const label = input.paymentModel === "UPFRONT"
     ? PAYMENT_BASIS.UPFRONT
     : input.paymentModel === "SUCCESS_FEE"
-      ? PAYMENT_BASIS.SUCCESS_FEE
+      ? (input.serviceCode === "MANAGED_RELAUNCH"
+        ? PAYMENT_BASIS.SUCCESS_FEE_RESTORATION
+        : PAYMENT_BASIS.SUCCESS_FEE_REMOVAL)
       : PAYMENT_BASIS.RECURRING_MONTHLY
   if (stored.toLowerCase().includes(label.toLowerCase())) return null
   return label

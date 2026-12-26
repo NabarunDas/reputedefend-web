@@ -342,7 +342,7 @@ export function presentNextStep(input: {
   timeline?: ProgressEvidence["timeline"]
 }): PresentedNextStep {
   if (input.attentionItems.length > 0) {
-    const [first, ...rest] = input.attentionItems.map(item => presentAttention(item, input.reference))
+    const [first, ...rest] = input.attentionItems.map(item => presentAttention(item, input.reference, input.caseType))
     const extra = rest.length
     return {
       title: first.label,

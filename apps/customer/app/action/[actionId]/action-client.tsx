@@ -9,6 +9,7 @@ import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { assignTrustedStripeCheckout, trustedStripeUrl } from "../../../../../lib/payments/stripe-url"
 import { QUOTATION_ACCEPTANCE } from "../../../../../lib/commercial/quotation-presentation"
 import { customerFacingTaxNote } from "../../../../../lib/pricing"
+import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 import styles from "../../portal/payments/transaction.module.css"
 
 function ActionFrame({ children, wide = false }: { children: React.ReactNode; wide?: boolean }) {
@@ -450,7 +451,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
       <h1>Managed payment</h1>
       <p>{paymentDetails?.orderRef ? `${paymentDetails.orderRef} · ` : ""}{session.caseReference} · {session.businessName}</p>
       {paymentDetails ? <p>Agreed success fee {formatGbp(paymentDetails.amountMinor)} {paymentDetails.currency}.</p> : null}
-      <p>Pay today £0.00. The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge. Google makes the final platform decision.</p>
+      <p>Pay today £0.00. The Managed success fee is invoiced only after {verifiedSuccessPhrase(paymentDetails?.serviceCode)}. No automatic card charge. Google makes the final platform decision.</p>
       <p role="status">{message}</p>
     </section></ActionFrame>
   }
@@ -565,11 +566,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     return <ActionFrame wide><section className="quotation-page">
       <h1>Your quotation</h1>
       <p>You are here to review this quotation and accept or decline it. Acceptance is not payment.</p>
-      {quote.paymentModel === "SUCCESS_FEE" ? (
-        <div className="quotation-decision">
-          <p><strong>Amount due today £0.00.</strong> The quoted success fee is payable only after the verified outcome. No automatic card charge.</p>
-        </div>
-      ) : (
+      {quote.paymentModel === "SUCCESS_FEE" ? null : (
         <div className="quotation-decision">
           <p>Accepting this quotation records your decision. Payment is a separate later step.</p>
         </div>

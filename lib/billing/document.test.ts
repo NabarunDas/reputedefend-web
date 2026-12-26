@@ -426,10 +426,10 @@ describe("shared billing documents", () => {
   })
 
   it("marks only an explicit non-production lane", () => {
-    expect(billingTestLane({})).toBe(false)
-    expect(billingTestLane({ VERCEL_ENV: "production" })).toBe(false)
-    expect(billingTestLane({ VERCEL_ENV: "preview" })).toBe(true)
-    expect(billingTestLane({ VERCEL_ENV: "development" })).toBe(true)
+    expect(billingTestLane({ env: {} })).toBe(false)
+    expect(billingTestLane({ env: { VERCEL_ENV: "production" } })).toBe(false)
+    expect(billingTestLane({ env: { VERCEL_ENV: "preview" } })).toBe(true)
+    expect(billingTestLane({ env: { VERCEL_ENV: "development" } })).toBe(true)
     const production = paid("Guided Relaunch", 9900, "RC-26-LIVE01", { paymentModel: "UPFRONT" })
     expect(pdfText(production!)).not.toContain("DEV / TEST TRANSACTION")
     const marked = paid("Guided Relaunch", 9900, "RC-26-TEST01", { paymentModel: "UPFRONT", testLane: true })

@@ -98,8 +98,9 @@ export type BillingDocumentInput = {
 const TEST_TRANSACTION_NOTE = "DEV / TEST TRANSACTION. This is not a production document."
 
 /** Preview and local development only. Production and an unset lane stay unmarked. */
-export function billingTestLane(env?: { VERCEL_ENV?: string }): boolean {
-  const lane = (env ?? process.env).VERCEL_ENV?.trim()
+export function billingTestLane(options: { env?: { VERCEL_ENV?: string } } = {}): boolean {
+  const env = options.env ?? process.env
+  const lane = env.VERCEL_ENV?.trim()
   return lane === "preview" || lane === "development"
 }
 

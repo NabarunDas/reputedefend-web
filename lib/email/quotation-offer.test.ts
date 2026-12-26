@@ -33,7 +33,7 @@ describe("quotation offer email", () => {
   it("renders the service amount, scope, button and security wording without a bearer", () => {
     const rendered = offer()
     expect(rendered).not.toBeNull()
-    expect(rendered!.subject).toBe("ProfileRelaunch — Your quotation is ready · PR-26-CASEAA")
+    expect(rendered!.subject).toBe("ProfileRelaunch — Your quotation is ready · Case PR-26-CASEAA")
     expect(rendered!.text).toContain("Quotation number: QT-26-ABCDEF")
     expect(rendered!.subject).not.toContain("QT-26-ABCDEF")
     expect(rendered!.text).toContain("Amount: £99.00 GBP")

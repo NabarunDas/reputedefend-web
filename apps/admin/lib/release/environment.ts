@@ -726,6 +726,7 @@ export const environmentContract: readonly EnvVariable[] = [
       "apps/telloya/lib/config.ts",
       "apps/telloya/lib/customer-portal.ts",
       "apps/telloya/next.config.mjs",
+      "lib/billing/document.ts",
       "lib/cases/email-confirmation.ts",
       "lib/cases/persistence-config.ts",
       "lib/customer-portal-href.server.ts",

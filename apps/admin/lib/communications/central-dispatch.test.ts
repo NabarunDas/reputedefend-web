@@ -347,7 +347,7 @@ describe("central mail dispatch", () => {
         return {
           ...loaded(),
           templateKey: "GUIDED_COMPLETION",
-          subject: "ProfileRelaunch — Your case is complete · PR-26-FULF99",
+          subject: "ProfileRelaunch — Your case is complete · Case PR-26-FULF99",
           bodyText: "Your Guided Relaunch preparation is complete.",
           bodyHtml: "<p>Your Guided Relaunch preparation is complete.</p>",
         }

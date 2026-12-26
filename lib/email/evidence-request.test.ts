@@ -33,7 +33,7 @@ describe("evidence request email", () => {
       documents: ["Shop licence", "Proof of operating location"],
       uploadUrl: upload,
     })
-    expect(one?.subject).toBe("ProfileRelaunch — Documents needed · PR-1042")
+    expect(one?.subject).toBe("ProfileRelaunch — Documents needed · Case PR-1042")
     for (const message of [one, several]) {
       expect(message?.html).toContain("<ul")
       expect(message?.html).toContain(customerEmailLogoUrl)
@@ -158,7 +158,7 @@ describe("evidence request email", () => {
     const sql = readFileSync(proposalPath, "utf8")
     expect(proposalPath.pathname).not.toContain("/supabase/migrations/")
     expect(sql).toContain("Supporting documents for your ProfileRelaunch enquiry — {case_ref}")
-    expect(evidenceRequestSubject).toBe("ProfileRelaunch — Documents needed · {case_ref}")
+    expect(evidenceRequestSubject).toBe("ProfileRelaunch — Documents needed · Case {case_ref}")
     const templateBody = sqlBodies(sql).find(body => body.includes("{specific_document}"))
     expect(templateBody).toContain("{upload_url}")
     expect(templateBody).toContain("{case_ref}")

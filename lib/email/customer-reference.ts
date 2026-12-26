@@ -8,7 +8,7 @@
 const caseRefPattern = /^(PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 
 export function customerCaseSubject(title: string, caseRef: string): string {
-  return `ProfileRelaunch — ${title.trim()} · ${caseRef.trim()}`
+  return `ProfileRelaunch — ${title.trim()} · Case ${caseRef.trim()}`
 }
 
 export function quotationNumberLine(publicRef: string): string {

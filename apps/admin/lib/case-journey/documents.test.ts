@@ -147,7 +147,7 @@ describe("evidence suggestions", () => {
       issue: "Suspended",
       businessName: "Mercer Bakery",
       requests: [fulfilled],
-      history: history([{ ...message("2026-02-02T00:00:00.000Z"), lifecycle: "SENT", evidenceRequestId: fulfilled.id }]),
+      history: history([{ ...message("2026-02-02T00:00:00.000Z"), lifecycle: "QUEUED", deliveryStatus: "DELIVERED", evidenceRequestId: fulfilled.id }]),
       sendDisabledReason: sendDisabled,
       drafting,
     })
@@ -159,7 +159,7 @@ describe("evidence suggestions", () => {
       businessName: "Mercer Bakery",
       requests: [fulfilled, { ...open, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }],
       history: history([
-        { ...message("2026-02-03T00:00:00.000Z"), lifecycle: "SENT", evidenceRequestId: fulfilled.id },
+        { ...message("2026-02-03T00:00:00.000Z"), lifecycle: "QUEUED", deliveryStatus: "DELIVERED", evidenceRequestId: fulfilled.id },
         { ...message("2026-02-01T00:00:00.000Z", "dddddddd-dddd-4ddd-8ddd-dddddddddddd"), evidenceRequestId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
       ]),
       sendDisabledReason: sendDisabled,

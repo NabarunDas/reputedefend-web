@@ -181,7 +181,7 @@ describe("communications workspace model", () => {
 
   it("does not treat a fulfilled evidence request as the current request", () => {
     const fulfilled = row({
-      lifecycle: "SENT",
+      lifecycle: "QUEUED",
       deliveryStatus: "DELIVERED",
       deliveredAt: "2026-10-02T12:00:00.000Z",
     })

@@ -287,11 +287,12 @@ export function renderQuotationOffer(input: {
         rows: [
           { label: "Quotation number", value: publicRef },
           { label: "Service", value: serviceName },
-          { label: "Amount", value: conciseGuided ? `${amountLabel} — inclusive of any applicable taxes.` : amountLabel, emphasize: true },
+          { label: "Amount", value: amountLabel, emphasize: true },
           ...(conciseGuided ? [] : [{ label: "Payment", value: payment }]),
           { label: "Valid until", value: validUntilLabel },
         ],
       },
+      ...(conciseGuided ? [{ type: "paragraph" as const, text: `Amount: ${amountLabel} — inclusive of any applicable taxes.` }] : []),
       ...(conciseGuided ? [{ type: "paragraph" as const, text: customerPriceBoundary }] : []),
       ...(conciseGuided ? [{ type: "paragraph" as const, text: guidedPayment }] : []),
       { type: "paragraph" as const, text: `This quotation is valid until ${validUntilLabel}.` },

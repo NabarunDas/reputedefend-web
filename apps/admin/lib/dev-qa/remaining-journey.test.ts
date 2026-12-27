@@ -5,7 +5,13 @@ import {
   remainingJourneyBlocksRealEffects,
   remainingJourneyCanRecord,
   remainingJourneyCoversCatalogue,
+  remainingJourneyEventsFromNotes,
+  remainingJourneyGate,
+  remainingJourneyHistory,
   remainingJourneyNext,
+  remainingJourneyNote,
+  rememberRemainingJourneyEvent,
+  resetRemainingJourneyRecordings,
   type RemainingJourneyEvent,
 } from "./remaining-journey"
 
@@ -35,6 +41,8 @@ describe("remaining journey harness", () => {
       event("case_closure"),
     ]
     expect(remainingJourneyNext(recorded.slice(0, 3))).toBe("pending_outcome")
+    expect(remainingJourneyCanRecord(recorded.slice(0, 3), "successful_outcome").allowed).toBe(false)
+    expect(remainingJourneyCanRecord(recorded.slice(0, 3), "unsuccessful_outcome").reason).toMatch(/pending stage/)
     expect(remainingJourneyCanRecord(recorded.slice(0, 4), "successful_outcome").allowed).toBe(true)
     expect(remainingJourneyCanRecord(recorded.slice(0, 4), "case_closure").allowed).toBe(false)
     expect(remainingJourneyNext(recorded)).toBe("complete")
@@ -54,5 +62,40 @@ describe("remaining journey harness", () => {
     ]
     expect(remainingJourneyCanRecord(pending, "unsuccessful_outcome").allowed).toBe(true)
     expect(remainingJourneyNext([...pending, event("unsuccessful_outcome")])).toBe("case_closure")
+  })
+
+  it("stays closed outside canonical DEV and persists labelled notes", () => {
+    expect(remainingJourneyGate({
+      projectRef: "prod-ref",
+      vercelEnv: "preview",
+      nodeEnv: "production",
+      supabaseUrl: "https://prod-ref.supabase.co",
+      caseRef: "RV-26-QATEST",
+    }).allowed).toBe(false)
+    expect(remainingJourneyGate({
+      projectRef: "zxrpyhqjlkkyjphctiam",
+      vercelEnv: "preview",
+      nodeEnv: "production",
+      supabaseUrl: "https://zxrpyhqjlkkyjphctiam.supabase.co",
+      caseRef: "RV-26-QATEST",
+    }).allowed).toBe(true)
+    const note = remainingJourneyNote("pending_outcome", "Waiting on the simulated Google decision.")
+    expect(note).toContain("SIMULATED / DEV QA ONLY remaining-journey")
+    expect(note).toContain("step=pending_outcome")
+    expect(note).toContain("does not submit to Google")
+    expect(remainingJourneyEventsFromNotes([
+      { note, createdAt: "2026-06-01T12:00:00.000Z" },
+      { note: "Ordinary internal note.", createdAt: "2026-06-01T12:01:00.000Z" },
+    ])).toEqual([{
+      step: "pending_outcome",
+      at: "2026-06-01T12:00:00.000Z",
+      note,
+      simulated: true,
+    }])
+    resetRemainingJourneyRecordings()
+    rememberRemainingJourneyEvent("case-1", event("case_preparation"))
+    expect(remainingJourneyHistory("case-1", [])[0]?.step).toBe("case_preparation")
+    expect(remainingJourneyHistory("case-1", [{ note, createdAt: "2026-06-01T12:00:00.000Z" }])[0]?.step).toBe("pending_outcome")
+    resetRemainingJourneyRecordings()
   })
 })

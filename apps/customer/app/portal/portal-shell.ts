@@ -6,7 +6,7 @@ export type PortalShell = "legacy" | "launcher" | "recovery" | "guard" | "accoun
  * The product launcher is not a workspace. Hub off keeps the original bar.
  * `/portal` uses the launcher shell while it redirects, so the Recovery tabs
  * do not flash before My Products. Account, Messages and Billing are shared.
- * Without an allowlisted product they use Recovery chrome. Telloya onboarding,
+ * Without an allowlisted product they stay on the account shell. Telloya onboarding,
  * offer and setup routes use a Telloya product identity.
  */
 export function selectPortalShell(pathname: string, hub: boolean, product?: string | null): PortalShell {
@@ -17,7 +17,8 @@ export function selectPortalShell(pathname: string, hub: boolean, product?: stri
     const context = parseProductContext(product)
     if (context === "telloya") return "telloya"
     if (context === "guard") return "guard"
-    return "recovery"
+    if (context === "recovery") return "recovery"
+    return "account"
   }
   if (pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")) return "telloya"
   if (pathname.startsWith("/portal/onboarding/setup")) return "telloya"

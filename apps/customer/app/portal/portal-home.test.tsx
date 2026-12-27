@@ -258,20 +258,18 @@ describe("portal shell", () => {
     expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
   })
 
-  it("uses Recovery chrome for Account when the hub is on", async () => {
+  it("keeps Account on the account shell when no product is selected", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/account"
     render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /> }))
     expect(document.querySelector(".portal-context-title")).toHaveTextContent("Account")
-    expect(screen.getByRole("navigation", { name: "Recovery workspace" })).toBeTruthy()
+    expect(screen.getByRole("navigation", { name: "Customer portal" })).toBeTruthy()
+    expect(screen.queryByRole("navigation", { name: "Recovery workspace" })).toBeNull()
     expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
-    expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeTruthy()
-    expect(screen.getAllByRole("link", { name: "My cases" }).some(link => link.getAttribute("href") === "/portal/cases")).toBe(true)
-    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=recovery")
-    expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/payments?product=recovery")
-    expect(screen.queryByRole("link", { name: "Relaunch Guard" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "My cases" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull()
   })
 
   it("puts the welcome heading before the case summary", () => {

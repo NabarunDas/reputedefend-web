@@ -100,7 +100,10 @@ describe("ProfileRelaunch customer email previews", () => {
         ...(() => {
           const rendered = composeEvidenceRequestEmail({
             caseRef: "PR-26-ABCDEF",
-            documents: ["Shop licence", "Proof of operating location"],
+            documents: [
+              "Shop licence — Current premises licence for the listed location.",
+              "Proof of operating location — Utility bill or lease showing the trading address.",
+            ],
             uploadUrl: actionUrl,
             replyTo,
           })
@@ -325,6 +328,12 @@ describe("ProfileRelaunch customer email previews", () => {
         expect(sample.text).toContain("Google password")
         expect(sample.html).toContain("#t=")
         expect(sample.html).not.toContain("?t=")
+        expect(sample.html).toContain(profilerelaunchEmailLogoUrl)
+        expect(sample.html).not.toContain(`${brandSiteUrl}${brandAssets.horizontal.dark}`)
+      }
+      if (sample.slug === "evidence-request") {
+        expect(sample.html).toContain("Current premises licence for the listed location.")
+        expect(sample.html).toContain("Utility bill or lease showing the trading address.")
       }
       if (sample.slug.startsWith("quotation-managed")) {
         expect(sample.text).toContain("Payable today: £0.00")

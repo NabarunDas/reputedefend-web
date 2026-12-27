@@ -10,7 +10,7 @@ import { QueueCommunicationForm, ResendDraftForm, ReviewCommunicationForm } from
 import {
   AssignForm, AttentionForm, CloseForm, ContactRecoveryForm, DraftReplyForm, PhoneNoteForm, PromoteAttachmentForm,
 } from "../../../conversations/forms"
-import { CaseEvidenceRequestDraftForm, CaseUpdateDraftForm, ReconcileAcceptanceForm } from "./forms"
+import { AuthorizationRequestDraftForm, CaseEvidenceRequestDraftForm, CaseUpdateDraftForm, ReconcileAcceptanceForm } from "./forms"
 
 function StoredMessage({ bodyText, bodyHtml }: { bodyText: string | null; bodyHtml: string | null }) {
   if (!bodyText) return null
@@ -53,7 +53,10 @@ function deliveryHeadline(lifecycle: string, delivery: string): string {
   if (delivery.startsWith("Delivered")) return "Delivered"
   if (/failed|bounce|complained|suppressed/i.test(delivery)) return "Failed"
   if (delivery.startsWith("Accepted by email provider")) return "Sent or provider accepted"
-  if (lifecycle === "Queued" || delivery === "Not sent") return "Queued"
+  if (lifecycle === "Queued") return "Queued"
+  if (lifecycle === "Draft") return "Draft — not sent"
+  if (lifecycle === "Reviewed") return "Reviewed — not sent"
+  if (delivery === "Not sent") return "Not sent"
   return delivery
 }
 
@@ -75,15 +78,31 @@ export function CommunicationsWorkspace({ caseDetail, model }: { caseDetail: Cas
       <CaseEvidenceRequestDraftForm caseId={caseDetail.id} requests={model.evidenceRequests} />
     </section>}
 
-    {current && model.commands.reviewEvidenceRequest && <section className="panel">
-      <h2>Review the draft</h2>
-      <p className="muted">Review checks the drafted message. It does not send it.</p>
-      <ReviewCommunicationForm communicationId={current.id} version={current.version} />
+    {model.commands.draftAuthorizationRequest && model.authorizationDraft && <section className="panel" aria-labelledby="draft-authorization-heading">
+      <h2 id="draft-authorization-heading">Draft the agreement or permission request</h2>
+      <p>The issued customer action has no request email of its own. Draft it here. An earlier case update is not this request.</p>
+      <AuthorizationRequestDraftForm
+        caseId={caseDetail.id}
+        actionId={model.authorizationDraft.actionId}
+        kind={model.authorizationDraft.kind}
+      />
     </section>}
 
-    {current && model.commands.queueEvidenceRequest && <section className="panel">
-      <h2>Queue the reviewed message</h2>
-      <QueueCommunicationForm communicationId={current.id} version={current.version} />
+    {current && <section className="panel" aria-labelledby="current-message-heading">
+      <h2 id="current-message-heading">Current request</h2>
+      <p className="commercial-headline">{deliveryHeadline(current.lifecycle, current.delivery)}</p>
+      <p>Recipient: {current.recipient}</p>
+      {current.subject && <p>Subject: {current.subject}</p>}
+      <StoredMessage bodyText={current.bodyText} bodyHtml={current.bodyHtml} />
+      {model.commands.reviewEvidenceRequest && <>
+        <h3>Review the draft</h3>
+        <p className="muted">Review checks the drafted message. It does not send it.</p>
+        <ReviewCommunicationForm communicationId={current.id} version={current.version} />
+      </>}
+      {model.commands.queueEvidenceRequest && <>
+        <h3>Queue the reviewed message</h3>
+        <QueueCommunicationForm communicationId={current.id} version={current.version} />
+      </>}
     </section>}
 
     {current && model.commands.reconcileAcceptance && <section className="panel" aria-labelledby="reconcile-heading">

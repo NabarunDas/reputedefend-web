@@ -143,7 +143,8 @@ describe("assembled portal accessibility", () => {
     nav.pathname = "/portal/account"
     render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} />}))
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("navigation", { name: "Recovery workspace" })).toBeTruthy()
+    expect(screen.getByRole("navigation", { name: "Customer portal" })).toBeTruthy()
+    expect(screen.queryByRole("navigation", { name: "Recovery workspace" })).toBeNull()
     expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
     expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
     vi.unstubAllEnvs()

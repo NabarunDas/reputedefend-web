@@ -93,4 +93,76 @@ describe("authorization mail", () => {
     })
     expect(authorizationDispatchAction(facts([evidence]), "SERVICE_AGREEMENT").id).toBe("REVIEW_AUTHORIZATION_REQUEST")
   })
+
+  it("never infers delivery from an unscoped or earlier CASE_UPDATE", () => {
+    const earlier = message({
+      id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+      customerActionId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-05-01T12:00:00.000Z",
+    })
+    const otherAction = message({
+      id: "ffffffff-ffff-4fff-8fff-ffffffffffff",
+      customerActionId: "99999999-9999-4999-8999-999999999999",
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-05-15T12:00:00.000Z",
+    })
+    expect(authorizationMailState(facts([earlier, otherAction]), ACTION)).toBe("NOT_DRAFTED")
+    expect(authorizationDispatchAction(facts([earlier, otherAction]), "SERVICE_AGREEMENT").id)
+      .toBe("REVIEW_AUTHORIZATION_REQUEST")
+  })
+
+  it("keeps agreement and permission requests on their own customerActionId", () => {
+    const permission: CaseFlowCustomerActionFact = {
+      id: "12121212-1212-4121-8121-121212121212",
+      kind: "AGREEMENT_ACCEPTANCE",
+      agreementKind: "CASE_MANAGEMENT_PERMISSION",
+      status: "OPEN",
+      expiresAt: "2026-07-01T12:00:00.000Z",
+    }
+    const agreementDelivered = message({
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+    })
+    const permissionDraft = message({
+      id: "34343434-3434-4343-8343-343434343434",
+      customerActionId: permission.id,
+      lifecycle: "DRAFT",
+      deliveryStatus: "NONE",
+      draftedAt: "2026-06-02T12:00:00.000Z",
+    })
+    const both: CaseFlowFacts = {
+      ...facts([agreementDelivered, permissionDraft]),
+      customerActions: [ACTION, permission],
+    }
+    expect(authorizationDispatchAction(both, "SERVICE_AGREEMENT").id).toBe("WAIT_FOR_SERVICE_AGREEMENT")
+    expect(authorizationDispatchAction(both, "CASE_MANAGEMENT_PERMISSION").id).toBe("REVIEW_AUTHORIZATION_REQUEST")
+    expect(authorizationMailState(both, permission)).toBe("DRAFTED")
+  })
+
+  it("walks review, send, reconcile, failure and replacement without inheriting another message", () => {
+    expect(authorizationDispatchAction(facts([message({ lifecycle: "REVIEWED" })]), "SERVICE_AGREEMENT").id)
+      .toBe("SEND_AUTHORIZATION_REQUEST")
+    expect(authorizationDispatchAction(facts([message({
+      lifecycle: "QUEUED",
+      deliveryStatus: "ACCEPTANCE_UNKNOWN",
+    })]), "SERVICE_AGREEMENT").id).toBe("RECONCILE_EMAIL_DELIVERY")
+    expect(authorizationDispatchAction(facts([message({
+      lifecycle: "QUEUED",
+      deliveryStatus: "BOUNCED",
+    })]), "SERVICE_AGREEMENT").id).toBe("RECOVER_CUSTOMER_CONTACT")
+    const replacement = message({
+      id: "56565656-5656-4565-8565-565656565656",
+      lifecycle: "DRAFT",
+      deliveryStatus: "NONE",
+      draftedAt: "2026-06-03T12:00:00.000Z",
+    })
+    expect(authorizationDispatchAction(facts([message({
+      lifecycle: "QUEUED",
+      deliveryStatus: "FAILED",
+      draftedAt: "2026-06-01T12:00:00.000Z",
+    }), replacement]), "SERVICE_AGREEMENT").id).toBe("REVIEW_AUTHORIZATION_REQUEST")
+  })
 })

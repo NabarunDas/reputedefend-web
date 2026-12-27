@@ -10,6 +10,9 @@ import { caseDestination } from "@/lib/case-flow/destinations"
 import { isUuid, safeWebUrl } from "@/lib/records/model"
 import { PlanForm, TransitionForm, NoteForm, TaskForm, ResolveTask, SubmissionForm, ResolveSubmission, CloseForm } from "../forms"
 import { AuthorizationPanel } from "./authorization-forms"
+import { RemainingJourneyPanel } from "./remaining-journey-panel"
+import { currentManagedJourneyEnvironment } from "@/lib/dev-qa/managed-journey"
+import { remainingJourneyGate, remainingJourneyHistory } from "@/lib/dev-qa/remaining-journey"
 import { Badge } from "../../ui"
 import { CaseHeader } from "./cockpit/header"
 import { CaseJourney } from "./cockpit/journey"
@@ -146,6 +149,14 @@ export default async function CasePage({ params, searchParams }: { params: Promi
         </details>
       </section>}
       {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} businessName={c.business} /></div>}
+      {remainingJourneyGate(currentManagedJourneyEnvironment(c.reference)).allowed && (
+        <RemainingJourneyPanel
+          caseId={c.id}
+          caseRef={c.reference}
+          version={c.version}
+          events={remainingJourneyHistory(c.id, c.events)}
+        />
+      )}
       <section className="panel" id="case-tasks">
         <h3>Tasks ({openTasks.length} open)</h3>
         {!c.tasks.length && <p>No tasks recorded.</p>}

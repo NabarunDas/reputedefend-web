@@ -52,6 +52,44 @@ export function CaseEvidenceRequestDraftForm({ caseId, requests }: { caseId: str
   </form>
 }
 
+export function AuthorizationRequestDraftForm({
+  caseId,
+  actionId,
+  kind,
+}: {
+  caseId: string
+  actionId: string
+  kind: "SERVICE_AGREEMENT" | "CASE_MANAGEMENT_PERMISSION"
+}) {
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState("")
+  const commandKey = useRef<string | null>(null)
+  const noun = kind === "SERVICE_AGREEMENT" ? "service agreement" : "case-management permission"
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    commandKey.current ||= crypto.randomUUID()
+    setBusy(true)
+    setMessage("")
+    try {
+      const result = await post("draft_authorization", { caseId, actionId }, commandKey.current)
+      setMessage(result.message)
+      if (result.ok) window.location.reload()
+      else commandKey.current = null
+    } catch {
+      setMessage("We couldn’t draft that communication. Reload the page and try again.")
+      commandKey.current = null
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <form onSubmit={submit}>
+    <p className="muted">Drafts the {noun} request for this issued action. It has not been sent. This does not copy another case update.</p>
+    <button type="submit" disabled={busy}>{busy ? "Drafting…" : `Draft the ${noun} request`}</button>
+    {message && <p role="status">{message}</p>}
+  </form>
+}
+
 export function CaseUpdateDraftForm({
   caseId,
   defaults,

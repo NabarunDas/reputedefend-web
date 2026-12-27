@@ -40,14 +40,9 @@ function authorizationMessages(
   facts: CaseFlowFacts,
   action: CaseFlowCustomerActionFact,
 ): CaseFlowCommunicationFact[] {
-  const linked = facts.communications.filter(
+  return facts.communications.filter(
     row => row.templateKey === "CASE_UPDATE" && row.customerActionId === action.id,
   )
-  if (linked.length > 0) return linked
-  const unscoped = facts.communications.filter(
-    row => row.templateKey === "CASE_UPDATE" && (row.customerActionId == null || row.customerActionId === ""),
-  )
-  return unscoped
 }
 
 export function authorizationMailState(

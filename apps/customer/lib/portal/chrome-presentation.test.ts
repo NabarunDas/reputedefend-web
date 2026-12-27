@@ -32,7 +32,7 @@ describe("portal chrome presentation", () => {
     expect(recoveryWorkspaceChrome("/portal/permissions", null)).toBe(true)
     expect(recoveryWorkspaceChrome("/portal/payments", "recovery")).toBe(true)
     expect(recoveryWorkspaceChrome("/portal/payments", "telloya")).toBe(false)
-    expect(recoveryWorkspaceChrome("/portal/account", null)).toBe(true)
+    expect(recoveryWorkspaceChrome("/portal/account", null)).toBe(false)
     expect(recoveryWorkspaceChrome("/portal/messages", "guard")).toBe(false)
   })
 

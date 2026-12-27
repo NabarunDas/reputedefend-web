@@ -13,6 +13,7 @@ const documents = { label: "Documents", href: "/portal/documents" } as const
 const messages = { label: "Messages", href: "/portal/messages" } as const
 const payments = { label: "Payments", href: "/portal/payments" } as const
 const guardItem = { label: "Relaunch Guard", href: "/portal/guard" } as const
+const productsHome = { label: "My Products", href: "/portal/products" } as const
 const account = { label: "Account", href: "/portal/account" } as const
 
 const legacyMore = [messages, payments, guardItem, account] as const
@@ -41,7 +42,7 @@ export function PortalNav({ defaultOpen = false, mode = "legacy" }: { defaultOpe
   const primary = (mode === "guard"
     ? [guardItem, account]
     : mode === "account"
-      ? [account]
+      ? [productsHome, account]
       : mode === "recovery"
         ? [recoveryDashboard, cases, documents]
         : [dashboard, cases, documents]

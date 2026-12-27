@@ -68,6 +68,7 @@ function base(overrides: Partial<Parameters<typeof buildCommunicationsWorkspaceM
     selectedConversationId: null,
     selectedConversation: null,
     liveMailEnabled: false,
+    customerActions: overrides.customerActions,
     ...overrides,
   }
 }
@@ -272,5 +273,74 @@ describe("communications workspace view", () => {
     expect(screen.queryByRole("button", { name: "Record provider acceptance" })).toBeNull()
     expect(screen.getByText(/reconciliation is withheld/)).toBeTruthy()
     expect(screen.getByText(/not treated as acceptance/)).toBeTruthy()
+  })
+
+  it("does not label an unsent agreement draft as Queued", () => {
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const draft = message({
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "DRAFT",
+      deliveryStatus: "NONE",
+      recipient: "alex@example.com",
+      subject: "Please accept the service agreement",
+      bodyText: "Review and accept the agreement.",
+      contentLocked: false,
+      reviewedAt: null,
+      version: 1,
+    })
+    show(base({
+      history: {
+        status: "success", complete: true, total: 1, returned: 1, verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false,
+        communications: [draft],
+      },
+      flowCommunications: [{
+        id: draft.id, templateKey: draft.templateKey, lifecycle: draft.lifecycle,
+        deliveryStatus: draft.deliveryStatus, legacyStatus: draft.legacyStatus, draftedAt: draft.draftedAt,
+        customerActionId: actionId,
+      }],
+      customerActions: [{
+        id: actionId, kind: "AGREEMENT_ACCEPTANCE", agreementKind: "SERVICE_AGREEMENT",
+        status: "OPEN", expiresAt: "2026-07-01T12:00:00.000Z",
+      }],
+      primaryAction: action("REVIEW_AUTHORIZATION_REQUEST"),
+    }))
+    expect(screen.getAllByText("Draft — not sent").length).toBeGreaterThan(0)
+    expect(screen.getByText("Recipient: alex@example.com")).toBeTruthy()
+    expect(screen.getByText("Subject: Please accept the service agreement")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeTruthy()
+    expect(screen.queryByText("Queued")).toBeNull()
+  })
+
+  it("offers a dedicated authorization draft when the issued action has no linked email", () => {
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const unrelated = message({
+      id: OTHER,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      recipient: "ops@example.com",
+      subject: "Earlier case update",
+    })
+    show(base({
+      history: {
+        status: "success", complete: true, total: 1, returned: 1, verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false,
+        communications: [unrelated],
+      },
+      flowCommunications: [{
+        id: unrelated.id, templateKey: unrelated.templateKey, lifecycle: unrelated.lifecycle,
+        deliveryStatus: unrelated.deliveryStatus, legacyStatus: unrelated.legacyStatus, draftedAt: unrelated.draftedAt,
+        customerActionId: null,
+      }],
+      customerActions: [{
+        id: actionId, kind: "AGREEMENT_ACCEPTANCE", agreementKind: "SERVICE_AGREEMENT",
+        status: "OPEN", expiresAt: "2026-07-01T12:00:00.000Z",
+      }],
+      primaryAction: action("REVIEW_AUTHORIZATION_REQUEST"),
+    }))
+    expect(screen.getByText(/has no request email of its own/)).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Draft the service agreement request" })).toBeTruthy()
+    expect([...document.querySelectorAll(".commercial-headline")].map(node => node.textContent)).not.toContain("Queued")
   })
 })

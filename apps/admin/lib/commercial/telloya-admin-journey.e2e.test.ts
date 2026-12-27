@@ -136,7 +136,7 @@ describe("Telloya admin preview journey", () => {
     expect(migrationHead.filename).toBe("20261227140000_profilerelaunch_experience_v1.sql")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227120000_customer_portal_google_access_v1.sql", "20261227140000_profilerelaunch_experience_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227140000_profilerelaunch_experience_v1.sql"])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

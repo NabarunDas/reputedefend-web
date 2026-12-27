@@ -24,6 +24,9 @@ vi.mock("../forms", () => ({
 vi.mock("./authorization-forms", () => ({
   AuthorizationPanel: () => <section><h3>Agreements &amp; permissions</h3></section>,
 }))
+vi.mock("./remaining-journey-panel", () => ({
+  RemainingJourneyPanel: () => null,
+}))
 const redirectTo = vi.hoisted(() => vi.fn())
 const requireStaff = vi.hoisted(() => vi.fn())
 const loadIntakeMailRetryOffer = vi.hoisted(() => vi.fn(async (): Promise<{

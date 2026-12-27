@@ -9,8 +9,11 @@
 import {
   DEV_QA_MANAGED_FIXTURES,
   MANAGED_JOURNEY_REHEARSAL_STEPS,
+  SIMULATED_LABEL,
   isDesignatedManagedQaFixture,
   isPreservedMeadowCase,
+  managedJourneySimulationEnvironmentAllowed,
+  type ManagedJourneyEnvironment,
   type ManagedJourneyGate,
 } from "./managed-journey"
 
@@ -36,6 +39,21 @@ export type RemainingJourneyEvent = {
   simulated: true
 }
 
+export const REMAINING_JOURNEY_NOTE_PREFIX = `${SIMULATED_LABEL} remaining-journey`
+
+export const REMAINING_JOURNEY_STEP_LABELS: Record<RemainingJourneyStep, string> = {
+  case_preparation: "Case preparation",
+  internal_review_and_approval: "Internal review and approval",
+  simulated_submission: "Simulated submission",
+  pending_outcome: "Pending outcome",
+  successful_outcome: "Successful outcome",
+  unsuccessful_outcome: "Unsuccessful outcome",
+  success_verification: "Success verification",
+  conditional_fee_eligibility: "Conditional fee eligibility",
+  simulated_invoicing_and_payment: "Simulated invoicing and payment",
+  case_closure: "Case closure",
+}
+
 export function remainingJourneyAllowed(caseRef: string): ManagedJourneyGate {
   if (isPreservedMeadowCase(caseRef)) {
     return { allowed: false, reason: "The Meadow DEV case is preserved and cannot enter the remaining-journey harness." }
@@ -44,6 +62,12 @@ export function remainingJourneyAllowed(caseRef: string): ManagedJourneyGate {
     return { allowed: false, reason: "The remaining-journey harness is limited to designated fictional DEV fixtures." }
   }
   return { allowed: true, reason: `Isolated remaining-journey rehearsal is available on ${DEV_QA_MANAGED_FIXTURES.join(", ")}.` }
+}
+
+export function remainingJourneyGate(input: ManagedJourneyEnvironment): ManagedJourneyGate {
+  const fixture = remainingJourneyAllowed(input.caseRef)
+  if (!fixture.allowed) return fixture
+  return managedJourneySimulationEnvironmentAllowed(input)
 }
 
 export function remainingJourneyBlocksRealEffects(step: RemainingJourneyStep): string[] {
@@ -69,8 +93,9 @@ export function remainingJourneyNext(
   if (!done.has("case_preparation")) return "case_preparation"
   if (!done.has("internal_review_and_approval")) return "internal_review_and_approval"
   if (!done.has("simulated_submission")) return "simulated_submission"
-  if (!done.has("pending_outcome") || (!done.has("successful_outcome") && !done.has("unsuccessful_outcome"))) {
-    return "pending_outcome"
+  if (!done.has("pending_outcome")) return "pending_outcome"
+  if (!done.has("successful_outcome") && !done.has("unsuccessful_outcome")) {
+    return "successful_outcome"
   }
   if (done.has("unsuccessful_outcome")) return "case_closure"
   if (!done.has("success_verification")) return "success_verification"
@@ -88,8 +113,11 @@ export function remainingJourneyCanRecord(
     return { allowed: false, reason: "The isolated remaining journey is already complete on this fixture." }
   }
   if (step === "successful_outcome" || step === "unsuccessful_outcome") {
-    if (next !== "pending_outcome" && next !== step) {
-      return { allowed: false, reason: "An outcome can be recorded only after the simulated submission is pending." }
+    if (!recorded.some(event => event.step === "pending_outcome")) {
+      return { allowed: false, reason: "An outcome can be recorded only after the pending stage has been recorded." }
+    }
+    if (recorded.some(event => event.step === "successful_outcome" || event.step === "unsuccessful_outcome")) {
+      return { allowed: false, reason: "An outcome is already recorded on this isolated walk." }
     }
     return { allowed: true, reason: "This isolated outcome does not write a live Google decision." }
   }
@@ -106,4 +134,57 @@ export function remainingJourneyCoversCatalogue(): boolean {
     && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("success_fee_eligibility")
     && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("test_only_invoice_lifecycle")
     && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("case_closure")
+}
+
+const STEP_PATTERN = new RegExp(`^${REMAINING_JOURNEY_NOTE_PREFIX.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\| step=(${REMAINING_JOURNEY_STEPS.join("|")}) \\| `)
+
+export function remainingJourneyNote(step: RemainingJourneyStep, note: string): string {
+  const trimmed = note.trim() || "Isolated remaining-journey rehearsal."
+  return `${REMAINING_JOURNEY_NOTE_PREFIX} | step=${step} | ${trimmed} This does not submit to Google, activate a service, or create a collectible payment.`
+}
+
+export function remainingJourneyEventsFromNotes(
+  events: ReadonlyArray<{ note: string; createdAt: string }>,
+): RemainingJourneyEvent[] {
+  const recorded: RemainingJourneyEvent[] = []
+  for (const event of events) {
+    const match = event.note.match(STEP_PATTERN)
+    if (!match) continue
+    recorded.push({
+      step: match[1] as RemainingJourneyStep,
+      at: event.createdAt,
+      note: event.note,
+      simulated: true,
+    })
+  }
+  return recorded
+}
+
+const remainingJourneyByCase = new Map<string, RemainingJourneyEvent[]>()
+
+export function remainingJourneyRecordedForCase(caseId: string): RemainingJourneyEvent[] {
+  return remainingJourneyByCase.get(caseId) ?? []
+}
+
+export function rememberRemainingJourneyEvent(
+  caseId: string,
+  event: RemainingJourneyEvent,
+  prior: readonly RemainingJourneyEvent[] = remainingJourneyRecordedForCase(caseId),
+): RemainingJourneyEvent[] {
+  const next = [...prior, event]
+  remainingJourneyByCase.set(caseId, next)
+  return next
+}
+
+export function remainingJourneyHistory(
+  caseId: string,
+  notes: ReadonlyArray<{ note: string; createdAt: string }>,
+): RemainingJourneyEvent[] {
+  const fromNotes = remainingJourneyEventsFromNotes(notes)
+  if (fromNotes.length > 0) return fromNotes
+  return remainingJourneyRecordedForCase(caseId)
+}
+
+export function resetRemainingJourneyRecordings(): void {
+  remainingJourneyByCase.clear()
 }

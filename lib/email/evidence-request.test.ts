@@ -29,6 +29,13 @@ describe("evidence request email", () => {
     expect(evidenceDocumentItems("Shop licence — The notice Google sent about the suspension.")).toEqual([
       "Shop licence — The notice Google sent about the suspension.",
     ])
+    const described = composeEvidenceRequestEmail({
+      caseRef: "PR-1042",
+      documents: ["Shop licence — The notice Google sent about the suspension."],
+      uploadUrl: upload,
+    })
+    expect(described?.html).toContain("The notice Google sent about the suspension.")
+    expect(described?.text).toContain("The notice Google sent about the suspension.")
 
     const one = composeEvidenceRequestEmail({ caseRef: "PR-1042", documents: ["Shop licence"], uploadUrl: upload })
     const several = composeEvidenceRequestEmail({

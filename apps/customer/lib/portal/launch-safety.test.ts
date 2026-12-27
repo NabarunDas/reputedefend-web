@@ -41,6 +41,7 @@ function allowedPortalHref(href: string) {
     /^\/portal\/guard\/\$\{[^}]+\}$/,
     /^\/portal\/guard\/document\?selector=\$\{[^}]+\}$/,
     /^\/portal\/messages$/,
+    /^\/portal\/messages\?product=telloya$/,
     /^\/portal\/messages\?before=\$\{[^}]+\}\&selector=\$\{[^}]+\}$/,
     /^\/portal\/messages\/\$\{[^}]+\}$/,
     /^\/portal\/messages#\$\{[^}]+\}$/,

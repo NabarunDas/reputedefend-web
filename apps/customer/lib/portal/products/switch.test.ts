@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { presentProducts } from "./present"
-import { currentProductKey, productSwitchChoices } from "./switch"
+import { currentProductKey, productDashboardHref, productSwitchChoices } from "./switch"
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -96,6 +96,10 @@ describe("product switch choices", () => {
   })
 
   it("names the current workspace without treating Account as a product", () => {
+    expect(productDashboardHref("recovery")).toBe("/portal/recovery")
+    expect(productDashboardHref("telloya")).toBe("/portal/telloya")
+    expect(productDashboardHref("guard")).toBe("/portal/guard")
+    expect(productDashboardHref(null)).toBe("/portal")
     expect(currentProductKey("/portal/recovery")).toBe("recovery")
     expect(currentProductKey("/portal/cases/PR-26-ABCDEF/documents")).toBe("recovery")
     expect(currentProductKey("/portal/payments")).toBeNull()

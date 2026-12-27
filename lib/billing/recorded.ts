@@ -207,6 +207,7 @@ export function quotationDocument(input: {
       { label: "Valid until", value: input.validUntil ? billingDateTimeLabel(input.validUntil) : "" },
     ],
     testLane: input.testLane,
+    paymentModel: input.paymentModel,
   })
 }
 

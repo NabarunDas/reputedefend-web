@@ -171,6 +171,7 @@ const upgradedFiles = [
   "20261226200000_managed_quote_offer_email_snapshot_v1.sql",
   "20261226220000_authorization_request_draft_v1.sql",
   "20261226230000_pack_draft_activation_gate_v1.sql",
+  "20261227120000_customer_portal_google_access_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()
@@ -547,7 +548,7 @@ describe("service projection ownership", () => {
 
 describe("Google Manager access projection", () => {
   it("aligns managed notice snapshot copy with the customer email wording", () => {
-    const sql = migrationSql(migrationHead.filename)
+    const sql = migrationSql("20261227120000_customer_portal_google_access_v1.sql")
     expect(sql).toContain("chosen_label := 'Managed Review';")
     expect(sql).not.toContain("Managed Review Protection")
     expect(sql).toContain("It is the contracted success fee, payable within 14 days from the signed-in Customer Portal.")

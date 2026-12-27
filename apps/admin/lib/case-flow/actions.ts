@@ -225,7 +225,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "ADMIN_ACTION",
     owner: "ADMIN",
     state: "BLOCKED",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Check the commercial position for this case",
     description:
       "The quote list this view reads is capped, so this case's quote may not have been in it. Open this case's Commercial and money workspace and confirm before raising anything new.",
@@ -324,7 +324,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "JOURNEY",
     owner: "ADMIN",
     state: "ACTION_REQUIRED",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Create the quote",
     description: "The service track is chosen and there is no quote this case can proceed on.",
   },
@@ -332,7 +332,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "JOURNEY",
     owner: "ADMIN",
     state: "BLOCKED",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Finish the quote configuration",
     description:
       "The draft quote cannot be offered as it stands. Tax treatment has to be confirmed on the quote before it can go to the customer.",
@@ -341,7 +341,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "JOURNEY",
     owner: "ADMIN",
     state: "ACTION_REQUIRED",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Offer the quote",
     description: "The draft quote has a tax record. Offering it still depends on the purchasing establishment and the country and tax eligibility checks. A saved draft is not clearance to offer.",
   },
@@ -367,7 +367,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "JOURNEY",
     owner: "ADMIN",
     state: "ACTION_REQUIRED",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Send the quote for acceptance",
     description:
       "The quote has been offered but the customer has no way to accept it yet. Issue the acceptance link.",
@@ -376,7 +376,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "JOURNEY",
     owner: "CUSTOMER",
     state: "WAITING",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Waiting for the customer to accept the quote",
     description: "The acceptance link is open and the customer has not accepted or declined it.",
   },
@@ -384,7 +384,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     band: "JOURNEY",
     owner: "ADMIN",
     state: "ACTION_REQUIRED",
-    surface: "COMMERCIAL",
+    surface: "CASE_COMMERCIAL",
     label: "Pick up the declined quote",
     description:
       "The customer declined the quote. Decide whether to re-quote on different terms or close the case.",
@@ -395,7 +395,26 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     state: "ACTION_REQUIRED",
     surface: "CASE",
     label: "Issue the service agreement",
-    description: "Send the service agreement for the customer to accept.",
+    description:
+      "Create the service agreement the customer will accept. Drafting it does not email the customer; review and send is a separate step.",
+  },
+  REVIEW_AUTHORIZATION_REQUEST: {
+    band: "JOURNEY",
+    owner: "ADMIN",
+    state: "ACTION_REQUIRED",
+    surface: "CASE_COMMUNICATIONS",
+    label: "Review the agreement or permission email",
+    description:
+      "The customer action exists, but the request email has not been reviewed. The customer has not been contacted yet.",
+  },
+  SEND_AUTHORIZATION_REQUEST: {
+    band: "JOURNEY",
+    owner: "ADMIN",
+    state: "ACTION_REQUIRED",
+    surface: "CASE_COMMUNICATIONS",
+    label: "Send the agreement or permission email",
+    description:
+      "The request has been reviewed and is ready to queue. Sending it is what contacts the customer.",
   },
   WAIT_FOR_SERVICE_AGREEMENT: {
     band: "JOURNEY",
@@ -404,7 +423,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     surface: "CASE",
     label: "Waiting for the service agreement",
     description:
-      "The agreement has been issued and the customer has not accepted it. Nothing further is asked of them until this comes back.",
+      "The agreement request was delivered and the customer has not accepted it. Nothing further is asked of them until this comes back.",
   },
   ISSUE_CASE_PERMISSION: {
     band: "JOURNEY",
@@ -413,7 +432,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     surface: "CASE",
     label: "Issue the case-management permission",
     description:
-      "Send the permission that lets ProfileRelaunch act on this case. It is specific to this case and separate from the service agreement.",
+      "Create the permission that lets ProfileRelaunch act on this case. Drafting it does not email the customer; review and send is a separate step.",
   },
   WAIT_FOR_CASE_PERMISSION: {
     band: "JOURNEY",
@@ -422,7 +441,7 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     surface: "CASE",
     label: "Waiting for the case-management permission",
     description:
-      "The permission has been issued and the customer has not accepted it. Nothing further is asked of them until this comes back.",
+      "The permission request was delivered and the customer has not accepted it. Nothing further is asked of them until this comes back.",
   },
   VERIFY_MANAGER_ACCESS: {
     band: "JOURNEY",

@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261227120000_customer_portal_google_access_v1.sql")
-    expect(migrationHead.version).toBe("20261227120000")
+    expect(migrationHead.filename).toBe("20261227140000_profilerelaunch_experience_v1.sql")
+    expect(migrationHead.version).toBe("20261227140000")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -379,7 +379,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227120000_customer_portal_google_access_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227120000_customer_portal_google_access_v1.sql", "20261227140000_profilerelaunch_experience_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -694,8 +694,8 @@ describe("the migration chain manifest", () => {
       probe: "public.admin_prepared_pack_command_v1",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "customer portal Google access",
-      probe: "public.customer_portal_case_service_v1",
+      category: "ProfileRelaunch experience",
+      probe: "admin_private.quote_offer_snapshot_reason_v1",
     })
     expect(findMigration("20261226220000_authorization_request_draft_v1.sql")?.verification).toEqual({
       category: "authorization request draft",

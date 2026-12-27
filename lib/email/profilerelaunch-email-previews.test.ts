@@ -327,8 +327,8 @@ describe("ProfileRelaunch customer email previews", () => {
         expect(sample.html).not.toContain("?t=")
       }
       if (sample.slug.startsWith("quotation-managed")) {
-        expect(sample.text).toContain("Pay today: £0.00")
-        expect(sample.text).toContain("Success fee:")
+        expect(sample.text).toContain("Payable today: £0.00")
+        expect(sample.text).toContain("Conditional success fee:")
         expect(sample.text).toContain("Evidence assessment.")
         expect(sample.html).toContain("Review your quotation")
         expect(sample.text).not.toContain("Thank you for contacting")

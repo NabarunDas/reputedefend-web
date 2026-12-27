@@ -57,7 +57,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual(["20261227120000"])
+    expect(pending.map(entry => entry.version)).toEqual(["20261227120000", "20261227140000"])
     expect(healthyRemote.at(-1)).toEqual({
       version: "20261226230000",
       name: "pack_draft_activation_gate_v1",

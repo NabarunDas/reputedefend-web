@@ -4,9 +4,10 @@
  * Current verified state (2026-12-26): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 194 repository
  * migration versions are applied there through 20261226230000.
- * The repository chain has 195 versions. pendingMigrations() contains
- * 20261227120000_customer_portal_google_access_v1.sql. Do not apply it
- * without owner approval. Do not apply it to Production.
+ * The repository chain has 196 versions. pendingMigrations() contains
+ * 20261227120000_customer_portal_google_access_v1.sql and
+ * 20261227140000_profilerelaunch_experience_v1.sql. Do not apply them
+ * without owner approval. Do not apply them to Production.
  * 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
  * Hosted ledger count is 195 because of a
@@ -3168,6 +3169,25 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_case_service_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. CREATE OR REPLACE of quote_offer_snapshot_reason_v1 so
+    // concise Managed SUCCESS_FEE emails validate Payable today / Conditional
+    // success fee. Also projects intake/screening flags and communication
+    // customerActionId on admin_case_flow_facts_v1. No Meadow or production
+    // data changes.
+    version: "20261227140000",
+    filename: "20261227140000_profilerelaunch_experience_v1.sql",
+    step: "ProfileRelaunch experience",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "ProfileRelaunch experience",
+      probe: "admin_private.quote_offer_snapshot_reason_v1",
+    },
+  },
 ]
 
 /**
@@ -3180,10 +3200,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-26): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 195 entries, latest applied version
- * `20261226230000`. Repository chain 195 versions, latest source
- * `20261227120000`. pendingMigrations() contains
- * `20261227120000_customer_portal_google_access_v1.sql`. Do not apply it
- * without owner approval. Do not apply it to Production. 20261226220000 and
+ * `20261226230000`. Repository chain 196 versions, latest source
+ * `20261227140000`. pendingMigrations() contains
+ * `20261227120000_customer_portal_google_access_v1.sql` and
+ * `20261227140000_profilerelaunch_experience_v1.sql`. Do not apply them
+ * without owner approval. Do not apply them to Production. 20261226220000 and
  * 20261226230000 are recorded as applied to hosted canonical DEV. Do not
  * replay them. Do not apply them to Production.
  * Do not replay 20261226200000. Do not apply 20261226200000 to Production.

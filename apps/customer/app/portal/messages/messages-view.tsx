@@ -24,7 +24,7 @@ function MessageText({ text }: { text: string }) {
   return (
     <>
       {parts.map((part, index) => part.type === "link"
-        ? <a key={index} href={part.href}>{part.href}</a>
+        ? <a key={index} className="portal-button" href={part.href}>{part.label}</a>
         : <span key={index}>{part.value}</span>)}
     </>
   )

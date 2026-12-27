@@ -7,7 +7,7 @@ export function DocumentsUnavailable() {
     <div className="documents-page">
       <StatePanel
         title="We couldn't load your documents"
-        actions={<a className="portal-button secondary" href="/portal">Back to your dashboard</a>}
+        actions={<a className="portal-button secondary" href="/portal/recovery">Back to your dashboard</a>}
       >
         <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
       </StatePanel>

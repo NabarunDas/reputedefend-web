@@ -129,4 +129,42 @@ describe("rendered customer quotation", () => {
     expect(printCss).toContain("break-after: avoid")
     expect(document.querySelector(".quotation-price")?.textContent).toBe("£99.00")
   })
+
+  it("shows Payable today and a conditional success fee on a Managed Review quotation", () => {
+    const template = standardScopeExclusions("MANAGED_REVIEW")
+    if (!template) throw new Error("missing Managed Review wording")
+    render(
+      <CustomerQuotation
+        businessName="North Harbour Clinic"
+        caseReference="RV-26-QATEST"
+        quoteReference="QT-26-DXPSLB"
+        serviceCode="MANAGED_REVIEW"
+        serviceName="Managed Review"
+        paymentModel="SUCCESS_FEE"
+        scope={template.scope}
+        exclusions={template.exclusions}
+        successDefinition={preservedSuccessDefinition.MANAGED_REVIEW}
+        paymentTiming={preservedPaymentTiming.SUCCESS_FEE}
+        termsReference={`The service terms sent with this quote apply. Agreement PS-2026-10-14.2 SHA-256 ${hash}.`}
+        standardAmountMinor={14900}
+        discountAmountMinor={0}
+        taxBehaviour="NOT_APPLICABLE"
+        taxAmountMinor={0}
+        totalAmountMinor={14900}
+        currency="GBP"
+        validUntilLabel="1 November 2026"
+        validUntilIso="2026-11-01T12:00:00.000Z"
+        sectionHeading="h3"
+      />,
+    )
+    expect(screen.getByText("Managed Review — quotation summary")).toBeTruthy()
+    expect(screen.getByText("Payable today")).toBeTruthy()
+    expect(screen.getByText("£0.00")).toBeTruthy()
+    expect(screen.getByText("Conditional success fee")).toBeTruthy()
+    expect(screen.getByText("£149.00")).toBeTruthy()
+    expect(screen.getByText("Payable only following the verified successful outcome defined in your agreement.")).toBeTruthy()
+    expect(document.querySelector(".quotation-price")).toBeNull()
+    expect(document.body.textContent).not.toContain("Amount due")
+    expect(document.body.textContent).not.toContain("Quoted amount")
+  })
 })

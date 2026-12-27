@@ -290,6 +290,24 @@ describe("commercial workspace model", () => {
     expect(model.summary.find(row => row.label === "Quoted amount")?.value).toBe("£99.00 GBP")
   })
 
+  it("shows Payable today and a conditional success fee on a Managed quotation", () => {
+    const model = modelFor({
+      commercial: { complete: true, quotes: [quoteFact()] },
+    }, {
+      quote: detail({}, {
+        serviceCode: "MANAGED_REVIEW",
+        serviceName: "Managed Review",
+        paymentModel: "SUCCESS_FEE",
+        standardAmountMinor: 14900,
+        quotedSubtotalMinor: 14900,
+        totalAmountMinor: 14900,
+      }),
+    })
+    expect(model.summary.find(row => row.label === "Payable today")?.value).toBe("£0.00")
+    expect(model.summary.find(row => row.label === "Conditional success fee")?.value).toBe("£149.00 GBP")
+    expect(model.summary.find(row => row.label === "Quoted amount")).toBeUndefined()
+  })
+
   it("shows an offered quote with a live acceptance link as waiting", () => {
     const model = modelFor({
       commercial: { complete: true, quotes: [quoteFact({ status: "OFFERED", actionStatus: "OPEN", actionExpiresAt: FUTURE })] },

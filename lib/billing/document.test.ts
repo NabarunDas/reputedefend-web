@@ -248,6 +248,37 @@ describe("shared billing documents", () => {
     expect(text).toContain("Quotation details")
   })
 
+  it("shows Payable today and a conditional success fee on Managed quotations", () => {
+    const document = quotationDocument({
+      reference: "QT-26-DXPSLB",
+      issuedOn: issued,
+      serviceName: "Managed Review",
+      currency: "GBP",
+      taxBehaviour: "NOT_APPLICABLE",
+      taxAmountMinor: 0,
+      totalMinor: 14900,
+      standardAmountMinor: 14900,
+      discountAmountMinor: 0,
+      quotedSubtotalMinor: 14900,
+      billTo: billTo(),
+      caseReference: "RV-26-QATEST",
+      validUntil: "2026-11-26T00:00:00.000Z",
+      paymentModel: "SUCCESS_FEE",
+    })
+    const text = pdfText(document)
+    expect(document.totals.map(row => `${row.label} ${row.value}`)).toEqual(expect.arrayContaining([
+      "Payable today £0.00",
+      "Conditional success fee £149.00",
+    ]))
+    expect(text).toContain("Payable today")
+    expect(text).toContain("Conditional success fee")
+    expect(text).toContain("£0.00")
+    expect(text).toContain("£149.00")
+    expect(text).not.toContain("Amount due")
+    expect(text).not.toContain("Outstanding")
+    expect(text).toContain("Payable only following the verified successful outcome defined in your agreement.")
+  })
+
   it("prints the same financial lines the screen is given", () => {
     const document = paid("Guided Relaunch", 9900, "RC-26-NSV9PP", { paymentModel: "UPFRONT" })!
     const text = pdfText(document)

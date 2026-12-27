@@ -144,7 +144,7 @@ export function PortalHome({
             <dd>{countLabel(attentionCases)}</dd>
           </div>
           <div className="telloya-metric">
-            <dt>Amount due today</dt>
+            <dt>{due.due ? "Amount due today" : "Payable today"}</dt>
             <dd className={due.due ? undefined : "recovery-amount-zero"}>{due.amount}</dd>
           </div>
           <div className="telloya-metric">

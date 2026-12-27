@@ -451,7 +451,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
       <h1>Managed payment</h1>
       <p>{paymentDetails?.orderRef ? `${paymentDetails.orderRef} · ` : ""}{session.caseReference} · {session.businessName}</p>
       {paymentDetails ? <p>Agreed success fee {formatGbp(paymentDetails.amountMinor)} {paymentDetails.currency}.</p> : null}
-      <p>Pay today £0.00. The Managed success fee is invoiced only after {verifiedSuccessPhrase(paymentDetails?.serviceCode)}. No automatic card charge. Google makes the final platform decision.</p>
+      <p>Payable today £0.00. The Managed success fee is invoiced only after {verifiedSuccessPhrase(paymentDetails?.serviceCode)}. No automatic card charge. Google makes the final platform decision.</p>
       <p role="status">{message}</p>
     </section></ActionFrame>
   }

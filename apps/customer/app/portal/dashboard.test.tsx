@@ -43,7 +43,7 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("heading", { level: 2, name: "No active cases" })).toBeTruthy()
     expect(screen.getByText("When you start a ProfileRelaunch case, it will appear here.")).toBeTruthy()
     const terms = screen.getAllByRole("term").map(item => item.textContent)
-    expect(terms).toEqual(["Active cases", "Action required", "Amount due today", "Completed cases"])
+    expect(terms).toEqual(["Active cases", "Action required", "Payable today", "Completed cases"])
     expect(screen.getAllByRole("definition").map(item => item.textContent)).toEqual(["0", "0", "£0.00", "0"])
     expect(screen.queryByRole("link", { name: "View all cases" })).toBeNull()
     expect(document.body.textContent).not.toMatch(/revenue|success rate/)

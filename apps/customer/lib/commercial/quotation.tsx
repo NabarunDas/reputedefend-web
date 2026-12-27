@@ -1,6 +1,13 @@
 "use client"
 
 import { presentCustomerQuotation, type CustomerQuotationInput } from "../../../../lib/commercial/quotation-presentation"
+import {
+  CONDITIONAL_SUCCESS_FEE_LABEL,
+  PAYABLE_TODAY_LABEL,
+  PAYABLE_TODAY_ZERO,
+  SUCCESS_FEE_WHEN_DUE,
+  managedQuotationSummaryTitle,
+} from "../../../../lib/commercial/success-fee-display"
 import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 
 type SectionHeading = "h2" | "h3"
@@ -33,9 +40,19 @@ export function CustomerQuotation({
     <div className="quotation">
       {managed ? (
         <div className="quotation-commercial">
-          <p className="quotation-price recovery-amount-zero">Amount due today £0.00</p>
-          <p>Success fee {quotation.total}, payable only after {verifiedSuccessPhrase(input.serviceCode)}.</p>
-          <p>No automatic card charge. Google makes the final platform decision.</p>
+          <p className="quotation-kicker">{managedQuotationSummaryTitle(input.serviceName)}</p>
+          <dl className="quotation-facts quotation-success-fee">
+            <div>
+              <dt>{PAYABLE_TODAY_LABEL}</dt>
+              <dd className="recovery-amount-zero">{PAYABLE_TODAY_ZERO}</dd>
+            </div>
+            <div>
+              <dt>{CONDITIONAL_SUCCESS_FEE_LABEL}</dt>
+              <dd>{quotation.total}</dd>
+            </div>
+          </dl>
+          <p>{SUCCESS_FEE_WHEN_DUE}</p>
+          <p>Payable only after {verifiedSuccessPhrase(input.serviceCode)}. No automatic card charge. Google makes the final platform decision.</p>
         </div>
       ) : null}
       <div className="quotation-summary">
@@ -55,7 +72,7 @@ export function CustomerQuotation({
             ))}
           </dl>
         ) : null}
-        <p className="quotation-price">{quotation.total}</p>
+        {managed ? null : <p className="quotation-price">{quotation.total}</p>}
         <p>{quotation.taxNote}</p>
         {!managed && quotation.paymentBasis ? <p className="quotation-note">Payment basis: {quotation.paymentBasis}</p> : null}
         <HeadingTag>What ProfileRelaunch will do</HeadingTag>

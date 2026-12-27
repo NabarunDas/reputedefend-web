@@ -181,13 +181,24 @@ function asFact(row: CaseCommunicationRow): CaseFlowCommunicationFact {
  * that says it was superseded, are not a current message.
  */
 function currentEvidenceMessage(rows: CaseCommunicationRow[]): { row: CaseCommunicationRow | null; ambiguous: boolean; superseded: boolean } {
-  const relevant = rows.filter(row => row.templateKey === "EVIDENCE_REQUEST")
+  return currentTemplateMessage(rows, "EVIDENCE_REQUEST")
+}
+
+function currentTemplateMessage(
+  rows: CaseCommunicationRow[],
+  templateKey: string,
+): { row: CaseCommunicationRow | null; ambiguous: boolean; superseded: boolean } {
+  const relevant = rows.filter(row => row.templateKey === templateKey)
   if (relevant.length === 0) return { row: null, ambiguous: false, superseded: false }
   const newest = relevant.reduce((latest, row) => (row.draftedAt > latest.draftedAt ? row : latest))
   const tied = relevant.filter(row => row.draftedAt === newest.draftedAt)
   if (tied.length > 1) return { row: null, ambiguous: true, superseded: false }
   if (newest.supersededBy) return { row: null, ambiguous: false, superseded: true }
   return { row: newest, ambiguous: false, superseded: false }
+}
+
+function authorizationPrimary(action: CaseNextAction | null): boolean {
+  return action?.id === "REVIEW_AUTHORIZATION_REQUEST" || action?.id === "SEND_AUTHORIZATION_REQUEST"
 }
 
 function card(row: CaseCommunicationRow, role: CommunicationCard["role"]): CommunicationCard {
@@ -247,18 +258,25 @@ export function buildCommunicationsWorkspaceModel(input: {
     notices.push("Communication records disagree: a delivery event does not match the recorded delivery state.")
   }
 
+  const authorizationWork = authorizationPrimary(input.primaryAction)
   const current = historyMissing || historyIncomplete || foreignCommunication || eventConflict
     ? { row: null, ambiguous: false, superseded: false }
-    : currentEvidenceMessage(ownRows)
+    : authorizationWork
+      ? currentTemplateMessage(ownRows, "CASE_UPDATE")
+      : currentEvidenceMessage(ownRows)
   if (current.ambiguous) {
-    notices.push("Communication records disagree: more than one evidence-request message claims to be the current one.")
+    notices.push(authorizationWork
+      ? "Communication records disagree: more than one agreement or permission message claims to be the current one."
+      : "Communication records disagree: more than one evidence-request message claims to be the current one.")
   }
   if (current.superseded) {
-    notices.push("Communication records disagree: the newest evidence-request message says it was superseded, and the replacement is not the current row.")
+    notices.push(authorizationWork
+      ? "Communication records disagree: the newest agreement or permission message says it was superseded, and the replacement is not the current row."
+      : "Communication records disagree: the newest evidence-request message says it was superseded, and the replacement is not the current row.")
   }
   const loadedContact = current.row ? evidenceContactState([asFact(current.row)]) : null
-  const contactDisagrees = !!current.row && loadedContact !== contact
-  if (!historyMissing && !historyIncomplete && !foreignCommunication && !eventConflict && !current.ambiguous && !current.superseded) {
+  const contactDisagrees = !authorizationWork && !!current.row && loadedContact !== contact
+  if (!authorizationWork && !historyMissing && !historyIncomplete && !foreignCommunication && !eventConflict && !current.ambiguous && !current.superseded) {
     if (contact !== "NOT_PREPARED" && !current.row) {
       notices.push("Communication records disagree: CaseFlow has an evidence-request message that this case history does not contain.")
     } else if (contactDisagrees) {
@@ -292,13 +310,16 @@ export function buildCommunicationsWorkspaceModel(input: {
     notices.push("CaseFlow asked for an evidence-request message, but this case has no open evidence request to attach it to.")
   }
 
-  const reviewEvidenceRequest = !rowActionsBlocked && journey(input.primaryAction, "REVIEW_EVIDENCE_REQUEST_MESSAGE") && current.row?.lifecycle === "DRAFT"
+  const reviewEvidenceRequest = !rowActionsBlocked
+    && current.row?.lifecycle === "DRAFT"
+    && (journey(input.primaryAction, "REVIEW_EVIDENCE_REQUEST_MESSAGE") || journey(input.primaryAction, "REVIEW_AUTHORIZATION_REQUEST"))
   const queueEvidenceRequest = !rowActionsBlocked
-    && journey(input.primaryAction, "SEND_EVIDENCE_REQUEST")
     && input.liveMailEnabled
     && current.row?.lifecycle === "REVIEWED"
     && current.row.deliveryStatus !== "SUPPRESSED"
-  const sendBlocked = input.primaryAction?.id === "SEND_EVIDENCE_REQUEST" && input.primaryAction.state === "BLOCKED"
+    && (journey(input.primaryAction, "SEND_EVIDENCE_REQUEST") || journey(input.primaryAction, "SEND_AUTHORIZATION_REQUEST"))
+  const sendBlocked = (input.primaryAction?.id === "SEND_EVIDENCE_REQUEST" || input.primaryAction?.id === "SEND_AUTHORIZATION_REQUEST")
+    && input.primaryAction.state === "BLOCKED"
   const reconcileAcceptance = !rowActionsBlocked
     && journey(input.primaryAction, "RECONCILE_EMAIL_DELIVERY")
     && current.row?.deliveryStatus === "ACCEPTANCE_UNKNOWN"
@@ -399,13 +420,22 @@ export function buildCommunicationsWorkspaceModel(input: {
     && caseFlowFailedDelivery.has(current.row.deliveryStatus as DeliveryStatus)
     && !!selectedCaseConversation
 
+  const authorizationSituation = authorizationWork && current.row
+    ? current.row.lifecycle === "DRAFT"
+      ? "Draft waiting for review"
+      : current.row.lifecycle === "REVIEWED"
+        ? "Reviewed and ready to queue"
+        : situationLabels[contact]
+    : authorizationWork
+      ? "The agreement or permission exists, but the request email has not been drafted."
+      : null
   const situation = historyMissing
     ? "The communication history could not be loaded."
     : historyIncomplete
       ? "The communication history is incomplete."
       : disagree
         ? "The communication records disagree."
-        : situationLabels[contact]
+        : authorizationSituation ?? situationLabels[contact]
   const situationNote = contact === "PROVIDER_ACCEPTED" && !historyMissing && !historyIncomplete && !disagree
     ? "Accepted by the email provider is not delivery, and the customer has not been contacted."
     : contact === "DELIVERED" && !historyMissing && !historyIncomplete && !disagree

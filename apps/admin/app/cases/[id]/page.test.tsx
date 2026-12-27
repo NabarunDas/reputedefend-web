@@ -88,7 +88,7 @@ describe("the case cockpit, across the states operators see", () => {
     ["evidenceWaitingForCustomer", "Waiting for the customer to upload evidence"],
     ["evidenceScanProblem", "Refresh the evidence security check"],
     ["serviceNeedsQuote", "Create the quote"],
-    ["managedWaitingForAgreement", "Waiting for the service agreement"],
+    ["managedWaitingForAgreement", "Review the agreement or permission email"],
     ["managedPermissionInReview", "Re-establish an invalidated permission"],
     ["guidedWaitingForPayment", "Waiting for the upfront payment"],
     ["preparationApprovePack", "Approve the completed pack"],

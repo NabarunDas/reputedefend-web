@@ -116,7 +116,7 @@ export function CommunicationsWorkspace({ caseDetail, model }: { caseDetail: Cas
       <h2 id="outbound-heading">Outbound communications</h2>
       {model.communications.length === 0
         ? <p className="muted">{model.notices.some(notice => /could not be loaded|incomplete|disagree/i.test(notice)) ? "No outbound rows are shown from this read." : "No outbound communications are recorded for this case."}</p>
-        : model.communications.map(row => <article key={row.id}>
+        : model.communications.map(row => <article key={row.id} id={`communication-${row.id}`}>
           <h3>{row.purpose}{row.subject ? ` — ${row.subject}` : ""}</h3>
           <p className="commercial-headline">{deliveryHeadline(row.lifecycle, row.delivery)}</p>
           <p><Badge>{roleLabel(row.role)}</Badge> <Badge>{row.lifecycle}</Badge> <Badge tone={row.delivery.startsWith("Delivered") ? "success" : row.delivery.startsWith("Accepted") ? "warning" : /failed|bounce|complained|suppressed/i.test(row.delivery) ? "danger" : "neutral"}>{row.delivery}</Badge></p>

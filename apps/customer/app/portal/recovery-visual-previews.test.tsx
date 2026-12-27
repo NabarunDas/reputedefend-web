@@ -149,7 +149,7 @@ describe("Recovery visual previews", () => {
     )
     expect(serviceSetup).toContain("We&#x27;re setting up your service")
     expect(serviceSetup).not.toContain("We&#x27;re working on your case")
-    expect(serviceSetup).toContain("Amount due today")
+    expect(serviceSetup).toContain("Payable today")
     expect(serviceSetup).toContain("Completed cases")
     expect(serviceSetup).toContain("View case RV-26-QATEST")
     expect(serviceSetup).not.toContain("Your cases")

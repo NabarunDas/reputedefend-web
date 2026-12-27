@@ -21,7 +21,7 @@ export function CaseClient({ data }: { data: CustomerCasePack }) {
       : pack
         ? "You are here to view or download the published pack. Sending it to Google is a separate step."
         : "You are here to view the documents for this case."}</p>
-    <p><a href={`/portal/cases/${data.caseReference}`}>Open this case in your portal</a> · <a href="/portal">Dashboard</a></p>
+    <p><a href={`/portal/cases/${data.caseReference}`}>Open this case in your portal</a> · <a href="/portal/recovery">Dashboard</a></p>
     {!pack && data.kind !== "COMMUNICATION_ACCESS" && <p>No case documents are currently published.</p>}
     {pack && <>
       <p>Published pack #{pack.packNumber}</p>

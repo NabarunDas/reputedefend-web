@@ -58,14 +58,15 @@ afterEach(() => {
 })
 
 describe("shared portal product context", () => {
-  it("keeps a direct shared URL on the neutral account shell", () => {
+  it("uses Recovery chrome on a shared URL without a product", () => {
     nav.pathname = "/portal/messages"
     nav.search = ""
     renderChrome(decision({ pathname: "/portal/messages" }), <p>Messages</p>)
-    expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Call history" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Setup Centre" })).toBeNull()
-    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
-    expect(document.querySelector(".telloya-sidebar")).toBeNull()
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=recovery")
+    expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
+    expect(document.querySelector(".portal-bar")).toBeNull()
     expect(phase).not.toHaveBeenCalled()
   })
 
@@ -97,7 +98,7 @@ describe("shared portal product context", () => {
     expect(phase).not.toHaveBeenCalled()
   })
 
-  it("keeps the neutral account shell when Telloya was requested and is not entitled", () => {
+  it("does not keep Telloya chrome when Telloya was requested and is not entitled", () => {
     nav.pathname = "/portal/messages"
     nav.search = "product=telloya"
     renderChrome(decision({
@@ -107,9 +108,9 @@ describe("shared portal product context", () => {
       resolved: true,
     }), <p>Messages</p>)
     expect(screen.queryByRole("link", { name: "Call history" })).toBeNull()
-    expect(document.querySelector(".telloya-sidebar")).toBeNull()
-    expect(document.querySelector(".portal-bar")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
+    expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
+    expect(document.querySelector(".portal-bar")).toBeNull()
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=recovery")
     expect(phase).not.toHaveBeenCalled()
   })
 
@@ -118,7 +119,7 @@ describe("shared portal product context", () => {
     nav.search = "product=nope"
     renderChrome(decision({ pathname: "/portal/payments" }), <p>Billing</p>)
     expect(screen.queryByRole("link", { name: "Call history" })).toBeNull()
-    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=recovery")
   })
 
   it("keeps Recovery navigation when the shared route names Recovery", () => {
@@ -261,9 +262,9 @@ describe("shared portal product context", () => {
         <PortalChrome hub decision={telloya}><p>Messages</p></PortalChrome>
       </PortalChromeProvider>,
     )
-    expect(document.querySelector(".telloya-sidebar")).toBeNull()
-    expect(document.querySelector(".portal-bar")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account")
+    expect(document.querySelector(".telloya-sidebar")).toBeTruthy()
+    expect(document.querySelector(".portal-bar")).toBeNull()
+    expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=recovery")
     expect(phase).not.toHaveBeenCalled()
   })
 

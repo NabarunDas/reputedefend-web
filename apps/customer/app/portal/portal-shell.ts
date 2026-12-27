@@ -6,8 +6,8 @@ export type PortalShell = "legacy" | "launcher" | "recovery" | "guard" | "accoun
  * The product launcher is not a workspace. Hub off keeps the original bar.
  * `/portal` uses the launcher shell while it redirects, so the Recovery tabs
  * do not flash before My Products. Account, Messages and Billing are shared.
- * Without an allowlisted product they stay neutral. Telloya onboarding, offer
- * and setup routes use a Telloya product identity.
+ * Without an allowlisted product they use Recovery chrome. Telloya onboarding,
+ * offer and setup routes use a Telloya product identity.
  */
 export function selectPortalShell(pathname: string, hub: boolean, product?: string | null): PortalShell {
   if (!hub) return "legacy"
@@ -17,8 +17,7 @@ export function selectPortalShell(pathname: string, hub: boolean, product?: stri
     const context = parseProductContext(product)
     if (context === "telloya") return "telloya"
     if (context === "guard") return "guard"
-    if (context === "recovery") return "recovery"
-    return "account"
+    return "recovery"
   }
   if (pathname === "/portal/telloya" || pathname.startsWith("/portal/telloya/")) return "telloya"
   if (pathname.startsWith("/portal/onboarding/setup")) return "telloya"
@@ -40,7 +39,13 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
       ? "Document"
       : pathname === "/portal/guard"
         ? "Dashboard"
-        : "Location"
+        : pathname === "/portal/messages" || pathname.startsWith("/portal/messages/")
+          ? "Messages"
+          : pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")
+            ? "Payments"
+            : pathname === "/portal/account" || pathname.startsWith("/portal/account/")
+              ? "Account"
+              : "Location"
     return { product: "Relaunch Guard", destination }
   }
   if (shell === "recovery") {
@@ -52,8 +57,10 @@ export function workspaceHeading(pathname: string, shell: PortalShell): { produc
           ? "Documents"
           : pathname === "/portal/messages" || pathname.startsWith("/portal/messages/")
             ? "Messages"
-            : pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")
-              ? "Payments"
+          : pathname === "/portal/payments" || pathname.startsWith("/portal/payments/")
+            ? "Payments"
+            : pathname === "/portal/account" || pathname.startsWith("/portal/account/")
+              ? "Account"
               : "Dashboard"
     return { product: "Recovery & Review Support", destination }
   }

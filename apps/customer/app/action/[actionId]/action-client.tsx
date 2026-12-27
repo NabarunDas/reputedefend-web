@@ -38,7 +38,7 @@ function PortalReturn({ reference }: { reference?: string }) {
       <p className={styles.next}>
         Next: <a href={`/portal/cases/${reference}`}>open case {reference}</a>
         {" or "}
-        <a href="/portal">go to your dashboard</a>.
+        <a href="/portal/recovery">go to your dashboard</a>.
       </p>
     )
   }
@@ -382,7 +382,7 @@ export function ActionClient({ actionId, preview }: { actionId: string; preview?
     <p className="lead">{ACTION_UNAVAILABLE}</p>
     <p>This happens when a link has expired, already been completed, or is not valid. A new link can be sent if the step is still needed.</p>
     <p className={styles.next}>Request a new link from ProfileRelaunch if you still need to finish this step. Do not reuse an expired code.</p>
-    <p><a href="/portal">Open your customer dashboard</a></p>
+    <p><a href="/portal/recovery">Open your customer dashboard</a></p>
   </section>
   if (phase === "start") return <section className="auth-card" data-phase="start">
     <p className="eyebrow">Secure action</p>

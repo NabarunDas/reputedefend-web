@@ -719,6 +719,10 @@ function receivedRules(collector: Collector): void {
     })
     return
   }
+  if (facts.intakeReviewComplete === true && facts.verificationScreeningComplete === true) {
+    evidenceRules(collector)
+    return
+  }
   propose(collector, { id: "REVIEW_NEW_CASE", reasonCodes: ["CASE_NOT_TRIAGED"] })
 }
 

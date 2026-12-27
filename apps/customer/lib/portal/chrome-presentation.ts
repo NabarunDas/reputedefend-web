@@ -62,14 +62,14 @@ export function isRecoveryAppPath(pathname: string | null): boolean {
     || !!pathname?.startsWith("/portal/permissions/")
 }
 
-/** Recovery forest header and compact footer. Shared routes need product=recovery. */
+/** Recovery forest header and compact footer. Shared routes default to Recovery unless Telloya or Guard is selected. */
 export function recoveryWorkspaceChrome(
   pathname: string | null,
   product: PortalProductContext | null,
 ): boolean {
   if (isRecoveryAppPath(pathname)) return true
   if (!pathname || !isSharedPortalPath(pathname)) return false
-  return product === "recovery"
+  return product !== "telloya" && product !== "guard"
 }
 
 export function isTelloyaJourneyPath(pathname: string | null): boolean {

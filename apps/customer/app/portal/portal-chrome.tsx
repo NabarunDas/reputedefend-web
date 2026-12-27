@@ -14,6 +14,7 @@ import { loadTelloyaNavPhaseAction, type TelloyaNavState } from "./telloya/tello
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/telloya-nav"
 import { RecoveryNav, RecoveryTabBar } from "./recovery/recovery-nav"
+import { GuardNav, GuardTabBar } from "./guard/guard-nav"
 import { useAdoptPortalChrome, usePortalChromeMemory } from "./portal-chrome-provider"
 
 function telloyaVisualDestination(surface: string | null): string {
@@ -130,6 +131,7 @@ function PortalChromeFrame({
   const telloyaShared = telloyaShell && isSharedPortalPath(presentation.shellPath)
   const telloyaApp = telloyaShell && (isTelloyaOperationalPath(presentation.shellPath) || telloyaSetup || telloyaShared)
   const recoveryApp = shell === "recovery"
+  const guardApp = shell === "guard"
   const launcher = shell === "launcher"
   const offerProposal = pathname.startsWith("/portal/onboarding/offer/")
     || presentation.shellPath.startsWith("/portal/onboarding/offer/")
@@ -199,7 +201,7 @@ function PortalChromeFrame({
   }, [presentation.pendingVerification, adopt, pathname, requested])
 
   const [menuPath, setMenuPath] = useState<string | null>(null)
-  const productApp = telloyaApp || recoveryApp
+  const productApp = telloyaApp || recoveryApp || guardApp
   const open = productApp && menuPath === pathname
   const narrow = useNarrowDrawer()
   const toggleRef = useRef<HTMLButtonElement>(null)
@@ -273,7 +275,7 @@ function PortalChromeFrame({
 
   if (productApp) {
     const backgroundInert = narrow && open ? true : undefined
-    const sidebarId = telloyaApp ? "telloya-sidebar" : "recovery-sidebar"
+    const sidebarId = telloyaApp ? "telloya-sidebar" : guardApp ? "guard-sidebar" : "recovery-sidebar"
     return (
       <TelloyaPhaseProvider initial={navState}>
         <div className={open ? "portal-shell portal-shell-telloya telloya-app is-nav-open" : "portal-shell portal-shell-telloya telloya-app"}>
@@ -314,12 +316,16 @@ function PortalChromeFrame({
         >
           {telloyaApp
             ? <TelloyaNav onNavigate={() => closeMenu(false)} />
-            : <RecoveryNav onNavigate={() => closeMenu(false)} />}
+            : guardApp
+              ? <GuardNav onNavigate={() => closeMenu(false)} />
+              : <RecoveryNav onNavigate={() => closeMenu(false)} />}
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
         {telloyaApp ? (
           <TelloyaTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
+        ) : guardApp ? (
+          <GuardTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
         ) : (
           <RecoveryTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
         )}

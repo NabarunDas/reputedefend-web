@@ -231,19 +231,17 @@ describe("portal shell", () => {
     nav.pathname = "/portal/guard"
     await renderPortal()
     expect(screen.queryByRole("heading", { level: 1, name: "Relaunch Guard" })).toBeNull()
-    const labels = [...screen.getByRole("navigation", { name: "Customer portal" }).querySelectorAll("a")].map(item => item.textContent?.trim())
-    expect(labels).toEqual(["Relaunch Guard", "Account"])
-    expect(document.querySelector(".portal-context-product")).toHaveTextContent("Relaunch Guard")
+    expect(screen.getByRole("navigation", { name: "Relaunch Guard workspace" })).toBeTruthy()
     expect(document.querySelector(".portal-context-title")).toHaveTextContent("Dashboard")
-    expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
+    expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
     expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
-    expect(screen.getByRole("link", { name: "Relaunch Guard" })).toHaveAttribute("aria-current", "page")
+    expect(screen.getAllByRole("link", { name: "Dashboard" }).some(link =>
+      link.getAttribute("href") === "/portal/guard" && link.getAttribute("aria-current") === "page",
+    )).toBe(true)
     expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Messages" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Payments" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
+    expect(screen.getAllByRole("link", { name: "Document" }).some(link => link.getAttribute("href") === "/portal/guard/document")).toBe(true)
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=guard")
+    expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/payments?product=guard")
     vi.unstubAllEnvs()
   })
 
@@ -260,26 +258,20 @@ describe("portal shell", () => {
     expect(screen.queryByRole("button", { name: "Switch product" })).toBeNull()
   })
 
-  it("uses a neutral Account shell when the hub is on", async () => {
+  it("uses Recovery chrome for Account when the hub is on", async () => {
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     nav.pathname = "/portal/account"
     render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} /> }))
     expect(document.querySelector(".portal-context-title")).toHaveTextContent("Account")
-    expect(document.querySelector(".portal-context-title")?.tagName).not.toBe("H1")
-    const labels = [...screen.getByRole("navigation", { name: "Customer portal" }).querySelectorAll("a")].map(item => item.textContent?.trim())
-    expect(labels).toEqual(["Account"])
-    expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
+    expect(screen.getByRole("navigation", { name: "Recovery workspace" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
     expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "My Products" })).toBeNull()
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page")
     expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Messages" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Payments" })).toBeNull()
+    expect(screen.getAllByRole("link", { name: "My cases" }).some(link => link.getAttribute("href") === "/portal/cases")).toBe(true)
+    expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=recovery")
+    expect(screen.getByRole("link", { name: "Payments" })).toHaveAttribute("href", "/portal/payments?product=recovery")
     expect(screen.queryByRole("link", { name: "Relaunch Guard" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "More" })).toBeNull()
-    expect(screen.getAllByRole("button", { name: "Sign out" }).length).toBeGreaterThan(0)
   })
 
   it("puts the welcome heading before the case summary", () => {

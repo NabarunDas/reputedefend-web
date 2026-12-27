@@ -308,6 +308,12 @@ const scenarios: Scenario[] = [
     waitingOn: "ADMIN",
   },
   {
+    name: "a received case whose intake and screening are recorded",
+    facts: facts({ intakeReviewComplete: true, verificationScreeningComplete: true }),
+    primary: "REQUEST_EVIDENCE",
+    waitingOn: "ADMIN",
+  },
+  {
     name: "a new case whose planned next action has already slipped",
     facts: facts({ plannedNextAction: "Call the customer", plannedNextActionDueAt: PAST }),
     primary: "REVIEW_NEW_CASE",

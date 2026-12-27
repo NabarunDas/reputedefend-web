@@ -134,18 +134,18 @@ describe("assembled portal accessibility", () => {
     recovery.unmount()
     nav.pathname = "/portal/guard"
     const guard = render(await PortalLayout({ children: <GuardView locations={[]} focused={false} />}))
-    expect(screen.getByRole("link", { name: "Relaunch Guard" })).toHaveAttribute("aria-current", "page")
+    expect(screen.getByRole("navigation", { name: "Relaunch Guard workspace" })).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "Dashboard" }).some(link =>
+      link.getAttribute("href") === "/portal/guard" && link.getAttribute("aria-current") === "page",
+    )).toBe(true)
     expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
     guard.unmount()
     nav.pathname = "/portal/account"
     render(await PortalLayout({ children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} />}))
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page")
-    expect(screen.getByRole("button", { name: "Switch product" })).toBeEnabled()
+    expect(screen.getByRole("navigation", { name: "Recovery workspace" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "My Products" })).toHaveAttribute("href", "/portal/products")
     expect(screen.queryByRole("link", { name: "Back to My Products" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Cases" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Documents" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Messages" })).toBeNull()
-    expect(screen.queryByRole("link", { name: "Payments" })).toBeNull()
     vi.unstubAllEnvs()
   })
 

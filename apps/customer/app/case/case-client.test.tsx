@@ -77,7 +77,7 @@ describe("customer case documents", () => {
     expect(screen.queryByRole("button", { name: "Send code" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Upload" })).toBeNull()
     expect(screen.queryByLabelText("Upload evidence")).toBeNull()
-    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/portal")
+    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/portal/recovery")
     expect(document.body.textContent).not.toMatch(/billing|storage|arn:aws/i)
     expect(screen.queryByRole("button", { name: "Accept" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Reject" })).toBeNull()

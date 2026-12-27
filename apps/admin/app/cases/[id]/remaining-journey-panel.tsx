@@ -39,7 +39,7 @@ export function RemainingJourneyPanel({
   const choices = outcomeChoices(events)
   return <section className="panel notice-danger" aria-labelledby="remaining-journey-heading">
     <h3 id="remaining-journey-heading">{SIMULATED_LABEL} — isolated remaining-journey harness</h3>
-    <p>This control is labelled and isolated. It is available only on designated fictional DEV fixtures ({caseRef}) in canonical DEV Preview. Recording a step writes an internal rehearsal note. It does not create a genuine authorisation, submit to Google, activate a service, or create a collectible payment.</p>
+    <p>This control is an isolated DEV rehearsal on designated fictional fixtures ({caseRef}) in canonical DEV Preview. Recording a step writes a durable internal audit note. It does not exercise the customer-facing workflow or billing commands, does not grant genuine authorisation, and does not create a collectible payment. Functional coverage of those transitions is separate isolated test coverage, not this rehearsal.</p>
     {events.length === 0
       ? <p className="muted">No isolated rehearsal steps are recorded on this fixture yet.</p>
       : <ol className="history-list">

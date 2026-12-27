@@ -1,17 +1,25 @@
 /**
  * The case Communications workspace, as a reading of facts already decided.
  *
- * Contact state comes from `evidenceContactState`. The next action comes from
- * `resolveCaseFlow`. Delivery labels come from `deliveryLabel`. This module
- * only decides which of those facts to show, and which existing command is
- * the one CaseFlow has already named. It does not decide that a message was
- * delivered, that a sender is authenticated, or that an attachment is evidence.
+ * Contact state comes from the exact communication CaseFlow selected, bound
+ * to that row's `customerActionId` when the work is an agreement or
+ * permission request. The next action comes from `resolveCaseFlow`. Delivery
+ * labels come from `deliveryLabel`. This module only decides which of those
+ * facts to show, and which existing command is the one CaseFlow has already
+ * named. It does not decide that a message was delivered, that a sender is
+ * authenticated, or that an attachment is evidence. An earlier evidence email
+ * is never this request.
  *
  * The database commands remain authoritative. A true flag here is permission
  * to show a control, not proof that the command will accept the call.
  */
 
-import { evidenceContactState, type EvidenceRequestState } from "../case-flow/evidence"
+import { authorizationMailState } from "../case-flow/authorization-mail"
+import {
+  communicationContactState,
+  latestEvidenceRequestMessage,
+  type EvidenceRequestState,
+} from "../case-flow/evidence"
 import { evidenceRequestStateLabel } from "../evidence/workspace"
 import type { CaseFlowCommunicationFact, CaseFlowCustomerActionFact, CaseNextAction } from "../case-flow/model"
 import { caseDestination, isInternalPath, recordDestination } from "../case-flow/destinations"
@@ -28,7 +36,7 @@ const situationLabels = {
   PROVIDER_ACCEPTED: "Accepted by provider — delivery not confirmed",
   DELIVERED: "Delivered to customer",
   FAILED: "Delivery failed — contact recovery required",
-  CANCELLED: "The evidence-request message was cancelled",
+  CANCELLED: "The message was cancelled",
 } as const
 
 const permanentFailure = new Set<DeliveryStatus>(["BOUNCED", "COMPLAINED", "SUPPRESSED", "FAILED"])
@@ -116,6 +124,7 @@ export type CommunicationsWorkspaceModel = {
   caseUpdateAllowed: boolean
   communications: CommunicationCard[]
   currentCommunicationId: string | null
+  currentCustomerActionId: string | null
   conversations: Array<ConversationRow & { href: string; stateLabel: string; senderLabel: string }>
   conversationsIncomplete: boolean
   selected: SelectedConversation
@@ -171,7 +180,8 @@ function contradicts(row: CaseCommunicationRow): boolean {
   return false
 }
 
-function asFact(row: CaseCommunicationRow): CaseFlowCommunicationFact {
+function asFact(row: CaseCommunicationRow, facts: CaseFlowCommunicationFact[] = []): CaseFlowCommunicationFact {
+  const flow = facts.find(item => item.id === row.id)
   return {
     id: row.id,
     templateKey: row.templateKey,
@@ -179,6 +189,7 @@ function asFact(row: CaseCommunicationRow): CaseFlowCommunicationFact {
     deliveryStatus: row.deliveryStatus,
     legacyStatus: row.legacyStatus,
     draftedAt: row.draftedAt,
+    customerActionId: flow?.customerActionId ?? null,
   }
 }
 
@@ -239,6 +250,32 @@ function linkedAuthorizationMessage(
   return linked.reduce((latest, row) => (row.draftedAt > latest.draftedAt ? row : latest))
 }
 
+function uniqueAuthorizationAction(
+  candidates: CaseFlowCustomerActionFact[],
+  preferAgreement: boolean,
+): CaseFlowCustomerActionFact | null {
+  if (candidates.length === 1) return candidates[0] ?? null
+  if (candidates.length === 0) return null
+  if (!preferAgreement) return null
+  const agreement = candidates.filter(row => row.agreementKind === "SERVICE_AGREEMENT")
+  return agreement.length === 1 ? agreement[0] ?? null : null
+}
+
+function authorizationMailMatchesPrimary(
+  state: ReturnType<typeof authorizationMailState>,
+  primary: CaseNextAction | null,
+): boolean {
+  if (primary?.id === "REVIEW_AUTHORIZATION_REQUEST") return state === "NOT_DRAFTED" || state === "DRAFTED"
+  if (primary?.id === "SEND_AUTHORIZATION_REQUEST") return state === "REVIEWED"
+  if (primary?.id === "WAIT_FOR_EMAIL_DELIVERY") return state === "AWAITING_PROVIDER"
+  if (primary?.id === "RECONCILE_EMAIL_DELIVERY") return state === "ACCEPTANCE_UNKNOWN"
+  if (primary?.id === "RECOVER_CUSTOMER_CONTACT") return state === "FAILED"
+  if (primary?.id === "WAIT_FOR_SERVICE_AGREEMENT" || primary?.id === "WAIT_FOR_CASE_PERMISSION") {
+    return state === "DELIVERED"
+  }
+  return false
+}
+
 function authorizationTargetAction(
   actions: CaseFlowCustomerActionFact[],
   facts: CaseFlowCommunicationFact[],
@@ -246,38 +283,18 @@ function authorizationTargetAction(
 ): CaseFlowCustomerActionFact | null {
   const open = actions.filter(row => row.kind === "AGREEMENT_ACCEPTANCE" && row.status === "OPEN")
   if (open.length === 0) return null
-  if (primary?.id === "WAIT_FOR_CASE_PERMISSION") {
-    return open.find(row => row.agreementKind === "CASE_MANAGEMENT_PERMISSION") ?? open[0] ?? null
-  }
-  if (primary?.id === "WAIT_FOR_SERVICE_AGREEMENT") {
-    return open.find(row => row.agreementKind === "SERVICE_AGREEMENT") ?? open[0] ?? null
-  }
-  if (primary?.id === "SEND_AUTHORIZATION_REQUEST") {
-    return open.find(row => linkedAuthorizationMessage(facts, row.id)?.lifecycle === "REVIEWED") ?? open[0] ?? null
-  }
-  if (primary?.id === "REVIEW_AUTHORIZATION_REQUEST") {
-    return open.find(row => {
-      const latest = linkedAuthorizationMessage(facts, row.id)
-      return !latest || latest.lifecycle === "DRAFT" || latest.lifecycle === "CANCELLED"
-    }) ?? open[0] ?? null
-  }
-  if (primary?.id === "RECONCILE_EMAIL_DELIVERY") {
-    return open.find(row => linkedAuthorizationMessage(facts, row.id)?.deliveryStatus === "ACCEPTANCE_UNKNOWN") ?? open[0] ?? null
-  }
-  if (primary?.id === "RECOVER_CUSTOMER_CONTACT") {
-    return open.find(row => {
-      const status = linkedAuthorizationMessage(facts, row.id)?.deliveryStatus
-      return status === "FAILED" || status === "BOUNCED" || status === "COMPLAINED" || status === "SUPPRESSED"
-        || status === "TRANSIENT_BOUNCE" || status === "UNDETERMINED_BOUNCE"
-    }) ?? open[0] ?? null
-  }
-  if (primary?.id === "WAIT_FOR_EMAIL_DELIVERY") {
-    return open.find(row => {
-      const latest = linkedAuthorizationMessage(facts, row.id)
-      return latest?.lifecycle === "QUEUED" && latest.deliveryStatus !== "DELIVERED"
-    }) ?? open[0] ?? null
-  }
-  return open.find(row => row.agreementKind === "SERVICE_AGREEMENT") ?? open[0] ?? null
+  const communications = { communications: facts }
+  const permissionPrimary = primary?.id === "WAIT_FOR_CASE_PERMISSION"
+  const kindMatches = open.filter(row => {
+    if (permissionPrimary) return row.agreementKind === "CASE_MANAGEMENT_PERMISSION"
+    if (primary?.id === "WAIT_FOR_SERVICE_AGREEMENT") return row.agreementKind === "SERVICE_AGREEMENT"
+    return true
+  })
+  const matching = kindMatches.filter(row => authorizationMailMatchesPrimary(
+    authorizationMailState(communications, row),
+    primary,
+  ))
+  return uniqueAuthorizationAction(matching, !permissionPrimary)
 }
 
 function currentAuthorizationMessage(
@@ -335,7 +352,6 @@ export function buildCommunicationsWorkspaceModel(input: {
 }): CommunicationsWorkspaceModel {
   const notices: string[] = []
   const closed = input.caseStatus === "CLOSED" || input.caseStatus === "CANCELLED"
-  const contact = evidenceContactState(input.flowCommunications)
   const historyMissing = !input.history
   const historyIncomplete = !!input.history && !input.history.complete
   const ownRows = (input.history?.communications ?? []).filter(row => {
@@ -370,11 +386,15 @@ export function buildCommunicationsWorkspaceModel(input: {
       ? "Communication records disagree: the newest agreement or permission message says it was superseded, and the replacement is not the current row."
       : "Communication records disagree: the newest evidence-request message says it was superseded, and the replacement is not the current row.")
   }
-  const loadedContact = current.row ? evidenceContactState([asFact(current.row)]) : null
-  const contactDisagrees = !authorization && !!current.row && loadedContact !== contact
-  if (!authorization && !historyMissing && !historyIncomplete && !foreignCommunication && !eventConflict && !current.ambiguous && !current.superseded) {
-    if (contact !== "NOT_PREPARED" && !current.row) {
+  const selectedFact = current.row ? asFact(current.row, input.flowCommunications) : null
+  const contact = communicationContactState(selectedFact)
+  const flowTwin = current.row ? input.flowCommunications.find(row => row.id === current.row!.id) ?? null : null
+  const contactDisagrees = !!current.row && !!flowTwin && communicationContactState(flowTwin) !== contact
+  if (!historyMissing && !historyIncomplete && !foreignCommunication && !eventConflict && !current.ambiguous && !current.superseded) {
+    if (!authorization && latestEvidenceRequestMessage(input.flowCommunications) && !current.row) {
       notices.push("Communication records disagree: CaseFlow has an evidence-request message that this case history does not contain.")
+    } else if (authorization && authorizationAction && linkedAuthorizationMessage(input.flowCommunications, authorizationAction.id) && !current.row) {
+      notices.push("Communication records disagree: CaseFlow has an agreement or permission message that this case history does not contain.")
     } else if (contactDisagrees) {
       notices.push("Communication records disagree: the case history and the CaseFlow contact reading do not describe the same message.")
     }
@@ -530,11 +550,7 @@ export function buildCommunicationsWorkspaceModel(input: {
     && !!selectedCaseConversation
 
   const authorizationSituation = authorization && current.row
-    ? current.row.lifecycle === "DRAFT"
-      ? "Draft waiting for review"
-      : current.row.lifecycle === "REVIEWED"
-        ? "Reviewed and ready to queue"
-        : situationLabels[contact]
+    ? situationLabels[contact]
     : authorization
       ? "The agreement or permission exists, but the request email has not been drafted."
       : null
@@ -582,6 +598,7 @@ export function buildCommunicationsWorkspaceModel(input: {
     caseUpdateAllowed,
     communications,
     currentCommunicationId: currentId,
+    currentCustomerActionId: authorizationAction?.id ?? selectedFact?.customerActionId ?? null,
     conversations: visibleConversations,
     conversationsIncomplete,
     selected,

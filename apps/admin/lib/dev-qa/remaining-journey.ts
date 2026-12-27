@@ -160,31 +160,23 @@ export function remainingJourneyEventsFromNotes(
   return recorded
 }
 
-const remainingJourneyByCase = new Map<string, RemainingJourneyEvent[]>()
-
-export function remainingJourneyRecordedForCase(caseId: string): RemainingJourneyEvent[] {
-  return remainingJourneyByCase.get(caseId) ?? []
-}
-
-export function rememberRemainingJourneyEvent(
-  caseId: string,
-  event: RemainingJourneyEvent,
-  prior: readonly RemainingJourneyEvent[] = remainingJourneyRecordedForCase(caseId),
-): RemainingJourneyEvent[] {
-  const next = [...prior, event]
-  remainingJourneyByCase.set(caseId, next)
-  return next
-}
-
+/**
+ * Case-scoped INTERNAL notes are the only remaining-journey history.
+ * Process-local maps are not rehearsal evidence and do not survive a
+ * refresh or another server instance.
+ */
 export function remainingJourneyHistory(
-  caseId: string,
+  _caseId: string,
   notes: ReadonlyArray<{ note: string; createdAt: string }>,
 ): RemainingJourneyEvent[] {
-  const fromNotes = remainingJourneyEventsFromNotes(notes)
-  if (fromNotes.length > 0) return fromNotes
-  return remainingJourneyRecordedForCase(caseId)
+  return remainingJourneyEventsFromNotes(notes)
 }
 
-export function resetRemainingJourneyRecordings(): void {
-  remainingJourneyByCase.clear()
+export function remainingJourneyAuditWithNote(
+  notes: ReadonlyArray<{ note: string; createdAt: string }>,
+  note: string,
+  createdAt: string,
+): Array<{ note: string; createdAt: string }> {
+  if (notes.some(row => row.note === note)) return [...notes]
+  return [...notes, { note, createdAt }]
 }

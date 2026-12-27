@@ -10,7 +10,7 @@ vi.mock("@/lib/auth/backend", async original => ({
 
 import { remainingJourneyCommand } from "./remaining-journey-command"
 import { sessionCookie } from "@/lib/auth/config"
-import { resetRemainingJourneyRecordings } from "./remaining-journey"
+import { remainingJourneyHistory } from "./remaining-journey"
 
 const origin = "https://admin.profilerelaunch.com"
 const caseId = "55555555-5555-4555-8555-555555555555"
@@ -43,11 +43,9 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   mocks.rpc.mockReset()
-  resetRemainingJourneyRecordings()
 })
 afterEach(() => {
   vi.unstubAllEnvs()
-  resetRemainingJourneyRecordings()
 })
 
 describe("remaining journey command", () => {
@@ -101,7 +99,11 @@ describe("remaining journey command", () => {
       p_operation: "note",
       p_data: { visibility: "INTERNAL", note: expect.stringContaining("SIMULATED / DEV QA ONLY remaining-journey") },
     })
-    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_detail_v1", "admin_case_command_v1"])
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "admin_case_detail_v1",
+      "admin_case_command_v1",
+      "admin_case_detail_v1",
+    ])
   })
 
   it("records an unsuccessful outcome only after pending, still without live Google or payment RPCs", async () => {
@@ -131,9 +133,36 @@ describe("remaining journey command", () => {
       "pending_outcome",
       "unsuccessful_outcome",
     ])
-    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_detail_v1", "admin_case_command_v1"])
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "admin_case_detail_v1",
+      "admin_case_command_v1",
+      "admin_case_detail_v1",
+    ])
     expect(mocks.rpc.mock.calls.find(call => call[0] === "admin_case_command_v1")?.[1]).toMatchObject({
       p_operation: "note",
     })
+  })
+
+  it("persists history from case audit notes across a later read, not from process memory", async () => {
+    const stored: Array<{ note: string; createdAt: string }> = []
+    mocks.rpc.mockImplementation(async (name: string, args?: { p_data?: { note?: string } }) => {
+      if (name === "admin_case_detail_v1") return { ...fixtureDetail, events: [...stored] }
+      if (name === "admin_case_command_v1") {
+        stored.push({
+          note: args?.p_data?.note ?? "",
+          createdAt: "2026-06-01T12:00:00.000Z",
+        })
+        return { status: "success", id: "note-3" }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await remainingJourneyCommand(req({
+      caseId, version: 4, step: "case_preparation", note: "Prepared the isolated pack.", confirmed: true,
+    }))
+    expect(response.status).toBe(200)
+    const first = await response.json() as { events: Array<{ step: string; note: string }> }
+    expect(first.events).toHaveLength(1)
+    expect(remainingJourneyHistory(caseId, [])).toEqual([])
+    expect(remainingJourneyHistory(caseId, stored)).toEqual(first.events)
   })
 })

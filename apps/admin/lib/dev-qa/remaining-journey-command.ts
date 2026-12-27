@@ -13,10 +13,9 @@ import {
   remainingJourneyBlocksRealEffects,
   remainingJourneyCanRecord,
   remainingJourneyGate,
+  remainingJourneyAuditWithNote,
   remainingJourneyHistory,
   remainingJourneyNote,
-  rememberRemainingJourneyEvent,
-  type RemainingJourneyEvent,
   type RemainingJourneyStep,
 } from "./remaining-journey"
 
@@ -78,13 +77,17 @@ export async function remainingJourneyCommand(request: NextRequest) {
   if (result.status === "conflict") return reply("This case has changed. Reload it before trying again.", 409)
   if (result.status === "reauth_required") return reply(ADMIN_RECENT_SIGN_IN_MESSAGE, 403)
   if (result.status !== "success") return reply("The isolated rehearsal note could not be saved.", 503)
-  const event: RemainingJourneyEvent = {
-    step: record.step,
-    at: new Date().toISOString(),
-    note,
-    simulated: true,
+  const savedAt = new Date().toISOString()
+  let audit = remainingJourneyAuditWithNote(detail.events, note, savedAt)
+  const refreshed = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
+    p_token: tokenHash(token),
+    p_id: record.caseId,
+    p_before: null,
+  })
+  if (refreshed && !("missing" in refreshed)) {
+    audit = remainingJourneyAuditWithNote(refreshed.events, note, savedAt)
   }
-  const history = rememberRemainingJourneyEvent(detail.id, event, recorded)
+  const history = remainingJourneyHistory(detail.id, audit)
   return reply(
     `Recorded ${record.step.replaceAll("_", " ")} as ${remainingJourneyBlocksRealEffects(record.step).join(" ")}`,
     200,

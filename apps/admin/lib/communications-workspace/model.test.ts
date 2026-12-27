@@ -648,5 +648,122 @@ describe("communications workspace model", () => {
     expect(recovery.currentCommunicationId).toBe(COMM)
     expect(recovery.commands.replaceDraft).toBe(true)
     expect(recovery.recovery?.recipient).toBe("alex@example.com")
+    expect(recovery.currentCustomerActionId).toBe(AGREEMENT.id)
+  })
+
+  it("does not treat a delivered evidence email as delivery of an undelivered agreement", () => {
+    const evidence = row({
+      id: "77777777-7777-4777-8777-777777777777",
+      templateKey: "EVIDENCE_REQUEST",
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-09-01T12:00:00.000Z",
+      queuedAt: "2026-09-01T12:05:00.000Z",
+      deliveredAt: "2026-09-01T12:10:00.000Z",
+    })
+    const agreementMail = row({
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "PROVIDER_ACCEPTED",
+      queuedAt: "2026-10-01T13:00:00.000Z",
+      providerAcceptedAt: "2026-10-01T13:05:00.000Z",
+      recipient: "alex@example.com",
+      subject: "Please accept the service agreement",
+    })
+    const presented = model({
+      rows: [evidence, agreementMail],
+      facts: [
+        { ...fact(evidence), customerActionId: null },
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+      ],
+      actions: [AGREEMENT],
+      primary: action("WAIT_FOR_EMAIL_DELIVERY", "WAITING"),
+    })
+    expect(presented.currentCommunicationId).toBe(COMM)
+    expect(presented.currentCustomerActionId).toBe(AGREEMENT.id)
+    expect(presented.situation).toBe("Accepted by provider — delivery not confirmed")
+    expect(presented.situation).not.toBe("Delivered to customer")
+    expect(presented.situationNote).toMatch(/not delivery/)
+    expect(presented.waitingNote).toMatch(/Delivery is not confirmed/)
+    expect(presented.recovery).toBeNull()
+  })
+
+  it("recovers the linked permission request, not an earlier failed evidence email", () => {
+    const evidence = failed("BOUNCED", {
+      id: "77777777-7777-4777-8777-777777777777",
+      templateKey: "EVIDENCE_REQUEST",
+      draftedAt: "2026-09-01T12:00:00.000Z",
+      recipient: "old@example.com",
+    })
+    const permissionMail = failed("BOUNCED", {
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      canReplace: true,
+      recipient: "alex@example.com",
+      subject: "Please grant case-management permission",
+    })
+    const presented = model({
+      rows: [evidence, permissionMail],
+      facts: [
+        { ...fact(evidence), customerActionId: null },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [PERMISSION],
+      primary: action("RECOVER_CUSTOMER_CONTACT"),
+    })
+    expect(presented.currentCommunicationId).toBe(COMM)
+    expect(presented.currentCustomerActionId).toBe(PERMISSION.id)
+    expect(presented.situation).toBe("Delivery failed — contact recovery required")
+    expect(presented.recovery?.recipient).toBe("alex@example.com")
+    expect(presented.commands.replaceDraft).toBe(true)
+  })
+
+  it("does not guess between an open agreement and an open permission", () => {
+    const agreementMail = row({
+      id: COMM,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-10-01T12:00:00.000Z",
+    })
+    const permissionMail = row({
+      id: OTHER,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "PROVIDER_ACCEPTED",
+      draftedAt: "2026-10-02T12:00:00.000Z",
+      queuedAt: "2026-10-02T12:05:00.000Z",
+      recipient: "alex@example.com",
+      subject: "Please grant case-management permission",
+    })
+    const waiting = model({
+      rows: [agreementMail, permissionMail],
+      facts: [
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [AGREEMENT, PERMISSION],
+      primary: action("WAIT_FOR_EMAIL_DELIVERY", "WAITING"),
+    })
+    expect(waiting.currentCommunicationId).toBe(OTHER)
+    expect(waiting.currentCustomerActionId).toBe(PERMISSION.id)
+    expect(waiting.situation).toBe("Accepted by provider — delivery not confirmed")
+    expect(waiting.situation).not.toBe("Delivered to customer")
+
+    const deliveredAgreement = model({
+      rows: [agreementMail, permissionMail],
+      facts: [
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [AGREEMENT, PERMISSION],
+      primary: action("WAIT_FOR_SERVICE_AGREEMENT", "WAITING"),
+    })
+    expect(deliveredAgreement.currentCommunicationId).toBe(COMM)
+    expect(deliveredAgreement.currentCustomerActionId).toBe(AGREEMENT.id)
+    expect(deliveredAgreement.situation).toBe("Delivered to customer")
   })
 })

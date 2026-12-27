@@ -37,7 +37,7 @@ function newest(rows: CaseFlowCommunicationFact[]): CaseFlowCommunicationFact | 
 }
 
 function authorizationMessages(
-  facts: CaseFlowFacts,
+  facts: Pick<CaseFlowFacts, "communications">,
   action: CaseFlowCustomerActionFact,
 ): CaseFlowCommunicationFact[] {
   return facts.communications.filter(
@@ -46,7 +46,7 @@ function authorizationMessages(
 }
 
 export function authorizationMailState(
-  facts: CaseFlowFacts,
+  facts: Pick<CaseFlowFacts, "communications">,
   action: CaseFlowCustomerActionFact,
 ): AuthorizationMailState {
   const latest = newest(authorizationMessages(facts, action))

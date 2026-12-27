@@ -10,8 +10,7 @@ import {
   remainingJourneyHistory,
   remainingJourneyNext,
   remainingJourneyNote,
-  rememberRemainingJourneyEvent,
-  resetRemainingJourneyRecordings,
+  remainingJourneyAuditWithNote,
   type RemainingJourneyEvent,
 } from "./remaining-journey"
 
@@ -92,10 +91,10 @@ describe("remaining journey harness", () => {
       note,
       simulated: true,
     }])
-    resetRemainingJourneyRecordings()
-    rememberRemainingJourneyEvent("case-1", event("case_preparation"))
-    expect(remainingJourneyHistory("case-1", [])[0]?.step).toBe("case_preparation")
-    expect(remainingJourneyHistory("case-1", [{ note, createdAt: "2026-06-01T12:00:00.000Z" }])[0]?.step).toBe("pending_outcome")
-    resetRemainingJourneyRecordings()
+    expect(remainingJourneyHistory("case-1", [])).toEqual([])
+    const audit = remainingJourneyAuditWithNote([], note, "2026-06-01T12:00:00.000Z")
+    expect(remainingJourneyHistory("case-1", audit)[0]?.step).toBe("pending_outcome")
+    expect(remainingJourneyHistory("case-1", audit)).toEqual(remainingJourneyHistory("case-2", audit))
+    expect(remainingJourneyHistory("case-1", [])).toEqual([])
   })
 })

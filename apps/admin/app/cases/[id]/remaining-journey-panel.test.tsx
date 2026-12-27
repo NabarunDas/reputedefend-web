@@ -22,7 +22,9 @@ describe("remaining journey panel", () => {
     expect(screen.getByRole("heading", { name: /SIMULATED \/ DEV QA ONLY — isolated remaining-journey harness/ })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Record Case preparation" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Record Successful outcome" })).toBeNull()
-    expect(screen.getByText(/does not create a genuine authorisation/)).toBeTruthy()
+    expect(screen.getByText(/does not grant genuine authorisation/)).toBeTruthy()
+    expect(screen.getByText(/does not exercise the customer-facing workflow or billing commands/)).toBeTruthy()
+    expect(screen.getByText(/Functional coverage of those transitions is separate/)).toBeTruthy()
   })
 
   it("shows both simulated outcomes after pending is recorded", () => {

@@ -74,6 +74,30 @@ export type EvidenceContactState = (typeof evidenceContactStates)[number]
 const failedDelivery = ["BOUNCED", "TRANSIENT_BOUNCE", "UNDETERMINED_BOUNCE", "COMPLAINED", "SUPPRESSED", "FAILED"]
 
 /**
+ * How far one outbound message has actually got.
+ *
+ * Read from that message only. An earlier evidence request, a later case
+ * update, or another customer action is not this message.
+ */
+export function communicationContactState(
+  message: CaseFlowCommunicationFact | null | undefined,
+): EvidenceContactState {
+  if (!message) return "NOT_PREPARED"
+  if (message.lifecycle === "CANCELLED") return "CANCELLED"
+  const delivery = message.deliveryStatus
+  if (delivery && failedDelivery.includes(delivery)) return "FAILED"
+  if (delivery === "DELIVERED") return "DELIVERED"
+  if (delivery === "PROVIDER_ACCEPTED") return "PROVIDER_ACCEPTED"
+  if (delivery === "ACCEPTANCE_UNKNOWN") return "ACCEPTANCE_UNKNOWN"
+  if (message.lifecycle === "QUEUED") return "QUEUED"
+  if (message.lifecycle === "REVIEWED") return "REVIEWED"
+  if (message.lifecycle === "DRAFT") return "DRAFTED"
+  // A row with no lifecycle predates the communications workspace. It says
+  // nothing reliable about whether this request was sent.
+  return message.legacyStatus === "SENT" ? "PROVIDER_ACCEPTED" : "NOT_PREPARED"
+}
+
+/**
  * How far the evidence request message has actually got.
  *
  * Read from the newest `EVIDENCE_REQUEST` message on the case. The
@@ -81,20 +105,7 @@ const failedDelivery = ["BOUNCED", "TRANSIENT_BOUNCE", "UNDETERMINED_BOUNCE", "C
  * belongs to, so this is a case-level answer; see the gaps report.
  */
 export function evidenceContactState(communications: CaseFlowCommunicationFact[]): EvidenceContactState {
-  const latest = latestEvidenceRequestMessage(communications)
-  if (!latest) return "NOT_PREPARED"
-  if (latest.lifecycle === "CANCELLED") return "CANCELLED"
-  const delivery = latest.deliveryStatus
-  if (delivery && failedDelivery.includes(delivery)) return "FAILED"
-  if (delivery === "DELIVERED") return "DELIVERED"
-  if (delivery === "PROVIDER_ACCEPTED") return "PROVIDER_ACCEPTED"
-  if (delivery === "ACCEPTANCE_UNKNOWN") return "ACCEPTANCE_UNKNOWN"
-  if (latest.lifecycle === "QUEUED") return "QUEUED"
-  if (latest.lifecycle === "REVIEWED") return "REVIEWED"
-  if (latest.lifecycle === "DRAFT") return "DRAFTED"
-  // A row with no lifecycle predates the communications workspace. It says
-  // nothing reliable about whether this request was sent.
-  return latest.legacyStatus === "SENT" ? "PROVIDER_ACCEPTED" : "NOT_PREPARED"
+  return communicationContactState(latestEvidenceRequestMessage(communications))
 }
 
 export function latestEvidenceRequestMessage(

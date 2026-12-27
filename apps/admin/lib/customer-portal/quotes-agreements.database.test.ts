@@ -170,6 +170,7 @@ const upgradedFiles = [
   "20261226180000_profilerelaunch_recovery_email_origin_v1.sql",
   "20261226200000_managed_quote_offer_email_snapshot_v1.sql",
   "20261226220000_authorization_request_draft_v1.sql",
+  "20261226230000_pack_draft_activation_gate_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()
@@ -208,6 +209,7 @@ type ServiceView = {
   } | null
   serviceAgreement?: { title: string; body: string; status: string; versionNumber: number; canAccept: boolean } | null
   casePermission?: { title: string; status: string; canAccept: boolean; acceptedAt: string | null } | null
+  googleAccess?: { status: string } | null
   actions?: Array<{ selector: string; kind: string; target: string | null }>
 }
 
@@ -234,16 +236,79 @@ async function portalSession(email: string, authUser: string) {
   return sessionHash
 }
 
-async function insertCase(reference: string, customer = alex, status = "UNDER_REVIEW", track = "GUIDED") {
+async function insertCase(
+  reference: string,
+  customer = alex,
+  status = "UNDER_REVIEW",
+  track = "GUIDED",
+  options: { workStage?: string; locationId?: string } = {},
+) {
   const id = randomUUID()
   await db.query(
     `insert into public.cases(
       id, public_ref, case_type, status, customer_id, business_id, location_id, issue_description,
       information_accurate_at, privacy_accepted_at, service_track, work_stage, submitted_at, intake_snapshot
-    ) values ($1,$2,'PROFILE_RECOVERY',$3,$4,$5,$6,'Synthetic issue kept inside the database.', now(), now(), $7, 'SERVICE_SELECTION', now(), '{}'::jsonb)`,
-    [id, reference, status, customer, business, location, track],
+    ) values ($1,$2,'PROFILE_RECOVERY',$3,$4,$5,$6,'Synthetic issue kept inside the database.', now(), now(), $7, $8, now(), '{}'::jsonb)`,
+    [id, reference, status, customer, business, options.locationId ?? location, track, options.workStage ?? "SERVICE_SELECTION"],
   )
   return id
+}
+
+const GOOGLE_STATUSES = ["not_yet_required", "unverified", "verified", "revoked", "unavailable"] as const
+type GoogleStatus = (typeof GOOGLE_STATUSES)[number]
+
+function parseGoogleContract(value: unknown): { status: GoogleStatus } | null | undefined {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "object" || Array.isArray(value)) return undefined
+  const keys = Object.keys(value)
+  if (keys.length !== 1 || keys[0] !== "status") return undefined
+  const status = (value as { status: unknown }).status
+  if (typeof status !== "string" || !(GOOGLE_STATUSES as readonly string[]).includes(status)) return undefined
+  return { status: status as GoogleStatus }
+}
+
+function presentGoogleContract(options: {
+  serviceTrack: string
+  locationName: string | null
+  permissionRecorded: boolean
+  historicalActivation?: boolean
+  google?: { status: GoogleStatus } | null
+}) {
+  if (options.serviceTrack !== "MANAGED") return "not_applicable"
+  if (options.google) {
+    if (options.google.status === "unverified" && !options.permissionRecorded && !options.historicalActivation) {
+      return "not_yet_required"
+    }
+    return options.google.status
+  }
+  if (options.historicalActivation) return "unknown"
+  if (!options.locationName) return "unavailable"
+  if (!options.permissionRecorded) return "not_yet_required"
+  return "unknown"
+}
+
+async function setManagerAccess(locationId: string, status: "VERIFIED" | "REVOKED") {
+  if (status === "VERIFIED") {
+    await db.query(
+      `insert into public.location_manager_access(
+        business_id, location_id, status, access_level, verified_at, verified_by, evidence
+      ) values ($1,$2,'VERIFIED','MANAGER', now(), $3, $4)
+      on conflict (location_id) do update set
+        status='VERIFIED', access_level='MANAGER', verified_at=now(), verified_by=excluded.verified_by,
+        evidence=excluded.evidence, revoked_at=null, revoked_by=null, revocation_reason=''`,
+      [business, locationId, verifier, "Manager access confirmed on a live screenshare."],
+    )
+    return
+  }
+  await db.query(
+    `insert into public.location_manager_access(
+      business_id, location_id, status, access_level, revoked_at, revoked_by, revocation_reason, evidence
+    ) values ($1,$2,'REVOKED','MANAGER', now(), $3, $4, $5)
+    on conflict (location_id) do update set
+      status='REVOKED', revoked_at=now(), revoked_by=excluded.revoked_by,
+      revocation_reason=excluded.revocation_reason, evidence=excluded.evidence`,
+    [business, locationId, verifier, "Access was withdrawn after the listing changed.", "Manager access confirmed on a live screenshare."],
+  )
 }
 
 async function quote(options: {
@@ -449,6 +514,7 @@ describe("service projection ownership", () => {
       status: "offered",
       canAccept: true,
     })
+    expect(own.googleAccess).toBeNull()
     expect(own.actions?.[0]).toMatchObject({ kind: "quote", target: null, selector: await selector(created.id) })
     const serialised = JSON.stringify(own)
     expect(serialised).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
@@ -476,6 +542,108 @@ describe("service projection ownership", () => {
       taxBehaviour: "INCLUSIVE",
       canAccept: true,
     })
+  })
+})
+
+describe("Google Manager access projection", () => {
+  it("aligns managed notice snapshot copy with the customer email wording", () => {
+    const sql = migrationSql(migrationHead.filename)
+    expect(sql).toContain("chosen_label := 'Managed Review';")
+    expect(sql).not.toContain("Managed Review Protection")
+    expect(sql).toContain("It is the contracted success fee, payable within 14 days from the signed-in Customer Portal.")
+    expect(sql).not.toContain("WHEN 'invoice' THEN 'Your success fee invoice is ready. It is payable within 14 days")
+  })
+
+  it("projects current location manager records through the owned-case RPC and parser", async () => {
+    const verifiedLocation = randomUUID()
+    const revokedLocation = randomUUID()
+    await db.query(
+      `insert into public.locations(id, business_id, country, location_name) values
+        ($1, $2, 'UK', 'Verified Street'),
+        ($3, $2, 'UK', 'Revoked Street')`,
+      [verifiedLocation, business, revokedLocation],
+    )
+    await insertCase("PR-26-MGRVER", alex, "UNDER_REVIEW", "MANAGED", { locationId: verifiedLocation })
+    await insertCase("PR-26-MGRREV", alex, "UNDER_REVIEW", "MANAGED", { locationId: revokedLocation })
+    await insertCase("PR-26-MGRABS", alex, "UNDER_REVIEW", "MANAGED")
+    await insertCase("PR-26-MGRHST", alex, "UNDER_REVIEW", "MANAGED", { workStage: "READY_TO_SUBMIT" })
+    const samCase = await insertCase("PR-26-MGRSAM", sam, "UNDER_REVIEW", "MANAGED", { locationId: revokedLocation })
+    await setManagerAccess(verifiedLocation, "VERIFIED")
+    await setManagerAccess(revokedLocation, "REVOKED")
+
+    const verified = await rpc<ServiceView>("customer_portal_case_service_v1", [alexSession, "PR-26-MGRVER"])
+    expect(verified.found).toBe(true)
+    expect(parseGoogleContract(verified.googleAccess)).toEqual({ status: "verified" })
+    expect(JSON.stringify(verified)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+    expect(JSON.stringify(verified)).not.toContain("screenshare")
+    expect(JSON.stringify(verified)).not.toContain("MANAGER")
+    expect(presentGoogleContract({
+      serviceTrack: verified.case!.serviceTrack,
+      locationName: verified.case!.locationName,
+      permissionRecorded: Boolean(verified.casePermission),
+      google: parseGoogleContract(verified.googleAccess),
+    })).toBe("verified")
+
+    const revoked = await rpc<ServiceView>("customer_portal_case_service_v1", [alexSession, "PR-26-MGRREV"])
+    expect(parseGoogleContract(revoked.googleAccess)).toEqual({ status: "revoked" })
+    expect(presentGoogleContract({
+      serviceTrack: revoked.case!.serviceTrack,
+      locationName: revoked.case!.locationName,
+      permissionRecorded: Boolean(revoked.casePermission),
+      google: parseGoogleContract(revoked.googleAccess),
+    })).toBe("revoked")
+
+    const unverified = await rpc<ServiceView>("customer_portal_case_service_v1", [alexSession, "PR-26-MGRABS"])
+    expect(parseGoogleContract(unverified.googleAccess)).toEqual({ status: "unverified" })
+    expect(presentGoogleContract({
+      serviceTrack: unverified.case!.serviceTrack,
+      locationName: unverified.case!.locationName,
+      permissionRecorded: false,
+      google: parseGoogleContract(unverified.googleAccess),
+    })).toBe("not_yet_required")
+
+    const historical = await rpc<ServiceView>("customer_portal_case_service_v1", [alexSession, "PR-26-MGRHST"])
+    expect(historical.casePermission).toBeNull()
+    expect(parseGoogleContract(historical.googleAccess)).toEqual({ status: "unverified" })
+    expect(presentGoogleContract({
+      serviceTrack: historical.case!.serviceTrack,
+      locationName: historical.case!.locationName,
+      permissionRecorded: Boolean(historical.casePermission),
+      historicalActivation: true,
+      google: parseGoogleContract(historical.googleAccess),
+    })).toBe("unverified")
+    expect(presentGoogleContract({
+      serviceTrack: historical.case!.serviceTrack,
+      locationName: historical.case!.locationName,
+      permissionRecorded: false,
+      historicalActivation: true,
+    })).toBe("unknown")
+
+    expect(await rpc("customer_portal_case_service_v1", [alexSession, "PR-26-MGRSAM"])).toEqual({ found: false })
+    const samView = await rpc<ServiceView>("customer_portal_case_service_v1", [samSession, "PR-26-MGRSAM"])
+    expect(parseGoogleContract(samView.googleAccess)).toEqual({ status: "revoked" })
+    expect(samCase).toBeTruthy()
+
+    const unavailable = await rows<{ value: unknown }>(
+      "select admin_private.customer_portal_google_access_view_v1($1, $2, 'MANAGED') as value",
+      [randomUUID(), alex],
+    )
+    expect(parseGoogleContract(unavailable[0].value)).toEqual({ status: "unavailable" })
+    expect(presentGoogleContract({
+      serviceTrack: "MANAGED",
+      locationName: "High Street",
+      permissionRecorded: true,
+      google: { status: "unavailable" },
+    })).toBe("unavailable")
+
+    const guided = await rpc<ServiceView>("customer_portal_case_service_v1", [alexSession, "PR-26-SVCAAA"])
+    expect(guided.googleAccess).toBeNull()
+    expect(presentGoogleContract({
+      serviceTrack: guided.case!.serviceTrack,
+      locationName: guided.case!.locationName,
+      permissionRecorded: Boolean(guided.casePermission),
+      google: parseGoogleContract(guided.googleAccess),
+    })).toBe("not_applicable")
   })
 })
 
@@ -631,6 +799,7 @@ describe("portal commercial commands", () => {
       "admin_private.customer_portal_quote_view_v1(uuid,uuid,text)",
       "admin_private.customer_portal_agreement_view_v1(uuid,uuid,text,text)",
       "admin_private.customer_portal_service_actions_v1(uuid,uuid,text)",
+      "admin_private.customer_portal_google_access_view_v1(uuid,uuid,text)",
     ]
     const can = async (role: string, signature: string) =>
       (await rows<{ ok: boolean }>("select has_function_privilege($1, $2, 'EXECUTE') as ok", [role, signature]))[0].ok

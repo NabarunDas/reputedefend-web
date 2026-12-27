@@ -14,7 +14,7 @@ export const managedFollowUpSentence = "We have sent Google a further update on 
 export const managedGoogleReplySentence = "Google has sent a reply. A reply is not the same as the agreed successful outcome. We still check the original profile or review ourselves before any success fee is discussed."
 export const managedUnsuccessfulReplySentence = "The response does not meet the agreed success criteria, so no success fee is payable for this request."
 export const managedOpenCaseSentence = "This note does not finish the case and it does not create a fee."
-export const managedInvoiceSentence = "Your success fee invoice is ready. It is payable within 14 days from the signed-in Customer Portal. We do not charge a saved card."
+export const managedInvoiceSentence = "Your success fee invoice is ready. It is the contracted success fee, payable within 14 days from the signed-in Customer Portal. We do not charge a saved card."
 export const managedProfileCheckedSentence = "We checked the original profile restriction named in your agreement."
 export const managedReviewCheckedSentence = "We checked the exact review named in your agreement."
 export const managedPaidSentence = "Your case is complete. The agreed outcome was checked and the success fee has been paid."
@@ -35,7 +35,16 @@ export type ManagedNoticeVariant =
 
 export function managedServiceName(serviceCode: string): string | null {
   if (serviceCode === "MANAGED_RELAUNCH") return "Managed Profile Recovery"
-  if (serviceCode === "MANAGED_REVIEW") return "Managed Review Protection"
+  if (serviceCode === "MANAGED_REVIEW") return "Managed Review"
+  return null
+}
+
+function acceptedManagedServiceName(serviceCode: string, serviceName: string): string | null {
+  const canonical = managedServiceName(serviceCode)
+  if (!canonical) return null
+  const provided = serviceName.trim()
+  if (provided === canonical) return canonical
+  if (serviceCode === "MANAGED_REVIEW" && provided === "Managed Review Protection") return canonical
   return null
 }
 
@@ -67,14 +76,14 @@ export function renderManagedNotice(input: {
   origin: string
   replyTo?: string | null
 }): { subject: string; html: string; text: string; pageUrl: string } | null {
-  const serviceName = managedServiceName(input.serviceCode)
+  const serviceName = acceptedManagedServiceName(input.serviceCode, input.serviceName)
   const caseRef = input.caseRef.trim()
   const replyTo = validReplyMailbox(input.replyTo)
   const needsAmount = input.variant === "invoice" || input.variant === "complete_paid"
   const amountLabel = needsAmount ? quoteMoneyLabel(input.amountMinor ?? -1, input.currency ?? "") : null
   const page = input.variant === "invoice" ? "payments" : "case"
   const pageUrl = managedPortalPage(input.origin, caseRef, page)
-  if (!serviceName || input.serviceName.trim() !== serviceName || !replyTo || !pageUrl) return null
+  if (!serviceName || !replyTo || !pageUrl) return null
   if (needsAmount && (!amountLabel || input.currency !== "GBP" || (input.amountMinor ?? 0) <= 0)) return null
   const subject = subjectFor(input.variant, serviceName, caseRef)
   if (subject.length < 8 || subject.length > 200) return null
@@ -96,7 +105,6 @@ export function renderManagedNotice(input: {
       type: "figures",
       items: [{ label: "Pay today", value: amountLabel, tone: "pay-today" }],
     })
-    blocks.push({ type: "paragraph", text: "This is the contracted success fee. No further mandatory fees are added." })
     blocks.push({ type: "paragraph", text: customerPriceBoundary })
   }
   if (input.variant === "complete_paid" && amountLabel) {

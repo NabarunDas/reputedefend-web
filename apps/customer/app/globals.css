@@ -921,6 +921,10 @@ form button { margin: 1rem 0; }
   color: #086846;
 }
 
+.portal-switch-availability.is-pending {
+  color: #3d5c52;
+}
+
 .portal-switch-availability.is-unavailable,
 .portal-switch-availability.is-unconfirmed {
   color: var(--muted);
@@ -2037,6 +2041,17 @@ main.customer-main > section .document-list a {
 .payments-secondary-total,
 .payments-paid-date,
 .payments-empty-case { color: var(--muted); }
+.payments-empty-card {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+.payments-empty-card h2 { margin: 0; font-size: 1.05rem; }
+.payments-empty-card p { margin: 0; color: var(--muted); }
 .payments-order {
   gap: 0.7rem;
   padding: 1rem 1.1rem;
@@ -8538,7 +8553,7 @@ button.login-text-action:disabled {
 .cx-steps li { padding: 0.45rem 0.7rem; border-radius: 10px; color: #5b6d64; }
 .cx-steps .is-complete { color: #086846; }
 .cx-steps .is-current { background: #e6f3eb; color: #142c25; font-weight: 650; }
-.telloya-glance { margin: 0.25rem 0 0; font-size: 1.25rem; }
+.telloya-glance { margin: 1.35rem 0 0.85rem; font-size: 1.25rem; }
 .telloya-metric strong { font-size: 2rem; line-height: 1.1; }
 .telloya-home-split { display: grid; gap: 1.15rem; }
 @media (min-width: 900px) {

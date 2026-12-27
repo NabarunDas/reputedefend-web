@@ -240,9 +240,9 @@ function acceptPayload(offer: Result) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-  expect(migrationHead.filename).toBe("20261226230000_pack_draft_activation_gate_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(true)
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227120000_customer_portal_google_access_v1.sql"])
+  expect(migrationHead.filename).toBe("20261227120000_customer_portal_google_access_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(false)
   expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db)

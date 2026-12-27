@@ -42,6 +42,17 @@ describe("permissions page", () => {
     expect(screen.getByText(/never ask for a Google password/)).toBeTruthy()
   })
 
+  it("shows Not issued yet for agreements and does not invent Google access when records loaded empty", () => {
+    render(<PermissionsView
+      page={{ cases: [row()], nextCursor: null }}
+      records={{ "RV-26-QATEST": { loaded: true, agreement: null, permission: null } }}
+    />)
+    expect(screen.getAllByText("Not issued yet").length).toBe(2)
+    expect(screen.getByText("Not required yet")).toBeTruthy()
+    expect(screen.getByText("No action required from you")).toBeTruthy()
+    expect(screen.queryByText(/^No action required$/)).toBeNull()
+  })
+
   it("keeps a required permission as the primary action", () => {
     render(<PermissionsView page={{
       cases: [row({
@@ -57,10 +68,10 @@ describe("permissions page", () => {
 
   it("does not treat AUTHORIZATION_REQUIRED as accepted without agreement records", () => {
     const card = presentPermissionCard(row(), { loaded: true, agreement: null, permission: null })
-    expect(card.agreement).toBe("unknown")
-    expect(card.permission).toBe("unknown")
-    expect(card.google).toBe("unknown")
-    expect(card.outstanding).toBe("Status not yet confirmed")
+    expect(card.agreement).toBe("not_issued")
+    expect(card.permission).toBe("not_issued")
+    expect(card.google).toBe("not_yet_required")
+    expect(card.outstanding).toBe("No action required from you")
   })
 
   it("shows revoked and expired authorisations from records", () => {
@@ -92,6 +103,26 @@ describe("permissions page", () => {
     expect(card.historicalActivation).toBe(false)
   })
 
+  it("does not infer Not required yet for a historically activated case without a permission record", () => {
+    const omitted = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
+      loaded: true,
+      agreement: null,
+      permission: null,
+    })
+    expect(omitted.historicalActivation).toBe(true)
+    expect(omitted.permission).toBe("not_issued")
+    expect(omitted.google).toBe("unknown")
+
+    const unverified = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
+      loaded: true,
+      agreement: null,
+      permission: null,
+      google: { status: "unverified" },
+    })
+    expect(unverified.google).toBe("unverified")
+    expect(unverified.google).not.toBe("not_yet_required")
+  })
+
   it("does not treat later work stages as current Google access", () => {
     const card = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
       loaded: true,
@@ -119,5 +150,45 @@ describe("permissions page", () => {
     expect(card.google).toBe("unknown")
     expect(card.historicalActivation).toBe(true)
     expect(card.outstanding).toBe("Status not yet confirmed")
+  })
+
+  it("uses the case Google record instead of the work stage", () => {
+    const accepted = {
+      title: "Case-management permission",
+      body: "Body",
+      scope: "Scope text for this case.",
+      versionNumber: 1,
+      status: "accepted" as const,
+      acceptedAt: submittedAt,
+      canAccept: false,
+      canDecline: false,
+    }
+    const verified = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
+      loaded: true,
+      agreement: { ...accepted, title: "Service agreement" },
+      permission: accepted,
+      google: { status: "verified" },
+    })
+    expect(verified.google).toBe("verified")
+    expect(verified.historicalActivation).toBe(true)
+    expect(verified.outstanding).toBe("No action required from you")
+
+    const revoked = presentPermissionCard(row({ workStage: "FINISHED" }), {
+      loaded: true,
+      agreement: { ...accepted, title: "Service agreement" },
+      permission: accepted,
+      google: { status: "revoked" },
+    })
+    expect(revoked.google).toBe("revoked")
+    expect(revoked.historicalActivation).toBe(true)
+
+    const unverified = presentPermissionCard(row(), {
+      loaded: true,
+      agreement: { ...accepted, title: "Service agreement" },
+      permission: accepted,
+      google: { status: "unverified" },
+    })
+    expect(unverified.google).toBe("unverified")
+    expect(unverified.outstanding).toBe("No action required from you")
   })
 })

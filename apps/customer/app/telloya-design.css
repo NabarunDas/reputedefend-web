@@ -758,6 +758,21 @@ body:has(.telloya-app) {
 
 .recovery-home-banner p { margin: 0; }
 .recovery-home-banner .telloya-home-status { color: #d7e4dc; }
+.recovery-home-banner .case-ref {
+  color: #e8f0ea;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+}
+.recovery-home-banner .status-badge {
+  width: fit-content;
+  max-width: 100%;
+  justify-self: start;
+  margin: 0.15rem 0;
+  padding: 0.18rem 0.7rem;
+  border: 1px solid rgba(244, 246, 242, 0.38);
+  background: rgba(244, 246, 242, 0.12);
+  color: #f4f6f2;
+}
 .recovery-view-case { margin: 0.45rem 0 0; }
 .recovery-home-banner .portal-button {
   display: inline-flex;
@@ -796,6 +811,7 @@ body:has(.telloya-app) {
 .recovery-home .telloya-metric dt { margin: 0; color: #5b6d64; font-size: 13px; font-weight: 500; }
 .recovery-home .telloya-metric dd { margin: 0.2rem 0 0; font-size: 2rem; font-weight: 650; color: #142c25; }
 .recovery-home .portal-page-head { margin-bottom: 8px; }
+.recovery-home .telloya-glance { margin: 1.35rem 0 0.85rem; }
 
 @media (max-width: 760px) {
   .recovery-home-banner { padding: 22px 18px; min-height: 0; }

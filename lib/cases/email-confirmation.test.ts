@@ -110,6 +110,7 @@ describe("case receipt email confirmation", () => {
   })
 
   it("builds one plain-text and one mobile confirmation button", () => {
+    preview()
     const url = `https://reputedefend-web-git-develop.example.com/confirm-email/${caseId}#t=${"ab".repeat(32)}`
     const content = emailConfirmationResendContent({
       publicRef: "PR-26-7K4M2Q",
@@ -123,12 +124,22 @@ describe("case receipt email confirmation", () => {
     expect(content?.text).toContain("Google password")
     expect(content?.html).toContain('name="viewport"')
     expect(content?.html).toContain("max-width:600px")
+    expect(content?.html).toContain("profilerelaunch.com")
+    expect(content?.html).toContain(`alt="ProfileRelaunch"`)
+    expect(content?.html).toContain('bgcolor="#10261F"')
+    expect(content?.text).toContain("ProfileRelaunch Ltd")
     expect(content?.html).not.toContain(emailConfirmationTokenHash("ab".repeat(32)))
     expect(usableConfirmationUrl(url)).toBe(url)
     expect(usableConfirmationUrl(url.replace("https://", "http://"))).toBeNull()
     expect(usableConfirmationUrl(url.replace("#t=", "?t="))).toBeNull()
     expect(usableConfirmationUrl(`https://profilerelaunch.com/confirm-email/${caseId}#t=${"ab".repeat(32)}`)).toBeNull()
     expect(usableConfirmationUrl(`https://customer.profilerelaunch.com/confirm-email/${caseId}#t=${"ab".repeat(32)}`)).toBeNull()
+    expect(usableConfirmationUrl(`https://other-preview.example.com/confirm-email/${caseId}#t=${"ab".repeat(32)}`)).toBeNull()
+    expect(emailConfirmationResendContent({
+      publicRef: "PR-26-7K4M2Q",
+      caseType: "PROFILE_RECOVERY",
+      url: `https://other-preview.example.com/confirm-email/${caseId}#t=${"ab".repeat(32)}`,
+    })).toBeNull()
   })
 
   it("refuses a missing production lane and will not point a local link at Production", () => {

@@ -183,7 +183,7 @@ describe("what happens next", () => {
   it("uses the calm wording for each customer state, including a recognised outcome", () => {
     const base = { caseType: "PROFILE_RECOVERY" as const, outcomeCode: null, attentionItems: [] }
     expect(presentNextStep({ ...base, status: "RECEIVED", workStage: "INITIAL_REVIEW" })).toMatchObject({
-      title: "We're reviewing your case",
+      title: "We're reviewing your request",
       body: "We've received your request and are reviewing the information you provided.",
     })
     expect(presentNextStep({ ...base, status: "UNDER_REVIEW", workStage: "PREPARATION" })).toMatchObject({

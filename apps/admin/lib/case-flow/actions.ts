@@ -132,6 +132,15 @@ export const actionCatalogue: Record<CaseNextActionId, ActionDefinition> = {
     description:
       "Read what the customer reported and decide whether evidence is needed or the case can be assessed as it stands.",
   },
+  COMPLETE_BUSINESS_SCREENING: {
+    band: "ADMIN_ACTION",
+    owner: "ADMIN",
+    state: "ACTION_REQUIRED",
+    surface: "CASE",
+    label: "Complete business screening",
+    description:
+      "Record preliminary screening of the business, profile and contact.",
+  },
   CONFIRM_CASE_LOCATION: {
     band: "ADMIN_ACTION",
     owner: "ADMIN",

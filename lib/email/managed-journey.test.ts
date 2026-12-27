@@ -56,6 +56,8 @@ describe("managed customer email", () => {
     expect(rendered!.text).toContain(managedInvoiceSentence)
     expect(rendered!.text).toContain("£299.00 GBP")
     expect(rendered!.text).toContain(customerPriceBoundary)
+    expect(rendered!.text.match(/contracted success fee/g)).toHaveLength(1)
+    expect(rendered!.text).not.toContain("No further mandatory fees are added.")
     expect(rendered!.text).toContain(managedInvoiceButton)
     expect(rendered!.pageUrl).toBe(`${origin}/portal/cases/PR-26-MANAGE/payments`)
     expect(rendered!.text).not.toContain("invoice.stripe")
@@ -73,6 +75,19 @@ describe("managed customer email", () => {
       currency: "GBP",
     })
     expect(rendered).not.toBeNull()
+    expect(rendered!.subject).toContain("Managed Review")
+    expect(rendered!.subject).not.toContain("Managed Review Protection")
+    expect(rendered!.text).toContain("Managed Review")
+    expect(rendered!.text).not.toContain("Managed Review Protection")
+    expect(renderManagedNotice({
+      ...shared,
+      serviceCode: "MANAGED_REVIEW",
+      serviceName: "Managed Review",
+      caseRef: "RV-26-REVW2K",
+      variant: "complete_paid",
+      amountMinor: 14900,
+      currency: "GBP",
+    })?.text).toContain(managedReviewCheckedSentence)
     expect(rendered!.text).toContain(managedReviewCheckedSentence)
     expect(rendered!.text).not.toContain(managedProfileCheckedSentence)
     expect(rendered!.text).toContain(managedPaidSentence)

@@ -35,10 +35,15 @@ export default async function PermissionsVisualPage({
     : state === "agreement"
       ? [row({ attentionItems: [{ code: "SERVICE_AGREEMENT", expiresAt: "2026-10-20T12:00:00.000Z" }] })]
       : [row()]
+  const records = Object.fromEntries(cases.map(item => [item.reference, {
+    loaded: true,
+    agreement: null,
+    permission: null,
+  }]))
   return (
     <>
       <p className="ty-fine">Sample for layout review. Not a customer record.</p>
-      <PermissionsView page={{ cases, nextCursor: null }} />
+      <PermissionsView page={{ cases, nextCursor: null }} records={records} />
     </>
   )
 }

@@ -308,6 +308,10 @@ export function isServiceSetupStage(workStage: WorkStage): boolean {
   return workStage === "SERVICE_SELECTION" || workStage === "PAYMENT_REQUIRED" || workStage === "AUTHORIZATION_REQUIRED"
 }
 
+export function isPreActivationReview(workStage: WorkStage): boolean {
+  return workStage === "INITIAL_REVIEW" || workStage === "EVIDENCE_COLLECTION" || workStage === "ASSESSMENT_READY"
+}
+
 function serviceSetupHero(row: CustomerCaseRow): DashboardHero {
   return {
     eyebrow: productKicker(row),
@@ -363,6 +367,19 @@ export function presentDashboardHero(rows: {
   const activePack = active.find(row => publishedPackAvailable(row, publishedPackRefs))
   if (activePack) return packReadyHero(activePack)
   if (active[0] && isServiceSetupStage(active[0].workStage)) return serviceSetupHero(active[0])
+  if (active[0] && isPreActivationReview(active[0].workStage)) {
+    return {
+      eyebrow: productKicker(active[0]),
+      title: "We're reviewing your request",
+      body: TEAM_HANDLING_NEXT_STEP,
+      href: `/portal/cases/${active[0].reference}`,
+      actionLabel: `View case ${active[0].reference}`,
+      businessName: active[0].businessName,
+      badge: "In review",
+      statusLine: TEAM_HANDLING_NEXT_STEP,
+      kind: "progress",
+    }
+  }
   if (active[0]) {
     return {
       eyebrow: productKicker(active[0]),

@@ -23,6 +23,7 @@ import type {
   CaseServiceTrack,
 } from "../case-flow/model"
 import { isTechnicalStage, stageLabel, type TechnicalStage } from "../case-flow/phases"
+import { actionCatalogue } from "../case-flow/actions"
 import { commercialQuotesTied, resolveCaseFlow, summariseCommercial, summarisePayment } from "../case-flow/resolve"
 import { ACTIVATION_ORDER_DISAGREE_WHO, acceptedServiceProjection, activationLinkProblem, activationOrderLink } from "./activation"
 import { packReadyNotification, preparationReadiness } from "./preparation"
@@ -132,6 +133,7 @@ const savedCardReason =
  */
 export const journeyStepForAction: Record<CaseNextActionId, JourneyStepId | null> = {
   REVIEW_NEW_CASE: "CASE_RECEIVED",
+  COMPLETE_BUSINESS_SCREENING: "VERIFICATION",
   CONFIRM_CASE_LOCATION: "VERIFICATION",
   REQUEST_EVIDENCE: "REQUEST_DOCUMENTS",
   PREPARE_EVIDENCE_REQUEST_MESSAGE: "REQUEST_DOCUMENTS",
@@ -245,7 +247,9 @@ export function presentCaseJourney(
   const flow = resolveCaseFlow(facts, now)
   const closed = facts.caseStatus === "CLOSED" || facts.caseStatus === "CANCELLED"
   const readings = readSteps(facts, now, events, options)
-  const focusStepId = chooseFocus(flow.primaryAction, facts, readings, closed)
+  const suppressed = flow.primaryAction && savedCardActions.has(flow.primaryAction.id) ? flow.primaryAction : null
+  const nextAction = suppressed ? null : recommendedNextAction(flow.primaryAction, readings, facts)
+  const focusStepId = chooseFocus(nextAction ?? flow.primaryAction, facts, readings, closed)
   const focusIndex = focusStepId ? journeyStepIds.indexOf(focusStepId) : null
   const places = buildPlaces(facts)
 
@@ -278,7 +282,6 @@ export function presentCaseJourney(
     }
   })
 
-  const suppressed = flow.primaryAction && savedCardActions.has(flow.primaryAction.id) ? flow.primaryAction : null
   const incompatibilities = incompatibleNotes(facts, suppressed !== null)
   const pendingAccepted = acceptedServiceProjection(facts, now)
   const projectedService = pendingAccepted && !pendingAccepted.aligned
@@ -303,7 +306,7 @@ export function presentCaseJourney(
     attention: flow.attentionItems.map(item => ({ code: item.code, title: item.title, explanation: item.explanation })),
     blockers: flow.blockers.filter(item => !incompatibleBlockers.has(item.code)).map(item => undecidedTrackBlocker(item, options.assessment, projectedService !== null)),
     incompatibilities,
-    nextAction: suppressed ? null : flow.primaryAction,
+    nextAction,
     suppressedAction: suppressed ? { id: suppressed.id, label: suppressed.label, reason: savedCardReason } : null,
     projectionNote: projectionNote(facts),
     projectedService,
@@ -315,6 +318,75 @@ export function selectJourneyStep(journey: CaseJourneyPresentation, requested: s
   if (journey.focusStepId) return journey.focusStepId
   if (journey.closed) return "CLOSURE"
   return "CASE_RECEIVED"
+}
+
+function caseStatusPhrase(status: string): string {
+  if (status === "CLOSED") return "Closed"
+  if (status === "CANCELLED") return "Cancelled"
+  return "Open"
+}
+
+function membershipStatusLabel(status: string): string {
+  if (status === "verified") return "authority verified"
+  if (status === "revoked") return "access withdrawn"
+  if (status === "pending") return "awaiting authority check"
+  if (status === "missing") return "not recorded"
+  return "not recorded"
+}
+
+/**
+ * Intake and screening live in work events. The case-flow resolver still
+ * sees INITIAL_REVIEW and would keep “Review the new case”. The stored
+ * events are the facts for this recommendation.
+ */
+function catalogueNextAction(
+  id: CaseNextActionId,
+  facts: CaseFlowFacts,
+  reasonCodes: string[],
+): CaseNextAction {
+  const definition = actionCatalogue[id]
+  const surface = definition.surface
+  const destination = surface === "CASE" || surface === "CASE_EVIDENCE" || surface === "CASE_COMMUNICATIONS" || surface === "CASE_COMMERCIAL"
+    ? caseDestination(surface, facts.caseId)
+    : caseDestination("CASE", facts.caseId)
+  return {
+    id,
+    label: definition.label,
+    description: definition.description,
+    owner: definition.owner,
+    state: definition.state,
+    priorityBand: definition.band,
+    dueAt: null,
+    overdue: false,
+    destination,
+    reasonCodes,
+  }
+}
+
+function firstOutstandingAfterScreening(readings: Record<JourneyStepId, Reading>): JourneyStepId | null {
+  for (const id of journeyStepIds) {
+    if (id === "CASE_RECEIVED" || id === "VERIFICATION") continue
+    const proof = readings[id].proof
+    if (proof !== "complete" && proof !== "not_applicable") return id
+  }
+  return null
+}
+
+function recommendedNextAction(
+  primary: CaseNextAction | null,
+  readings: Record<JourneyStepId, Reading>,
+  facts: CaseFlowFacts,
+): CaseNextAction | null {
+  if (!primary) return null
+  if (primary.id !== "REVIEW_NEW_CASE") return primary
+  if (readings.CASE_RECEIVED.proof !== "complete") return primary
+  if (readings.VERIFICATION.proof !== "complete") {
+    return catalogueNextAction("COMPLETE_BUSINESS_SCREENING", facts, ["INTAKE_RECORDED_SCREENING_OUTSTANDING"])
+  }
+  const outstanding = firstOutstandingAfterScreening(readings)
+  if (outstanding === "EVIDENCE_REVIEW") return catalogueNextAction("REVIEW_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])
+  if (outstanding === "ASSESSMENT") return catalogueNextAction("COMPLETE_ASSESSMENT", facts, ["INTAKE_AND_SCREENING_RECORDED"])
+  return catalogueNextAction("REQUEST_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])
 }
 
 function chooseFocus(
@@ -472,7 +544,7 @@ function readSteps(
 
 function readReceived(facts: CaseFlowFacts, events: readonly JourneyWorkEvent[]): Reading {
   const known = [
-    `Case ${facts.reference} is on file with status ${facts.caseStatus}.`,
+    `Case ${facts.reference} is on file with status ${caseStatusPhrase(facts.caseStatus)}.`,
     "A confirmation email, whether delivered or opened, is not a review of this case and is not verified identity.",
   ]
   const decision = latestIntakeDecision(events)
@@ -516,8 +588,8 @@ function readVerification(
       ? "Verified customer email is recorded. That is control of the address, not authority to speak for the business, and it does not finish this step. A delivered or opened email is not this record and is not verified identity."
       : "Verified customer email is not recorded. A delivered or opened email would not establish it, and this step does not require it.",
     auth.businessAuthorityVerified
-      ? `Business authority is recorded. Membership status is ${auth.membershipStatus}. Authority is separate from email control.`
-      : `Business authority is not recorded. Membership status is ${auth.membershipStatus}. This step does not grant it.`,
+      ? `Business authority is recorded. Membership is ${membershipStatusLabel(auth.membershipStatus)}. Authority is separate from email control.`
+      : `Business authority is not recorded. Membership is ${membershipStatusLabel(auth.membershipStatus)}. This step does not grant it.`,
     auth.hasLocation
       ? "A location is recorded on the case. That is not a verified Google listing."
       : "No location is recorded on the case.",
@@ -1099,7 +1171,7 @@ function readManagedActivation(facts: CaseFlowFacts, now: string, options: Journ
   if (invalidated) {
     return {
       proof: "attention",
-      known: [...known, `Authorisation moved back to review: ${auth.reviewRequired.join(", ") || auth.membershipStatus}. An earlier acceptance does not stay valid.`],
+      known: [...known, `Authorisation moved back to review: ${auth.reviewRequired.join(", ") || membershipStatusLabel(auth.membershipStatus)}. An earlier acceptance does not stay valid.`],
       missing: ["A current case-management permission, current business authority, and current Google access."],
       who: "ProfileRelaunch has to re-establish the permission that is no longer valid.",
     }

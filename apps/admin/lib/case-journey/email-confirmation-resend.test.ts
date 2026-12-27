@@ -15,12 +15,14 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-function provider(ok: boolean): OutgoingMailProvider & { sent: number } {
-  const state = { sent: 0 }
+function provider(ok: boolean): OutgoingMailProvider & { sent: number; lastFrom: string | null } {
+  const state = { sent: 0, lastFrom: null as string | null }
   return {
     get sent() { return state.sent },
-    async send() {
+    get lastFrom() { return state.lastFrom },
+    async send(message) {
       state.sent += 1
+      state.lastFrom = message.from ?? null
       return ok
         ? { ok: true, providerMessageId: "email_test", replay: false }
         : { ok: false, retryable: true, error: "provider refused" }
@@ -134,6 +136,7 @@ describe("exceptional staff confirmation resend", () => {
     })
     expect(result).toEqual({ message: STAFF_SEND_SENT, sent: true })
     expect(mail.sent).toBe(1)
+    expect(mail.lastFrom).toBe("ProfileRelaunch <enquiries@reputedefend.com>")
     expect(calls).toEqual([
       "admin_email_confirmation_status_v1",
       "admin_prepare_email_confirmation_resend_v1",

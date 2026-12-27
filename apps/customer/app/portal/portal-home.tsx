@@ -50,7 +50,7 @@ function RecoveryBanner({ hero, featured }: { hero: DashboardHero; featured: Pre
       {hero.businessName ? <h2 id="recovery-hero-heading">{hero.businessName}</h2> : <h2 id="recovery-hero-heading">{hero.title}</h2>}
       {hero.businessName ? <p className="telloya-home-status">{hero.title}</p> : null}
       {featured ? <p className="case-ref">{featured.reference}</p> : null}
-      {(hero.kind === "setup" || hero.kind === "action") && hero.badge ? <p className="status-badge">{hero.badge}</p> : null}
+      {hero.badge ? <p className="status-badge">{hero.badge}</p> : null}
       {featured?.attention[0]?.timing ? <p className="attention-timing">{featured.attention[0].timing}</p> : null}
       <p>{hero.body}</p>
       {showAction ? (

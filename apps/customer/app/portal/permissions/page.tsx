@@ -21,7 +21,12 @@ export default async function PermissionsPage() {
   await Promise.all(loaded.page.cases.map(async row => {
     const service = await loadCustomerCaseService(row.reference)
     records[row.reference] = service.status === "ready"
-      ? { loaded: true, agreement: service.service.serviceAgreement, permission: service.service.casePermission }
+      ? {
+        loaded: true,
+        agreement: service.service.serviceAgreement,
+        permission: service.service.casePermission,
+        google: service.service.googleAccess,
+      }
       : { loaded: false, agreement: null, permission: null }
   }))
   return <PermissionsView page={loaded.page} records={records} />

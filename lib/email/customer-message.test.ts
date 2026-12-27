@@ -4,6 +4,7 @@ import {
   customerEmailSecurityNote,
   renderCustomerEmail,
   trustedActionUrl,
+  trustedConfirmationLink,
   trustedCustomerLink,
 } from "@/lib/email/customer-message"
 import { profilerelaunchEmailLogoUrl } from "@/lib/email/profilerelaunch-brand"
@@ -64,6 +65,21 @@ describe("shared customer email", () => {
       title: "Update",
       blocks: [{ type: "button", label: "Open", url: `${upload}#t=abcdef` }],
     })).toBeNull()
+    const confirmation = `https://reputedefend-web-git-develop.example.com/confirm-email/11111111-1111-4111-8111-111111111111#t=${"ab".repeat(32)}`
+    expect(trustedCustomerLink(confirmation)).toBe(false)
+    expect(trustedCustomerLink(confirmation.replace("#t=", "?t="))).toBe(false)
+    expect(trustedConfirmationLink(confirmation)).toBe(true)
+    expect(trustedConfirmationLink(confirmation.replace("#t=", "?t="))).toBe(false)
+    // Structural only. Origin binding is usableConfirmationUrl, which the composer calls first.
+    expect(trustedConfirmationLink(`https://attacker.example/confirm-email/11111111-1111-4111-8111-111111111111#t=${"ab".repeat(32)}`)).toBe(true)
+    expect(renderCustomerEmail({
+      title: "Confirm",
+      blocks: [{ type: "button", label: "Confirm my email address", url: confirmation }],
+    })).toBeNull()
+    expect(renderCustomerEmail({
+      title: "Confirm",
+      blocks: [{ type: "button", label: "Confirm my email address", url: confirmation, trust: "confirmation" }],
+    })?.html).toContain(confirmation)
   })
 
   it("trusts invitation and Telloya offer review links without changing the default ProfileRelaunch chrome", () => {

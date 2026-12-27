@@ -30,7 +30,7 @@ export type CustomerEmailBlock =
   | { type: "summary"; title?: string; rows: { label: string; value: string; emphasize?: boolean }[] }
   | { type: "figures"; items: CustomerEmailFigure[] }
   | { type: "preformatted"; title?: string; text: string }
-  | { type: "button"; label: string; url: string; fullWidth?: boolean }
+  | { type: "button"; label: string; url: string; fullWidth?: boolean; trust?: "customer" | "confirmation" }
 
 export type CustomerEmailBrandColors = {
   forest: string
@@ -116,6 +116,25 @@ export function trustedCustomerLink(value: string): boolean {
   )
 }
 
+const confirmationHttpsPattern = /^https:\/\/[A-Za-z0-9.-]+\/confirm-email\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}#t=[0-9a-f]{64}$/i
+const confirmationLoopbackPattern = /^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\/confirm-email\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}#t=[0-9a-f]{64}$/i
+
+/**
+ * Confirmation emails carry the token in a `#t=` fragment. That shape is
+ * refused by `trustedCustomerLink` and must stay refused there. This check
+ * is only the confirmation composer’s button path, after
+ * `usableConfirmationUrl` has already bound the host to the current lane.
+ */
+export function trustedConfirmationLink(value: string): boolean {
+  if (value.includes("?") || value.includes(" ")) return false
+  return confirmationHttpsPattern.test(value) || confirmationLoopbackPattern.test(value)
+}
+
+function trustedButtonUrl(block: Extract<CustomerEmailBlock, { type: "button" }>): boolean {
+  if (block.trust === "confirmation") return trustedConfirmationLink(block.url)
+  return trustedCustomerLink(block.url)
+}
+
 function resolveColors(brand: CustomerEmailBrand): CustomerEmailBrandColors {
   return {
     forest: brand.colors?.forest || brandColors.forest,
@@ -160,7 +179,7 @@ function blockText(block: CustomerEmailBlock): string | null {
     return block.items.map(item => `${item.label.trim()}: ${item.value.trim()}`).join("\n")
   }
   if (block.type !== "button") return null
-  if (!safeText(block.label) || !trustedCustomerLink(block.url)) return null
+  if (!safeText(block.label) || !trustedButtonUrl(block)) return null
   return `${block.label.trim()}\n${block.url}`
 }
 
@@ -236,7 +255,7 @@ function blockHtml(block: CustomerEmailBlock, colors: CustomerEmailBrandColors):
     }).join("")
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 8px 0;border-collapse:collapse;"><tr>${cells}</tr></table>`
   }
-  if (block.type !== "button" || !safeText(block.label) || !trustedCustomerLink(block.url)) return null
+  if (block.type !== "button" || !safeText(block.label) || !trustedButtonUrl(block)) return null
   const label = escapeHtml(block.label.trim())
   const url = escapeHtml(block.url)
   if (block.fullWidth) {
@@ -248,6 +267,7 @@ function blockHtml(block: CustomerEmailBlock, colors: CustomerEmailBrandColors):
 /**
  * Email-client HTML and the matching plain-text alternative.
  * Button addresses must already be server-generated action URLs or an authenticated case page, with no token.
+ * Confirmation buttons may use `trust: "confirmation"` after `usableConfirmationUrl`.
  * Optionally accepts brand overrides for Telloya or other services; defaults to ProfileRelaunch branding.
  */
 export function renderCustomerEmail(content: CustomerEmailContent): { html: string; text: string } | null {

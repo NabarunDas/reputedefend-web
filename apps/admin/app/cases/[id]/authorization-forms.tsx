@@ -21,10 +21,36 @@ import {
   isSimulatedEvidence,
 } from "@/lib/dev-qa/managed-journey"
 import { Badge } from "../../ui"
+import { ukDate } from "@/lib/admin/activity"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "@/lib/admin/reauth-copy"
 
 const authEndpoint = "/api/authorization/command"
 const managerEndpoint = "/api/manager-access/command"
+
+function humanizeRecordCode(value: string): string {
+  const known: Record<string, string> = {
+    SERVICE_AGREEMENT: "Service agreement",
+    CASE_MANAGEMENT_PERMISSION: "Case-management permission",
+    ACTIVE: "Active",
+    REVOKED: "Revoked",
+    SUPERSEDED: "Superseded",
+    CUSTOMER_OTP: "Customer email verification",
+    CUSTOMER_PORTAL: "Customer portal",
+    ADMIN: "Admin",
+    VERIFIED: "Verified",
+    MANAGER: "Manager",
+    OWNER: "Owner",
+    CASE_ACCESS: "Case-access link",
+    QUOTE_ACCEPTANCE: "Quote acceptance",
+    AGREEMENT_ACCEPTANCE: "Agreement acceptance",
+    AUTHORIZATION_REVOCATION: "Authorisation revocation",
+    OPEN: "Open",
+    CONSUMED: "Used",
+    EXPIRED: "Expired",
+  }
+  if (known[value]) return known[value]
+  return value.replaceAll("_", " ").toLowerCase().replace(/^\w/, letter => letter.toUpperCase())
+}
 
 function CopyOnceLink({ url }: { url: string }) {
   const [copied, setCopied] = useState(false)
@@ -194,7 +220,7 @@ function GoogleAccessSection({ caseId, data }: { caseId: string; data: CaseAutho
     <h4 id="google-access">Google Manager access</h4>
     {managed ? <>
       <p className="notice-danger">{MANAGER_PASSWORD_WARNING}</p>
-      {data.managerAccess && <p>Current: {data.managerAccess.status} · {data.managerAccess.accessLevel}{simulatedRecord ? ` · ${SIMULATED_LABEL}` : ""}</p>}
+      {data.managerAccess && <p>Current: {humanizeRecordCode(data.managerAccess.status)} · {humanizeRecordCode(data.managerAccess.accessLevel)}{simulatedRecord ? ` · ${SIMULATED_LABEL}` : ""}</p>}
       {simulatedRecord ? <p className="notice">{SIMULATED_LABEL} — this recorded Manager access is not genuine Google verification.</p> : null}
       {preserved ? <p className="muted">The Meadow DEV case is preserved. Simulated Google access is not available on this case.</p> : null}
       {qaFixture && !data.readiness.managerAccessVerified ? (
@@ -252,7 +278,7 @@ export function AuthorizationPanel({
     <h3>Agreements & permissions</h3>
     <p>{AUTHORIZATION_READINESS_NOTE}</p>
     <p className="badge-row">
-      <Badge tone={data.membershipStatus === "verified" ? "success" : "warning"}>Business authority · {data.membershipStatus}</Badge>
+      <Badge tone={data.membershipStatus === "verified" ? "success" : "warning"}>Business authority · {humanizeRecordCode(data.membershipStatus)}</Badge>
       <Badge tone={ready.customerEmailVerified ? "success" : "warning"}>Verified customer email · {data.emailMasked}</Badge>
       <Badge tone={ready.serviceAgreementAccepted ? "success" : "neutral"}>Service agreement · {ready.serviceAgreementAccepted ? "accepted" : "not accepted"}</Badge>
       <Badge tone={ready.caseManagementPermissionActive ? "success" : "neutral"}>Case-management permission · {ready.caseManagementPermissionActive ? "active" : "not active"}</Badge>
@@ -265,16 +291,32 @@ export function AuthorizationPanel({
     {data.agreements.length > 0 && <div>
       <h4>Issued agreement snapshots</h4>
       {data.agreements.map(row => <details key={row.id}>
-        <summary>{row.kind} · version {row.versionNumber} · {row.title}</summary>
-        <p>Created {row.createdAt}</p>
+        <summary>{humanizeRecordCode(row.kind)} · version {row.versionNumber} · {row.title}</summary>
+        <p>Created {ukDate(row.createdAt)}</p>
         <p className="preserve-lines">{row.body}</p>
         <p className="preserve-lines">{row.scope}</p>
-        <p>SHA-256 {row.contentHash}</p>
+        <details>
+          <summary>Audit information</summary>
+          <p>Record {row.id}</p>
+          <p>Kind {row.kind}</p>
+          <p>Created {row.createdAt}</p>
+          <p>SHA-256 {row.contentHash}</p>
+        </details>
       </details>)}
     </div>}
     {data.authorizations.map(row => <article key={row.id} className="evidence-document">
-      <h4>{row.kind} · {row.status}</h4>
-      <p>Accepted {row.acceptedAt} · {row.acceptedEmailMasked} · source {row.source}</p>
+      <h4>{humanizeRecordCode(row.kind)} · {humanizeRecordCode(row.status)}</h4>
+      <p>Accepted {ukDate(row.acceptedAt)} · {row.acceptedEmailMasked} · {humanizeRecordCode(row.source)}</p>
+      <details>
+        <summary>Audit information</summary>
+        <p>Record {row.id}</p>
+        <p>Kind {row.kind}</p>
+        <p>Status {row.status}</p>
+        <p>Source {row.source}</p>
+        <p>Accepted {row.acceptedAt}</p>
+        {row.revokedAt ? <p>Revoked {row.revokedAt}</p> : null}
+        <p>Agreement version {row.agreementVersionId}</p>
+      </details>
       {row.status === "ACTIVE" && <>
         <details><summary>Issue a customer revocation action</summary>
           <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_revocation_action" extra={{ authorizationId: row.id }} />
@@ -301,7 +343,7 @@ export function AuthorizationPanel({
         : <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_case_access_action" />}
     </details>}
     {data.actions.filter(action => action.status === "OPEN").map(action => <details key={action.id}>
-      <summary>Revoke open action {action.id.slice(0, 8)} · {action.kind}</summary>
+      <summary>Revoke open action {action.id.slice(0, 8)} · {humanizeRecordCode(action.kind)}</summary>
       <CommandForm actionUrl={authEndpoint} endpoint="command" submitLabel="Revoke open action" submitClass="danger" payload={form => ({
         operation: "revoke_action", caseId, actionId: action.id, reason: form.get("reason"), confirmed: form.get("confirmed") === "true",
       })}>

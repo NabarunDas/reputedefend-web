@@ -179,7 +179,9 @@ export function CaseJourneyView({
     </section>}
 
     <div className="guided-workflow-layout">
-      <StepWorkspace step={selected} journey={journey} brief={brief} caseId={caseId} customerId={customerId} businessId={businessId} locationId={locationId} customer={customer} business={business} version={version} reference={reference} documents={documents} replyMailbox={replyMailbox} evidenceReview={evidenceReview} assessment={assessment} quote={quote} quoteReadiness={quoteReadiness} quoteEmail={quoteEmail} paymentEmail={paymentEmail} membership={membership} emailRecovery={emailRecovery} activation={activation} preparation={preparation} submission={submission} outcome={outcome} closure={closure} />
+      <div id="journey-workspace">
+        <StepWorkspace step={selected} journey={journey} brief={brief} caseId={caseId} customerId={customerId} businessId={businessId} locationId={locationId} customer={customer} business={business} version={version} reference={reference} documents={documents} replyMailbox={replyMailbox} evidenceReview={evidenceReview} assessment={assessment} quote={quote} quoteReadiness={quoteReadiness} quoteEmail={quoteEmail} paymentEmail={paymentEmail} membership={membership} emailRecovery={emailRecovery} activation={activation} preparation={preparation} submission={submission} outcome={outcome} closure={closure} />
+      </div>
       <nav className="guided-nav" aria-label="Eleven-step case workflow">
         <ol className="guided-steps">
           {journey.steps.map(step => {
@@ -462,7 +464,7 @@ function SystemDetails({ journey, caseId }: { journey: CaseJourneyPresentation; 
 function terminalSentence(journey: CaseJourneyPresentation): string {
   const closure = journey.steps.find(step => step.id === "CLOSURE")
   if (journey.closed && closure?.state !== "COMPLETED") {
-    return `The database status is ${journey.caseStatus}. The closure record is inconsistent, so the case-flow model has no next action.`
+    return `The database status is ${caseStatusLabel(journey.caseStatus).word}. The closure record is inconsistent, so the case-flow model has no next action.`
   }
   if (journey.caseStatus === "CANCELLED" && journey.closed) return "The case is cancelled, so the case-flow model has no next action."
   if (journey.closed) return "The case is closed, so the case-flow model has no next action."

@@ -75,6 +75,15 @@ describe("actionPanelTarget", () => {
     })
   })
 
+  it("sends Complete business screening to the Journey verification workspace on DEV Preview", () => {
+    stubLane(DEV)
+    const target = actionPanelTarget(action("COMPLETE_BUSINESS_SCREENING"), CASE_ID)
+    expect(target).toEqual({
+      href: `/cases/${CASE_ID}/journey?step=VERIFICATION#journey-workspace`,
+      label: "Complete business screening",
+    })
+  })
+
   it("sends evidence review to the Journey evidence step on DEV Preview", () => {
     stubLane(DEV)
     const target = actionPanelTarget(action("REVIEW_EVIDENCE"), CASE_ID)

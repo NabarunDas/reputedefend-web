@@ -36,7 +36,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227120000_customer_portal_google_access_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

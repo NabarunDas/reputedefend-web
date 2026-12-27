@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   brandAssets,
   brandName,
@@ -69,6 +69,10 @@ function expectCustomerReceiptContent(
 }
 
 describe("case received customer email", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it("keeps the searchable subject format", () => {
     expect(caseReceivedCustomerSubject("PROFILE_RECOVERY", "PR-26-7K4M2Q")).toBe(
       "ProfileRelaunch — We've received your enquiry · Case PR-26-7K4M2Q",
@@ -105,6 +109,10 @@ describe("case received customer email", () => {
   })
 
   it("includes the confirmation button once, directly after the case reference, only when a link is supplied", () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    vi.stubEnv("VERCEL_URL", "reputedefend-web-git-develop.example.com")
     const token = "ab".repeat(32)
     const url = `https://reputedefend-web-git-develop.example.com/confirm-email/11111111-1111-4111-8111-111111111111#t=${token}`
     const message = buildCaseReceivedCustomerMessage(

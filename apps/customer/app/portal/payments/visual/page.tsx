@@ -95,6 +95,21 @@ export default async function PaymentsVisualPage({
   if (state === "recovery") {
     return <PaymentsView cases={recoveryCases} focused={false} />
   }
+  if (state === "recovery-empty") {
+    return (
+      <PaymentsView
+        cases={[{
+          reference: "PR-26-ABCDEF",
+          businessName: "Harbour Bakery",
+          locationName: "High Street",
+          serviceTrack: "GUIDED",
+          orders: [],
+          actions: [],
+        }]}
+        focused={false}
+      />
+    )
+  }
   const item = states[state] ?? states.active
   return (
     <PaymentsView

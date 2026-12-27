@@ -2,6 +2,8 @@
  * Inventory of customer-facing Telloya emails. Automated mail uses the
  * Telloya sender display name. Human support correspondence may use
  * Telloya Support. Authorised mailbox stays support@profilerelaunch.com.
+ * Customer sign-in OTP is the shared ProfileRelaunch AUTH_OTP template
+ * (provider-managed, not composed here).
  */
 import { TELLOYA_SENDER_DISPLAY_NAME, TELLOYA_SUPPORT_SENDER_DISPLAY_NAME } from "./telloya-brand"
 import { TELLOYA_PAYMENT_CONFIRMATION_SUBJECT } from "./telloya-payment"

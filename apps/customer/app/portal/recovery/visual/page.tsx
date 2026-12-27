@@ -88,6 +88,7 @@ export default async function RecoveryVisualPage({
   if (process.env.NODE_ENV === "production") notFound()
   const query = await searchParams
   const state = typeof query.state === "string" ? query.state : "agreement"
+  if (state === "missing") notFound()
   const attention = row({
     attentionItems: [{ code: "EVIDENCE_REQUIRED", dueAt: "2026-10-20T12:00:00.000Z" }],
   })
@@ -206,6 +207,27 @@ export default async function RecoveryVisualPage({
           dashboard={incompleteHistory}
           accountName="Alex Morgan"
           amountDue={amountDueTodayFromPayments(payments.agreement)}
+          context="Recovery & Review Support / Dashboard"
+        />
+      </>
+    )
+  }
+  if (state === "reviewing") {
+    const reviewing = row({
+      attentionItems: [],
+      workStage: "EVIDENCE_COLLECTION",
+    })
+    return (
+      <>
+        <p className="ty-fine">Sample for layout review. Not a customer record.</p>
+        <PortalHome
+          dashboard={{
+            summary: { activeCases: 1, attentionCases: 0, previousCases: 0 },
+            attentionCases: [],
+            recentCases: [reviewing],
+          }}
+          accountName="Alex Morgan"
+          amountDue={amountDueTodayFromPayments(payments.empty)}
           context="Recovery & Review Support / Dashboard"
         />
       </>

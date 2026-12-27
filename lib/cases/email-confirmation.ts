@@ -1,4 +1,6 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto"
+import { renderCustomerEmail } from "../email/customer-message"
+import { profilerelaunchCustomerEmailBrand } from "../email/profilerelaunch-brand"
 import { isDevSupabaseHostname } from "../supabase/projects"
 
 /**
@@ -293,14 +295,12 @@ export function usableConfirmationUrl(value: string | null | undefined, env: Run
   } catch {
     return null
   }
+  const origin = confirmationOrigin(env)
+  if (!origin || parsed.origin !== origin) return null
   const loopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost"
   if (parsed.protocol === "https:") {
-    const runtime = confirmationRuntime(env)
-    if (productionConfirmationHost(parsed.hostname)) {
-      if (runtime !== "production" || parsed.origin !== confirmationOrigin(env)) return null
-    } else if (runtime === "production") {
-      return null
-    }
+    if (confirmationRuntime(env) === "production" && !productionConfirmationHost(parsed.hostname)) return null
+    if (confirmationRuntime(env) !== "production" && productionConfirmationHost(parsed.hostname)) return null
   } else if (!(parsed.protocol === "http:" && loopback)) {
     return null
   }
@@ -337,14 +337,6 @@ export function emailConfirmationStatus(value: unknown): string | null {
   return typeof status === "string" ? status : null
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-}
-
 function serviceLabel(caseType: string): string | null {
   if (caseType === "PROFILE_RECOVERY") return "Profile Recovery"
   if (caseType === "REVIEW_PROTECTION") return "Review Protection"
@@ -359,38 +351,30 @@ export function emailConfirmationResendContent(input: {
   const url = usableConfirmationUrl(input.url)
   const service = serviceLabel(input.caseType)
   if (!url || !service || !input.publicRef) return null
-  const subject = `[ProfileRelaunch] Confirm your email — Case ${input.publicRef}`
-  const text = [
-    EMAIL_CONFIRM_HEADING,
-    EMAIL_CONFIRM_BODY,
-    `This confirmation is for your ${service} case.`,
-    `Case reference\n\n${input.publicRef}`,
-    `${EMAIL_CONFIRM_BUTTON}\n${url}`,
-    EMAIL_CONFIRM_SAVED,
-    "Security reminder\n\nProfileRelaunch will never ask you for your Google password, one-time password, verification code or security answers.",
-  ].join("\n\n")
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${escapeHtml(EMAIL_CONFIRM_HEADING)}</title></head>
-<body style="margin:0;padding:24px 12px;background:#f7f8f3;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#10261F;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #A8B8B0;">
-    <tr><td bgcolor="#10261F" style="padding:28px 24px;background-color:#10261F;">
-      <p style="margin:0;font-size:18px;font-weight:700;color:#ffffff;">ProfileRelaunch</p>
-    </td></tr>
-    <tr><td style="padding:28px 24px;font-size:16px;line-height:1.6;">
-      <h1 style="margin:0 0 12px;font-size:22px;line-height:1.35;">${escapeHtml(EMAIL_CONFIRM_HEADING)}</h1>
-      <p style="margin:0 0 16px;">${escapeHtml(EMAIL_CONFIRM_BODY)}</p>
-      <p style="margin:0 0 16px;">This confirmation is for your ${escapeHtml(service)} case.</p>
-      <p style="margin:0 0 8px;font-size:12px;letter-spacing:0.08em;text-transform:uppercase;color:#0a6e3c;">Case reference</p>
-      <p style="margin:0 0 20px;font-size:22px;font-weight:700;letter-spacing:0.06em;">${escapeHtml(input.publicRef)}</p>
-      <p style="margin:0 0 20px;"><a href="${escapeHtml(url)}" style="display:inline-block;background:#0a6e3c;color:#ffffff;text-decoration:none;font-weight:700;font-size:16px;line-height:1.2;padding:14px 22px;border-radius:6px;">${escapeHtml(EMAIL_CONFIRM_BUTTON)}</a></p>
-      <p style="margin:0 0 16px;">${escapeHtml(EMAIL_CONFIRM_SAVED)}</p>
-      <p style="margin:0;font-size:14px;line-height:1.5;">ProfileRelaunch will never ask you for your Google password, one-time password, verification code or security answers.</p>
-    </td></tr>
-  </table>
-</body>
-</html>`
-  return { subject, text, html }
+  const rendered = renderCustomerEmail({
+    title: EMAIL_CONFIRM_HEADING,
+    previewText: "Confirm this email address for your ProfileRelaunch case.",
+    caseRef: input.publicRef,
+    brand: profilerelaunchCustomerEmailBrand(),
+    blocks: [
+      { type: "paragraph", text: EMAIL_CONFIRM_BODY },
+      { type: "paragraph", text: `This confirmation is for your ${service} case.` },
+      {
+        type: "list",
+        items: [
+          EMAIL_CONFIRM_SAVED,
+          "ProfileRelaunch will never ask you for your Google password, one-time password, verification code or security answers.",
+        ],
+      },
+      { type: "button", label: EMAIL_CONFIRM_BUTTON, url, fullWidth: true, trust: "confirmation" },
+    ],
+  })
+  if (!rendered) return null
+  return {
+    subject: `[ProfileRelaunch] Confirm your email — Case ${input.publicRef}`,
+    text: rendered.text,
+    html: rendered.html,
+  }
 }
 
 export function presentedConfirmationToken(value: string | undefined): string | null {

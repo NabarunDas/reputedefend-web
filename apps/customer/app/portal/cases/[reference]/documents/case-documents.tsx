@@ -62,7 +62,12 @@ export function CaseDocuments({ documents }: { documents: CustomerCaseDocuments 
         </div>
       </header>
 
-      {requests.length === 0 ? <p className="documents-status documents-empty">Nothing is waiting for you to upload.</p> : (
+      {requests.length === 0 ? (
+        <div className="documents-empty">
+          <p>Nothing is waiting for you to upload.</p>
+          <p><a href={`/portal/cases/${item.reference}`}>Back to this case</a></p>
+        </div>
+      ) : (
         <section className="documents-action" aria-labelledby="requests-heading">
           <h2 id="requests-heading">Action needed</h2>
           <ul className="document-list">

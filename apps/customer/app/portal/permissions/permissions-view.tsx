@@ -1,21 +1,27 @@
 import { PageHeading, StatePanel } from "@/components/portal-ui"
 import { formatPortalDate, presentCase, type PresentedCase } from "@/lib/portal/cases/model"
 import type { CustomerCasePage, CustomerCaseRow, WorkStage } from "@/lib/portal/cases/parse"
-import type { ServiceAgreement } from "@/lib/portal/service/parse"
+import {
+  googleAccessStatusLabel,
+  presentGoogleAccess,
+  type PresentedGoogleAccess,
+} from "@/lib/portal/service/google-access"
+import type { GoogleAccess, ServiceAgreement } from "@/lib/portal/service/parse"
 
-export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unavailable" | "unknown"
+export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unavailable" | "unknown" | "not_issued" | "not_yet_required" | "unverified" | "verified"
 
 export type PermissionRecords = {
   loaded: boolean
   agreement: ServiceAgreement | null
   permission: ServiceAgreement | null
+  google?: GoogleAccess | null
 }
 
 type PermissionCard = {
   item: PresentedCase
   agreement: SetupStatus
   permission: SetupStatus
-  google: SetupStatus
+  google: PresentedGoogleAccess
   agreementAcceptedAt: string | null
   permissionAcceptedAt: string | null
   historicalActivation: boolean
@@ -44,27 +50,25 @@ function fromRecord(
   }
   if (attention) return "required"
   if (!loaded) return "unknown"
-  return "unknown"
-}
-
-function googleStatus(row: CustomerCaseRow): SetupStatus {
-  if (row.serviceTrack !== "MANAGED") return "not_applicable"
-  return "unknown"
+  return "not_issued"
 }
 
 function statusLabel(status: SetupStatus, pending: string, done: string): string {
-  if (status === "accepted") return done
+  if (status === "accepted" || status === "verified") return done
   if (status === "required") return pending
   if (status === "declined") return "Declined"
   if (status === "revoked") return "Revoked"
   if (status === "not_applicable") return "Not applicable"
   if (status === "unavailable") return "Not available"
+  if (status === "not_issued") return "Not issued yet"
+  if (status === "not_yet_required") return "Not required yet"
+  if (status === "unverified") return "Not verified"
   if (status === "unknown") return "Status not yet confirmed"
   return "Waiting for ProfileRelaunch"
 }
 
-function statusClass(status: SetupStatus): string {
-  if (status === "accepted") return "permission-status is-complete"
+function statusClass(status: SetupStatus | PresentedGoogleAccess): string {
+  if (status === "accepted" || status === "verified") return "permission-status is-complete"
   if (status === "required") return "permission-status is-current"
   if (status === "declined" || status === "revoked") return "permission-status is-problem"
   if (status === "not_applicable") return "permission-status is-quiet"
@@ -87,15 +91,22 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
       row.attentionItems.some(entry => entry.code === "CASE_PERMISSION"),
     )
     : "not_applicable"
-  const google = googleStatus(row)
   const historicalActivation = managed && HISTORICAL_ACTIVATION.has(row.workStage)
+  const google = presentGoogleAccess({
+    serviceTrack: row.serviceTrack,
+    loaded,
+    locationName: row.locationName,
+    permissionRecorded: permission !== "not_issued" && permission !== "not_applicable" && permission !== "unknown",
+    historicalActivation,
+    google: records?.google,
+  })
   const step = item.attention.find(entry =>
     entry.label === "Accept your service agreement" || entry.label === "Confirm case-management permission",
   ) ?? item.attention[0] ?? null
   const outstanding = step?.label
     ?? (agreement === "unknown" || permission === "unknown" || google === "unknown"
       ? "Status not yet confirmed"
-      : "No customer action required")
+      : "No action required from you")
   const owner = step ? "You" : (managed ? "ProfileRelaunch" : "No action needed")
   const href = step?.href ?? `/portal/cases/${item.reference}/service`
   return {
@@ -176,7 +187,7 @@ export function PermissionsView({
                     <div>
                       <dt>Google Manager access</dt>
                       <dd className={statusClass(card.google)}>
-                        {statusLabel(card.google, "Still required", "Verified")}
+                        {googleAccessStatusLabel(card.google)}
                       </dd>
                     </div>
                   ) : null}
@@ -193,8 +204,8 @@ export function PermissionsView({
                     <dd>{card.startedLabel}</dd>
                   </div>
                 </dl>
-                {card.google === "unknown" && card.owner !== "You" ? (
-                  <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access.</p>
+                {card.google !== "not_applicable" && card.google !== "verified" && card.owner !== "You" ? (
+                  <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access. {card.google === "unknown" ? "Current Google access has not been confirmed from a case record." : null}</p>
                 ) : null}
                 {card.historicalActivation ? (
                   <p>Earlier service activation on this case is recorded progress. It is not current Google Manager access.</p>

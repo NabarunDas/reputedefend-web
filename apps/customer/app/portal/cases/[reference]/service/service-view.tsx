@@ -8,6 +8,7 @@ import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { QUOTATION_ACCEPTANCE } from "../../../../../../../lib/commercial/quotation-presentation"
 import { acceptedQuotePaymentFacts, agreementStatusText, caseTypeFromServiceCode, moneyLabel, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
 import type { AcceptedQuotePaymentFacts } from "@/lib/portal/service/model"
+import { googleAccessSetupPending, presentGoogleAccess } from "@/lib/portal/service/google-access"
 import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote } from "@/lib/portal/service/parse"
 import type { PaymentOrder } from "@/lib/portal/payments/parse"
 import type { WorkStage } from "@/lib/portal/cases/parse"
@@ -140,6 +141,14 @@ export function ServiceView({
   const permissionAccepted = setupDone(service.casePermission?.status)
   const managed = item.serviceTrack === "MANAGED"
   const historicalActivation = managed && workStage != null && HISTORICAL_ACTIVATION.has(workStage)
+  const google = presentGoogleAccess({
+    serviceTrack: item.serviceTrack,
+    loaded: true,
+    locationName: item.locationName,
+    permissionRecorded: Boolean(service.casePermission),
+    historicalActivation,
+    google: service.googleAccess,
+  })
   const outstandingKind = !quoteAccepted
     ? null
     : agreementAction ? "agreement" : permissionAction ? "permission" : null
@@ -172,7 +181,7 @@ export function ServiceView({
       sectionId="agreement"
       kind="agreement"
       item={service.serviceAgreement}
-      empty="There isn't a service agreement for this case yet."
+      empty="Not issued yet. ProfileRelaunch will send this when it is needed."
       acceptLabel="I have read and agree to this Service Agreement."
       agreed={agreed}
       setAgreed={setAgreed}
@@ -194,7 +203,7 @@ export function ServiceView({
       sectionId="permission"
       kind="permission"
       item={service.casePermission}
-      empty="There isn't a case management permission for this case yet."
+      empty="Not issued yet. No action is required from you until it is."
       acceptLabel="I have read and agree to this case management permission."
       agreed={permissionAgreed}
       setAgreed={setPermissionAgreed}
@@ -249,7 +258,7 @@ export function ServiceView({
       {quoteAccepted ? (
         <section className="service-setup" aria-labelledby="setup-heading">
           <h2 id="setup-heading">Service setup</h2>
-          <p>Quotation acceptance is the commercial decision. It is not case-management permission, Google Manager access, or service activation.</p>
+          <p>The selected service arrangement is the commercial decision you accepted. It is not an activated service, Google Manager access, or case-management permission.</p>
           <ol className="service-setup-list">
             <SetupItem done label="Quotation accepted" />
             {managed ? (
@@ -267,18 +276,16 @@ export function ServiceView({
                   pending={setupPending(service.casePermission?.status, "Case-management permission still required", "Case-management permission")}
                 />
                 <SetupItem
-                  done={false}
+                  done={google === "verified"}
                   label="Google Manager access verified"
-                  pending="Google Manager access — status not yet confirmed"
+                  pending={googleAccessSetupPending(google)}
                 />
                 <SetupItem
                   done={false}
                   label="Service activation"
                   pending={historicalActivation
                     ? "Historical service activation recorded — this is not current Google access"
-                    : workStage == null
-                      ? "Service activation — status not yet confirmed"
-                      : "Service activation"}
+                    : "Not activated yet"}
                 />
               </>
             ) : null}
@@ -352,7 +359,7 @@ function QuoteSection({
           {compact && quote.status === "accepted" ? (
             <>
             <dl className="accepted-quote-facts">
-              <div><dt>Selected service</dt><dd>{quote.serviceName}</dd></div>
+              <div><dt>Selected service arrangement</dt><dd>{quote.serviceName}</dd></div>
               <div><dt>Agreed price</dt><dd>{moneyLabel(quote.totalAmountMinor, quote.currency)}</dd></div>
               {paymentFacts?.amountDueLabel && paymentFacts.amountDueValue ? (
                 <div><dt>{paymentFacts.amountDueLabel}</dt><dd>{paymentFacts.amountDueValue}</dd></div>

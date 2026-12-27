@@ -600,9 +600,11 @@ describe("payment amount headings", () => {
     expect(document.querySelectorAll(".payments-case-identity")).toHaveLength(0)
   })
 
-  it("does not draw a card when a case has no order", async () => {
+  it("shows a No payment due card when a case has no order", async () => {
     render(<PaymentsView cases={[item({ orders: [], actions: [] })]} focused={false} />)
+    expect(screen.getByRole("heading", { name: "No payment due" })).toBeTruthy()
     expect(screen.getByText("There isn't a payment for Harbour Bakery (PR-26-ABCDEF) yet.")).toBeTruthy()
+    expect(document.querySelector(".payments-empty-card")).toBeTruthy()
     expect(document.querySelector(".payments-order")).toBeNull()
     expect(document.querySelector(".payments-case-identity")).toBeNull()
   })

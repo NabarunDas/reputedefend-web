@@ -176,4 +176,36 @@ describe("product switch choices", () => {
     expect(previous[2].href).toBeUndefined()
     expect(previous[2].action).toEqual({ label: "View previous request", href: "/portal/onboarding?product=telloya" })
   })
+
+  it("keeps closed historical Recovery as Previous cases, not Cases open", () => {
+    const choices = productSwitchChoices(presentProducts({
+      recovery: {
+        status: "ready",
+        dashboard: {
+          summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
+          attentionCases: [],
+          recentCases: [{
+            reference: "PR-26-ABCDEF",
+            caseType: "PROFILE_RECOVERY",
+            serviceTrack: "GUIDED",
+            businessName: "Harbour Bakery",
+            locationName: "High Street",
+            status: "CLOSED",
+            workStage: "FINISHED",
+            submittedAt,
+            closedAt: submittedAt,
+            attentionItems: [],
+          }],
+        },
+      },
+      guard: { status: "ready", locations: [] },
+    }))
+    expect(choices[0]).toMatchObject({
+      key: "recovery",
+      kind: "open",
+      href: "/portal/recovery",
+      statusLabel: "Previous cases",
+    })
+    expect(choices[0].statusLabel).not.toBe("Cases open")
+  })
 })

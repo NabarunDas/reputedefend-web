@@ -169,6 +169,7 @@ const upgradedFiles = [
   "20261226180000_profilerelaunch_recovery_email_origin_v1.sql",
   "20261226200000_managed_quote_offer_email_snapshot_v1.sql",
   "20261226220000_authorization_request_draft_v1.sql",
+  "20261226230000_pack_draft_activation_gate_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()

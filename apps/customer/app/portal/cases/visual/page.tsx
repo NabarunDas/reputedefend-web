@@ -97,6 +97,7 @@ function service(overrides: Partial<CustomerCaseService> = {}): CustomerCaseServ
       scope: "The permission is limited to the stored case scope.",
     }),
     actions: [],
+    googleAccess: null,
     ...overrides,
   }
 }
@@ -110,6 +111,21 @@ export default async function ServiceVisualPage({
   const query = await searchParams
   const state = typeof query.state === "string" ? query.state : "complete"
   const label = "Sample for layout review. Isolated DEV fixture RV-26-QATEST. Not Meadow. Not a customer record."
+
+  if (state === "pending") {
+    return (
+      <>
+        <p className="ty-fine">{label}</p>
+        <ServiceView
+          service={service({
+            serviceAgreement: null,
+            casePermission: null,
+          })}
+          workStage="AUTHORIZATION_REQUIRED"
+        />
+      </>
+    )
+  }
 
   if (state === "outstanding") {
     return (

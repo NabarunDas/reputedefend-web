@@ -571,8 +571,8 @@ describe("persistGetHelpCase DEV mail gate", () => {
 
   it("attaches one confirmation link to the first receipt and keeps it out of the mail ledger", async () => {
     stubPreview({
-      VERCEL_ENV: "production",
-      COMMUNICATIONS_LINK_SECRET: "production-secret-must-not-mint-a-link",
+      VERCEL_URL: "reputedefend-web-git-develop.example.com",
+      COMMUNICATIONS_LINK_SECRET: "preview-secret-must-not-enter-the-ledger",
     })
     const token = "cd".repeat(32)
     const url = `https://reputedefend-web-git-develop.example.com/confirm-email/11111111-1111-4111-8111-111111111111#t=${token}`

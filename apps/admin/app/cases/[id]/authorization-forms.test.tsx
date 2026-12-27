@@ -5,6 +5,7 @@ import React from "react"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
+import { ukDate } from "@/lib/admin/activity"
 import { AuthorizationPanel } from "./authorization-forms"
 import type { CaseAuthorization } from "@/lib/authorization/model"
 
@@ -64,6 +65,41 @@ describe("authorization panel", () => {
     }} />)
     expect(screen.getByText("Exact owner-approved body for this snapshot.")).toBeTruthy()
     expect(screen.getByText(new RegExp(`SHA-256 ${"ab".repeat(32)}`))).toBeTruthy()
+    expect(screen.getByText(/Service agreement · version 1/)).toBeTruthy()
+    expect(screen.getByText(`Created ${ukDate("2026-09-18T12:00:00.000Z")}`)).toBeTruthy()
+    expect(screen.queryByText(/^SERVICE_AGREEMENT ·/)).toBeNull()
+  })
+  it("shows human-readable permission labels and UK dates, with technical codes in audit information", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      authorizations: [{
+        id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        kind: "CASE_MANAGEMENT_PERMISSION",
+        status: "ACTIVE",
+        acceptedAt: "2026-09-18T12:00:00.000Z",
+        acceptedEmailMasked: "a***@example.com",
+        source: "CUSTOMER_OTP",
+        agreementVersionId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+        recordVersion: 1,
+        revokedAt: null,
+      }],
+      managerAccess: {
+        id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        status: "VERIFIED",
+        accessLevel: "MANAGER",
+        verifiedAt: "2026-09-18T12:00:00.000Z",
+        evidence: "Recorded from the Google listing.",
+        recordVersion: 1,
+        revokedAt: null,
+      },
+    }} />)
+    expect(screen.getByRole("heading", { name: "Case-management permission · Active" })).toBeTruthy()
+    expect(screen.getByText(`Accepted ${ukDate("2026-09-18T12:00:00.000Z")} · a***@example.com · Customer email verification`)).toBeTruthy()
+    expect(screen.getByText(/Business authority · Verified/)).toBeTruthy()
+    expect(screen.getByText("Current: Verified · Manager")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "CASE_MANAGEMENT_PERMISSION · ACTIVE" })).toBeNull()
+    expect(screen.getByText("Kind CASE_MANAGEMENT_PERMISSION")).toBeTruthy()
+    expect(screen.getByText("Source CUSTOMER_OTP")).toBeTruthy()
   })
   it("marks Managed permission and Manager access as not applicable on Guided cases", () => {
     render(<AuthorizationPanel caseId={data.caseId} data={{

@@ -154,6 +154,19 @@ describe("product launcher", () => {
     expect(missing.statusLabel).toBe("Status temporarily unavailable")
     expect(missing.unavailableReason).toMatch(/does not say whether it has been set up/)
     expect(text([missing])).not.toMatch(/unpurchased|not purchased|Active|Not subscribed/)
+
+    const previous = tile(presentProducts(sources({
+      recovery: {
+        status: "ready",
+        dashboard: dashboard({
+          summary: { activeCases: 0, attentionCases: 0, previousCases: 1 },
+          recentCases: [row({ status: "CLOSED", closedAt: submittedAt, workStage: "FINISHED" })],
+        }),
+      },
+    })), "recovery")
+    expect(previous.status).toBe("open")
+    expect(previous.statusLabel).toBe("Previous cases")
+    expect(previous.actions).toEqual([openRecovery])
   })
 
   it("does not open Guard just because the monitoring query succeeds", () => {

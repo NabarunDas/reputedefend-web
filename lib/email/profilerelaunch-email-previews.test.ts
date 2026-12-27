@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { brandAssets, brandName, brandSiteUrl } from "../brand"
 import { caseReceivedCustomerHtml } from "../cases/received-email"
 import { emailConfirmationResendContent } from "../cases/email-confirmation"
@@ -68,7 +68,15 @@ function assertProfileRelaunchBrand(html: string, text: string) {
 }
 
 describe("ProfileRelaunch customer email previews", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
   it("writes branded desktop and mobile previews without sending mail", () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    vi.stubEnv("VERCEL_URL", "reputedefend-web-git-develop.example.com")
     mkdirSync(OUT, { recursive: true })
     const samples: Array<{ slug: string; html: string; text: string }> = [
       {

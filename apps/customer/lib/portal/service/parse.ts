@@ -20,6 +20,13 @@ const AGREEMENT_HASH = /^[a-f0-9]{64}$/
 const AGREEMENT_STATUSES = ["review", "accepted", "declined", "revoked", "review_required", "unavailable"] as const
 const ACTION_KINDS = ["quote", "service_agreement", "case_permission", "revocation"] as const
 const REVOCATION_TARGETS = ["service_agreement", "case_permission"] as const
+export const GOOGLE_ACCESS_STATUSES = [
+  "not_yet_required",
+  "unverified",
+  "verified",
+  "revoked",
+  "unavailable",
+] as const
 
 export type QuoteStatus = (typeof QUOTE_STATUSES)[number]
 export type TaxBehaviour = (typeof TAX)[number]
@@ -27,6 +34,8 @@ export type PaymentNext = (typeof PAYMENT_NEXT)[number]
 export type AgreementStatus = (typeof AGREEMENT_STATUSES)[number]
 export type ServiceActionKind = (typeof ACTION_KINDS)[number]
 export type RevocationTarget = (typeof REVOCATION_TARGETS)[number]
+export type GoogleAccessStatus = (typeof GOOGLE_ACCESS_STATUSES)[number]
+export type GoogleAccess = { status: GoogleAccessStatus }
 
 export type ServiceCaseContext = {
   reference: string
@@ -88,6 +97,11 @@ export type CustomerCaseService = {
   serviceAgreement: ServiceAgreement | null
   casePermission: ServiceAgreement | null
   actions: ServiceAction[]
+  /**
+   * Authoritative Google Manager access for this case. `null` when the
+   * projection omitted it, so the page must not invent issued or withheld access.
+   */
+  googleAccess: GoogleAccess | null
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -97,6 +111,12 @@ function record(value: unknown): Record<string, unknown> | null {
 function sameKeys(value: Record<string, unknown>, keys: readonly string[]) {
   const present = Object.keys(value)
   return present.length === keys.length && keys.every(key => present.includes(key))
+}
+
+function allowedKeys(value: Record<string, unknown>, required: readonly string[], optional: readonly string[] = []) {
+  const present = Object.keys(value)
+  if (!required.every(key => present.includes(key))) return false
+  return present.every(key => required.includes(key) || optional.includes(key))
 }
 
 function text(value: unknown, max: number): string | null {
@@ -231,21 +251,31 @@ function parseAction(value: unknown): ServiceAction | null {
   return { selector, kind, target }
 }
 
+function parseGoogleAccess(value: unknown): GoogleAccess | null | undefined {
+  if (value === undefined || value === null) return null
+  const row = record(value)
+  if (!row || !sameKeys(row, ["status"])) return undefined
+  const status = oneOf(row.status, GOOGLE_ACCESS_STATUSES)
+  if (!status) return undefined
+  return { status }
+}
+
 export function parseCaseService(value: unknown): CustomerCaseService | "not_found" | null {
   const row = record(value)
   if (!row || !("found" in row) || row.found !== true && row.found !== false) return null
   if (row.found === false) return sameKeys(row, ["found"]) ? "not_found" : null
-  if (!sameKeys(row, ["found", "case", "quote", "serviceAgreement", "casePermission", "actions"])) return null
+  if (!allowedKeys(row, ["found", "case", "quote", "serviceAgreement", "casePermission", "actions"], ["googleAccess"])) return null
   const item = parseCase(row.case)
   const quote = parseQuote(row.quote)
   const serviceAgreement = parseAgreement(row.serviceAgreement)
   const casePermission = parseAgreement(row.casePermission)
-  if (!item || quote === undefined || serviceAgreement === undefined || casePermission === undefined || !Array.isArray(row.actions)) return null
+  const googleAccess = parseGoogleAccess(row.googleAccess)
+  if (!item || quote === undefined || serviceAgreement === undefined || casePermission === undefined || googleAccess === undefined || !Array.isArray(row.actions)) return null
   const actions: ServiceAction[] = []
   for (const action of row.actions) {
     const parsed = parseAction(action)
     if (!parsed) return null
     actions.push(parsed)
   }
-  return { found: true, case: item, quote, serviceAgreement, casePermission, actions }
+  return { found: true, case: item, quote, serviceAgreement, casePermission, actions, googleAccess }
 }

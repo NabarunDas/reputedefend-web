@@ -6,14 +6,9 @@ import { PortalLink } from "@/components/portal-link"
 import { currentProductKey, type ProductSwitchChoice } from "@/lib/portal/products/switch"
 
 function availabilityLabel(choice: ProductSwitchChoice): string {
-  if (choice.kind === "open") {
-    if (choice.key === "recovery") return "Cases open"
-    if (choice.statusLabel === "Suspended" || choice.statusLabel === "Active" || choice.statusLabel === "Pilot") {
-      return choice.statusLabel
-    }
-    return "Subscribed"
-  }
-  if (choice.kind === "pending") return choice.statusLabel ?? "Pending"
+  if (choice.statusLabel) return choice.statusLabel
+  if (choice.kind === "open") return choice.key === "recovery" ? "Cases open" : "Active"
+  if (choice.kind === "pending") return "Pending"
   if (choice.kind === "unconfirmed") return "Status unavailable"
   if (choice.key === "recovery") return "Available"
   return "Not available"

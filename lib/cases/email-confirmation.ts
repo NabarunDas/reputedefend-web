@@ -295,14 +295,12 @@ export function usableConfirmationUrl(value: string | null | undefined, env: Run
   } catch {
     return null
   }
+  const origin = confirmationOrigin(env)
+  if (!origin || parsed.origin !== origin) return null
   const loopback = parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost"
   if (parsed.protocol === "https:") {
-    const runtime = confirmationRuntime(env)
-    if (productionConfirmationHost(parsed.hostname)) {
-      if (runtime !== "production" || parsed.origin !== confirmationOrigin(env)) return null
-    } else if (runtime === "production") {
-      return null
-    }
+    if (confirmationRuntime(env) === "production" && !productionConfirmationHost(parsed.hostname)) return null
+    if (confirmationRuntime(env) !== "production" && productionConfirmationHost(parsed.hostname)) return null
   } else if (!(parsed.protocol === "http:" && loopback)) {
     return null
   }

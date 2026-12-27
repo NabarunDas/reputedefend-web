@@ -1092,11 +1092,16 @@ describe("intake review and business screening records", () => {
   it("replaces review-the-new-case after intake and screening with an evidence request", () => {
     expect(show().nextAction?.id).toBe("REVIEW_NEW_CASE")
     expect(show().nextAction?.label).toBe("Review the new case")
-    expect(show({}, [intake("REVIEWED")]).nextAction).toBeNull()
+    const afterIntake = show({}, [intake("REVIEWED")])
+    expect(afterIntake.nextAction?.label).toBe("Complete business screening")
+    expect(afterIntake.focusStepId).toBe("VERIFICATION")
+    expect(step(afterIntake, "VERIFICATION").state).toBe("CURRENT")
     const screened = show({}, [intake("REVIEWED"), screening()])
     expect(screened.nextAction?.id).toBe("REQUEST_EVIDENCE")
     expect(screened.nextAction?.label).toBe("Raise an evidence request")
     expect(screened.nextAction?.reasonCodes).toContain("INTAKE_AND_SCREENING_RECORDED")
+    expect(screened.focusStepId).toBe("REQUEST_DOCUMENTS")
+    expect(step(screened, "REQUEST_DOCUMENTS").state).toBe("CURRENT")
   })
 
   it("completes screening for a genuine business, including one with no website or a suspended listing", () => {

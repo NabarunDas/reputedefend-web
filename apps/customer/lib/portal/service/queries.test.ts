@@ -23,6 +23,7 @@ const service = {
   serviceAgreement: null,
   casePermission: null,
   actions: [{ selector, kind: "quote", target: null }],
+  googleAccess: null,
 }
 
 describe("customer case service loader", () => {

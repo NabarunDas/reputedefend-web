@@ -8,6 +8,7 @@ import { CustomerQuotation } from "@/lib/commercial/quotation"
 import { QUOTATION_ACCEPTANCE } from "../../../../../../../lib/commercial/quotation-presentation"
 import { acceptedQuotePaymentFacts, agreementStatusText, caseTypeFromServiceCode, moneyLabel, paymentFollowUp, quoteStatusText, trackLabel } from "@/lib/portal/service/model"
 import type { AcceptedQuotePaymentFacts } from "@/lib/portal/service/model"
+import { googleAccessSetupPending, presentGoogleAccess } from "@/lib/portal/service/google-access"
 import type { CustomerCaseService, ServiceAction, ServiceAgreement, ServiceQuote } from "@/lib/portal/service/parse"
 import type { PaymentOrder } from "@/lib/portal/payments/parse"
 import type { WorkStage } from "@/lib/portal/cases/parse"
@@ -139,6 +140,13 @@ export function ServiceView({
   const agreementAccepted = setupDone(service.serviceAgreement?.status)
   const permissionAccepted = setupDone(service.casePermission?.status)
   const managed = item.serviceTrack === "MANAGED"
+  const google = presentGoogleAccess({
+    serviceTrack: item.serviceTrack,
+    loaded: true,
+    locationName: item.locationName,
+    permissionRecorded: Boolean(service.casePermission),
+    google: service.googleAccess,
+  })
   const historicalActivation = managed && workStage != null && HISTORICAL_ACTIVATION.has(workStage)
   const outstandingKind = !quoteAccepted
     ? null
@@ -267,9 +275,9 @@ export function ServiceView({
                   pending={setupPending(service.casePermission?.status, "Case-management permission still required", "Case-management permission")}
                 />
                 <SetupItem
-                  done={false}
+                  done={google === "verified"}
                   label="Google Manager access verified"
-                  pending="Google Manager access — not issued yet"
+                  pending={googleAccessSetupPending(google)}
                 />
                 <SetupItem
                   done={false}

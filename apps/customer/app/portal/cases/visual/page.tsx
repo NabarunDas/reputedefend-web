@@ -97,6 +97,7 @@ function service(overrides: Partial<CustomerCaseService> = {}): CustomerCaseServ
       scope: "The permission is limited to the stored case scope.",
     }),
     actions: [],
+    googleAccess: null,
     ...overrides,
   }
 }

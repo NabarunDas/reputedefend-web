@@ -53,6 +53,11 @@ describe("case service parser", () => {
     const parsed = parseCaseService(payload())
     expect(parsed).toMatchObject({ found: true, case: { reference: "PR-26-ABCDEF" } })
     expect(parseCaseService({ ...payload(), stripeCustomerId: "cus_secret" })).toBeNull()
+    expect(parseCaseService(payload({ googleAccess: { status: "verified" } }))).toMatchObject({
+      googleAccess: { status: "verified" },
+    })
+    expect(parseCaseService(payload({ googleAccess: { status: "revoked", id: "secret" } }))).toBeNull()
+    expect(parseCaseService(payload({ googleAccess: { status: "NOT_ISSUED" } }))).toBeNull()
     expect(parseCaseService({ ...payload(), quote: { ...(payload().quote as object), quoteId: "11111111-1111-4111-8111-111111111111" } })).toBeNull()
   })
 

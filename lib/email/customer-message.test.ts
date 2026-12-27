@@ -67,8 +67,11 @@ describe("shared customer email", () => {
     })).toBeNull()
     const confirmation = `https://reputedefend-web-git-develop.example.com/confirm-email/11111111-1111-4111-8111-111111111111#t=${"ab".repeat(32)}`
     expect(trustedCustomerLink(confirmation)).toBe(false)
+    expect(trustedCustomerLink(confirmation.replace("#t=", "?t="))).toBe(false)
     expect(trustedConfirmationLink(confirmation)).toBe(true)
     expect(trustedConfirmationLink(confirmation.replace("#t=", "?t="))).toBe(false)
+    // Structural only. Origin binding is usableConfirmationUrl, which the composer calls first.
+    expect(trustedConfirmationLink(`https://attacker.example/confirm-email/11111111-1111-4111-8111-111111111111#t=${"ab".repeat(32)}`)).toBe(true)
     expect(renderCustomerEmail({
       title: "Confirm",
       blocks: [{ type: "button", label: "Confirm my email address", url: confirmation }],

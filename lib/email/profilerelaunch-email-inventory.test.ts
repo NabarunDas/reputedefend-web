@@ -25,7 +25,12 @@ describe("ProfileRelaunch email inventory", () => {
     ])
     expect(PROFILERELAUNCH_EMAIL_INVENTORY.every(row => row.senderDisplayName === PROFILERELAUNCH_SENDER_DISPLAY_NAME)).toBe(true)
     expect(PROFILERELAUNCH_EMAIL_INVENTORY.filter(row => row.templateKey !== "AUTH_OTP").every(row => row.composedInApp)).toBe(true)
-    expect(PROFILERELAUNCH_EMAIL_INVENTORY.find(row => row.templateKey === "AUTH_OTP")?.composedInApp).toBe(false)
+    const otp = PROFILERELAUNCH_EMAIL_INVENTORY.find(row => row.templateKey === "AUTH_OTP")
+    expect(otp?.composedInApp).toBe(false)
+    expect(otp?.senderDisplayName).toBe(PROFILERELAUNCH_SENDER_DISPLAY_NAME)
+    expect(otp?.subject).toBe("Your ProfileRelaunch verification code")
+    expect(otp?.previewText).toContain("Google password")
+    expect(otp?.previewText.toLowerCase()).not.toContain("telloya")
     for (const row of PROFILERELAUNCH_EMAIL_INVENTORY) {
       expect(row.customerFacing).toBe(true)
       expect(row.previewText.toLowerCase()).not.toBe(row.subject.toLowerCase())

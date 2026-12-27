@@ -91,6 +91,7 @@ function view(overrides: Partial<CustomerCaseService> = {}): CustomerCaseService
       status: "unavailable",
     }),
     actions: [action("quote", selector), action("service_agreement", agreementSelector)],
+    googleAccess: null,
     ...overrides,
   }
 }
@@ -577,7 +578,7 @@ describe("service and permissions", () => {
     expect(screen.getByText("Quotation accepted")).toBeTruthy()
     expect(screen.getByText(/Service agreement still required/)).toBeTruthy()
     expect(screen.getByText("Case-management permission still required")).toBeTruthy()
-    expect(screen.getByText("Google Manager access — not issued yet")).toBeTruthy()
+    expect(screen.getByText("Google Manager access — status not yet confirmed")).toBeTruthy()
     expect(screen.queryByText(/waiting for ProfileRelaunch/)).toBeNull()
     const agreementHeading = screen.getByRole("heading", { name: "Service agreement" })
     const quoteHeading = screen.getByRole("heading", { name: "Your quotation" })
@@ -618,11 +619,73 @@ describe("service and permissions", () => {
       }),
       actions: [],
     })} workStage="READY_TO_SUBMIT" />)
-    expect(screen.getByText("Google Manager access — not issued yet")).toBeTruthy()
+    expect(screen.getByText("Google Manager access — status not yet confirmed")).toBeTruthy()
     expect(screen.getByText(/Historical service activation recorded/)).toBeTruthy()
     const completed = [...document.querySelectorAll(".service-setup-item.is-completed")].map(item => item.textContent)
     expect(completed.join(" ")).not.toMatch(/Google Manager access/)
     expect(completed.join(" ")).not.toMatch(/Service activation/)
+  })
+
+  it("shows verified and revoked Google access from the case record", () => {
+    render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: agreement({ status: "accepted", canAccept: false, canDecline: false, acceptedAt }),
+      casePermission: agreement({
+        title: "Case management permission",
+        body: "This permission lets ProfileRelaunch manage this case only.",
+        scope: "The permission is limited to the stored case scope.",
+        status: "accepted",
+        acceptedAt,
+        canAccept: false,
+        canDecline: false,
+      }),
+      actions: [],
+      googleAccess: { status: "verified" },
+    })} workStage="READY_TO_SUBMIT" />)
+    expect(screen.getByText("Google Manager access verified")).toBeTruthy()
+    expect(screen.getByText(/Historical service activation recorded/)).toBeTruthy()
+    cleanup()
+    render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: agreement({ status: "accepted", canAccept: false, canDecline: false, acceptedAt }),
+      casePermission: agreement({
+        title: "Case management permission",
+        body: "This permission lets ProfileRelaunch manage this case only.",
+        scope: "The permission is limited to the stored case scope.",
+        status: "accepted",
+        acceptedAt,
+        canAccept: false,
+        canDecline: false,
+      }),
+      actions: [],
+      googleAccess: { status: "revoked" },
+    })} workStage="FINISHED" />)
+    expect(screen.getByText("Google Manager access revoked")).toBeTruthy()
+    expect(screen.queryByText("Google Manager access verified")).toBeNull()
   })
 
   it("does not present Managed Google or permission requirements as required on Guided", () => {

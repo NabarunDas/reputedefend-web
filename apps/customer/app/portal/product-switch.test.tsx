@@ -31,7 +31,8 @@ describe("Switch product", () => {
     expect(screen.getByRole("menuitem", { name: "Relaunch Guard" })).not.toHaveAttribute("aria-current")
     expect(screen.getByText("Telloya is being prepared for your business.")).toBeTruthy()
     expect(screen.getByText("Cases open")).toBeTruthy()
-    expect(screen.getByText("Subscribed")).toBeTruthy()
+    expect(screen.getByText("Active")).toBeTruthy()
+    expect(screen.queryByText("Subscribed")).toBeNull()
     expect(screen.getByText("Pending")).toBeTruthy()
     expect(screen.queryByText("Not available")).toBeNull()
     expect(screen.getByText("Telloya").closest("li")?.className).toContain("portal-switch-item-pending")
@@ -99,6 +100,16 @@ describe("Switch product", () => {
     expect(screen.getByText("Cases open")).toBeTruthy()
     expect(screen.getByText("Status unavailable")).toBeTruthy()
     expect(screen.getByText("Active")).toBeTruthy()
+    expect(screen.queryByText("Subscribed")).toBeNull()
+    cleanup()
+    render(<ProductSwitch initial={[
+      { key: "recovery", name: "Recovery & Review Support", kind: "open", href: "/portal/recovery", note: null, statusLabel: "Previous cases" },
+      { key: "guard", name: "Relaunch Guard", kind: "contact", action: { label: "Learn more about Relaunch Guard", href: "https://profilerelaunch.com" }, note: null },
+      { key: "telloya", name: "Telloya", kind: "contact", action: { label: "Email us about Telloya", href: "mailto:contact@profilerelaunch.com" }, note: null },
+    ]} />)
+    fireEvent.click(screen.getByRole("button", { name: "Switch product" }))
+    expect(screen.getByText("Previous cases")).toBeTruthy()
+    expect(screen.queryByText("Cases open")).toBeNull()
     expect(screen.queryByText("Subscribed")).toBeNull()
   })
 

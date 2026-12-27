@@ -246,7 +246,9 @@ export function presentCaseJourney(
   const flow = resolveCaseFlow(facts, now)
   const closed = facts.caseStatus === "CLOSED" || facts.caseStatus === "CANCELLED"
   const readings = readSteps(facts, now, events, options)
-  const focusStepId = chooseFocus(flow.primaryAction, facts, readings, closed)
+  const suppressed = flow.primaryAction && savedCardActions.has(flow.primaryAction.id) ? flow.primaryAction : null
+  const nextAction = suppressed ? null : recommendedNextAction(flow.primaryAction, readings, facts)
+  const focusStepId = chooseFocus(nextAction ?? flow.primaryAction, facts, readings, closed)
   const focusIndex = focusStepId ? journeyStepIds.indexOf(focusStepId) : null
   const places = buildPlaces(facts)
 
@@ -279,7 +281,6 @@ export function presentCaseJourney(
     }
   })
 
-  const suppressed = flow.primaryAction && savedCardActions.has(flow.primaryAction.id) ? flow.primaryAction : null
   const incompatibilities = incompatibleNotes(facts, suppressed !== null)
   const pendingAccepted = acceptedServiceProjection(facts, now)
   const projectedService = pendingAccepted && !pendingAccepted.aligned
@@ -304,7 +305,7 @@ export function presentCaseJourney(
     attention: flow.attentionItems.map(item => ({ code: item.code, title: item.title, explanation: item.explanation })),
     blockers: flow.blockers.filter(item => !incompatibleBlockers.has(item.code)).map(item => undecidedTrackBlocker(item, options.assessment, projectedService !== null)),
     incompatibilities,
-    nextAction: suppressed ? null : recommendedNextAction(flow.primaryAction, readings, facts),
+    nextAction,
     suppressedAction: suppressed ? { id: suppressed.id, label: suppressed.label, reason: savedCardReason } : null,
     projectionNote: projectionNote(facts),
     projectedService,
@@ -337,6 +338,39 @@ function membershipStatusLabel(status: string): string {
  * sees INITIAL_REVIEW and would keep “Review the new case”. The stored
  * events are the facts for this recommendation.
  */
+function catalogueNextAction(
+  id: CaseNextActionId,
+  facts: CaseFlowFacts,
+  reasonCodes: string[],
+): CaseNextAction {
+  const definition = actionCatalogue[id]
+  const surface = definition.surface
+  const destination = surface === "CASE" || surface === "CASE_EVIDENCE" || surface === "CASE_COMMUNICATIONS" || surface === "CASE_COMMERCIAL"
+    ? caseDestination(surface, facts.caseId)
+    : caseDestination("CASE", facts.caseId)
+  return {
+    id,
+    label: definition.label,
+    description: definition.description,
+    owner: definition.owner,
+    state: definition.state,
+    priorityBand: definition.band,
+    dueAt: null,
+    overdue: false,
+    destination,
+    reasonCodes,
+  }
+}
+
+function firstOutstandingAfterScreening(readings: Record<JourneyStepId, Reading>): JourneyStepId | null {
+  for (const id of journeyStepIds) {
+    if (id === "CASE_RECEIVED" || id === "VERIFICATION") continue
+    const proof = readings[id].proof
+    if (proof !== "complete" && proof !== "not_applicable") return id
+  }
+  return null
+}
+
 function recommendedNextAction(
   primary: CaseNextAction | null,
   readings: Record<JourneyStepId, Reading>,
@@ -345,20 +379,17 @@ function recommendedNextAction(
   if (!primary) return null
   if (primary.id !== "REVIEW_NEW_CASE") return primary
   if (readings.CASE_RECEIVED.proof !== "complete") return primary
-  if (readings.VERIFICATION.proof !== "complete") return null
-  const definition = actionCatalogue.REQUEST_EVIDENCE
-  return {
-    id: "REQUEST_EVIDENCE",
-    label: definition.label,
-    description: definition.description,
-    owner: definition.owner,
-    state: definition.state,
-    priorityBand: definition.band,
-    dueAt: null,
-    overdue: false,
-    destination: caseDestination("CASE_EVIDENCE", facts.caseId),
-    reasonCodes: ["INTAKE_AND_SCREENING_RECORDED"],
+  if (readings.VERIFICATION.proof !== "complete") {
+    return {
+      ...catalogueNextAction("REVIEW_NEW_CASE", facts, ["INTAKE_RECORDED_SCREENING_OUTSTANDING"]),
+      label: "Complete business screening",
+      description: "Record preliminary screening of the business, profile and contact.",
+    }
   }
+  const outstanding = firstOutstandingAfterScreening(readings)
+  if (outstanding === "EVIDENCE_REVIEW") return catalogueNextAction("REVIEW_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])
+  if (outstanding === "ASSESSMENT") return catalogueNextAction("COMPLETE_ASSESSMENT", facts, ["INTAKE_AND_SCREENING_RECORDED"])
+  return catalogueNextAction("REQUEST_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])
 }
 
 function chooseFocus(

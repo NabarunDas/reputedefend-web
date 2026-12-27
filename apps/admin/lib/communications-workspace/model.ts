@@ -402,16 +402,18 @@ export function buildCommunicationsWorkspaceModel(input: {
       : null
 
   const draftEvidenceRequest = !historyBlocked && !current.row && journey(input.primaryAction, "PREPARE_EVIDENCE_REQUEST_MESSAGE") && evidenceRequests.length > 0
+  const authorizationKind = authorizationAction?.agreementKind === "SERVICE_AGREEMENT"
+    || authorizationAction?.agreementKind === "CASE_MANAGEMENT_PERMISSION"
+    ? authorizationAction.agreementKind
+    : null
   const draftAuthorizationRequest = !historyBlocked
     && !current.row
     && authorization
     && !!authorizationAction
-    && (authorizationAction.agreementKind === "SERVICE_AGREEMENT" || authorizationAction.agreementKind === "CASE_MANAGEMENT_PERMISSION")
+    && authorizationKind !== null
     && (journey(input.primaryAction, "REVIEW_AUTHORIZATION_REQUEST") || authorizationPrimary(input.primaryAction))
-  const authorizationDraft = draftAuthorizationRequest && authorizationAction && (
-    authorizationAction.agreementKind === "SERVICE_AGREEMENT" || authorizationAction.agreementKind === "CASE_MANAGEMENT_PERMISSION"
-  )
-    ? { actionId: authorizationAction.id, kind: authorizationAction.agreementKind }
+  const authorizationDraft: AuthorizationDraftChoice | null = draftAuthorizationRequest && authorizationAction && authorizationKind
+    ? { actionId: authorizationAction.id, kind: authorizationKind }
     : null
   if (!closed && !historyMissing && !historyIncomplete && !disagree && journey(input.primaryAction, "PREPARE_EVIDENCE_REQUEST_MESSAGE") && evidenceRequests.length === 0) {
     notices.push("CaseFlow asked for an evidence-request message, but this case has no open evidence request to attach it to.")

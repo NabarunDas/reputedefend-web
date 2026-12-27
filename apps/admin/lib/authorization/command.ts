@@ -12,7 +12,6 @@ import {
   isSimulatedEvidence,
   managedJourneySimulationGate,
   operationalDevIsolatedGate,
-  operationalIsolatedRecipientAllowed,
   recordCaseScopedSimulation,
   SIMULATED_STATUS,
   SIMULATION_CONTROL,
@@ -21,7 +20,8 @@ import {
   simulationTargetMatchesFixture,
   type SimulationTarget,
 } from "../dev-qa/managed-journey"
-import { meadowWordingForbidden, unapprovedDraftWording, issuableTemplate, renderOperationalTemplate } from "./operational-templates"
+import { meadowWordingForbidden, unapprovedDraftWording, issuableTemplate, isDevIsolatedTemplateRequest, renderOperationalTemplate } from "./operational-templates"
+import { loadOperationalIsolatedDecision } from "../dev-qa/operational-isolated"
 import { draftAuthorizationRequest, authorizationRequestKindFromAgreement } from "../communications/authorization-request-draft"
 import type { CaseDetail } from "../cases/model"
 import { authorizationOperations, managerOperations, LOST_LINK_NOTE, type AuthorizationOperation, type ManagerOperation, type CaseAuthorization } from "./model"
@@ -108,13 +108,17 @@ export async function authorizationCommand(request: NextRequest) {
       })
       if (loadedCase == null) return reply("Please sign in again.", 401)
       if ("missing" in loadedCase) return reply("The case could not be confirmed.", 403)
-      const isolatedEnv = operationalDevIsolatedGate(currentManagedJourneyEnvironment(loadedCase.reference))
-      const isolatedRecipient = operationalIsolatedRecipientAllowed({
-        caseRef: loadedCase.reference,
-        membershipStatus: loadedCase.membershipStatus,
-        emailMasked: loadedCase.emailMasked,
-      })
-      const allowDevIsolated = isolatedEnv.allowed && isolatedRecipient.allowed
+      const wantsIsolated = isDevIsolatedTemplateRequest(args.templateId, args.templateVersion, args.kind)
+      let allowDevIsolated = false
+      if (wantsIsolated && operationalDevIsolatedGate(currentManagedJourneyEnvironment(loadedCase.reference)).allowed) {
+        const isolatedDecision = await loadOperationalIsolatedDecision({
+          rpc: backend(),
+          tokenHash: tokenHash(token),
+          caseId: args.caseId,
+          authorization: loadedCase,
+        })
+        allowDevIsolated = isolatedDecision.allowed
+      }
       const template = issuableTemplate(args.templateId, args.templateVersion, args.kind, allowDevIsolated)
       if (!template) {
         return reply("That template is not an approved operative version and cannot be issued.", 403)

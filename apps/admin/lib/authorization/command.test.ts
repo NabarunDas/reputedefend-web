@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), newToken: vi.fn(() => "b".repeat(64)) }))
@@ -39,11 +40,23 @@ const fixtureAuth = {
   readiness: {}, readinessNote: "", agreements: [], authorizations: [], actions: [], managerAccess: null,
 }
 const fixtureDetail = { business: "North Harbour Clinic" }
+const fixtureCommunications = {
+  status: "success",
+  verifiedEmail: "harbour@example.com",
+  verifiedEmailSuppressed: false,
+}
+const fixtureLocation = { record: { name: "High Street" } }
 
-function mockIssueRpcs(result: Record<string, unknown>) {
+function mockIssueRpcs(result: Record<string, unknown>, auth = fixtureAuth, extras: {
+  communications?: typeof fixtureCommunications
+  detail?: typeof fixtureDetail
+  location?: typeof fixtureLocation
+} = {}) {
   mocks.rpc.mockImplementation(async (name: string) => {
-    if (name === "admin_case_authorization_v1") return fixtureAuth
-    if (name === "admin_case_detail_v1") return fixtureDetail
+    if (name === "admin_case_authorization_v1") return auth
+    if (name === "admin_case_communications_v1") return extras.communications ?? fixtureCommunications
+    if (name === "admin_case_detail_v1") return extras.detail ?? fixtureDetail
+    if (name === "admin_record_detail_v1") return extras.location ?? fixtureLocation
     if (name === "admin_authorization_command_v1") return result
     if (name === "admin_draft_authorization_request_v1") {
       return { status: "success", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", version: 1 }
@@ -349,18 +362,11 @@ describe("authorization commands", () => {
 
   it("issues a labelled DEV isolated template on RV-26-ZEPMNB with the server-loaded identity", async () => {
     vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
-    mocks.rpc.mockImplementation(async (name: string) => {
-      if (name === "admin_case_authorization_v1") {
-        return { ...fixtureAuth, reference: "RV-26-ZEPMNB", emailMasked: "h***@example.com", membershipStatus: "verified" }
-      }
-      if (name === "admin_case_detail_v1") return { business: "North Harbour Clinic" }
-      if (name === "admin_authorization_command_v1") {
-        return { status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", replay: false, expiresAt: createBody.expiresAt }
-      }
-      if (name === "admin_draft_authorization_request_v1") {
-        return { status: "success", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", version: 1 }
-      }
-      throw new Error(`unexpected rpc ${name}`)
+    mockIssueRpcs({
+      status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", replay: false, expiresAt: createBody.expiresAt,
+    }, { ...fixtureAuth, reference: "RV-26-ZEPMNB", emailMasked: "a***@example.com" }, {
+      detail: { business: "Harbour QA Two" },
+      location: { record: { name: "Harbour QA Two" } },
     })
     const response = await authorizationCommand(req(issuedBody))
     expect(response.status).toBe(200)
@@ -369,6 +375,19 @@ describe("authorization commands", () => {
     }
     expect(payload.p_data.bodyText).toContain("Issued operational template: oa-managed-service-agreement-v1-dev-isolated")
     expect(payload.p_data.bodyText).toContain("DEV-only fictional agreement")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("admin_case_communications_v1")
+    expect(JSON.stringify(mocks.rpc.mock.calls.find(call => call[0] === "admin_authorization_command_v1"))).not.toContain("harbour@example.com")
+  })
+
+  it("refuses a verified non-Meadow recipient that is not the approved controlled QA mailbox", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mockIssueRpcs({ status: "success" }, fixtureAuth, {
+      communications: { status: "success", verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false },
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_authorization_command_v1")
   })
 
   it("refuses DEV isolated templates when the loaded fixture recipient is not verified", async () => {
@@ -421,5 +440,11 @@ describe("authorization commands", () => {
     expect(payload.p_data.title).toContain("DEV isolated fixture")
     expect(payload.p_data.bodyText).toContain("Issued operational template:")
     expect(payload.p_data.bodyText).not.toContain("Attacker body")
+  })
+
+  it("does not treat masked email as isolated-template authority", () => {
+    const source = readFileSync(new URL("./command.ts", import.meta.url), "utf8")
+    expect(source).not.toContain("emailMasked")
+    expect(source).toContain("loadOperationalIsolatedDecision")
   })
 })

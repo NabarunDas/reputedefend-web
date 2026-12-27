@@ -4,7 +4,6 @@ import { PageHeading, StatePanel, SupportLinks } from "@/components/portal-ui"
 import { legalIdentity } from "../../../../../lib/legal"
 import { brandSiteUrl } from "../../../../../lib/brand"
 import type { PortalProductContext } from "@/lib/portal/product-context"
-import styles from "../payments/transaction.module.css"
 
 export function AccountUnavailable({ product = null }: { product?: PortalProductContext | null }) {
   const telloya = product === "telloya"
@@ -33,8 +32,8 @@ export function AccountView({
 }) {
   const telloya = product === "telloya"
   return (
-    <div className={telloya ? "account-page" : `account-page ${styles.page}`}>
-      <header className={telloya ? undefined : `${styles.profile} ${styles.summary}`}>
+    <div className="account-page">
+      <header>
         <PageHeading
           context={telloya ? "Telloya" : "ProfileRelaunch"}
           title="Account"
@@ -42,7 +41,7 @@ export function AccountView({
             ? "These are the contact details on your Telloya account."
             : "These are the contact details on your ProfileRelaunch account."}
         />
-        <dl className={telloya ? "account-facts" : `account-facts ${styles.facts}`}>
+        <dl className="account-facts">
           <div>
             <dt>Name</dt>
             <dd>{account.name}</dd>
@@ -53,7 +52,7 @@ export function AccountView({
           </div>
           <div>
             <dt>Email verification</dt>
-            <dd><span className={`${styles.status} ${styles.good}`}>Verified</span></dd>
+            <dd><span className="status-badge status-complete">Verified</span></dd>
           </div>
           {account.phone ? (
             <div>
@@ -64,20 +63,20 @@ export function AccountView({
           {account.phone ? (
             <div>
               <dt>Phone verification</dt>
-              <dd><span className={`${styles.status} ${account.phoneVerified ? styles.good : styles.pending}`}>{account.phoneVerified ? "Verified" : "Not verified"}</span></dd>
+              <dd><span className={`status-badge ${account.phoneVerified ? "status-complete" : "status-action-needed"}`}>{account.phoneVerified ? "Verified" : "Not verified"}</span></dd>
             </div>
           ) : null}
         </dl>
       </header>
-      <section className={telloya ? undefined : `${styles.panel} ${styles.security}`} aria-labelledby="account-security-heading">
+      <section aria-labelledby="account-security-heading">
         <h2 id="account-security-heading">Security</h2>
         <p>Signing out ends this browser session. This page does not change your password, email or phone.</p>
         <p>Use the sign-out control when you are finished on a shared device.</p>
       </section>
-      <section className={`account-help ${telloya ? "" : styles.panel}`} aria-labelledby="account-help-heading">
+      <section className="account-help" aria-labelledby="account-help-heading">
         <h2 id="account-help-heading">Need to update your details?</h2>
         <p>Email us and we will confirm the change before it is applied. There is no self-service editor for these details.</p>
-        <p className={telloya ? undefined : styles.links}>
+        <p>
           <a className="portal-button" href={`mailto:${legalIdentity.contactEmail}`}>{legalIdentity.contactEmail}</a>
           {telloya
             ? <a className="portal-button secondary" href="/portal/messages?product=telloya">Contact Telloya support</a>

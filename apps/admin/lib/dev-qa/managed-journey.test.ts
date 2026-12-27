@@ -6,7 +6,6 @@ import {
   DEV_QA_MANAGED_FIXTURES,
   DEV_QA_OPERATIONAL_FIXTURES,
   isDesignatedOperationalQaFixture,
-  operationalIsolatedRecipientAllowed,
   isPreservedMeadowCase,
   isSimulatedEvidence,
   managedJourneySimulationGate,
@@ -101,31 +100,6 @@ describe("DEV QA Managed journey gate", () => {
     expect(operationalDevIsolatedGate({ ...preview, projectRef: "rmzozuiamjcclvtgutgd" }).allowed).toBe(false)
     expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ABCDEF" }).reason).toMatch(/designated fictional QA fixtures/)
     expect(managedJourneySimulationGate({ ...preview, caseRef: "RV-26-ZEPMNB" }).allowed).toBe(false)
-    expect(operationalIsolatedRecipientAllowed({
-      caseRef: "RV-26-QATEST",
-      membershipStatus: "verified",
-      emailMasked: "h***@example.com",
-    }).allowed).toBe(true)
-    expect(operationalIsolatedRecipientAllowed({
-      caseRef: "RV-26-ZEPMNB",
-      membershipStatus: "verified",
-      emailMasked: "h***@example.com",
-    }).allowed).toBe(true)
-    expect(operationalIsolatedRecipientAllowed({
-      caseRef: "RV-26-QATEST",
-      membershipStatus: "unverified",
-      emailMasked: "h***@example.com",
-    }).allowed).toBe(false)
-    expect(operationalIsolatedRecipientAllowed({
-      caseRef: "RV-26-ABCDEF",
-      membershipStatus: "verified",
-      emailMasked: "h***@example.com",
-    }).allowed).toBe(false)
-    expect(operationalIsolatedRecipientAllowed({
-      caseRef: MEADOW_PRESERVED_CASE,
-      membershipStatus: "verified",
-      emailMasked: "m***@example.com",
-    }).allowed).toBe(false)
   })
 
   it("labels simulated evidence and refuses credential language", () => {

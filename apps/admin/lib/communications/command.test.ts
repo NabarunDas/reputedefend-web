@@ -350,4 +350,63 @@ describe("communications admin commands", () => {
     expect(payload.p_payload.bodyHtml).not.toContain("/action/")
     expect(payload.p_payload.customerOrigin).toBe("https://customer.profilerelaunch.com")
   })
+
+  it("refuses to draft an isolated authorization request for a verified non-QA recipient", async () => {
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId,
+          reference: "RV-26-QATEST",
+          customerId: "22222222-2222-4222-8222-222222222222",
+          businessId: "33333333-3333-4333-8333-333333333333",
+          locationId: "44444444-4444-4444-8444-444444444444",
+          track: "MANAGED",
+          membershipStatus: "verified",
+          actions: [{
+            id: actionId,
+            status: "OPEN",
+            agreementVersionId: versionId,
+            expiresAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+          }],
+          agreements: [{
+            id: versionId,
+            kind: "SERVICE_AGREEMENT",
+            title: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+            body: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+          }],
+        }
+      }
+      if (name === "admin_case_communications_v1") {
+        return { status: "success", verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false }
+      }
+      if (name === "admin_case_detail_v1") return { business: "North Harbour Clinic" }
+      if (name === "admin_record_detail_v1") return { record: { name: "High Street" } }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "draft_authorization",
+      caseId,
+      actionId,
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/cannot be drafted for this recipient/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_draft_authorization_request_v1")
+  })
+
+  it("refuses to queue isolated operational wording to an incorrect recipient", async () => {
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId: key,
+      version: 1,
+      recipient: "alex@example.com",
+      subject: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+      bodyText: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/cannot be dispatched to this recipient/) })
+    expect(mocks.rpc).not.toHaveBeenCalled()
+  })
 })

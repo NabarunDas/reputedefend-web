@@ -11,7 +11,8 @@ import { isUuid, safeWebUrl } from "@/lib/records/model"
 import { PlanForm, TransitionForm, NoteForm, TaskForm, ResolveTask, SubmissionForm, ResolveSubmission, CloseForm } from "../forms"
 import { AuthorizationPanel } from "./authorization-forms"
 import { RemainingJourneyPanel } from "./remaining-journey-panel"
-import { currentManagedJourneyEnvironment, operationalDevIsolatedGate } from "@/lib/dev-qa/managed-journey"
+import { currentManagedJourneyEnvironment } from "@/lib/dev-qa/managed-journey"
+import { staffOperationalIsolatedAllowed } from "@/lib/dev-qa/operational-isolated-staff"
 import { remainingJourneyGate, remainingJourneyHistory } from "@/lib/dev-qa/remaining-journey"
 import { Badge } from "../../ui"
 import { CaseHeader } from "./cockpit/header"
@@ -148,7 +149,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           {c.transitions.length ? <TransitionForm key={c.version} c={c} /> : <p>Use the submission or closure action to continue.</p>}
         </details>
       </section>}
-      {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} businessName={c.business} allowDevIsolated={operationalDevIsolatedGate(currentManagedJourneyEnvironment(c.reference)).allowed} /></div>}
+      {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} businessName={c.business} allowDevIsolated={await staffOperationalIsolatedAllowed(authz, { businessName: c.business })} /></div>}
       {remainingJourneyGate(currentManagedJourneyEnvironment(c.reference)).allowed && (
         <RemainingJourneyPanel
           caseId={c.id}

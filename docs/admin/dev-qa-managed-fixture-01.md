@@ -16,16 +16,22 @@ Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam
 | Location | High Street (dedicated location, not Meadow's) |
 | Track | MANAGED on the Recovery case |
 | Customer | Isolated dual-product test customer, not Meadow |
+| Controlled QA recipient | `harbour@example.com` |
+
+A second designated fictional QA fixture, `RV-26-ZEPMNB` (Harbour QA Two / Harbour QA Two, same controlled recipient, MANAGED), may receive labelled DEV isolated operational templates. Google simulation stays `RV-26-QATEST` only.
 
 The Recovery case, Telloya case, customer, business and location must all be dedicated to this fixture. Do not reuse Meadow identities or share the Meadow location.
 
+Labelled DEV isolated operational templates are allowed only when the server-loaded case, customer, business, location and exact controlled QA recipient match this designated identity. A verified non-Meadow mailbox is not enough. The Admin UI receives a boolean only and must not be given the unmasked recipient.
+
 ## Required records (once approved)
 
-1. One fictional customer with a verified email and a verified business membership.
+1. One fictional customer with verified email `harbour@example.com` and a verified business membership.
 2. One fictional business named **North Harbour Clinic**.
 3. One dedicated location named **High Street**, not shared with Meadow or any live case.
 4. One ProfileRelaunch Recovery/Review case with public reference `RV-26-QATEST`, track MANAGED, linked to that customer, business and location.
 5. One Telloya case or offer workspace with public reference `VC-26-QATEST` for the same customer and business, so dual-product presentation can be rehearsed without touching Meadow.
+6. Optionally, Harbour QA Two case `RV-26-ZEPMNB` with its own business and location named **Harbour QA Two**, same controlled recipient, not Meadow.
 
 Do not activate real services, submit to Google, collect a payment, or issue a live Manager verification on this fixture.
 

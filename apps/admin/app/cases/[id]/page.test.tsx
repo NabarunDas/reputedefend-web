@@ -47,6 +47,9 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => undefined }),
 }))
 vi.mock("@/lib/require-staff", () => ({ requireStaff: () => requireStaff() }))
+vi.mock("@/lib/dev-qa/operational-isolated-staff", () => ({
+  staffOperationalIsolatedAllowed: vi.fn(async () => false),
+}))
 
 import CasePage from "./page"
 import { CASE_ID, caseDetail, cockpitScenarios, componentScenarios, flowFrom, type CockpitScenarioName } from "./cockpit/fixtures"

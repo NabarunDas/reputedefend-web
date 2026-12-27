@@ -119,33 +119,6 @@ export function operationalDevIsolatedGate(input: ManagedJourneyEnvironment): Ma
 }
 
 /**
- * Isolated issuance uses the server-loaded case identity and a verified
- * fictional fixture recipient. Client-supplied case refs and Meadow mailboxes
- * cannot authorise this path.
- */
-export function operationalIsolatedRecipientAllowed(input: {
-  caseRef: string
-  membershipStatus: string
-  emailMasked: string
-}): ManagedJourneyGate {
-  const caseRef = input.caseRef.trim()
-  if (isPreservedMeadowCase(caseRef)) {
-    return { allowed: false, reason: "The Meadow DEV case is preserved and cannot receive DEV isolated operational templates." }
-  }
-  if (!isDesignatedOperationalQaFixture(caseRef)) {
-    return { allowed: false, reason: "DEV isolated operational templates are limited to designated fictional QA fixtures." }
-  }
-  if (input.membershipStatus !== "verified") {
-    return { allowed: false, reason: "DEV isolated operational templates can only be issued to a verified fixture customer." }
-  }
-  const masked = input.emailMasked.trim()
-  if (!masked.includes("@") || /meadow/i.test(masked)) {
-    return { allowed: false, reason: "The loaded recipient is not a designated fictional QA mailbox." }
-  }
-  return { allowed: true, reason: "The loaded case identity and verified fixture recipient are authorised for labelled DEV isolated wording." }
-}
-
-/**
  * Hosted Next.js Preview sets NODE_ENV=production. Vercel production is the
  * production detector, matching the established DEV mail and journey gates.
  */

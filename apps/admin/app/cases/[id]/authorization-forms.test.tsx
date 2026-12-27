@@ -150,6 +150,15 @@ describe("authorization panel", () => {
     expect(screen.getAllByText(/DEV isolated/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/No approved operative template is selectable/)).toBeNull()
     expect(document.body.textContent).not.toMatch(/Meadow Test Clinic/)
+    expect(document.body.textContent).not.toContain("harbour@example.com")
+  })
+
+  it("does not offer isolated templates from the case reference alone", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-QATEST",
+    }} />)
+    expect(screen.queryByText(/DEV isolated/)).toBeNull()
   })
 
   it("does not offer simulated Google access on the preserved Meadow case", () => {
@@ -170,7 +179,7 @@ describe("authorization panel", () => {
       ...data,
       reference: "RV-26-QATEST",
       readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
-    }} />)
+    }} allowDevIsolated />)
     const body = view.container.innerHTML
     expect(body).toContain("DEV isolated")
     expect(body).toContain("Owner review draft")

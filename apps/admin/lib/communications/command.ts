@@ -13,6 +13,8 @@ import {
   authorizationRequestKindFromAgreement,
   draftAuthorizationRequest,
 } from "./authorization-request-draft"
+import { agreementUsesIsolatedOperationalWording, isIsolatedOperationalWording } from "../authorization/operational-templates"
+import { isApprovedControlledQaRecipient, loadOperationalIsolatedDecision } from "../dev-qa/operational-isolated"
 import type { CaseAuthorization } from "../authorization/model"
 import type { CaseDetail } from "../cases/model"
 
@@ -96,6 +98,17 @@ export async function communicationsCommand(request: NextRequest) {
         : null
       const kind = authorizationRequestKindFromAgreement(version?.kind || "")
       if (!action || action.status !== "OPEN" || !kind) return reply("That communication cannot be changed that way.", 403)
+      if (agreementUsesIsolatedOperationalWording(version)) {
+        const isolatedDecision = await loadOperationalIsolatedDecision({
+          rpc: backend(),
+          tokenHash: tokenHash(token),
+          caseId: bodyRecord.caseId,
+          authorization: loaded,
+        })
+        if (!isolatedDecision.allowed) {
+          return reply("That authorization request cannot be drafted for this recipient.", 403)
+        }
+      }
       const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
         p_token: tokenHash(token),
         p_id: bodyRecord.caseId,
@@ -210,6 +223,10 @@ export async function communicationsCommand(request: NextRequest) {
       payload.fromAddress = from
     }
     if (operation === "queue") {
+      const queuedWording = `${typeof payload.subject === "string" ? payload.subject : ""}\n${typeof payload.bodyText === "string" ? payload.bodyText : ""}`
+      if (isIsolatedOperationalWording(queuedWording) && typeof payload.recipient === "string" && !isApprovedControlledQaRecipient(payload.recipient)) {
+        return reply("That authorization request cannot be dispatched to this recipient.", 403)
+      }
       if (!communicationsSendEnabled()) return reply(sendDisabledReason(), 403)
       if (!config.customerOrigin) return reply("The customer site origin is not configured.", 503)
       payload.sendEnabled = true

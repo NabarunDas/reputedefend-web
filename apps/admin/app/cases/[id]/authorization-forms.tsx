@@ -17,7 +17,6 @@ import {
   DEV_QA_MANAGED_FIXTURES,
   SIMULATED_LABEL,
   isDesignatedManagedQaFixture,
-  isDesignatedOperationalQaFixture,
   isPreservedMeadowCase,
   isSimulatedEvidence,
 } from "@/lib/dev-qa/managed-journey"
@@ -283,7 +282,7 @@ export function AuthorizationPanel({
   businessName?: string
   allowDevIsolated?: boolean
 }) {
-  const isolatedTemplates = allowDevIsolated ?? isDesignatedOperationalQaFixture(data.reference)
+  const isolatedTemplates = allowDevIsolated === true
   const ready = data.readiness
   const managed = data.track === "MANAGED"
   const googleFirst = managed && !ready.managerAccessVerified && ready.serviceAgreementAccepted && ready.caseManagementPermissionActive

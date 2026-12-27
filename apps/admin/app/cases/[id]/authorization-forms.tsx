@@ -121,7 +121,7 @@ function IssueActionForm({
         setIssuedKind(kind)
         if (result.id) setActionId(result.id)
         if (result.communicationId) {
-          window.location.assign(`/cases/${caseId}/communications`)
+          window.location.assign(`/cases/${caseId}/communications#outbound-heading`)
           return
         }
         if (result.id) {
@@ -130,8 +130,14 @@ function IssueActionForm({
             headers: { "content-type": "application/json", "idempotency-key": crypto.randomUUID() },
             body: JSON.stringify({ operation: "draft_authorization", caseId, actionId: result.id }),
           })
+          const draftedBody = drafted.ok
+            ? await drafted.json() as { id?: string }
+            : null
           if (drafted.ok) {
-            window.location.assign(`/cases/${caseId}/communications`)
+            const draftedId = draftedBody?.id
+            window.location.assign(draftedId
+              ? `/cases/${caseId}/communications#communication-${draftedId}`
+              : `/cases/${caseId}/communications#outbound-heading`)
             return
           }
         }
@@ -198,8 +204,8 @@ function IssueActionForm({
     {link && operation === "create_agreement_action" && issuedKind ? (
       <div className="authorization-send">
         <h4>Review and send the customer communication</h4>
-        <p>The dedicated authorization request is drafted from the issued action. It does not include the one-time secret. Open case communications to review the recipient, case, expiry and signed-in portal destination, then send.</p>
-        <p><a className="button-link" href={`/cases/${caseId}/communications`}>Open case communications to review and send</a></p>
+        <p>The dedicated authorization request is drafted from the issued action. It does not include the one-time secret. Review the recipient, subject and preview, then approve and send. Creating the action does not contact the customer.</p>
+        <p><a className="button-link" href={`/cases/${caseId}/communications#outbound-heading`}>Review and send the request email</a></p>
         {actionId ? <p className="muted">Action {actionId.slice(0, 8)} is ready. If the draft did not appear, use case communications to draft the authorization request from this action.</p> : null}
         <details>
           <summary>One-time secure link fallback</summary>

@@ -9,6 +9,7 @@
  */
 
 import type { CaseAuthorization } from "../authorization/model"
+import { caseDestination } from "../case-flow/destinations"
 import type { CaseFlowFacts, CaseFlowOrderFact, CaseServiceTrack } from "../case-flow/model"
 import { commercialQuotesTied, resolveCaseFlow, summariseCommercial, summarisePayment } from "../case-flow/resolve"
 import { formatGbp, paymentModelLabel, serviceLabel, type ServiceOrder } from "../commerce/model"
@@ -253,8 +254,15 @@ function managedOutstandingDetail(auth: CaseFlowFacts["authorization"]): string 
   return "At least one Managed authorisation requirement remains outstanding."
 }
 
-function nextActionButton(id: string): { button: string; href: string } {
+function nextActionButton(id: string, caseId: string): { button: string; href: string } {
   if (id === "VERIFY_MANAGER_ACCESS") return { button: "Open Google access verification", href: "#google-access" }
+  if (id === "REVIEW_AUTHORIZATION_REQUEST" || id === "SEND_AUTHORIZATION_REQUEST") {
+    const href = caseDestination("CASE_COMMUNICATIONS", caseId)?.href ?? "#agreements-permissions"
+    return {
+      button: id === "SEND_AUTHORIZATION_REQUEST" ? "Send the request email" : "Review the request email",
+      href,
+    }
+  }
   if (id === "ISSUE_SERVICE_AGREEMENT" || id === "WAIT_FOR_SERVICE_AGREEMENT") {
     return { button: "Open service agreement", href: "#agreements-permissions" }
   }
@@ -501,7 +509,7 @@ export function buildJourneyActivationPanel(input: {
         : primary.owner === "CUSTOMER"
           ? "The customer must act."
           : "An external step is outstanding.",
-      ...nextActionButton(primary.id),
+      ...nextActionButton(primary.id, facts.caseId),
     }
     : null
   const statusRecordNote = facts.serviceTrack === "MANAGED"

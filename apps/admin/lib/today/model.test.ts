@@ -200,6 +200,13 @@ describe("which section a case lands in", () => {
     expect(references(model.caseWork.doNext)).toEqual(["PR-2009"])
   })
 
+  it("puts an unsent agreement request in Do next instead of waiting on the customer", () => {
+    const model = build([scenario("waitingOnAgreement")])
+    expect(references(model.caseWork.doNext)).toEqual(["PR-2012"])
+    expect(model.caseWork.waiting.CUSTOMER).toEqual([])
+    expect(model.caseWork.doNext[0]?.action.id).toBe("REVIEW_AUTHORIZATION_REQUEST")
+  })
+
   it("keeps a blocked case out of Do next even though ProfileRelaunch owns it", () => {
     const model = build([scenario("blockedCommercialUnknown")])
     expect(model.caseWork.doNext).toEqual([])
@@ -209,7 +216,6 @@ describe("which section a case lands in", () => {
   it.each([
     ["waitingOnCustomer", "CUSTOMER"],
     ["waitingOnCustomerOverdue", "CUSTOMER"],
-    ["waitingOnAgreement", "CUSTOMER"],
     ["waitingOnGoogleDated", "GOOGLE"],
     ["waitingOnScan", "SYSTEM"],
   ] as const)("puts %s under %s and never in Do next", (name, group) => {

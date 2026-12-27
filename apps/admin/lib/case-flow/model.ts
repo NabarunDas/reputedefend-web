@@ -95,6 +95,8 @@ export const caseNextActionIds = [
   "VERIFY_BUSINESS_AUTHORITY",
   "RESOLVE_AUTHORISATION_REVIEW",
   "ISSUE_SERVICE_AGREEMENT",
+  "REVIEW_AUTHORIZATION_REQUEST",
+  "SEND_AUTHORIZATION_REQUEST",
   "WAIT_FOR_SERVICE_AGREEMENT",
   "ISSUE_CASE_PERMISSION",
   "WAIT_FOR_CASE_PERMISSION",
@@ -401,6 +403,8 @@ export type CaseFlowCommunicationFact = {
   deliveryStatus: string | null
   legacyStatus: string | null
   draftedAt: string
+  /** Present for authorization requests. Absent until the facts projection includes it. */
+  customerActionId?: string | null
 }
 
 export type CaseFlowComplaintFact = {
@@ -422,6 +426,12 @@ export type CaseFlowFacts = {
   reference: string
   caseType: string
   technicalStage: string
+  /**
+   * Present when the projection includes journey work-event flags.
+   * Absent on hosts that have not applied the additive facts migration.
+   */
+  intakeReviewComplete?: boolean
+  verificationScreeningComplete?: boolean
   /** `RECEIVED`, `UNDER_REVIEW`, `AWAITING_CUSTOMER`, `CLOSED`, `CANCELLED`. */
   caseStatus: string
   serviceTrack: CaseServiceTrack

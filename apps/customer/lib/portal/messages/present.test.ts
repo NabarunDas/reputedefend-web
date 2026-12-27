@@ -93,8 +93,8 @@ describe("message presentation", () => {
     ].join("\n")
     const parts = messageTextParts(text)
     expect(parts.filter(part => part.type === "link")).toEqual([
-      { type: "link", href: action },
-      { type: "link", href: devAction },
+      { type: "link", href: action, label: "Open this action" },
+      { type: "link", href: devAction, label: "Open this action" },
     ])
     const plain = parts.filter(part => part.type === "text").map(part => part.type === "text" ? part.value : "").join("")
     expect(plain).toContain("<script>alert(1)</script>")
@@ -104,7 +104,17 @@ describe("message presentation", () => {
     const devDocuments = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/RV-26-ZYXWVU/documents"
     const devCase = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/PR-26-ABCDEF"
     for (const href of [payments, documents, casePage, devPayments, devDocuments, devCase]) {
-      expect(messageTextParts(href)).toEqual([{ type: "link", href }])
+      expect(messageTextParts(href)).toEqual([{
+        type: "link",
+        href,
+        label: href.endsWith("/payments")
+          ? "Open payments"
+          : href.endsWith("/documents")
+            ? "Open documents"
+            : href.includes("/action/")
+              ? "Open this action"
+              : "Open this case",
+      }])
     }
     for (const href of [subdomain, otherHost, featurePreview, attacker, attackerPayments, attackerDocuments, nearTeam, devSuffix, userinfo, atHost, malformed, http, "javascript:alert(1)", "https://", "https://customer.profilerelaunch.com/login"]) {
       expect(messageTextParts(href)).toEqual([{ type: "text", value: href }])

@@ -68,7 +68,8 @@ export function ActionNeeded({ needs }: { needs: EvidenceNeed[] }) {
     return (
       <div className="documents-empty">
         <p>Nothing is waiting for you to upload.</p>
-        <p><a href="/portal">Back to your dashboard</a></p>
+        <p>ProfileRelaunch is responsible for the next step. You don&apos;t need to do anything here right now.</p>
+        <p><a href="/portal/recovery">Back to your dashboard</a></p>
       </div>
     )
   }
@@ -76,6 +77,7 @@ export function ActionNeeded({ needs }: { needs: EvidenceNeed[] }) {
   return (
     <section className="documents-action" aria-labelledby="needs-heading">
       <h2 id="needs-heading">Action needed</h2>
+      <p>You need to upload the requested file. ProfileRelaunch reviews it after you submit.</p>
       <ul className="document-list">
         {groups.map(group => (
           <li key={group.reference} className="document-group">

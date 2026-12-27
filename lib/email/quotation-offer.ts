@@ -1,4 +1,9 @@
 import { brandName, brandSiteUrl } from "../brand"
+import {
+  CONDITIONAL_SUCCESS_FEE_LABEL,
+  PAYABLE_TODAY_LABEL,
+  PAYABLE_TODAY_ZERO,
+} from "../commercial/success-fee-display"
 import { standardScopeExclusions } from "../commercial/scope-templates"
 import { customerPriceBoundary } from "../pricing"
 import {
@@ -233,7 +238,7 @@ export function renderQuotationOffer(input: {
   const buttonLabel = conciseManaged ? managedQuotationButtonLabel : quotationButtonLabel
   const customIntro = personalisedIntroduction(input.introduction, introduction)
   const opening = conciseManaged && !customIntro
-    ? ["Hello,"]
+    ? ["Hello,", `Your ${serviceName} quotation is ready to review.`]
     : introduction.split(/\n{2,}/)
   const payWhen = conciseManagedReview
     ? "Only after verified successful review removal."
@@ -247,8 +252,8 @@ export function renderQuotationOffer(input: {
       {
         type: "figures",
         items: [
-          { label: "Pay today", value: "£0.00", tone: "pay-today" },
-          { label: "Success fee", value: amountLabel, tone: "success-fee" },
+          { label: PAYABLE_TODAY_LABEL, value: PAYABLE_TODAY_ZERO, tone: "pay-today" },
+          { label: CONDITIONAL_SUCCESS_FEE_LABEL, value: amountLabel, tone: "success-fee" },
         ],
       },
       {
@@ -308,12 +313,12 @@ export function renderQuotationOffer(input: {
       { type: "paragraph", text: quotationIndependenceSentence },
     ]
   const rendered = renderCustomerEmail({
-    title: conciseManaged ? "Your quotation is ready to review" : "Your quotation",
+    title: conciseManaged ? "Your quotation is ready" : "Your quotation",
     headerKicker: conciseManaged ? `Your ${serviceName} quotation` : null,
     blocks,
     caseRef: caseRef || null,
     previewText: conciseManaged
-      ? "Pay today £0.00. Review your quotation. Acceptance does not charge a card."
+      ? `${PAYABLE_TODAY_LABEL} ${PAYABLE_TODAY_ZERO}. Review your quotation. Acceptance does not charge a card.`
       : "Review and accept this quotation. Acceptance does not charge a card.",
   })
   if (!rendered) return null
@@ -322,8 +327,10 @@ export function renderQuotationOffer(input: {
   if (!rendered.text.includes(customerEmailSecurityNote) || !rendered.html.includes(customerEmailSecurityNote)) return null
   if (!rendered.text.includes(brandSiteUrl)) return null
   if (conciseManaged) {
-    if (!rendered.text.includes("Pay today: £0.00") || !rendered.html.includes("Pay today")) return null
-    if (!rendered.text.includes(`Success fee: ${amountLabel}`) || !rendered.html.includes(ownPrice)) return null
+    if (!rendered.text.includes(`${PAYABLE_TODAY_LABEL}: ${PAYABLE_TODAY_ZERO}`) || !rendered.html.includes(PAYABLE_TODAY_LABEL)) return null
+    if (!rendered.text.includes(`${CONDITIONAL_SUCCESS_FEE_LABEL}: ${amountLabel}`) || !rendered.html.includes(ownPrice)) return null
+    if (rendered.text.includes("Amount due") || rendered.html.includes("Amount due")) return null
+    if (rendered.text.includes("Pay today:") || rendered.html.includes(">Pay today<")) return null
     if (!rendered.text.includes(publicRef) || !rendered.html.includes(publicRef)) return null
     if (!rendered.text.includes(serviceName) || !rendered.html.includes(serviceName)) return null
     if (!rendered.text.includes(input.currency) || !rendered.html.includes(input.currency)) return null

@@ -9,12 +9,14 @@
  * projected facts are then narrowed by the production code and both trees go
  * through the same unchanged resolver.
  *
- * Three differences are expected and are asserted as improvements rather than
+ * Five differences are expected and are asserted as improvements rather than
  * tolerated as drift: `commercial.complete` and `complaints.complete` become
  * authoritative because the projection is case-scoped instead of filtered out
- * of a hundred-row page, and `reopened` becomes exact because it is an
- * existence check over the whole history rather than a scan of the most recent
- * events. Everything else must match exactly.
+ * of a hundred-row page; `reopened` becomes exact because it is an existence
+ * check over the whole history rather than a scan of the most recent events;
+ * and `intakeReviewComplete` / `verificationScreeningComplete` are case-history
+ * flags the eight-read composition never produced. Everything else must match
+ * exactly.
  *
  * Nothing here touches a remote database.
  */
@@ -242,6 +244,7 @@ async function legacyFacts(caseId: string): Promise<CaseFlowFacts> {
       deliveryStatus: row.deliveryStatus,
       legacyStatus: row.legacyStatus,
       draftedAt: row.draftedAt,
+      customerActionId: row.customerActionId ?? null,
     })),
     complaints: openComplaintsFor(complaints, caseId),
     capabilities,
@@ -434,10 +437,19 @@ describe("the same facts, read two ways", () => {
     const before = await legacyFacts(caseId)
     const after = requiredCase(await projectedFacts([caseId]), caseId)
 
-    // The three deliberate improvements are compared separately below.
+    // The five deliberate improvements are compared separately below.
     const { commercial: oldCommercial, complaints: oldComplaints, reopened: _was, ...oldRest } = before
-    const { commercial: newCommercial, complaints: newComplaints, reopened: _is, ...newRest } = after
+    const {
+      commercial: newCommercial,
+      complaints: newComplaints,
+      reopened: _is,
+      intakeReviewComplete,
+      verificationScreeningComplete,
+      ...newRest
+    } = after
 
+    expect(typeof intakeReviewComplete).toBe("boolean")
+    expect(typeof verificationScreeningComplete).toBe("boolean")
     expect(newRest).toEqual(oldRest)
     expect(newCommercial.quotes).toEqual(oldCommercial.quotes)
     expect(newComplaints.open).toEqual(oldComplaints.open)
@@ -554,8 +566,17 @@ describe("a Managed success-fee order waiting on an outcome", () => {
     const after = requiredCase(await projectedFacts([managed]), managed)
 
     const { commercial: oldCommercial, complaints: oldComplaints, reopened: _was, ...oldRest } = before
-    const { commercial: newCommercial, complaints: newComplaints, reopened: _is, ...newRest } = after
+    const {
+      commercial: newCommercial,
+      complaints: newComplaints,
+      reopened: _is,
+      intakeReviewComplete,
+      verificationScreeningComplete,
+      ...newRest
+    } = after
 
+    expect(typeof intakeReviewComplete).toBe("boolean")
+    expect(typeof verificationScreeningComplete).toBe("boolean")
     expect(newRest).toEqual(oldRest)
     expect(newCommercial.quotes).toEqual(oldCommercial.quotes)
     expect(newComplaints.open).toEqual(oldComplaints.open)

@@ -24,6 +24,7 @@ import { PortalLink } from "@/components/portal-link"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { assignTrustedStripeCheckout } from "../../../../../lib/payments/stripe-url"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
+import { productDashboardHref } from "@/lib/portal/products/switch"
 import styles from "./transaction.module.css"
 
 type Operation = "confirm_consent" | "start_checkout" | "refresh_checkout"
@@ -139,7 +140,7 @@ function successFeePresentation(order: PaymentOrder): {
 /**
  * Payment-details copy follows the issued invoice and obligation, not a
  * fixed £0 due line. An outstanding payable invoice never shares the page
- * with “Pay today £0.00”.
+ * with “Payable today £0.00”.
  */
 function managedSuccessFeeDetails(
   order: PaymentOrder,
@@ -155,7 +156,7 @@ function managedSuccessFeeDetails(
     return `Amount due today ${moneyLabel(due.amountMinor, due.currency)}. The Managed success fee was invoiced after ${verified}. ${google}${outstandingClause}`
   }
   if (successFee.showUnearnedBlock) {
-    return `Pay today £0.00. The Managed success fee is invoiced only after ${verified}. ${google}${outstandingClause}`
+    return `Payable today £0.00. The Managed success fee is invoiced only after ${verified}. ${google}${outstandingClause}`
   }
   if (successFee.status === "Payment collected") {
     return `The Managed success fee was invoiced after ${verified} and has been paid. ${google}${outstandingClause}`
@@ -202,11 +203,12 @@ function receiptAbsence(order: PaymentOrder): string | null {
 }
 
 export function PaymentsUnavailable() {
+  const product = parseProductContext(useSearchParams().get("product"))
   return (
     <div className="payments-page state-panel portal-state-panel">
       <h1>We couldn&apos;t load payments</h1>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
-      <p className="case-back"><PortalLink className="portal-button secondary" href="/portal">Back to your dashboard</PortalLink></p>
+      <p className="case-back"><PortalLink className="portal-button secondary" href={productDashboardHref(product)}>Back to your dashboard</PortalLink></p>
     </div>
   )
 }

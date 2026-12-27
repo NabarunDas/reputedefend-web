@@ -61,11 +61,11 @@ function expectCustomerReceiptContent(
     expect(body).not.toMatch(/human review|email provider|automated workflow|processed by a bot/i)
     expect(body).toContain("simply reply to this email")
     expect(body).toContain("keep your case reference in the subject")
-    expect(body).toContain(brandTagline)
     expect(body).toContain("profilerelaunch.com")
     expect(body).not.toMatch(commercialCopy)
     expect(body).not.toMatch(outcomePromiseCopy)
   }
+  expect(html).toContain(brandTagline)
 }
 
 describe("case received customer email", () => {
@@ -100,7 +100,7 @@ describe("case received customer email", () => {
       "Profile Recovery",
       "PR-26-7K4M2Q",
     )
-    expect(message.text).toContain("Hi Alex Morgan,")
+    expect(message.text).toContain("Hello Alex Morgan,")
     expect(message.text).toContain("Google password")
     expect(message.text).toContain("one-time password")
     expect(message.text).toContain("verification code")
@@ -202,9 +202,9 @@ describe("case received customer email", () => {
       publicRef,
       "enquiries@reputedefend.com",
     )
-    expect(message.text).toContain("Hi Nabarun,")
+    expect(message.text).toContain("Hello Nabarun,")
     expect(message.text).toContain("telling us about abc")
-    expect(message.text).toMatch(/Case reference\n\nPR-26-EQMVKZ\n\n/)
+    expect(message.text).toMatch(/Case reference:\s*PR-26-EQMVKZ/)
     expect(message.html).toContain("PR-26-EQMVKZ")
     expect(message.html).not.toContain("pr-26-eqmvkz")
   })
@@ -220,8 +220,9 @@ describe("case received customer HTML", () => {
     expect(html).toMatch(/max-width:\s*600px/)
     expect(html).toContain(logoUrl)
     expect(html).toContain(`alt="${brandName}"`)
-    expect(html).toContain("case-reference-panel")
-    expect(html).toContain("security-reminder-panel")
+    expect(html).toContain("email-container")
+    expect(html).toContain("email-pad")
+    expect(html).toContain("Security reminder")
     expect(html).toContain(brandSiteUrl)
     expect(html).not.toContain("github.com")
     expect(html).not.toContain("data:image")

@@ -24,7 +24,7 @@ function MessageText({ text }: { text: string }) {
   return (
     <>
       {parts.map((part, index) => part.type === "link"
-        ? <a key={index} href={part.href}>{part.href}</a>
+        ? <a key={index} className="portal-button" href={part.href}>{part.label}</a>
         : <span key={index}>{part.value}</span>)}
     </>
   )
@@ -50,6 +50,7 @@ export function MessagesUnavailable() {
       <h1>Messages</h1>
       <h2>We couldn&apos;t load your messages</h2>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
+      <p><a className="portal-button secondary" href="/portal">Back to your dashboard</a></p>
     </div>
   )
 }

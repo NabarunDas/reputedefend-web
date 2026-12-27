@@ -21,7 +21,7 @@ export function GuardUnavailable() {
     <div className="guard-page state-panel portal-state-panel">
       <h1>We couldn&apos;t load Relaunch Guard</h1>
       <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
-      <p className="case-back"><a className="portal-button secondary" href="/portal">Back to your dashboard</a></p>
+      <p className="case-back"><a className="portal-button secondary" href="/portal/guard">Back to your dashboard</a></p>
     </div>
   )
 }

@@ -556,7 +556,12 @@ function summaryRows(
     { label: "Quotation number", value: `${detail.publicRef} · version ${version.versionNumber}` },
     { label: "Standard amount", value: formatGbp(version.standardAmountMinor) },
     { label: "Discount", value: formatGbp(version.discountAmountMinor) },
-    { label: "Quoted amount", value: `${formatGbp(version.totalAmountMinor)} ${version.currency}` },
+    ...(version.paymentModel === "SUCCESS_FEE"
+      ? [
+        { label: "Payable today", value: formatGbp(0) },
+        { label: "Conditional success fee", value: `${formatGbp(version.totalAmountMinor)} ${version.currency}` },
+      ]
+      : [{ label: "Quoted amount", value: `${formatGbp(version.totalAmountMinor)} ${version.currency}` }]),
     { label: "Tax", value: taxLabel(version.taxBehaviour) },
     { label: "Payment", value: `${paymentModelLabel(version.paymentModel)}. ${version.paymentTiming}` },
     { label: "Valid until", value: ukDate(version.validUntil) },

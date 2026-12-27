@@ -44,6 +44,7 @@ import {
   stageLabel,
   type CasePhaseId,
 } from "./phases"
+import { authorizationDispatchAction } from "./authorization-mail"
 import { attention, blocker, type CaseAttentionCode, type CaseBlockerCode } from "./notices"
 import type {
   CaseAttentionItem,
@@ -710,6 +711,18 @@ function allows(collector: Collector, target: string): boolean {
 }
 
 function receivedRules(collector: Collector): void {
+  const { facts } = collector
+  if (facts.intakeReviewComplete === true && facts.verificationScreeningComplete !== true) {
+    propose(collector, {
+      id: "COMPLETE_BUSINESS_SCREENING",
+      reasonCodes: ["INTAKE_RECORDED_SCREENING_OUTSTANDING"],
+    })
+    return
+  }
+  if (facts.intakeReviewComplete === true && facts.verificationScreeningComplete === true) {
+    evidenceRules(collector)
+    return
+  }
   propose(collector, { id: "REVIEW_NEW_CASE", reasonCodes: ["CASE_NOT_TRIAGED"] })
 }
 
@@ -1018,9 +1031,7 @@ function managedPrerequisiteRules(collector: Collector): void {
     return
   }
   if (!authorization.serviceAgreementAccepted) {
-    propose(collector, openAgreement(facts, "SERVICE_AGREEMENT")
-      ? { id: "WAIT_FOR_SERVICE_AGREEMENT", reasonCodes: ["SERVICE_AGREEMENT_ISSUED"] }
-      : { id: "ISSUE_SERVICE_AGREEMENT", reasonCodes: ["SERVICE_AGREEMENT_NOT_ISSUED"] })
+    propose(collector, authorizationDispatchAction(facts, "SERVICE_AGREEMENT"))
     return
   }
   if (review("CASE_MANAGEMENT_PERMISSION")) {
@@ -1028,9 +1039,7 @@ function managedPrerequisiteRules(collector: Collector): void {
     return
   }
   if (!authorization.caseManagementPermissionActive) {
-    propose(collector, openAgreement(facts, "CASE_MANAGEMENT_PERMISSION")
-      ? { id: "WAIT_FOR_CASE_PERMISSION", reasonCodes: ["CASE_PERMISSION_ISSUED"] }
-      : { id: "ISSUE_CASE_PERMISSION", reasonCodes: ["CASE_PERMISSION_NOT_ISSUED"] })
+    propose(collector, authorizationDispatchAction(facts, "CASE_MANAGEMENT_PERMISSION"))
     return
   }
   if (!authorization.managerAccessVerified) {

@@ -12,6 +12,12 @@
  * current at the transaction, which today is ProfileRelaunch Ltd as recorded
  * since incorporation on 14 October 2026.
  */
+import {
+  CONDITIONAL_SUCCESS_FEE_LABEL,
+  PAYABLE_TODAY_LABEL,
+  SUCCESS_FEE_WHEN_DUE,
+  isSuccessFeePaymentModel,
+} from "../commercial/success-fee-display"
 import { legalIdentity, registeredOfficeLines, type LegalIdentity } from "../legal"
 import { formatMoney } from "../money"
 
@@ -93,6 +99,8 @@ export type BillingDocumentInput = {
   details?: BillingDetailInput[]
   brandMark?: "telloya" | "profilerelaunch"
   testLane?: boolean
+  /** Managed quotations only. Guided and other products keep amount-due totals. */
+  paymentModel?: "UPFRONT" | "SUCCESS_FEE" | "RECURRING_MONTHLY" | null
 }
 
 const TEST_TRANSACTION_NOTE = "DEV / TEST TRANSACTION. This is not a production document."
@@ -197,10 +205,16 @@ function detailHeadingFor(kind: BillingKind): string {
   return "Payment details"
 }
 
-function notesFor(kind: BillingKind, seller: SellerFacts, testTransaction: boolean): string[] {
+function notesFor(
+  kind: BillingKind,
+  seller: SellerFacts,
+  testTransaction: boolean,
+  successFeeQuotation: boolean,
+): string[] {
   const notes: string[] = []
   if (testTransaction) notes.push(TEST_TRANSACTION_NOTE)
-  if (kind === "quotation") notes.push("Proposed service and agreed total.")
+  if (kind === "quotation" && successFeeQuotation) notes.push(SUCCESS_FEE_WHEN_DUE)
+  else if (kind === "quotation") notes.push("Proposed service and agreed total.")
   if (kind === "invoice") notes.push("Payment has not been received.")
   if (kind === "receipt") notes.push("Amount received.")
   if (kind === "credit_note") notes.push("Does not change the original receipt.")
@@ -278,12 +292,16 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
     if (tax > 0) totals.push({ label: taxName, value: money(tax, currency) })
   }
   totals.push({ label: "Total", value: money(input.totalMinor, currency) })
+  const successFeeQuotation = input.kind === "quotation" && isSuccessFeePaymentModel(input.paymentModel)
   if (input.kind === "receipt") {
     totals.push({ label: "Amount paid", value: money(input.totalMinor, currency) })
     totals.push({ label: "Outstanding", value: money(0, currency) })
   } else if (input.kind === "invoice") {
     totals.push({ label: "Amount paid", value: money(0, currency) })
     totals.push({ label: "Outstanding", value: money(input.totalMinor, currency) })
+  } else if (successFeeQuotation) {
+    totals.push({ label: PAYABLE_TODAY_LABEL, value: money(0, currency) })
+    totals.push({ label: CONDITIONAL_SUCCESS_FEE_LABEL, value: money(input.totalMinor, currency) })
   } else if (input.kind === "quotation") {
     totals.push({ label: "Amount due", value: money(input.totalMinor, currency) })
   } else {
@@ -318,7 +336,12 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
     totals,
     detailHeading: detailHeadingFor(input.kind),
     details,
-    notes: notesFor(input.kind, seller, input.testLane === true),
+    notes: notesFor(
+      input.kind,
+      seller,
+      input.testLane === true,
+      input.kind === "quotation" && isSuccessFeePaymentModel(input.paymentModel),
+    ),
     brandMark: input.brandMark === "telloya" ? "telloya" : "profilerelaunch",
     testTransaction: input.testLane === true ? true : undefined,
   }

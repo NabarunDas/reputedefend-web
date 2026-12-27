@@ -140,6 +140,18 @@ function requestMessage(overrides: Partial<CaseFlowCommunicationFact> = {}): Cas
 
 const delivered = requestMessage({ lifecycle: "QUEUED", deliveryStatus: "DELIVERED" })
 
+function authorizationDelivered(actionId = "action-1"): CaseFlowCommunicationFact {
+  return {
+    id: "authorization-mail-1",
+    templateKey: "CASE_UPDATE",
+    lifecycle: "QUEUED",
+    deliveryStatus: "DELIVERED",
+    legacyStatus: null,
+    draftedAt: PAST,
+    customerActionId: actionId,
+  }
+}
+
 function quote(overrides: Partial<CaseFlowQuoteFact> = {}): CaseFlowQuoteFact {
   return {
     id: "quote-1",
@@ -288,6 +300,18 @@ const scenarios: Scenario[] = [
       expect(model.progressSummary).toEqual({ completed: 0, total: 9 })
       expect(model.phases[0].state).toBe("CURRENT")
     },
+  },
+  {
+    name: "a received case whose intake is recorded and screening is still outstanding",
+    facts: facts({ intakeReviewComplete: true, verificationScreeningComplete: false }),
+    primary: "COMPLETE_BUSINESS_SCREENING",
+    waitingOn: "ADMIN",
+  },
+  {
+    name: "a received case whose intake and screening are recorded",
+    facts: facts({ intakeReviewComplete: true, verificationScreeningComplete: true }),
+    primary: "REQUEST_EVIDENCE",
+    waitingOn: "ADMIN",
   },
   {
     name: "a new case whose planned next action has already slipped",
@@ -954,9 +978,20 @@ const scenarios: Scenario[] = [
       technicalStage: "AUTHORIZATION_REQUIRED",
       authorization: trusted(),
       customerActions: [customerAction({ agreementKind: "SERVICE_AGREEMENT", status: "OPEN" })],
+      communications: [authorizationDelivered()],
     }),
     primary: "WAIT_FOR_SERVICE_AGREEMENT",
     waitingOn: "CUSTOMER",
+  },
+  {
+    name: "a Managed case where the agreement exists but the request email is unsent",
+    facts: managed({
+      technicalStage: "AUTHORIZATION_REQUIRED",
+      authorization: trusted(),
+      customerActions: [customerAction({ agreementKind: "SERVICE_AGREEMENT", status: "OPEN" })],
+    }),
+    primary: "REVIEW_AUTHORIZATION_REQUEST",
+    waitingOn: "ADMIN",
   },
   {
     name: "a Managed case where the agreement is accepted and the permission has not been issued",
@@ -973,6 +1008,7 @@ const scenarios: Scenario[] = [
       technicalStage: "AUTHORIZATION_REQUIRED",
       authorization: trusted({ serviceAgreementAccepted: true }),
       customerActions: [customerAction({ agreementKind: "CASE_MANAGEMENT_PERMISSION", status: "OPEN" })],
+      communications: [authorizationDelivered()],
     }),
     primary: "WAIT_FOR_CASE_PERMISSION",
     waitingOn: "CUSTOMER",
@@ -992,6 +1028,7 @@ const scenarios: Scenario[] = [
       technicalStage: "AUTHORIZATION_REQUIRED",
       authorization: trusted({ managerAccessVerified: true }),
       customerActions: [customerAction({ agreementKind: "SERVICE_AGREEMENT", status: "OPEN" })],
+      communications: [authorizationDelivered()],
     }),
     primary: "WAIT_FOR_SERVICE_AGREEMENT",
     waitingOn: "CUSTOMER",
@@ -1006,6 +1043,7 @@ const scenarios: Scenario[] = [
         customerAction({ id: "action-1", agreementKind: "SERVICE_AGREEMENT", status: "OPEN" }),
         customerAction({ id: "action-2", agreementKind: "CASE_MANAGEMENT_PERMISSION", status: "OPEN" }),
       ],
+      communications: [authorizationDelivered("action-1")],
     }),
     primary: "WAIT_FOR_SERVICE_AGREEMENT",
     waitingOn: "CUSTOMER",
@@ -1017,6 +1055,7 @@ const scenarios: Scenario[] = [
       payment: managedPaymentDone,
       authorization: trusted({ serviceAgreementAccepted: true, managerAccessVerified: true }),
       customerActions: [customerAction({ agreementKind: "CASE_MANAGEMENT_PERMISSION", status: "OPEN" })],
+      communications: [authorizationDelivered()],
     }),
     primary: "WAIT_FOR_CASE_PERMISSION",
     waitingOn: "CUSTOMER",

@@ -35,6 +35,10 @@
 .customer-header.is-recovery-app .recovery-app-lockup {
   width: 168px;
   height: auto;
+  max-height: none;
+  object-fit: contain;
+  object-position: left center;
+  overflow: visible;
 }
 
 .customer-header.is-telloya-app .ty-brand small {

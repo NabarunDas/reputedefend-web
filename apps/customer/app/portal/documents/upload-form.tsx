@@ -47,7 +47,7 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
     setBusy(true)
     setError("")
     setChosenName(chosen.name)
-    setStatus("Uploading evidence.")
+    setStatus("Uploading evidence. Please keep this page open.")
     try {
       const begun = await fetch("/api/portal/evidence", {
         method: "POST",
@@ -79,7 +79,7 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
         setStatus("")
         return
       }
-      setStatus("Checking the file for security.")
+      setStatus("Checking the file for security. This does not change who can download it.")
       const finalized = await fetch("/api/portal/evidence", {
         method: "POST",
         headers: {
@@ -94,7 +94,7 @@ export function EvidenceUploadForm({ reference, selector }: { reference: string;
         setStatus("")
         return
       }
-      setStatus(typeof done.message === "string" ? done.message : "We've received your file. It still needs to be checked.")
+      setStatus(typeof done.message === "string" ? done.message : "We've received your file. ProfileRelaunch will check it next. You don't need to stay on this page.")
       setError("")
       form.reset()
       router.refresh()

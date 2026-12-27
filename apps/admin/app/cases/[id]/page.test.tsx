@@ -24,6 +24,9 @@ vi.mock("../forms", () => ({
 vi.mock("./authorization-forms", () => ({
   AuthorizationPanel: () => <section><h3>Agreements &amp; permissions</h3></section>,
 }))
+vi.mock("./remaining-journey-panel", () => ({
+  RemainingJourneyPanel: () => null,
+}))
 const redirectTo = vi.hoisted(() => vi.fn())
 const requireStaff = vi.hoisted(() => vi.fn())
 const loadIntakeMailRetryOffer = vi.hoisted(() => vi.fn(async (): Promise<{
@@ -88,7 +91,7 @@ describe("the case cockpit, across the states operators see", () => {
     ["evidenceWaitingForCustomer", "Waiting for the customer to upload evidence"],
     ["evidenceScanProblem", "Refresh the evidence security check"],
     ["serviceNeedsQuote", "Create the quote"],
-    ["managedWaitingForAgreement", "Waiting for the service agreement"],
+    ["managedWaitingForAgreement", "Review the agreement or permission email"],
     ["managedPermissionInReview", "Re-establish an invalidated permission"],
     ["guidedWaitingForPayment", "Waiting for the upfront payment"],
     ["preparationApprovePack", "Approve the completed pack"],

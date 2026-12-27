@@ -144,9 +144,10 @@ describe("quotation offer email", () => {
     for (const [serviceName, amountMinor, paymentModel, own] of cases) {
       const rendered = offer({ serviceName, amountMinor, paymentModel, publicRef: "QT-26-OTHER01" })
       if (paymentModel === "SUCCESS_FEE") {
-        expect(rendered?.text).toContain("Pay today: £0.00")
-        expect(rendered?.text).toContain(`Success fee: ${own} GBP`)
-        expect(rendered?.html).toContain("Pay today")
+        expect(rendered?.text).toContain("Payable today: £0.00")
+        expect(rendered?.text).toContain(`Conditional success fee: ${own} GBP`)
+        expect(rendered?.html).toContain("Payable today")
+        expect(rendered?.text).not.toContain("Amount due")
         expect(rendered?.html).toContain(own)
         expect(rendered?.text).toContain("Evidence assessment.")
         expect(rendered?.text).toContain("Authorised case management.")
@@ -199,8 +200,8 @@ describe("quotation offer email", () => {
       exclusions: "Google decisions stay outside this quotation.",
       introduction: "Hi Alex,\n\nWe've prepared your Managed Relaunch quotation with a customised fee.",
     })
-    expect(discounted?.text).toContain("Pay today: £0.00")
-    expect(discounted?.text).toContain("Success fee: £199.00 GBP")
+    expect(discounted?.text).toContain("Payable today: £0.00")
+    expect(discounted?.text).toContain("Conditional success fee: £199.00 GBP")
     expect(discounted?.text).toContain("Only after verified successful profile restoration.")
     expect(discounted?.text).toContain("Custom evidence pack for this location.")
     expect(discounted?.text).toContain("We've prepared your Managed Relaunch quotation with a customised fee.")
@@ -211,10 +212,10 @@ describe("quotation offer email", () => {
       amountMinor: 9900,
       paymentModel: "SUCCESS_FEE",
     })
-    expect(review?.text).toContain("Success fee: £99.00 GBP")
+    expect(review?.text).toContain("Conditional success fee: £99.00 GBP")
     expect(review?.text).toContain("Only after verified successful review removal.")
     expect(review?.text).toContain("Hello,")
-    expect(review?.text).toContain("Your quotation is ready to review")
+    expect(review?.text).toContain("Your Managed Review quotation is ready to review")
     expect(review?.html).toContain("Your Managed Review quotation")
     expect(review?.html).toContain("Review your quotation")
     expect(discounted?.text).not.toContain("This quotation is valid until")

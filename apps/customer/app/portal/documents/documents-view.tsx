@@ -7,7 +7,7 @@ export function DocumentsUnavailable() {
     <div className="documents-page">
       <StatePanel
         title="We couldn't load your documents"
-        actions={<a className="portal-button secondary" href="/portal">Back to your dashboard</a>}
+        actions={<a className="portal-button secondary" href="/portal/recovery">Back to your dashboard</a>}
       >
         <p>Refresh the page and try again. If the problem continues, contact ProfileRelaunch.</p>
       </StatePanel>
@@ -21,7 +21,7 @@ export function DocumentsView({ documents }: { documents: CustomerDocuments }) {
     <div className="documents-page">
       <PageHeading
         title="Documents"
-        lede="What is ready for you, what still needs you, and the evidence you have sent."
+        lede="What is ready for you, what still needs you, and the evidence you have sent. If a file is listed under Action needed, you need to upload it. ProfileRelaunch reviews submitted files and owns the next step after that."
         status={actionNeeded ? "Action needed" : undefined}
         statusTone={actionNeeded ? "action" : "neutral"}
       />

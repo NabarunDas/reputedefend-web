@@ -1100,7 +1100,7 @@ describe("intake review and business screening records", () => {
     const screened = show({}, [intake("REVIEWED"), screening()])
     expect(screened.nextAction?.id).toBe("REQUEST_EVIDENCE")
     expect(screened.nextAction?.label).toBe("Raise an evidence request")
-    expect(screened.nextAction?.reasonCodes).toContain("INTAKE_AND_SCREENING_RECORDED")
+    expect(screened.nextAction?.reasonCodes).toContain("NO_EVIDENCE_REQUEST")
     expect(screened.focusStepId).toBe("REQUEST_DOCUMENTS")
     expect(step(screened, "REQUEST_DOCUMENTS").state).toBe("CURRENT")
   })

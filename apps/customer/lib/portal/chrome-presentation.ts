@@ -62,7 +62,7 @@ export function isRecoveryAppPath(pathname: string | null): boolean {
     || !!pathname?.startsWith("/portal/permissions/")
 }
 
-/** Recovery forest header and compact footer. Shared routes need product=recovery. */
+/** Recovery forest header and compact footer. Shared routes use Recovery only when Recovery is selected. */
 export function recoveryWorkspaceChrome(
   pathname: string | null,
   product: PortalProductContext | null,

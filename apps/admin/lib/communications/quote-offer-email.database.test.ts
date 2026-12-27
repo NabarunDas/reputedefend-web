@@ -343,16 +343,17 @@ describe("quotation email queue", () => {
       const offered = await offerService(code, { standard: true })
       const queued = await queue(offered.id)
       expect(queued.result.status, JSON.stringify(queued.result)).toBe("success")
-      const own = queued.rendered!.text.match(/(?:Amount|Success fee): (£[0-9]+\.[0-9]{2}) GBP/)?.[1]
+      const own = queued.rendered!.text.match(/Amount: (£[0-9]+\.[0-9]{2}) GBP/)?.[1]
+        ?? queued.rendered!.text.match(/Conditional success fee: (£[0-9]+\.[0-9]{2}) GBP/)?.[1]
       expect(own).toBeTruthy()
       for (const label of publishedCustomerPriceLabels) {
         if (label !== own) expect(queued.rendered!.text).not.toContain(label)
       }
       expect(queued.rendered!.text).toContain(queued.row.currentVersion.serviceName)
       if (queued.row.currentVersion.paymentModel === "SUCCESS_FEE") {
-        expect(queued.rendered!.text).toContain("Pay today: £0.00")
-        expect(queued.rendered!.text).toContain(`Success fee: ${own} GBP`)
-        expect(queued.rendered!.html).toContain("Pay today")
+        expect(queued.rendered!.text).toContain("Payable today: £0.00")
+        expect(queued.rendered!.text).toContain(`Conditional success fee: ${own} GBP`)
+        expect(queued.rendered!.html).toContain("Payable today")
         expect(queued.rendered!.html).toContain("Review your quotation")
         expect(queued.rendered!.text).toContain("Evidence assessment.")
         expect(queued.rendered!.text).not.toContain("You authorise us. We manage the case.")
@@ -391,7 +392,7 @@ describe("quotation email queue", () => {
       ],
     )
     expect((await snapshot(body.text, body.html)).rows[0].value).toBeNull()
-    expect((await snapshot(body.text, body.html.replaceAll("Pay today", "Due later"))).rows[0].value).toBe("snapshot_mismatch")
+    expect((await snapshot(body.text, body.html.replaceAll("Payable today", "Due later"))).rows[0].value).toBe("snapshot_mismatch")
     expect((await snapshot(body.text.replace("£149.00", "£0.00"), body.html)).rows[0].value).toBe("snapshot_mismatch")
 
     const customised = await offerService("MANAGED_REVIEW")
@@ -447,20 +448,20 @@ describe("quotation email queue", () => {
     }
     expect((await snapshot(body.text, body.html)).rows[0].value).toBeNull()
     const swapped = labelledHtmlAmount(
-      labelledHtmlAmount(body.html, "Pay today", "£0.00", "£149.00 GBP"),
-      "Success fee",
+      labelledHtmlAmount(body.html, "Payable today", "£0.00", "£149.00 GBP"),
+      "Conditional success fee",
       "£149.00 GBP",
       "£0.00",
     )
-    expect(swapped).toContain("Pay today")
+    expect(swapped).toContain("Payable today")
     expect(swapped).toContain("£0.00")
     expect(swapped).toContain("£149.00 GBP")
     expect((await snapshot(body.text, swapped)).rows[0].value).toBe("snapshot_mismatch")
-    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Success fee", "£149.00 GBP", "£149.00 USD"))).rows[0].value)
+    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Conditional success fee", "£149.00 GBP", "£149.00 USD"))).rows[0].value)
       .toBe("snapshot_mismatch")
-    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Success fee", "£149.00 GBP", "£199.00 GBP"))).rows[0].value)
+    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Conditional success fee", "£149.00 GBP", "£199.00 GBP"))).rows[0].value)
       .toBe("snapshot_mismatch")
-    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Pay today", "£0.00", "£10.00"))).rows[0].value)
+    expect((await snapshot(body.text, labelledHtmlAmount(body.html, "Payable today", "£0.00", "£10.00"))).rows[0].value)
       .toBe("snapshot_mismatch")
 
     const guided = await offerService("GUIDED_RELAUNCH", { standard: true })

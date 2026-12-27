@@ -33,7 +33,7 @@ const RETURN_SEARCH = /^\?before=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?
 const RETURN_GROUP = /^(?:case-(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|case-note-[0-9a-f]{1,8}|other-messages)$/
 const RETURN_HREF = /^\/portal\/messages(?:\?before=\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})&selector=(?:mc|mm)-[a-f0-9]{64}(?:&product=(?:telloya|recovery|guard))?)?#(?:case-(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}|case-note-[0-9a-f]{1,8}|other-messages)$/
 
-export type MessageTextPart = { type: "text"; value: string } | { type: "link"; href: string }
+export type MessageTextPart = { type: "text"; value: string } | { type: "link"; href: string; label: string }
 
 export type CustomerMessageGroup = {
   id: string
@@ -87,6 +87,19 @@ export function approvedCustomerMessageUrl(token: string): string | null {
   return token === canonical ? canonical : null
 }
 
+export function customerMessageLinkLabel(href: string): string {
+  try {
+    const path = new URL(href).pathname
+    if (ACTION_PATH.test(path)) return "Open this action"
+    if (path.endsWith("/payments")) return "Open payments"
+    if (path.endsWith("/documents")) return "Open documents"
+    if (PORTAL_PATH.test(path)) return "Open this case"
+  } catch {
+    return "Open link"
+  }
+  return "Open link"
+}
+
 export function messageTextParts(value: string): MessageTextPart[] {
   const parts: MessageTextPart[] = []
   const pattern = new RegExp(URL_TOKEN.source, "gi")
@@ -96,7 +109,7 @@ export function messageTextParts(value: string): MessageTextPart[] {
     const href = approvedCustomerMessageUrl(match[0])
     if (!href) continue
     if (index > cursor) parts.push({ type: "text", value: value.slice(cursor, index) })
-    parts.push({ type: "link", href })
+    parts.push({ type: "link", href, label: customerMessageLinkLabel(href) })
     cursor = index + match[0].length
   }
   if (cursor < value.length || parts.length === 0) parts.push({ type: "text", value: value.slice(cursor) })

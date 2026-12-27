@@ -237,7 +237,7 @@ function totals(document: BillingDocument): Block {
       document.totals.forEach((row, index) => {
         const y = top - 16 - index * 16
         const last = index === document.totals.length - 1
-        const bold = row.label === "Total" || row.label === "Amount paid" || row.label === "Amount due" || row.label === "Amount credited" || row.label === "Outstanding"
+        const bold = row.label === "Total" || row.label === "Amount paid" || row.label === "Amount due" || row.label === "Amount credited" || row.label === "Outstanding" || row.label === "Payable today" || row.label === "Conditional success fee"
         if (last) rule(page, y + 12)
         right(page, bold, 10, MUTED, UNIT_X, y, row.label)
         right(page, true, 10, INK, AMOUNT_X, y, row.value)

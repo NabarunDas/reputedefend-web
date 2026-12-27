@@ -23,7 +23,6 @@ import type {
   CaseServiceTrack,
 } from "../case-flow/model"
 import { isTechnicalStage, stageLabel, type TechnicalStage } from "../case-flow/phases"
-import { actionCatalogue } from "../case-flow/actions"
 import { commercialQuotesTied, resolveCaseFlow, summariseCommercial, summarisePayment } from "../case-flow/resolve"
 import { ACTIVATION_ORDER_DISAGREE_WHO, acceptedServiceProjection, activationLinkProblem, activationOrderLink } from "./activation"
 import { packReadyNotification, preparationReadiness } from "./preparation"
@@ -34,6 +33,7 @@ import { authoritativeSubmissionResult, submissionPartyMatches } from "./submiss
 import { evidenceReadyForAssessment, type AssessmentJudgement } from "./assessment"
 import { journeyCatalogue, journeyStepIds, type JourneyParty, type JourneyStepId } from "./catalogue"
 import {
+  intakeReviewComplete,
   latestIntakeDecision,
   latestVerificationDecision,
   preliminaryBlock,
@@ -168,6 +168,8 @@ export const journeyStepForAction: Record<CaseNextActionId, JourneyStepId | null
   VERIFY_BUSINESS_AUTHORITY: "SERVICE_ACTIVATION",
   RESOLVE_AUTHORISATION_REVIEW: "SERVICE_ACTIVATION",
   ISSUE_SERVICE_AGREEMENT: "SERVICE_ACTIVATION",
+  REVIEW_AUTHORIZATION_REQUEST: "SERVICE_ACTIVATION",
+  SEND_AUTHORIZATION_REQUEST: "SERVICE_ACTIVATION",
   WAIT_FOR_SERVICE_AGREEMENT: "SERVICE_ACTIVATION",
   ISSUE_CASE_PERMISSION: "SERVICE_ACTIVATION",
   WAIT_FOR_CASE_PERMISSION: "SERVICE_ACTIVATION",
@@ -238,17 +240,33 @@ export type JourneyPresentationOptions = {
   outcomeEvents?: readonly OutcomeProofEvent[]
 }
 
+function factsForResolver(facts: CaseFlowFacts, events: readonly JourneyWorkEvent[]): CaseFlowFacts {
+  // SQL facts win after the projection migration. Until then, work events are
+  // the same intake and screening flags the resolver already understands.
+  if (facts.intakeReviewComplete !== undefined && facts.verificationScreeningComplete !== undefined) {
+    return facts
+  }
+  const membershipRevoked = facts.authorization.membershipStatus === "revoked"
+  return {
+    ...facts,
+    intakeReviewComplete: facts.intakeReviewComplete ?? intakeReviewComplete(events),
+    verificationScreeningComplete:
+      facts.verificationScreeningComplete ?? verificationScreeningComplete(events, membershipRevoked),
+  }
+}
+
 export function presentCaseJourney(
   facts: CaseFlowFacts,
   now: string,
   events: readonly JourneyWorkEvent[] = [],
   options: JourneyPresentationOptions = {},
 ): CaseJourneyPresentation {
-  const flow = resolveCaseFlow(facts, now)
+  const resolvedFacts = factsForResolver(facts, events)
+  const flow = resolveCaseFlow(resolvedFacts, now)
   const closed = facts.caseStatus === "CLOSED" || facts.caseStatus === "CANCELLED"
   const readings = readSteps(facts, now, events, options)
   const suppressed = flow.primaryAction && savedCardActions.has(flow.primaryAction.id) ? flow.primaryAction : null
-  const nextAction = suppressed ? null : recommendedNextAction(flow.primaryAction, readings, facts)
+  const nextAction = suppressed ? null : flow.primaryAction
   const focusStepId = chooseFocus(nextAction ?? flow.primaryAction, facts, readings, closed)
   const focusIndex = focusStepId ? journeyStepIds.indexOf(focusStepId) : null
   const places = buildPlaces(facts)
@@ -332,61 +350,6 @@ function membershipStatusLabel(status: string): string {
   if (status === "pending") return "awaiting authority check"
   if (status === "missing") return "not recorded"
   return "not recorded"
-}
-
-/**
- * Intake and screening live in work events. The case-flow resolver still
- * sees INITIAL_REVIEW and would keep “Review the new case”. The stored
- * events are the facts for this recommendation.
- */
-function catalogueNextAction(
-  id: CaseNextActionId,
-  facts: CaseFlowFacts,
-  reasonCodes: string[],
-): CaseNextAction {
-  const definition = actionCatalogue[id]
-  const surface = definition.surface
-  const destination = surface === "CASE" || surface === "CASE_EVIDENCE" || surface === "CASE_COMMUNICATIONS" || surface === "CASE_COMMERCIAL"
-    ? caseDestination(surface, facts.caseId)
-    : caseDestination("CASE", facts.caseId)
-  return {
-    id,
-    label: definition.label,
-    description: definition.description,
-    owner: definition.owner,
-    state: definition.state,
-    priorityBand: definition.band,
-    dueAt: null,
-    overdue: false,
-    destination,
-    reasonCodes,
-  }
-}
-
-function firstOutstandingAfterScreening(readings: Record<JourneyStepId, Reading>): JourneyStepId | null {
-  for (const id of journeyStepIds) {
-    if (id === "CASE_RECEIVED" || id === "VERIFICATION") continue
-    const proof = readings[id].proof
-    if (proof !== "complete" && proof !== "not_applicable") return id
-  }
-  return null
-}
-
-function recommendedNextAction(
-  primary: CaseNextAction | null,
-  readings: Record<JourneyStepId, Reading>,
-  facts: CaseFlowFacts,
-): CaseNextAction | null {
-  if (!primary) return null
-  if (primary.id !== "REVIEW_NEW_CASE") return primary
-  if (readings.CASE_RECEIVED.proof !== "complete") return primary
-  if (readings.VERIFICATION.proof !== "complete") {
-    return catalogueNextAction("COMPLETE_BUSINESS_SCREENING", facts, ["INTAKE_RECORDED_SCREENING_OUTSTANDING"])
-  }
-  const outstanding = firstOutstandingAfterScreening(readings)
-  if (outstanding === "EVIDENCE_REVIEW") return catalogueNextAction("REVIEW_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])
-  if (outstanding === "ASSESSMENT") return catalogueNextAction("COMPLETE_ASSESSMENT", facts, ["INTAKE_AND_SCREENING_RECORDED"])
-  return catalogueNextAction("REQUEST_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])
 }
 
 function chooseFocus(

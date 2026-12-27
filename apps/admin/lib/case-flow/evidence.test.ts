@@ -4,6 +4,7 @@ import {
   attachSubmissionSources,
   contactAwaitingProvider,
   contactReachedCustomer,
+  communicationContactState,
   evidenceContactState,
   linkedStoredUpload,
   evidenceContactStates,
@@ -96,6 +97,16 @@ describe("evidence contact state", () => {
   it("says nothing has been prepared when no request message exists", () => {
     expect(evidenceContactState([])).toBe("NOT_PREPARED")
     expect(evidenceContactState([message({ templateKey: "CASE_UPDATE" })])).toBe("NOT_PREPARED")
+    expect(communicationContactState(message({
+      templateKey: "CASE_UPDATE",
+      lifecycle: "QUEUED",
+      deliveryStatus: "PROVIDER_ACCEPTED",
+    }))).toBe("PROVIDER_ACCEPTED")
+    expect(communicationContactState(message({
+      templateKey: "CASE_UPDATE",
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+    }))).toBe("DELIVERED")
   })
 
   it("follows the lifecycle up to queueing", () => {

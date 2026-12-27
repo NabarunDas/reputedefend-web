@@ -77,6 +77,13 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
 }
 
 /** The workspace the customer is in. Account and the launcher are not a product. */
+export function productDashboardHref(product: ProductKey | null | undefined): string {
+  if (product === "recovery") return "/portal/recovery"
+  if (product === "telloya") return "/portal/telloya"
+  if (product === "guard") return "/portal/guard"
+  return "/portal"
+}
+
 export function currentProductKey(pathname: string, product?: string | null): ProductKey | null {
   if (isSharedPortalPath(pathname)) return parseProductContext(product)
   if (pathname === "/portal/guard" || pathname.startsWith("/portal/guard/")) return "guard"

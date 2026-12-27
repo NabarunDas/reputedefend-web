@@ -11,6 +11,8 @@ import {
   planInitialEmailConfirmation,
   usableConfirmationUrl,
 } from "@/lib/cases/email-confirmation"
+import { customerEmailLogoUrl } from "@/lib/email/customer-message"
+import { profilerelaunchEmailLogoUrl } from "@/lib/email/profilerelaunch-brand"
 
 const caseId = "11111111-1111-4111-8111-111111111111"
 const secret = "email-confirmation-test-secret-32ch"
@@ -127,6 +129,8 @@ describe("case receipt email confirmation", () => {
     expect(content?.html).toContain("profilerelaunch.com")
     expect(content?.html).toContain(`alt="ProfileRelaunch"`)
     expect(content?.html).toContain('bgcolor="#10261F"')
+    expect(content?.html).toContain(profilerelaunchEmailLogoUrl)
+    expect(content?.html).not.toContain(customerEmailLogoUrl)
     expect(content?.text).toContain("ProfileRelaunch Ltd")
     expect(content?.html).not.toContain(emailConfirmationTokenHash("ab".repeat(32)))
     expect(usableConfirmationUrl(url)).toBe(url)

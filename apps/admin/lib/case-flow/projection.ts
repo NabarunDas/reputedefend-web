@@ -95,6 +95,21 @@ function nullableStr(row: Row, key: string, where: string): string | null {
   return value as string
 }
 
+function optionalUuid(row: Row, key: string, where: string): string | null | undefined {
+  if (!(key in row)) return undefined
+  const value = row[key]
+  if (value === null) return null
+  if (typeof value !== "string" || !isUuid(value)) fail(`${where}.${key} is not a case action identifier`)
+  return value as string
+}
+
+function optionalBool(row: Row, key: string, where: string): boolean | undefined {
+  if (!(key in row)) return undefined
+  const value = row[key]
+  if (typeof value !== "boolean") fail(`${where}.${key} is not a boolean`)
+  return value as boolean
+}
+
 function bool(row: Row, key: string, where: string): boolean {
   const value = row[key]
   if (typeof value !== "boolean") fail(`${where}.${key} is not a boolean`)
@@ -141,6 +156,8 @@ function factsFrom(row: Row, capabilities: CaseFlowCapabilityFact): CaseFlowFact
     reference: str(row, "reference", where),
     caseType: str(row, "caseType", where),
     technicalStage: str(row, "technicalStage", where),
+    intakeReviewComplete: optionalBool(row, "intakeReviewComplete", where),
+    verificationScreeningComplete: optionalBool(row, "verificationScreeningComplete", where),
     caseStatus: str(row, "caseStatus", where),
     serviceTrack: serviceTrack(text(row, "serviceTrack", where)),
     outcome: nullableStr(row, "outcome", where),
@@ -255,6 +272,7 @@ function factsFrom(row: Row, capabilities: CaseFlowCapabilityFact): CaseFlowFact
       deliveryStatus: nullableStr(message, "deliveryStatus", "communication"),
       legacyStatus: nullableStr(message, "legacyStatus", "communication"),
       draftedAt: str(message, "draftedAt", "communication"),
+      customerActionId: optionalUuid(message, "customerActionId", "communication"),
     })),
 
     complaints: {

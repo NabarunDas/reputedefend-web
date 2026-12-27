@@ -193,6 +193,8 @@ const caseActionSections: Partial<Record<CaseNextActionId, CaseSectionId>> = {
 
   RESOLVE_AUTHORISATION_REVIEW: "case-authorisation",
   ISSUE_SERVICE_AGREEMENT: "case-authorisation",
+  REVIEW_AUTHORIZATION_REQUEST: "case-authorisation",
+  SEND_AUTHORIZATION_REQUEST: "case-authorisation",
   WAIT_FOR_SERVICE_AGREEMENT: "case-authorisation",
   ISSUE_CASE_PERMISSION: "case-authorisation",
   WAIT_FOR_CASE_PERMISSION: "case-authorisation",
@@ -229,6 +231,8 @@ const actionPanelAnchors: Partial<Record<CaseNextActionId, string>> = {
   COMPLETE_BUSINESS_SCREENING: "journey-workspace",
   VERIFY_MANAGER_ACCESS: "google-access",
   ISSUE_SERVICE_AGREEMENT: "agreements-permissions",
+  REVIEW_AUTHORIZATION_REQUEST: "agreements-permissions",
+  SEND_AUTHORIZATION_REQUEST: "agreements-permissions",
   WAIT_FOR_SERVICE_AGREEMENT: "agreements-permissions",
   ISSUE_CASE_PERMISSION: "agreements-permissions",
   WAIT_FOR_CASE_PERMISSION: "agreements-permissions",
@@ -239,6 +243,8 @@ export function actionPanelLabel(action: CaseNextAction): string {
   if (action.id === "COMPLETE_BUSINESS_SCREENING") return "Complete business screening"
   if (action.id === "VERIFY_MANAGER_ACCESS") return "Open Google access verification"
   if (action.id === "ISSUE_SERVICE_AGREEMENT") return "Issue service agreement"
+  if (action.id === "REVIEW_AUTHORIZATION_REQUEST") return "Review the request email"
+  if (action.id === "SEND_AUTHORIZATION_REQUEST") return "Send the request email"
   if (action.id === "WAIT_FOR_SERVICE_AGREEMENT") return "Open service agreement"
   if (action.id === "ISSUE_CASE_PERMISSION") return "Issue case-management permission"
   if (action.id === "WAIT_FOR_CASE_PERMISSION") return "Open case-management permission"

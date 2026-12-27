@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { actionCatalogue } from "../case-flow/actions"
 import { caseDestination } from "../case-flow/destinations"
-import type { CaseFlowCommunicationFact, CaseNextAction, CaseNextActionId } from "../case-flow/model"
+import type { CaseFlowCommunicationFact, CaseFlowCustomerActionFact, CaseNextAction, CaseNextActionId } from "../case-flow/model"
 import type { CaseCommunicationRead, CaseCommunicationRow, DeliveryStatus } from "../communications/model"
 import type { CaseConversationRead, ConversationDetail } from "../conversations/model"
 import { buildCommunicationsWorkspaceModel, type CommunicationsWorkspaceModel } from "./model"
@@ -88,9 +88,26 @@ function fact(message: CaseCommunicationRow): CaseFlowCommunicationFact {
   }
 }
 
+const AGREEMENT: CaseFlowCustomerActionFact = {
+  id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  kind: "AGREEMENT_ACCEPTANCE",
+  agreementKind: "SERVICE_AGREEMENT",
+  status: "OPEN",
+  expiresAt: "2026-07-01T12:00:00.000Z",
+}
+
+const PERMISSION: CaseFlowCustomerActionFact = {
+  id: "12121212-1212-4121-8121-121212121212",
+  kind: "AGREEMENT_ACCEPTANCE",
+  agreementKind: "CASE_MANAGEMENT_PERMISSION",
+  status: "OPEN",
+  expiresAt: "2026-07-01T12:00:00.000Z",
+}
+
 function model(options: {
   rows?: CaseCommunicationRow[]
   facts?: CaseFlowCommunicationFact[]
+  actions?: CaseFlowCustomerActionFact[]
   primary?: CaseNextAction | null
   liveMail?: boolean
   caseStatus?: string
@@ -108,6 +125,7 @@ function model(options: {
     customerId: "22222222-2222-4222-8222-222222222222",
     primaryAction: options.primary === undefined ? null : options.primary,
     flowCommunications: options.facts ?? rows.map(fact),
+    customerActions: options.actions,
     history: options.noHistory ? null : history(rows, options.historyOverrides),
     conversations: options.conversations === undefined ? { status: "success", complete: true, total: 0, returned: 0, conversations: [] } : options.conversations,
     evidenceRequests: options.requests ?? [{ id: REQUEST, title: "Photo ID", state: "OPEN_NOT_STARTED" }],
@@ -466,5 +484,286 @@ describe("communications workspace model", () => {
     })
     expect(conflicted.notices.join(" ")).toMatch(/does not match the recorded delivery state/)
     expect(conflicted.commands.reconcileAcceptance).toBe(false)
+  })
+
+  it("correlates the agreement request by customerActionId and ignores later unrelated CASE_UPDATE rows", () => {
+    const linked = row({
+      id: COMM,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "DRAFT",
+      deliveryStatus: "NONE",
+      recipient: "alex@example.com",
+      subject: "Please accept the service agreement",
+      bodyText: "Review and accept the agreement.",
+    })
+    const laterUnrelated = row({
+      id: OTHER,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-10-02T12:00:00.000Z",
+      queuedAt: "2026-10-02T12:05:00.000Z",
+      deliveredAt: "2026-10-02T12:10:00.000Z",
+      recipient: "ops@example.com",
+      subject: "Internal case update",
+      bodyText: "An earlier update that is not this agreement.",
+    })
+    const presented = model({
+      rows: [linked, laterUnrelated],
+      facts: [
+        { ...fact(linked), customerActionId: AGREEMENT.id },
+        { ...fact(laterUnrelated), customerActionId: null },
+      ],
+      actions: [AGREEMENT],
+      primary: action("REVIEW_AUTHORIZATION_REQUEST"),
+    })
+    expect(presented.situation).toBe("Draft waiting for review")
+    expect(presented.currentCommunicationId).toBe(COMM)
+    expect(presented.commands.reviewEvidenceRequest).toBe(true)
+    expect(presented.commands.draftAuthorizationRequest).toBe(false)
+    expect(presented.communications.find(row => row.id === COMM)?.role).toBe("current")
+    expect(presented.communications.find(row => row.id === OTHER)?.role).toBe("earlier")
+  })
+
+  it("recovers a missing authorization draft instead of inheriting another case update", () => {
+    const unrelated = row({
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      recipient: "ops@example.com",
+      subject: "Earlier case update",
+    })
+    const missing = model({
+      rows: [unrelated],
+      facts: [{ ...fact(unrelated), customerActionId: null }],
+      actions: [AGREEMENT],
+      primary: action("REVIEW_AUTHORIZATION_REQUEST"),
+    })
+    expect(missing.situation).toBe("The agreement or permission exists, but the request email has not been drafted.")
+    expect(missing.currentCommunicationId).toBeNull()
+    expect(missing.commands.draftAuthorizationRequest).toBe(true)
+    expect(missing.authorizationDraft).toEqual({ actionId: AGREEMENT.id, kind: "SERVICE_AGREEMENT" })
+    expect(missing.commands.reviewEvidenceRequest).toBe(false)
+  })
+
+  it("keeps a permission request distinct from a delivered agreement email", () => {
+    const agreementMail = row({
+      id: COMM,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-10-01T12:00:00.000Z",
+    })
+    const permissionMail = row({
+      id: OTHER,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "REVIEWED",
+      deliveryStatus: "NONE",
+      draftedAt: "2026-10-02T12:00:00.000Z",
+      reviewedAt: "2026-10-02T12:30:00.000Z",
+      recipient: "alex@example.com",
+      subject: "Please grant case-management permission",
+    })
+    const presented = model({
+      rows: [agreementMail, permissionMail],
+      facts: [
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [AGREEMENT, PERMISSION],
+      primary: action("SEND_AUTHORIZATION_REQUEST"),
+    })
+    expect(presented.currentCommunicationId).toBe(OTHER)
+    expect(presented.situation).toBe("Reviewed and ready to queue")
+    expect(presented.commands.queueEvidenceRequest).toBe(false)
+  })
+
+  it("correlates review, send, reconciliation, failure and replacement to the linked request", () => {
+    const unrelated = row({
+      id: "77777777-7777-4777-8777-777777777777",
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-09-01T12:00:00.000Z",
+    })
+    const reviewed = row({
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "REVIEWED",
+      deliveryStatus: "NONE",
+      reviewedAt: "2026-10-01T12:30:00.000Z",
+    })
+    const send = model({
+      rows: [unrelated, reviewed],
+      facts: [
+        { ...fact(unrelated), customerActionId: null },
+        { ...fact(reviewed), customerActionId: AGREEMENT.id },
+      ],
+      actions: [AGREEMENT],
+      primary: action("SEND_AUTHORIZATION_REQUEST"),
+      liveMail: true,
+    })
+    expect(send.currentCommunicationId).toBe(COMM)
+    expect(send.commands.queueEvidenceRequest).toBe(true)
+
+    const unknown = row({
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "ACCEPTANCE_UNKNOWN",
+      queuedAt: "2026-10-01T13:00:00.000Z",
+    })
+    const reconcile = model({
+      rows: [unrelated, unknown],
+      facts: [
+        { ...fact(unrelated), customerActionId: null },
+        { ...fact(unknown), customerActionId: AGREEMENT.id },
+      ],
+      actions: [AGREEMENT],
+      primary: action("RECONCILE_EMAIL_DELIVERY"),
+    })
+    expect(reconcile.currentCommunicationId).toBe(COMM)
+    expect(reconcile.commands.reconcileAcceptance).toBe(true)
+
+    const bounced = failed("BOUNCED", {
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      canReplace: true,
+    })
+    const recovery = model({
+      rows: [unrelated, bounced],
+      facts: [
+        { ...fact(unrelated), customerActionId: null },
+        { ...fact(bounced), customerActionId: AGREEMENT.id },
+      ],
+      actions: [AGREEMENT],
+      primary: action("RECOVER_CUSTOMER_CONTACT"),
+    })
+    expect(recovery.currentCommunicationId).toBe(COMM)
+    expect(recovery.commands.replaceDraft).toBe(true)
+    expect(recovery.recovery?.recipient).toBe("alex@example.com")
+    expect(recovery.currentCustomerActionId).toBe(AGREEMENT.id)
+  })
+
+  it("does not treat a delivered evidence email as delivery of an undelivered agreement", () => {
+    const evidence = row({
+      id: "77777777-7777-4777-8777-777777777777",
+      templateKey: "EVIDENCE_REQUEST",
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-09-01T12:00:00.000Z",
+      queuedAt: "2026-09-01T12:05:00.000Z",
+      deliveredAt: "2026-09-01T12:10:00.000Z",
+    })
+    const agreementMail = row({
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "PROVIDER_ACCEPTED",
+      queuedAt: "2026-10-01T13:00:00.000Z",
+      providerAcceptedAt: "2026-10-01T13:05:00.000Z",
+      recipient: "alex@example.com",
+      subject: "Please accept the service agreement",
+    })
+    const presented = model({
+      rows: [evidence, agreementMail],
+      facts: [
+        { ...fact(evidence), customerActionId: null },
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+      ],
+      actions: [AGREEMENT],
+      primary: action("WAIT_FOR_EMAIL_DELIVERY", "WAITING"),
+    })
+    expect(presented.currentCommunicationId).toBe(COMM)
+    expect(presented.currentCustomerActionId).toBe(AGREEMENT.id)
+    expect(presented.situation).toBe("Accepted by provider — delivery not confirmed")
+    expect(presented.situation).not.toBe("Delivered to customer")
+    expect(presented.situationNote).toMatch(/not delivery/)
+    expect(presented.waitingNote).toMatch(/Delivery is not confirmed/)
+    expect(presented.recovery).toBeNull()
+  })
+
+  it("recovers the linked permission request, not an earlier failed evidence email", () => {
+    const evidence = failed("BOUNCED", {
+      id: "77777777-7777-4777-8777-777777777777",
+      templateKey: "EVIDENCE_REQUEST",
+      draftedAt: "2026-09-01T12:00:00.000Z",
+      recipient: "old@example.com",
+    })
+    const permissionMail = failed("BOUNCED", {
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      canReplace: true,
+      recipient: "alex@example.com",
+      subject: "Please grant case-management permission",
+    })
+    const presented = model({
+      rows: [evidence, permissionMail],
+      facts: [
+        { ...fact(evidence), customerActionId: null },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [PERMISSION],
+      primary: action("RECOVER_CUSTOMER_CONTACT"),
+    })
+    expect(presented.currentCommunicationId).toBe(COMM)
+    expect(presented.currentCustomerActionId).toBe(PERMISSION.id)
+    expect(presented.situation).toBe("Delivery failed — contact recovery required")
+    expect(presented.recovery?.recipient).toBe("alex@example.com")
+    expect(presented.commands.replaceDraft).toBe(true)
+  })
+
+  it("does not guess between an open agreement and an open permission", () => {
+    const agreementMail = row({
+      id: COMM,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      draftedAt: "2026-10-01T12:00:00.000Z",
+    })
+    const permissionMail = row({
+      id: OTHER,
+      templateKey: "CASE_UPDATE",
+      evidenceRequestId: null,
+      lifecycle: "QUEUED",
+      deliveryStatus: "PROVIDER_ACCEPTED",
+      draftedAt: "2026-10-02T12:00:00.000Z",
+      queuedAt: "2026-10-02T12:05:00.000Z",
+      recipient: "alex@example.com",
+      subject: "Please grant case-management permission",
+    })
+    const waiting = model({
+      rows: [agreementMail, permissionMail],
+      facts: [
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [AGREEMENT, PERMISSION],
+      primary: action("WAIT_FOR_EMAIL_DELIVERY", "WAITING"),
+    })
+    expect(waiting.currentCommunicationId).toBe(OTHER)
+    expect(waiting.currentCustomerActionId).toBe(PERMISSION.id)
+    expect(waiting.situation).toBe("Accepted by provider — delivery not confirmed")
+    expect(waiting.situation).not.toBe("Delivered to customer")
+
+    const deliveredAgreement = model({
+      rows: [agreementMail, permissionMail],
+      facts: [
+        { ...fact(agreementMail), customerActionId: AGREEMENT.id },
+        { ...fact(permissionMail), customerActionId: PERMISSION.id },
+      ],
+      actions: [AGREEMENT, PERMISSION],
+      primary: action("WAIT_FOR_SERVICE_AGREEMENT", "WAITING"),
+    })
+    expect(deliveredAgreement.currentCommunicationId).toBe(COMM)
+    expect(deliveredAgreement.currentCustomerActionId).toBe(AGREEMENT.id)
+    expect(deliveredAgreement.situation).toBe("Delivered to customer")
   })
 })

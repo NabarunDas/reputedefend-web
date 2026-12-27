@@ -50,6 +50,7 @@ export default async function CaseCommunicationsPage({
     customerId: caseDetail.customerId,
     primaryAction: flow.primaryAction,
     flowCommunications: facts.communications,
+    customerActions: facts.customerActions,
     history,
     conversations,
     evidenceRequests: evidenceRequestViews(facts.evidence).flatMap(request => {

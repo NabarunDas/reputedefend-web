@@ -5,6 +5,7 @@
 import { serviceLabel, type AmountDueToday } from "@/lib/portal/cases/model"
 import { formatMoney } from "../../../../../lib/money"
 import { customerFacingTaxNote } from "../../../../../lib/pricing"
+import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 import type { CustomerPayments, ObligationState, PaymentAction, PaymentCase, PaymentObligation, PaymentOrder, PaymentTax } from "./parse"
 
 export function moneyLabel(minor: number, currency: string): string {
@@ -214,7 +215,7 @@ export function presentCaseCommerce(item: PaymentCase): { purchasedService: stri
   if (item.orders.length === 1 && item.orders[0].paymentModel === "SUCCESS_FEE" && !voidedOnly(item.orders[0])) {
     return {
       purchasedService: item.orders[0].serviceName,
-      payment: "The success fee is charged only after a documented result",
+      payment: `The success fee is payable only after ${verifiedSuccessPhrase(null, item.orders[0].serviceName)}`,
     }
   }
   if (item.orders.every(voidedOnly)) return { purchasedService: null, payment: "This payment was voided." }

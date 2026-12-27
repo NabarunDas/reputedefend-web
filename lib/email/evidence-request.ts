@@ -126,7 +126,7 @@ export function renderEvidenceRequest(input: {
     ...introduction.map(text => ({ type: "paragraph" as const, text })),
     { type: "list", title: "Documents requested", items },
     { type: "paragraph", text: evidenceButtonSentence },
-    { type: "button", label: evidenceButtonLabel, url: input.uploadUrl },
+    { type: "button", label: evidenceButtonLabel, url: input.uploadUrl, fullWidth: true },
     { type: "paragraph", text: replyParagraph(input.replyTo) },
     { type: "paragraph", text: "Kind regards," },
     { type: "paragraph", text: `${brandName} Support Team` },

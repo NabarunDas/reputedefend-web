@@ -121,7 +121,7 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
   useEffect(() => {
     if (!hashMatch) return
     try {
-      document.getElementById(hashMatch)?.scrollIntoView({ block: "nearest" })
+      document.getElementById(hashMatch)?.scrollIntoView({ block: "start" })
     } catch {
       // The group stays expanded when the page cannot scroll.
     }

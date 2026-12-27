@@ -147,6 +147,27 @@ function PortalChromeFrame({
   }
 
   useEffect(() => {
+    if (visualFixture) return
+    const hash = window.location.hash.replace(/^#/, "")
+    const frame = window.requestAnimationFrame(() => {
+      if (hash) {
+        const target = document.getElementById(hash)
+        if (target) {
+          target.scrollIntoView({ block: "start" })
+          return
+        }
+      }
+      window.scrollTo(0, 0)
+      document.documentElement.scrollTop = 0
+      document.body.scrollTop = 0
+      document.querySelectorAll(".telloya-app-main, .portal-private, .customer-main").forEach(node => {
+        if (node instanceof HTMLElement) node.scrollTop = 0
+      })
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [pathname, visualFixture])
+
+  useEffect(() => {
     if (!presentation.pendingVerification) return
     let live = true
     loadTelloyaNavPhaseAction().then(next => {

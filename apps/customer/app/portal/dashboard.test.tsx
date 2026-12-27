@@ -77,6 +77,8 @@ describe("customer dashboard", () => {
     expect(screen.getByText("Service setup")).toBeTruthy()
     expect(screen.queryByText("We're working on your case")).toBeNull()
     expect(screen.queryByRole("link", { name: "Accept the service agreement for PR-26-ABCDEF" })).toBeNull()
+    expect(screen.getByRole("link", { name: "View case PR-26-ABCDEF" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
+    expect(screen.queryByRole("heading", { name: "Your cases" })).toBeNull()
   })
 
   it("describes one attention case without a fake action", () => {
@@ -87,22 +89,19 @@ describe("customer dashboard", () => {
       recentCases: [item],
     })} />)
     expect(screen.getByRole("heading", { level: 2, name: "Harbour Bakery" })).toBeTruthy()
-    expect(screen.getAllByText("Review your quote").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("PR-26-ABCDEF").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Harbour Bakery").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("High Street").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Profile Recovery").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Action needed").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Review your quote").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Available until 20 October 2026").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Review your quote in the customer portal.").length).toBeGreaterThan(0)
-    const review = screen.getAllByRole("link", { name: "Review your service for PR-26-ABCDEF" })
-    expect(review.length).toBeGreaterThan(0)
-    expect(review[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service#quote")
-    const viewCase = screen.getAllByRole("link", { name: "View case PR-26-ABCDEF" })
-    expect(viewCase.length).toBeGreaterThan(0)
-    expect(viewCase[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
-    expect(viewCase[0].textContent).toMatch(/View case/)
+    expect(screen.getByText("Review your quote")).toBeTruthy()
+    expect(screen.getByText("PR-26-ABCDEF")).toBeTruthy()
+    expect(screen.getByText("Harbour Bakery")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your cases" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Your active case" })).toBeNull()
+    expect(screen.getByText("Action needed")).toBeTruthy()
+    expect(screen.getByText("Available until 20 October 2026")).toBeTruthy()
+    expect(screen.getByText("Review your quote in the customer portal.")).toBeTruthy()
+    const review = screen.getByRole("link", { name: "Review your service for PR-26-ABCDEF" })
+    expect(review).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF/service#quote")
+    const viewCase = screen.getByRole("link", { name: "View case PR-26-ABCDEF" })
+    expect(viewCase).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
+    expect(viewCase).toHaveClass("portal-button")
     expect(screen.queryByRole("button")).toBeNull()
     expect(document.body.textContent).not.toMatch(/QUOTE_ACCEPTANCE|UNDER_REVIEW|EVIDENCE_COLLECTION|issue description/)
   })
@@ -138,7 +137,7 @@ describe("customer dashboard", () => {
     expect(screen.getByRole("heading", { level: 2, name: "Harbour Bakery" })).toBeTruthy()
     expect(screen.getByText("View outcome and case summary")).toBeTruthy()
     expect(screen.getByText("Complete")).toBeTruthy()
-    expect(screen.getByText("Managed Relaunch")).toBeTruthy()
+    expect(screen.getAllByText("Managed Relaunch").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "View all cases" })).toHaveAttribute("href", "/portal/cases?view=all")
   })
 
@@ -198,7 +197,10 @@ describe("customer dashboard", () => {
     />)
     expect(screen.getByRole("heading", { level: 2, name: "New Harbour" })).toBeTruthy()
     expect(screen.getByText("We're working on your case")).toBeTruthy()
-    expect(screen.getAllByRole("link", { name: "View case PR-26-NEWCASE" })[0]).toHaveAttribute("href", "/portal/cases/PR-26-NEWCASE")
+    expect(screen.getAllByRole("link", { name: "View case PR-26-NEWCASE" })[0]).toHaveAttribute(
+      "href",
+      "/portal/cases/PR-26-NEWCASE",
+    )
     expect(screen.queryByText("Your submission pack is ready")).toBeNull()
     unmount()
     const attention = row({
@@ -257,7 +259,8 @@ describe("customer dashboard", () => {
     expect(screen.queryByRole("link", { name: "Payments" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Messages" })).toBeNull()
     expect(screen.queryByRole("link", { name: /Guard/ })).toBeNull()
-    expect(screen.getByRole("heading", { name: "Your cases" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your cases" })).toBeNull()
+    expect(screen.getByRole("link", { name: "View case PR-26-ABCDEF" })).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
   })
 
   it("shows a load failure instead of an empty workspace", () => {
@@ -345,9 +348,10 @@ describe("customer dashboard", () => {
       "href",
       "/portal/cases/PR-26-ABCDEF/documents",
     )
-    const featured = screen.getByRole("heading", { level: 3, name: "Your active case" }).closest("article")
-    expect(featured?.textContent).toContain("PR-26-ABCDEF")
-    expect(featured?.textContent).not.toContain("PR-26-OTHER1")
+    expect(screen.getAllByRole("link", { name: "View case PR-26-ABCDEF" })[0]).toHaveAttribute("href", "/portal/cases/PR-26-ABCDEF")
+    expect(screen.getByRole("heading", { name: "Your cases" })).toBeTruthy()
+    expect(screen.getByText("PR-26-OTHER1")).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "Your active case" })).toBeNull()
   })
 
   it("shows a recorded Guided amount due and leaves an uninvoiced Managed success fee at £0.00", () => {

@@ -93,13 +93,13 @@ describe("customer case presentation", () => {
     }
     const paymentActions = [
       ["GUIDED_PAYMENT", "Complete your payment"],
-      ["MANAGED_PAYMENT_SETUP", "Managed fee follows documented success"],
+      ["MANAGED_PAYMENT_SETUP", "Managed fee follows verified successful removal"],
       ["PAYMENT_RECOVERY", "Complete payment authentication"],
       ["INVOICE_PAYMENT", "Pay your invoice"],
     ] as const
     const paymentSupport = {
       GUIDED_PAYMENT: "Complete your payment in the customer portal.",
-      MANAGED_PAYMENT_SETUP: "The Managed success fee is invoiced after documented success. Saving a card is not available.",
+      MANAGED_PAYMENT_SETUP: "The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge.",
       PAYMENT_RECOVERY: "Complete payment authentication in the customer portal.",
       INVOICE_PAYMENT: "Open your invoice from the customer portal.",
     } as const
@@ -113,6 +113,14 @@ describe("customer case presentation", () => {
       })
       expect(presentAttention({ code, expiresAt: due }).href).toBeNull()
     }
+    expect(presentAttention({ code: "MANAGED_PAYMENT_SETUP", expiresAt: due }, "PR-26-ABCDEF", "PROFILE_RECOVERY")).toMatchObject({
+      label: "Managed fee follows verified successful restoration",
+      support: "The Managed success fee is invoiced only after the contractually defined and verified successful restoration. No automatic card charge.",
+    })
+    expect(presentAttention({ code: "MANAGED_PAYMENT_SETUP", expiresAt: due }, "RV-26-ABCDEF", "REVIEW_PROTECTION")).toMatchObject({
+      label: "Managed fee follows verified successful removal",
+      support: "The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge.",
+    })
     const presented = presentCase({ ...base, serviceTrack: "MANAGED", attentionItems: [{ code: "QUOTE_ACCEPTANCE", expiresAt: due }] })
     expect(presented).toMatchObject({
       caseTypeLabel: "Profile Recovery",

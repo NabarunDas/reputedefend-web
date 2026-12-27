@@ -459,7 +459,7 @@ function QuoteSection({
           ) : null}
           {quote.paymentNext ? (
             <p className={styles.next}>
-              {paymentFollowUp(quote.paymentNext)}{" "}
+              {paymentFollowUp(quote.paymentNext, quote.serviceCode)}{" "}
               <a href={`/portal/cases/${reference}/payments`}>Open payments for {reference}</a>
             </p>
           ) : quote.status === "offered" ? (

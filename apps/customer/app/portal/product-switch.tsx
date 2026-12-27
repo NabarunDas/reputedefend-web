@@ -3,7 +3,13 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { PortalLink } from "@/components/portal-link"
-import { currentProductKey, type ProductSwitchChoice } from "@/lib/portal/products/switch"
+import { currentProductKey, type ProductSwitchChoice, type ProductSwitchKind } from "@/lib/portal/products/switch"
+
+function availabilityLabel(kind: ProductSwitchKind): string {
+  if (kind === "open") return "Subscribed"
+  if (kind === "unconfirmed") return "Status unavailable"
+  return "Not available"
+}
 
 const productsHome = { label: "My Products", href: "/portal/products" } as const
 
@@ -115,12 +121,14 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
                     <PortalLink role="menuitem" href={choice.href} {...(active ? { "aria-current": "true" as const } : {})}>
                       {choice.name}
                     </PortalLink>
+                    <p className="portal-switch-availability is-subscribed">{availabilityLabel(choice.kind)}</p>
                   </li>
                 )
               }
               return (
                 <li key={choice.key} className={`portal-switch-item portal-switch-item-${choice.kind}`} {...(active ? { "aria-current": "true" as const } : {})}>
                   <p className="portal-switch-name">{choice.name}</p>
+                  <p className={`portal-switch-availability ${choice.kind === "unconfirmed" ? "is-unconfirmed" : "is-unavailable"}`}>{availabilityLabel(choice.kind)}</p>
                   {choice.note ? <p className="portal-switch-note">{choice.note}</p> : null}
                   {choice.action ? (
                     <PortalLink

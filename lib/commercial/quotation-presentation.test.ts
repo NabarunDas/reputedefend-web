@@ -78,7 +78,7 @@ describe("customer quotation presentation", () => {
     expect(managed.total).toBe("£299.00")
     expect(managed.successDefinition).toContain("successful restoration outcome")
     expect(managed.scope).toContain("48 hours")
-    expect(managed.paymentBasis).toBe("Payable only after the agreed outcome")
+    expect(managed.paymentBasis).toBe("Payable only after the contractually defined and verified successful restoration")
     expect(managed.paymentWording).toBe(preservedPaymentTiming.SUCCESS_FEE)
     expect(managed.assurance).toContain("does not create an invoice")
     expect(JSON.stringify(managed)).not.toContain("£9.99")
@@ -88,6 +88,7 @@ describe("customer quotation presentation", () => {
     expect(removal.total).toBe("£149.00")
     expect(removal.successDefinition).toContain("successful removal outcome")
     expect(removal.scope).toContain("48 hours")
+    expect(removal.paymentBasis).toBe("Payable only after the contractually defined and verified successful removal")
     expect(JSON.stringify(removal)).not.toContain("£299")
     expect(JSON.stringify(removal)).not.toContain("£9.99")
 

@@ -11,6 +11,7 @@ import {
   fenceDevPaymentRpc,
   orderDevPaymentCandidates,
   parseDevPaymentCadenceSeconds,
+  parseDevPaymentLateAfterSeconds,
   runDevPaymentEventRequest,
 } from "./dev-payment-events"
 import type { JobRpc } from "./model"
@@ -62,6 +63,11 @@ describe("DEV payment event worker gate", () => {
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "30" })).toBe(300)
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "86400" })).toBe(300)
     expect(parseDevPaymentCadenceSeconds({ JOB_WORKER_CADENCE_SECONDS: "86400" })).toBe(300)
+  })
+
+  it("marks the heartbeat late after one extra cadence window, without starting a payment", () => {
+    expect(parseDevPaymentLateAfterSeconds(300)).toBe(600)
+    expect(parseDevPaymentLateAfterSeconds(120)).toBe(420)
   })
 
   it("refuses a Guard checkout and a fenced Guard call before any payment RPC", async () => {

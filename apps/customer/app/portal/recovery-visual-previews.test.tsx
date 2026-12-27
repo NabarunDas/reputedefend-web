@@ -125,9 +125,9 @@ describe("Recovery visual previews", () => {
       writeFileSync(`${OUT}/dashboard-${width}.html`, page("dashboard", width, dashboard))
       writeFileSync(`${OUT}/setup-dashboard-${width}.html`, page("setup-dashboard", width, setup))
       writeFileSync(`${OUT}/workspace-${width}.html`, page("workspace", width, workspace))
+      writeFileSync(`${OUT}/dashboard-${width}-zoom200.html`, page("dashboard", width, dashboard, 2))
+      writeFileSync(`${OUT}/workspace-${width}-zoom200.html`, page("workspace", width, workspace, 2))
     }
-    writeFileSync(`${OUT}/dashboard-1440-zoom200.html`, page("dashboard", 1440, dashboard, 2))
-    writeFileSync(`${OUT}/workspace-1440-zoom200.html`, page("workspace", 1440, workspace, 2))
 
     const serviceSetup = renderToStaticMarkup(
       <PortalHome
@@ -151,6 +151,8 @@ describe("Recovery visual previews", () => {
     expect(serviceSetup).not.toContain("We&#x27;re working on your case")
     expect(serviceSetup).toContain("Amount due today")
     expect(serviceSetup).toContain("Completed cases")
+    expect(serviceSetup).toContain("View case RV-26-QATEST")
+    expect(serviceSetup).not.toContain("Your cases")
 
     const permissions = renderToStaticMarkup(
       <PermissionsView page={{
@@ -200,9 +202,10 @@ describe("Recovery visual previews", () => {
       writeFileSync(`${OUT}/service-setup-${width}.html`, page("service-setup", width, serviceSetup))
       writeFileSync(`${OUT}/permissions-${width}.html`, page("permissions", width, permissions))
       writeFileSync(`${OUT}/payments-success-fee-${width}.html`, page("payments-success-fee", width, payments))
+      writeFileSync(`${OUT}/service-setup-${width}-zoom200.html`, page("service-setup", width, serviceSetup, 2))
+      writeFileSync(`${OUT}/permissions-${width}-zoom200.html`, page("permissions", width, permissions, 2))
+      writeFileSync(`${OUT}/payments-success-fee-${width}-zoom200.html`, page("payments-success-fee", width, payments, 2))
     }
-    writeFileSync(`${OUT}/service-setup-1440-zoom200.html`, page("service-setup", 1440, serviceSetup, 2))
-    writeFileSync(`${OUT}/permissions-390.html`, page("permissions", 390, permissions))
 
     const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
     const otp = render(<ActionClient actionId={actionId} preview={{ phase: "otp", otpSent: true, maskedEmail: "a***@example.com" }} />)

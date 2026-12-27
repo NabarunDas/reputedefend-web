@@ -19,6 +19,7 @@ import {
 } from "@/lib/portal/payments/commercial-billing"
 import type { PaymentAction, PaymentCase, PaymentObligation, PaymentOrder } from "@/lib/portal/payments/parse"
 import { formatPortalDate } from "@/lib/portal/cases/model"
+import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 import { PortalLink } from "@/components/portal-link"
 import { COMMERCIAL_VERIFICATION_MESSAGE } from "../../../../../lib/payments/commercial-settlement"
 import { assignTrustedStripeCheckout } from "../../../../../lib/payments/stripe-url"
@@ -73,6 +74,7 @@ function successFeePresentation(order: PaymentOrder): {
   showUnearnedBlock: boolean
 } | null {
   if (order.paymentModel !== "SUCCESS_FEE") return null
+  const verified = verifiedSuccessPhrase(null, order.serviceName)
   const obligation = order.obligations.find(item => item.kind === "success_fee") ?? order.obligations[0] ?? null
   const invoice = obligation?.invoice ?? null
   const paid = obligation?.state === "PAID" || invoice?.status === "PAID"
@@ -83,7 +85,7 @@ function successFeePresentation(order: PaymentOrder): {
   if (paid) {
     return {
       status: "Payment collected",
-      payable: "The agreed success fee was invoiced after documented success and has been paid.",
+      payable: `The agreed success fee was invoiced after ${verified} and has been paid.`,
       collected: "This payment has been collected.",
       feeIsOutstanding: false,
       showUnearnedBlock: false,
@@ -92,7 +94,7 @@ function successFeePresentation(order: PaymentOrder): {
   if (failed) {
     return {
       status: "Payment unsuccessful",
-      payable: "The agreed success fee remains payable after documented success.",
+      payable: `The agreed success fee remains payable after ${verified}.`,
       collected: "The last payment attempt did not complete.",
       feeIsOutstanding: issued,
       showUnearnedBlock: false,
@@ -101,7 +103,7 @@ function successFeePresentation(order: PaymentOrder): {
   if (pending) {
     return {
       status: "Payment pending",
-      payable: "The agreed success fee is payable after documented success.",
+      payable: `The agreed success fee is payable after ${verified}.`,
       collected: "Payment has been requested and is not yet collected.",
       feeIsOutstanding: issued,
       showUnearnedBlock: false,
@@ -127,11 +129,47 @@ function successFeePresentation(order: PaymentOrder): {
   }
   return {
     status: "No payment due",
-    payable: "Payment required only after the contractually defined successful outcome has been verified.",
+    payable: `Payment required only after ${verified}.`,
     collected: "No charge is due yet.",
     feeIsOutstanding: false,
     showUnearnedBlock: true,
   }
+}
+
+/**
+ * Payment-details copy follows the issued invoice and obligation, not a
+ * fixed £0 due line. An outstanding payable invoice never shares the page
+ * with “Pay today £0.00”.
+ */
+function managedSuccessFeeDetails(
+  order: PaymentOrder,
+  successFee: NonNullable<ReturnType<typeof successFeePresentation>>,
+): string {
+  const verified = verifiedSuccessPhrase(null, order.serviceName)
+  const google = "No automatic card charge. Google makes the final platform decision."
+  const outstandingClause = successFee.feeIsOutstanding
+    ? " This agreed fee is currently an outstanding balance."
+    : " This agreed fee is not an outstanding balance."
+  const due = order.obligations.find(item => item.kind === "success_fee" && recordedOutstanding(item))
+  if (due) {
+    return `Amount due today ${moneyLabel(due.amountMinor, due.currency)}. The Managed success fee was invoiced after ${verified}. ${google}${outstandingClause}`
+  }
+  if (successFee.showUnearnedBlock) {
+    return `Pay today £0.00. The Managed success fee is invoiced only after ${verified}. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Payment collected") {
+    return `The Managed success fee was invoiced after ${verified} and has been paid. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Invoice voided") {
+    return `This invoice is void. No charge is due. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Payment pending") {
+    return `Payment on the issued invoice is still processing. The Managed success fee was invoiced after ${verified}. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Payment unsuccessful") {
+    return `Payment on the issued invoice was unsuccessful. The Managed success fee remains payable after ${verified}. ${google}${outstandingClause}`
+  }
+  return `The Managed success fee is invoiced only after ${verified}. ${google}${outstandingClause}`
 }
 
 /**
@@ -525,7 +563,7 @@ function OrderSection({
         {order.paymentModel === "SUCCESS_FEE" && successFee ? (
           <div className="payments-authority">
             <h4>Managed service payment</h4>
-            <p>The Managed success fee is invoiced only after documented success. Saving a card for an off-session charge is not available, and no card is charged automatically.{successFee.feeIsOutstanding ? " This agreed fee is currently an outstanding balance." : " This agreed fee is not an outstanding balance."}</p>
+            <p>{managedSuccessFeeDetails(order, successFee)}</p>
           </div>
         ) : null}
       </details>

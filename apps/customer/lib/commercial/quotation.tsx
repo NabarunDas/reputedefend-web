@@ -1,6 +1,7 @@
 "use client"
 
 import { presentCustomerQuotation, type CustomerQuotationInput } from "../../../../lib/commercial/quotation-presentation"
+import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 
 type SectionHeading = "h2" | "h3"
 
@@ -33,8 +34,8 @@ export function CustomerQuotation({
       {managed ? (
         <div className="quotation-commercial">
           <p className="quotation-price recovery-amount-zero">Amount due today £0.00</p>
-          <p>Success fee {quotation.total}, payable only after the contractually defined and verified successful outcome.</p>
-          <p>No automatic card charge. No upfront payment or invoice.</p>
+          <p>Success fee {quotation.total}, payable only after {verifiedSuccessPhrase(input.serviceCode)}.</p>
+          <p>No automatic card charge. Google makes the final platform decision.</p>
         </div>
       ) : null}
       <div className="quotation-summary">
@@ -56,7 +57,7 @@ export function CustomerQuotation({
         ) : null}
         <p className="quotation-price">{quotation.total}</p>
         <p>{quotation.taxNote}</p>
-        {quotation.paymentBasis ? <p className="quotation-note">Payment basis: {quotation.paymentBasis}</p> : null}
+        {!managed && quotation.paymentBasis ? <p className="quotation-note">Payment basis: {quotation.paymentBasis}</p> : null}
         <HeadingTag>What ProfileRelaunch will do</HeadingTag>
         <p className="quotation-prose">{quotation.providerWork}</p>
         <HeadingTag>What you need to do</HeadingTag>

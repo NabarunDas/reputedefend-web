@@ -1,6 +1,10 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { devPaymentScheduleUrl } from "./dev-payment-schedule"
+import {
+  DEV_PAYMENT_HEARTBEAT_FAILURE_CONDITIONS,
+  DEV_PAYMENT_IDLE_HEARTBEAT,
+  devPaymentScheduleUrl,
+} from "./dev-payment-schedule"
 
 describe("DEV payment schedule target", () => {
   it("accepts only the develop Admin preview origin", () => {
@@ -28,5 +32,35 @@ describe("DEV payment schedule target", () => {
     expect(workflow).toContain("x-vercel-protection-bypass")
     expect(workflow).not.toMatch(/--location|-L |x-vercel-protection-bypass=/)
     expect(workflow).not.toMatch(/echo .*(WORKER_SECRET|BYPASS|PREVIEW_ORIGIN)/)
+  })
+
+  it("documents GitHub Actions as the idle wake, unlike mail's pg_cron heartbeat", () => {
+    expect(DEV_PAYMENT_IDLE_HEARTBEAT).toEqual({
+      scheduler: "github_actions",
+      workflow: "dev-payment-event-worker.yml",
+      cadenceSeconds: 300,
+      defaultBranchOnly: true,
+      idleDatabaseWake: false,
+      webhookWake: "settlement_events_only",
+    })
+    expect(DEV_PAYMENT_HEARTBEAT_FAILURE_CONDITIONS).toEqual([
+      "github_schedule_skipped_or_delayed",
+      "github_actions_disabled_or_secrets_missing",
+      "preview_protection_intercepted_authenticated_request",
+      "develop_preview_origin_stale",
+      "worker_gate_closed",
+      "no_settlement_webhook_in_the_gap",
+    ])
+    const workflow = readFileSync(new URL("../../../../.github/workflows/dev-payment-event-worker.yml", import.meta.url), "utf8")
+    expect(workflow).toContain("GitHub runs this only from the default branch, which is main.")
+    expect(workflow).toContain("/api/internal/jobs/dev-payment-events")
+    expect(workflow).not.toMatch(/cron\.schedule/)
+    expect(workflow).not.toContain("/api/internal/jobs/dev-mail-dispatch")
+    const vercel = readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")
+    expect(vercel).not.toContain("crons")
+    const mailSchedule = readFileSync(new URL("../../../../supabase/dev-only/dev_mail_dispatch_schedule.sql", import.meta.url), "utf8")
+    expect(mailSchedule).toContain("cron.schedule")
+    expect(mailSchedule).toContain("dev-mail-dispatch-recovery")
+    expect(mailSchedule).not.toContain("dev-payment-events")
   })
 })

@@ -92,7 +92,19 @@ export function TodayHealthStrip({ health, workers }: { health: TodayHealth; wor
       {named}
     </div>
   }
-  const message = health.status === "LATE"
+  const paymentEventsLate = (workers ?? []).some(worker =>
+    worker.workerName === "dev-payment-events"
+    && reportedWorkerHealth({
+      workerName: worker.workerName,
+      environment: worker.environment,
+      status: worker.status,
+      lastError: worker.lastError,
+      viewingEnvironment: viewingEnvironment(),
+    }) === "Late",
+  )
+  const message = health.status === "LATE" && paymentEventsLate
+    ? "The DEV payment-events worker heartbeat is late. Idle wake is GitHub Actions on the default branch, not the mail pg_cron job, so mail can stay healthy while this worker is late. This is a monitoring delay, not a customer charge, and it does not start or replay payments. Counts on this page may be behind."
+    : health.status === "LATE"
     ? "Background processing is late: the existing Step 10 late threshold has been exceeded. Counts on this page may be behind."
     : health.status === "NEVER_RUN"
       ? "Background processing has never run. Counts on this page may be incomplete."

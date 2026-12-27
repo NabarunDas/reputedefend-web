@@ -36,7 +36,7 @@ describe("permissions page", () => {
     expect(screen.getByRole("heading", { name: "North Harbour Clinic" })).toBeTruthy()
     expect(screen.getByText("RV-26-QATEST · Managed Review")).toBeTruthy()
     expect(screen.getAllByText("Status not yet confirmed").length).toBeGreaterThan(0)
-    expect(screen.getByText("No action needed")).toBeTruthy()
+    expect(screen.getByText("ProfileRelaunch")).toBeTruthy()
     expect(screen.queryByText("Waiting for ProfileRelaunch")).toBeNull()
     expect(screen.getByRole("link", { name: "Open service and permissions for RV-26-QATEST" })).toHaveAttribute("href", "/portal/cases/RV-26-QATEST/service")
     expect(screen.getByText(/never ask for a Google password/)).toBeTruthy()

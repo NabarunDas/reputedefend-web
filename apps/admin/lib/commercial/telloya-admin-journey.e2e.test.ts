@@ -134,9 +134,9 @@ describe("Telloya admin preview journey", () => {
     expect(telloyaVoiceAllowed("initial_paid")).toBe(false)
     expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancellation_requested")
     expect(migrationHead.filename).toBe("20261226230000_pack_draft_activation_gate_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationHead.containsDataChange).toBe(false)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261226220000_authorization_request_draft_v1.sql", "20261226230000_pack_draft_activation_gate_v1.sql"])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

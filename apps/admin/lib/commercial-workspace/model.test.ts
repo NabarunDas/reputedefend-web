@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { resolveCaseFlow } from "../case-flow/resolve"
 import type { CaseFlowFacts, CaseFlowOrderFact, CaseFlowQuoteFact, CaseNextAction } from "../case-flow/model"
 import type { PriceVersion, QuoteListItem, ServiceOrder } from "../commerce/model"
@@ -203,6 +203,21 @@ function price(overrides: Partial<PriceVersion> = {}): PriceVersion {
   }
 }
 
+function googleAccessAction(): CaseNextAction {
+  return {
+    id: "VERIFY_MANAGER_ACCESS",
+    label: "Verify Google Manager access",
+    description: "Record that ProfileRelaunch has Manager or Owner access.",
+    owner: "ADMIN",
+    state: "ACTION_REQUIRED",
+    priorityBand: "JOURNEY",
+    dueAt: null,
+    overdue: false,
+    destination: { kind: "CASE", href: `/cases/${CASE_ID}`, label: "Case" },
+    reasonCodes: ["MANAGER_ACCESS_UNVERIFIED"],
+  }
+}
+
 function modelFor(
   factOverrides: Partial<CaseFlowFacts>,
   extras: {
@@ -239,6 +254,8 @@ function stage(model: CommercialWorkspaceModel, id: CommercialWorkspaceModel["jo
 }
 
 describe("commercial workspace model", () => {
+  afterEach(() => { vi.unstubAllEnvs() })
+
   it("shows no quote, and does not ask for a pasted customer id", () => {
     const model = modelFor({}, { prices: [price()] })
     expect(model.quoteHeadline).toBe("No quote")
@@ -489,6 +506,40 @@ describe("commercial workspace model", () => {
     })
     expect(unsafe.caseAction.kind).toBe("elsewhere")
     if (unsafe.caseAction.kind === "elsewhere") expect(unsafe.caseAction.href).toBeNull()
+  })
+
+  it("opens Google access verification on the DEV journey activation panel", () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    const model = modelFor({}, { primaryAction: googleAccessAction() })
+    expect(model.caseAction).toMatchObject({
+      kind: "elsewhere",
+      href: `/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#google-access`,
+      destinationLabel: "Open Google access verification",
+    })
+  })
+
+  it("opens Google access verification on the case details authorization anchor outside DEV", () => {
+    vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
+    const production = modelFor({}, { primaryAction: googleAccessAction() })
+    expect(production.caseAction).toMatchObject({
+      kind: "elsewhere",
+      href: `/cases/${CASE_ID}#google-access`,
+      destinationLabel: "Open Google access verification",
+    })
+    vi.unstubAllEnvs()
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "cursor/other-branch-8c12")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    const otherPreview = modelFor({}, { primaryAction: googleAccessAction() })
+    expect(otherPreview.caseAction).toMatchObject({
+      kind: "elsewhere",
+      href: `/cases/${CASE_ID}#google-access`,
+      destinationLabel: "Open Google access verification",
+    })
   })
 
   it("distinguishes superseded, cancelled and expired quotes without offering them", () => {

@@ -133,6 +133,7 @@ describe("customer portal launch safety", () => {
     expect(css).toMatch(/\.portal-nav-list[\s\S]*overflow-x: auto/)
     expect(css).toMatch(/@media \(max-width: 480px\) \{[\s\S]*\.portal-nav-list \{[^}]*flex-wrap: wrap/)
     expect(css).toContain("scroll-margin-inline: 1rem")
+    expect(css).toMatch(/\.payments-page h1,[\s\S]*\.messages-page h1,[\s\S]*scroll-margin-top:\s*5\.75rem/)
     const nav = readFileSync(new URL("app/portal/portal-nav.tsx", customerRoot), "utf8")
     const portalLink = readFileSync(new URL("components/portal-link.tsx", customerRoot), "utf8")
     expect(nav).toContain("<PortalLink ")

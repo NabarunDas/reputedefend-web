@@ -39,39 +39,31 @@ export function PortalUnavailable() {
   )
 }
 
-function RecoveryBanner({ hero }: { hero: DashboardHero }) {
-  const featured = featuredCaseReference(hero.href)
+function RecoveryBanner({ hero, featured }: { hero: DashboardHero; featured: PresentedCase | null }) {
   const showAction = Boolean(hero.href && hero.actionLabel && (hero.kind === "action" || hero.kind === "pack"))
+  const viewHref = featured ? `/portal/cases/${featured.reference}` : null
+  const viewLabel = featured ? `View case ${featured.reference}` : null
+  const kicker = featured?.serviceLabel ?? hero.eyebrow
   return (
     <section className="recovery-home-banner" aria-labelledby="recovery-hero-heading">
-      <p className="telloya-home-kicker">{hero.eyebrow}</p>
+      <p className="telloya-home-kicker">{kicker}</p>
       {hero.businessName ? <h2 id="recovery-hero-heading">{hero.businessName}</h2> : <h2 id="recovery-hero-heading">{hero.title}</h2>}
       {hero.businessName ? <p className="telloya-home-status">{hero.title}</p> : null}
+      {featured ? <p className="case-ref">{featured.reference}</p> : null}
+      {(hero.kind === "setup" || hero.kind === "action") && hero.badge ? <p className="status-badge">{hero.badge}</p> : null}
+      {featured?.attention[0]?.timing ? <p className="attention-timing">{featured.attention[0].timing}</p> : null}
       <p>{hero.body}</p>
       {showAction ? (
         <p className="attention-action">
           <a className="ty-primary" href={hero.href!}>{hero.actionLabel}</a>
         </p>
       ) : null}
-      {featured && !showAction ? (
-        <p className="sr-only"><a href={hero.href ?? `/portal/cases/${featured}`}>Open case {featured}</a></p>
+      {viewHref && viewLabel ? (
+        <p className={showAction ? "recovery-view-case" : "attention-action"}>
+          <a className={showAction ? "portal-button" : "ty-primary"} href={viewHref}>{viewLabel}</a>
+        </p>
       ) : null}
     </section>
-  )
-}
-
-function ActiveCaseCard({ item, hero }: { item: PresentedCase; hero: DashboardHero | null }) {
-  const same = Boolean(hero && featuredCaseReference(hero.href) === item.reference)
-  return (
-    <article className="recovery-active-case">
-      <div className="recovery-active-case-head">
-        <h3>Your active case</h3>
-        {same && hero?.badge ? <p className="ty-pill">{hero.badge}</p> : <p className="ty-pill">{item.statusLabel}</p>}
-      </div>
-      <p className="case-ref">{item.reference}{item.serviceLabel ? ` · ${item.serviceLabel}` : ""}</p>
-      <p>{same && hero?.statusLine ? hero.statusLine : item.statusLabel}</p>
-      <p><a href={`/portal/cases/${item.reference}`}>View case {item.reference}</a></p>
-    </article>
   )
 }
 
@@ -119,6 +111,11 @@ export function PortalHome({
     ?? uniqueCases.find(item => item.state !== "COMPLETE" && item.state !== "CANCELLED")
     ?? uniqueCases[0]
     ?? null
+  const activeUnique = uniqueCases.filter(item => !isPrevious(item))
+  const hideFeaturedFromList = activeUnique.length === 1 && featured && !isPrevious(featured)
+  const listItems = hideFeaturedFromList
+    ? uniqueCases.filter(item => item.reference !== featured.reference)
+    : uniqueCases
   return (
     <div className="portal-dashboard recovery-home telloya-home">
       <PageHeading
@@ -128,7 +125,7 @@ export function PortalHome({
       />
 
       <div className="portal-main">
-        {hero ? <RecoveryBanner hero={hero} /> : (
+        {hero ? <RecoveryBanner hero={hero} featured={featured} /> : (
           <section className="calm-surface" aria-labelledby="no-active-heading">
             <h2 id="no-active-heading">No active cases</h2>
             <p>When you start a ProfileRelaunch case, it will appear here.</p>
@@ -156,14 +153,10 @@ export function PortalHome({
           </div>
         </dl>
 
-        {featured && featured.state !== "COMPLETE" && featured.state !== "CANCELLED" ? (
-          <ActiveCaseCard item={featured} hero={hero} />
-        ) : null}
-
-        {uniqueCases.length > 0 ? (
+        {listItems.length > 0 ? (
           <section className="portal-cases-section" aria-labelledby="your-cases-heading">
             <h2 id="your-cases-heading">Your cases</h2>
-            <CaseList items={uniqueCases} />
+            <CaseList items={listItems} />
             {previousCases > 0 ? (
               <p className="case-history-note">
                 Case history includes {completedCount === "—" ? "completed" : `${completedCount} completed`}

@@ -5,6 +5,7 @@
  * or decide whether a case may progress. The order of attention codes is
  * display order only.
  */
+import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 import { isPublicCaseReference, type AttentionCode, type AttentionItem, type CaseStatus, type CaseType, type CustomerCaseRow, type ServiceTrack, type WorkStage } from "./parse"
 
 export type CustomerCaseState =
@@ -37,7 +38,7 @@ const ATTENTION_LABELS: Record<AttentionCode, string> = {
   SERVICE_AGREEMENT: "Accept your service agreement",
   CASE_PERMISSION: "Confirm case-management permission",
   GUIDED_PAYMENT: "Complete your payment",
-  MANAGED_PAYMENT_SETUP: "Managed fee follows documented success",
+  MANAGED_PAYMENT_SETUP: "Managed fee follows verified successful removal",
   PAYMENT_RECOVERY: "Complete payment authentication",
   INVOICE_PAYMENT: "Pay your invoice",
 }
@@ -121,7 +122,7 @@ const PORTAL_SERVICE_SUPPORT = {
 
 const PORTAL_PAYMENT_SUPPORT = {
   GUIDED_PAYMENT: "Complete your payment in the customer portal.",
-  MANAGED_PAYMENT_SETUP: "The Managed success fee is invoiced after documented success. Saving a card is not available.",
+  MANAGED_PAYMENT_SETUP: "The Managed success fee is invoiced only after the contractually defined and verified successful removal. No automatic card charge.",
   PAYMENT_RECOVERY: "Complete payment authentication in the customer portal.",
   INVOICE_PAYMENT: "Open your invoice from the customer portal.",
 } as const
@@ -134,7 +135,19 @@ export type PresentedAttention = {
   actionLabel: string | null
 }
 
-export function presentAttention(item: AttentionItem, reference?: string): PresentedAttention {
+function managedPaymentSetupCopy(caseType?: CaseType): { label: string; support: string } {
+  const phrase = caseType === "PROFILE_RECOVERY"
+    ? verifiedSuccessPhrase("MANAGED_RELAUNCH")
+    : verifiedSuccessPhrase("MANAGED_REVIEW")
+  return {
+    label: caseType === "PROFILE_RECOVERY"
+      ? "Managed fee follows verified successful restoration"
+      : ATTENTION_LABELS.MANAGED_PAYMENT_SETUP,
+    support: `The Managed success fee is invoiced only after ${phrase}. No automatic card charge.`,
+  }
+}
+
+export function presentAttention(item: AttentionItem, reference?: string, caseType?: CaseType): PresentedAttention {
   const destination = reference && isPublicCaseReference(reference) ? reference : null
   if (item.code === "EVIDENCE_REQUIRED") {
     return {
@@ -163,10 +176,11 @@ export function presentAttention(item: AttentionItem, reference?: string): Prese
     }
   }
   if (item.code === "GUIDED_PAYMENT" || item.code === "MANAGED_PAYMENT_SETUP" || item.code === "PAYMENT_RECOVERY" || item.code === "INVOICE_PAYMENT") {
+    const managed = item.code === "MANAGED_PAYMENT_SETUP" ? managedPaymentSetupCopy(caseType) : null
     return {
-      label: ATTENTION_LABELS[item.code],
+      label: managed?.label ?? ATTENTION_LABELS[item.code],
       timing: `Available until ${formatPortalDate(item.expiresAt)}`,
-      support: PORTAL_PAYMENT_SUPPORT[item.code],
+      support: managed?.support ?? PORTAL_PAYMENT_SUPPORT[item.code],
       href: destination ? `/portal/cases/${destination}/payments` : null,
       actionLabel: destination ? `Open payments for ${destination}` : null,
     }
@@ -204,7 +218,7 @@ export function presentCase(row: CustomerCaseRow): PresentedCase {
     state,
     statusLabel: statusLabel(state),
     startedLabel: `Started ${formatPortalDate(row.submittedAt)}`,
-    attention: row.attentionItems.map(item => presentAttention(item, row.reference)),
+    attention: row.attentionItems.map(item => presentAttention(item, row.reference, row.caseType)),
   }
 }
 
@@ -254,10 +268,7 @@ export function featuredCaseReference(href: string | null | undefined): string |
 }
 
 function productKicker(row: CustomerCaseRow): string {
-  if (row.caseType === "REVIEW_PROTECTION" && row.serviceTrack === "MANAGED") return "Managed Review Protection"
-  if (row.caseType === "PROFILE_RECOVERY" && row.serviceTrack === "MANAGED") return "Managed Profile Recovery"
-  if (row.serviceTrack === "GUIDED") return row.caseType === "REVIEW_PROTECTION" ? "Guided Review" : "Guided Relaunch"
-  return caseTypeLabel(row.caseType)
+  return serviceLabel(row.serviceTrack, row.caseType) ?? caseTypeLabel(row.caseType)
 }
 
 function packHref(reference: string) {

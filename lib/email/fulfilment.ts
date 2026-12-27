@@ -87,8 +87,9 @@ export function renderPaymentConfirmation(input: {
     { type: "paragraph", text: receiptNumberLine(receiptRef) },
     { type: "paragraph", text: `Amount received: ${ready.amountLabel}` },
     { type: "paragraph", text: customerPriceBoundary },
+    { type: "heading", text: "What happens next?" },
     { type: "paragraph", text: "Your receipt is on the secure payments page. Sign in there to view it. This email does not contain card details." },
-    { type: "button", label: paymentConfirmationButton, url: pageUrl },
+    { type: "button", label: paymentConfirmationButton, url: pageUrl, fullWidth: true },
     { type: "paragraph", text: "ProfileRelaunch will now prepare your submission materials. You submit the finished pack to Google yourself." },
     { type: "paragraph", text: paymentConfirmationReply },
   ]
@@ -125,7 +126,8 @@ export function renderPackReady(input: {
     { type: "paragraph", text: customerPriceBoundary },
     { type: "paragraph", text: "The pack contains the completed statement, the supporting evidence we agreed, and instructions for what you do next." },
     { type: "paragraph", text: guidedCustomerSubmitsSentence },
-    { type: "button", label: packReadyButton, url: pageUrl },
+    { type: "heading", text: "What happens next?" },
+    { type: "button", label: packReadyButton, url: pageUrl, fullWidth: true },
     { type: "paragraph", text: "If something in the pack needs a correction, use the button above and ask us before you submit it to Google." },
     { type: "paragraph", text: "Reply to this email if you need help. Keep the case reference in the subject." },
   ]
@@ -164,7 +166,8 @@ export function renderGuidedCompletion(input: {
     { type: "paragraph", text: guidedServiceCompleteSentence(ready.serviceName) },
     { type: "paragraph", text: "Google's later decision is separate from this completed preparation. You can tell us if you submit the pack, and you can ask for a correction from the pack page." },
     { type: "paragraph", text: `${guidedCompletionGuardSentence} It does not apply a discount or charge you.` },
-    { type: "button", label: packReadyButton, url: pageUrl },
+    { type: "heading", text: "What happens next?" },
+    { type: "button", label: packReadyButton, url: pageUrl, fullWidth: true },
     { type: "paragraph", text: "Reply to this email if you need a correction. Keep the case reference in the subject." },
   ]
   const rendered = renderCustomerEmail({

@@ -114,7 +114,8 @@ export function renderManagedNotice(input: {
     blocks.push({ type: "paragraph", text: managedWithdrawnSentence })
     blocks.push({ type: "paragraph", text: managedGuardSentence })
   }
-  blocks.push({ type: "button", label: button, url: pageUrl })
+  blocks.push({ type: "heading", text: "What happens next?" })
+  blocks.push({ type: "button", label: button, url: pageUrl, fullWidth: true })
   blocks.push({ type: "paragraph", text: managedReplySentence })
   const title = input.variant === "invoice"
     ? "Your invoice is ready"

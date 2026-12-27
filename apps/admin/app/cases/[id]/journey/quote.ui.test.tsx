@@ -480,7 +480,7 @@ describe("guided quote acceptance", () => {
     }
     show(source, quote)
     const html = document.querySelector("iframe[title='Quotation email']")?.getAttribute("srcdoc") || ""
-    expect(html).toContain("Amount: £99.00 GBP")
+    expect(html).toContain("£99.00 GBP")
     expect(html).toContain("inclusive of any applicable taxes")
     expect(html).toContain("The £99 fee is payable upfront through a separate payment step")
     expect(html).toContain("Acceptance does not charge your card.")
@@ -723,8 +723,8 @@ describe("guided quote acceptance", () => {
     })
     show(accepted, quoteItem("ACCEPTED", "NOT_APPLICABLE"))
     expect(summaryFact("Current purchaser record")).toBe("Verified — United Kingdom")
-    expect(summaryFact("Accepted quotation purchaser snapshot")).toMatch(/Bound to Q-100 at acceptance/)
-    expect(summaryFact("Accepted quotation purchaser snapshot")).toContain("This is not the current purchaser record")
+    expect(summaryFact("Accepted quotation record")).toMatch(/Quotation Q-100 was accepted/)
+    expect(summaryFact("Accepted quotation record")).toContain("Purchaser legal name is not stored on this quotation record")
     expect(screen.getByText("Current verified purchaser record. This is not the purchaser snapshot on an accepted quotation.")).toBeTruthy()
     expect(screen.getByText("Quotation accepted — Continue to Step 7")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Continue to Step 7" })).toHaveAttribute("href", `/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION`)

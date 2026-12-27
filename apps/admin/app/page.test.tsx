@@ -39,6 +39,7 @@ vi.mock("next/link", () => ({
 
 import AdminHome from "./page"
 import { requireStaff } from "@/lib/require-staff"
+import { loadWorkerHeartbeats } from "@/lib/jobs/queries"
 import { busyAttention, dashboard, guardWindows, todayScenarios, upcomingDeadlines, type TodayEntry } from "./today/fixtures"
 import { TODAY_CASE_SCAN_LIMIT } from "@/lib/today/scan"
 import type { CaseRow } from "@/lib/cases/model"
@@ -48,6 +49,7 @@ beforeEach(() => {
   listCases.mockReset().mockResolvedValue([])
   loadCaseFlows.mockReset().mockResolvedValue(new Map())
   loadDashboard.mockReset().mockResolvedValue(dashboard())
+  vi.mocked(loadWorkerHeartbeats).mockReset().mockResolvedValue(null)
 })
 
 /** Serve these cases through the real cursor pagination the loader walks. */
@@ -341,6 +343,40 @@ describe("the platform", () => {
     const warning = screen.getByText(/Background processing is late/)
     expect(warning).toHaveClass("notice-danger")
     expect(warning).toHaveTextContent("Step 10 late threshold")
+  })
+
+  it("explains a late DEV payment worker next to a healthy mail dispatcher as a scheduling gap", async () => {
+    serve([todayScenarios.adminApprovePack])
+    loadDashboard.mockResolvedValue(dashboard({
+      freshness: { status: "LATE", lastStartedAt: "2026-12-26T22:14:00.000Z", lateAfterSeconds: 600 },
+    }))
+    vi.mocked(loadWorkerHeartbeats).mockResolvedValue([
+      {
+        workerName: "dev-mail-dispatch",
+        environment: "preview",
+        status: "HEALTHY",
+        lastSuccessAt: "2026-12-27T00:20:00.000Z",
+        lastError: null,
+        expectedIntervalSeconds: 300,
+      },
+      {
+        workerName: "dev-payment-events",
+        environment: "preview",
+        status: "LATE",
+        lastSuccessAt: "2026-12-26T22:14:00.000Z",
+        lastError: null,
+        expectedIntervalSeconds: 300,
+      },
+    ])
+    await show()
+    const warning = screen.getByText(/DEV payment-events worker heartbeat is late/)
+    expect(warning).toHaveClass("notice-danger")
+    expect(warning).toHaveTextContent("GitHub Actions on the default branch")
+    expect(warning).toHaveTextContent("mail pg_cron")
+    expect(warning).toHaveTextContent("not a customer charge")
+    expect(warning).not.toHaveTextContent("Step 10 late threshold")
+    expect(screen.getByText(/DEV mail dispatch/)).toBeInTheDocument()
+    expect(screen.getByText(/DEV payment events/)).toBeInTheDocument()
   })
 
   it("admits when it does not know", async () => {

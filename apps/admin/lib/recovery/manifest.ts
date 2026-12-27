@@ -2,11 +2,11 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2026-12-26): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 192 repository
- * migration versions are applied there through 20261226200000.
- * pendingMigrations() contains 20261226220000_authorization_request_draft_v1.sql
- * and 20261226230000_pack_draft_activation_gate_v1.sql.
- * Hosted ledger count is 193 because of a
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 194 repository
+ * migration versions are applied there through 20261226230000.
+ * pendingMigrations() is empty. 20261226220000 and 20261226230000 are
+ * recorded as applied. Do not replay them. Do not apply them to Production.
+ * Hosted ledger count is 195 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3114,16 +3114,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Not applied to hosted canonical DEV. Do not apply without
-    // separate owner approval. Do not apply to Production. Do not replay
-    // 20261226200000. Adds admin_draft_authorization_request_v1, live
+    // Applied once to hosted canonical DEV. Do not replay. Do not apply to
+    // Production. Adds admin_draft_authorization_request_v1, live
     // authorization-request revalidation at queue and load_send, and CASE_UPDATE
     // origin extraction in communication_load_send_v1.
     version: "20261226220000",
     filename: "20261226220000_authorization_request_draft_v1.sql",
     step: "Authorization request draft",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3132,16 +3131,15 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Not applied to hosted canonical DEV. Do not apply without
-    // separate owner approval. Do not apply to Production. Do not replay
-    // 20261226220000. Enforces the pack-create activation gate inside
+    // Applied once to hosted canonical DEV. Do not replay. Do not apply to
+    // Production. Enforces the pack-create activation gate inside
     // admin_prepared_pack_command_v1 so a direct RPC cannot draft a pack
     // before PREPARATION.
     version: "20261226230000",
     filename: "20261226230000_pack_draft_activation_gate_v1.sql",
     step: "Pack draft activation gate",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3160,12 +3158,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2026-12-26): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 193 entries, latest applied version
- * `20261226200000`. Repository chain 194 versions, latest source
- * `20261226230000`. pendingMigrations() contains
- * 20261226220000_authorization_request_draft_v1.sql and
- * 20261226230000_pack_draft_activation_gate_v1.sql. Do not apply them to hosted
- * DEV without owner approval. Do not apply them to Production.
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 195 entries, latest applied version
+ * `20261226230000`. Repository chain 194 versions, latest source
+ * `20261226230000`. pendingMigrations() is empty. 20261226220000 and
+ * 20261226230000 are recorded as applied to hosted canonical DEV. Do not
+ * replay them. Do not apply them to Production.
  * Do not replay 20261226200000. Do not apply 20261226200000 to Production.
  * Do not replay 20261226180000. Do not apply it to Production.
  * Extra hosted entry `20261223232003` is DEV-only infrastructure

@@ -57,7 +57,7 @@ export default async function CaseCommercialPage({ params }: { params: Promise<{
     <CaseSectionNav caseId={caseDetail.id} current="payments" />
     <PageHeader
       title="Commercial and money"
-      description={<>{caseDetail.reference} · {caseDetail.client} — {caseDetail.business}. Quote, acceptance, service order and payment or setup for this case.</>}
+      description={<>{caseDetail.reference} · {caseDetail.client} — {caseDetail.business}. Quote, acceptance, service order, service setup and payment for this case.</>}
     />
     <CommercialWorkspace caseDetail={caseDetail} model={model} quoteReadiness={quoteReadiness} />
   </section>

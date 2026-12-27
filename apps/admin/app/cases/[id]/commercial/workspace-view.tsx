@@ -14,6 +14,8 @@ import { Notice } from "../../../ui"
 import { PurchaserForm } from "../../../commercial/purchaser-form"
 import { CaseQuoteForm } from "./forms"
 import { purchaserStatusLabel, type QuoteReadiness, unavailableQuoteReadiness } from "@/lib/case-journey/quote-readiness"
+import { ukDate } from "@/lib/admin/activity"
+import { taxLabel } from "@/lib/commerce/model"
 
 /**
  * Renders the commercial workspace model. Which command appears is already
@@ -59,11 +61,22 @@ export function CommercialWorkspace({
       <h2 id="commercial-summary-heading">Commercial agreement</h2>
       <p className="commercial-headline">{model.quoteHeadline}</p>
       <dl>
-        {model.summary.map(row => <div key={row.label}>
+        {model.summary.filter(row => row.label !== "Scope" && row.label !== "Exclusions").map(row => <div key={row.label}>
           <dt>{row.label}</dt>
           <dd className="preserve-lines">{row.value}</dd>
         </div>)}
       </dl>
+      {model.summary.some(row => row.label === "Scope" || row.label === "Exclusions") ? (
+        <details className="accepted-quote-summary">
+          <summary>Accepted quotation details</summary>
+          <dl>
+            {model.summary.filter(row => row.label === "Scope" || row.label === "Exclusions").map(row => <div key={row.label}>
+              <dt>{row.label}</dt>
+              <dd className="preserve-lines">{row.value}</dd>
+            </div>)}
+          </dl>
+        </details>
+      ) : null}
     </section>
 
     <section className="panel" aria-labelledby="commercial-quote-heading">
@@ -109,7 +122,7 @@ export function CommercialWorkspace({
     </section>
 
     <section className="panel" aria-labelledby="commercial-payment-heading">
-      <h2 id="commercial-payment-heading">Payment and setup</h2>
+      <h2 id="commercial-payment-heading">{model.paymentSectionTitle}</h2>
       <p className="commercial-headline">{model.paymentHeadline}</p>
       <p>{model.paymentDetail}</p>
       {model.guided && model.guided.kind !== "paid" && model.guided.kind !== "void" && <p>A completed checkout page is not a payment.</p>}
@@ -176,12 +189,12 @@ export function PurchaserRecord({
   )
   const historical = acceptedQuote ? (
     <section className="purchaser-snapshot" aria-labelledby="purchaser-snapshot-heading">
-      <h3 id="purchaser-snapshot-heading">Purchaser snapshot on the accepted quotation</h3>
-      <p>This snapshot was bound when quotation {acceptedQuote.quoteRef} was accepted. It is not the current verified purchaser record.</p>
+      <h3 id="purchaser-snapshot-heading">Accepted quotation record</h3>
+      <p>Quotation number, acceptance date and tax treatment recorded with quotation {acceptedQuote.quoteRef}. This is not a historical purchaser snapshot. A purchaser legal name is not recorded here.</p>
       <dl>
         <div><dt>Quotation</dt><dd>{acceptedQuote.quoteRef}</dd></div>
-        {acceptedQuote.acceptedAt ? <div><dt>Accepted</dt><dd>{acceptedQuote.acceptedAt}</dd></div> : null}
-        <div><dt>Tax on quotation</dt><dd>{acceptedQuote.taxBehaviour}</dd></div>
+        {acceptedQuote.acceptedAt ? <div><dt>Accepted</dt><dd>{ukDate(acceptedQuote.acceptedAt)}</dd></div> : null}
+        <div><dt>Tax on quotation</dt><dd>{taxLabel(acceptedQuote.taxBehaviour)}</dd></div>
       </dl>
     </section>
   ) : null

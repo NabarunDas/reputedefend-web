@@ -420,7 +420,12 @@ function PaymentCaseSection({
   onSubmit: (reference: string, selector: string, operation: Operation) => void
 }) {
   if (item.orders.length === 0) {
-    return <p className="payments-empty-case">There isn&apos;t a payment for {item.businessName} ({item.reference}) yet.</p>
+    return (
+      <section className="payments-empty-card" aria-labelledby={`payments-empty-${item.reference}`}>
+        <h2 id={`payments-empty-${item.reference}`}>No payment due</h2>
+        <p>There isn&apos;t a payment for {item.businessName} ({item.reference}) yet.</p>
+      </section>
+    )
   }
   const grouped = item.orders.length > 1
   const labelId = grouped ? `payments-${item.reference}` : `payments-service-${item.orders[0].orderRef}`

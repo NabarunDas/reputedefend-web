@@ -36,6 +36,8 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: true,
   },
   {
+    // Provider-managed Supabase Auth OTP. Not composed in-app. Display name
+    // and Google-password reminder are configured in the Auth template, not here.
     templateKey: "AUTH_OTP",
     name: "Identity verification code",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,

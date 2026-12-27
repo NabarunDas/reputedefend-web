@@ -52,7 +52,7 @@ function useDecision() {
   const [uncertain, setUncertain] = useState(false)
   const [message, setMessage] = useState("")
   const key = useRef<string | null>(null)
-  async function send(body: unknown) {
+  async function send(body: unknown, nextStep?: string) {
     if (busy || done || uncertain) return
     key.current ||= crypto.randomUUID()
     setBusy(true)
@@ -63,6 +63,9 @@ function useDecision() {
       setMessage(result.message || "Unable to confirm the change.")
       if (response.ok) {
         setDone(true)
+        if (nextStep) {
+          router.replace(`?step=${nextStep}#journey-workspace`)
+        }
         router.refresh()
       } else if (response.status >= 500 || response.status === 409) setUncertain(true)
       else key.current = null
@@ -256,7 +259,7 @@ export function IntakeReviewForm({ caseId, version }: { caseId: string; version:
         nextAction: outcome === "INCOMPLETE" ? String(form.get("nextAction") ?? "") : "",
         note: String(form.get("note") ?? ""),
       },
-    })
+    }, outcome === "REVIEWED" ? "VERIFICATION" : undefined)
   }
   return <form className="record-form" onSubmit={submit}>
     <h3>Record the intake review</h3>
@@ -319,7 +322,7 @@ export function VerificationForm({
         reason: String(form.get("reason") ?? ""),
         note: String(form.get("note") ?? ""),
       },
-    })
+    }, outcome === "PRELIMINARY_COMPLETE" ? "REQUEST_DOCUMENTS" : undefined)
   }
   return <form className="record-form" onSubmit={submit}>
     <h3>Record the screening decision</h3>

@@ -23,6 +23,7 @@ import type {
   CaseServiceTrack,
 } from "../case-flow/model"
 import { isTechnicalStage, stageLabel, type TechnicalStage } from "../case-flow/phases"
+import { actionCatalogue } from "../case-flow/actions"
 import { commercialQuotesTied, resolveCaseFlow, summariseCommercial, summarisePayment } from "../case-flow/resolve"
 import { ACTIVATION_ORDER_DISAGREE_WHO, acceptedServiceProjection, activationLinkProblem, activationOrderLink } from "./activation"
 import { packReadyNotification, preparationReadiness } from "./preparation"
@@ -303,7 +304,7 @@ export function presentCaseJourney(
     attention: flow.attentionItems.map(item => ({ code: item.code, title: item.title, explanation: item.explanation })),
     blockers: flow.blockers.filter(item => !incompatibleBlockers.has(item.code)).map(item => undecidedTrackBlocker(item, options.assessment, projectedService !== null)),
     incompatibilities,
-    nextAction: suppressed ? null : flow.primaryAction,
+    nextAction: suppressed ? null : recommendedNextAction(flow.primaryAction, readings, facts),
     suppressedAction: suppressed ? { id: suppressed.id, label: suppressed.label, reason: savedCardReason } : null,
     projectionNote: projectionNote(facts),
     projectedService,
@@ -315,6 +316,49 @@ export function selectJourneyStep(journey: CaseJourneyPresentation, requested: s
   if (journey.focusStepId) return journey.focusStepId
   if (journey.closed) return "CLOSURE"
   return "CASE_RECEIVED"
+}
+
+function caseStatusPhrase(status: string): string {
+  if (status === "CLOSED") return "Closed"
+  if (status === "CANCELLED") return "Cancelled"
+  return "Open"
+}
+
+function membershipStatusLabel(status: string): string {
+  if (status === "verified") return "authority verified"
+  if (status === "revoked") return "access withdrawn"
+  if (status === "pending") return "awaiting authority check"
+  if (status === "missing") return "not recorded"
+  return "not recorded"
+}
+
+/**
+ * Intake and screening live in work events. The case-flow resolver still
+ * sees INITIAL_REVIEW and would keep “Review the new case”. The stored
+ * events are the facts for this recommendation.
+ */
+function recommendedNextAction(
+  primary: CaseNextAction | null,
+  readings: Record<JourneyStepId, Reading>,
+  facts: CaseFlowFacts,
+): CaseNextAction | null {
+  if (!primary) return null
+  if (primary.id !== "REVIEW_NEW_CASE") return primary
+  if (readings.CASE_RECEIVED.proof !== "complete") return primary
+  if (readings.VERIFICATION.proof !== "complete") return null
+  const definition = actionCatalogue.REQUEST_EVIDENCE
+  return {
+    id: "REQUEST_EVIDENCE",
+    label: definition.label,
+    description: definition.description,
+    owner: definition.owner,
+    state: definition.state,
+    priorityBand: definition.band,
+    dueAt: null,
+    overdue: false,
+    destination: caseDestination("CASE_EVIDENCE", facts.caseId),
+    reasonCodes: ["INTAKE_AND_SCREENING_RECORDED"],
+  }
 }
 
 function chooseFocus(
@@ -472,7 +516,7 @@ function readSteps(
 
 function readReceived(facts: CaseFlowFacts, events: readonly JourneyWorkEvent[]): Reading {
   const known = [
-    `Case ${facts.reference} is on file with status ${facts.caseStatus}.`,
+    `Case ${facts.reference} is on file with status ${caseStatusPhrase(facts.caseStatus)}.`,
     "A confirmation email, whether delivered or opened, is not a review of this case and is not verified identity.",
   ]
   const decision = latestIntakeDecision(events)
@@ -516,8 +560,8 @@ function readVerification(
       ? "Verified customer email is recorded. That is control of the address, not authority to speak for the business, and it does not finish this step. A delivered or opened email is not this record and is not verified identity."
       : "Verified customer email is not recorded. A delivered or opened email would not establish it, and this step does not require it.",
     auth.businessAuthorityVerified
-      ? `Business authority is recorded. Membership status is ${auth.membershipStatus}. Authority is separate from email control.`
-      : `Business authority is not recorded. Membership status is ${auth.membershipStatus}. This step does not grant it.`,
+      ? `Business authority is recorded. Membership is ${membershipStatusLabel(auth.membershipStatus)}. Authority is separate from email control.`
+      : `Business authority is not recorded. Membership is ${membershipStatusLabel(auth.membershipStatus)}. This step does not grant it.`,
     auth.hasLocation
       ? "A location is recorded on the case. That is not a verified Google listing."
       : "No location is recorded on the case.",
@@ -1099,7 +1143,7 @@ function readManagedActivation(facts: CaseFlowFacts, now: string, options: Journ
   if (invalidated) {
     return {
       proof: "attention",
-      known: [...known, `Authorisation moved back to review: ${auth.reviewRequired.join(", ") || auth.membershipStatus}. An earlier acceptance does not stay valid.`],
+      known: [...known, `Authorisation moved back to review: ${auth.reviewRequired.join(", ") || membershipStatusLabel(auth.membershipStatus)}. An earlier acceptance does not stay valid.`],
       missing: ["A current case-management permission, current business authority, and current Google access."],
       who: "ProfileRelaunch has to re-establish the permission that is no longer valid.",
     }

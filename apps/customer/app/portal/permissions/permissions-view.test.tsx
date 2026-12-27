@@ -42,6 +42,16 @@ describe("permissions page", () => {
     expect(screen.getByText(/never ask for a Google password/)).toBeTruthy()
   })
 
+  it("shows Not issued yet and No action required when records loaded empty", () => {
+    render(<PermissionsView
+      page={{ cases: [row()], nextCursor: null }}
+      records={{ "RV-26-QATEST": { loaded: true, agreement: null, permission: null } }}
+    />)
+    expect(screen.getAllByText("Not issued yet").length).toBe(3)
+    expect(screen.getByText("No action required")).toBeTruthy()
+    expect(screen.queryByText("Status not yet confirmed")).toBeNull()
+  })
+
   it("keeps a required permission as the primary action", () => {
     render(<PermissionsView page={{
       cases: [row({
@@ -57,10 +67,10 @@ describe("permissions page", () => {
 
   it("does not treat AUTHORIZATION_REQUIRED as accepted without agreement records", () => {
     const card = presentPermissionCard(row(), { loaded: true, agreement: null, permission: null })
-    expect(card.agreement).toBe("unknown")
-    expect(card.permission).toBe("unknown")
-    expect(card.google).toBe("unknown")
-    expect(card.outstanding).toBe("Status not yet confirmed")
+    expect(card.agreement).toBe("not_issued")
+    expect(card.permission).toBe("not_issued")
+    expect(card.google).toBe("not_issued")
+    expect(card.outstanding).toBe("No action required")
   })
 
   it("shows revoked and expired authorisations from records", () => {
@@ -79,7 +89,7 @@ describe("permissions page", () => {
       loaded: true,
       agreement: revoked,
       permission: expired,
-    })).toMatchObject({ agreement: "revoked", permission: "unavailable", google: "unknown", historicalActivation: false })
+    })).toMatchObject({ agreement: "revoked", permission: "unavailable", google: "not_issued", historicalActivation: false })
   })
 
   it("marks Guided Google and case-management permission as not applicable", () => {
@@ -116,8 +126,8 @@ describe("permissions page", () => {
         canDecline: false,
       },
     })
-    expect(card.google).toBe("unknown")
+    expect(card.google).toBe("not_issued")
     expect(card.historicalActivation).toBe(true)
-    expect(card.outstanding).toBe("Status not yet confirmed")
+    expect(card.outstanding).toBe("No action required")
   })
 })

@@ -56,7 +56,8 @@ describe("customer dashboard", () => {
       recentCases: [active, { ...active, reference: "RV-26-ABCDEF", caseType: "REVIEW_PROTECTION" }],
     })} />)
     expect(screen.getByRole("heading", { level: 2, name: "Harbour Bakery" })).toBeTruthy()
-    expect(screen.getByText("We're working on your case")).toBeTruthy()
+    expect(screen.getByText("We're reviewing your request")).toBeTruthy()
+    expect(screen.queryByText("We're working on your case")).toBeNull()
     expect(screen.queryByRole("heading", { name: "Nothing needed from you right now" })).toBeNull()
     expect(screen.queryByText("Undecided")).toBeNull()
     expect(screen.queryByText("everything is on track")).toBeNull()

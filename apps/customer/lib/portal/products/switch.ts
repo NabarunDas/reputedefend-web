@@ -12,6 +12,8 @@ export type ProductSwitchChoice = {
   /** Published assessment or contact action. Not a dashboard. */
   action?: { label: string; href: string }
   note: string | null
+  /** Commercial phrase from the launcher. Not invented here. */
+  statusLabel?: string
 }
 
 const UNCONFIRMED = "Status temporarily unavailable"
@@ -31,7 +33,14 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
   return products.map(product => {
     const workspace = product.actions.find(action => workspaceHref(action.href))
     if (workspace) {
-      return { key: product.key, name: product.name, kind: "open", href: workspace.href, note: null }
+      return {
+        key: product.key,
+        name: product.name,
+        kind: "open",
+        href: workspace.href,
+        note: null,
+        ...(product.statusLabel ? { statusLabel: product.statusLabel } : {}),
+      }
     }
     const progress = product.actions.find(action => action.kind === "track_progress")
     if (product.group === "unconfirmed" || product.status === "unavailable") {
@@ -40,6 +49,7 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
         name: product.name,
         kind: "unconfirmed",
         note: UNCONFIRMED,
+        ...(product.statusLabel ? { statusLabel: product.statusLabel } : {}),
         ...(progress ? { action: { label: progress.label, href: progress.href } } : {}),
       }
     }
@@ -52,6 +62,7 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
         kind: "contact",
         action: { label: contact.label, href: contact.href },
         note: product.key === "telloya" ? product.unavailableReason : null,
+        ...(product.statusLabel ? { statusLabel: product.statusLabel } : {}),
       }
     }
     return {
@@ -59,6 +70,7 @@ export function productSwitchChoices(products: readonly ProductCard[]): ProductS
       name: product.name,
       kind: "pending",
       note: product.unavailableReason,
+      ...(product.statusLabel ? { statusLabel: product.statusLabel } : {}),
       ...(progress ? { action: { label: progress.label, href: progress.href } } : {}),
     }
   })

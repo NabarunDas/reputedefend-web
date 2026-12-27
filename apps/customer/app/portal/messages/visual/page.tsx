@@ -57,7 +57,9 @@ export default async function MessagesVisualPage({
       <p className="ty-fine">Sample for layout review. Not a customer record.</p>
       {params.view === "detail"
         ? <MessageView portalContext={portalContext} thread={detail} />
-        : <MessagesView portalContext={portalContext} earlier={false} page={{ threads: [thread, recoveryThread], complete: true, nextCursor: null }} />}
+        : params.view === "empty"
+          ? <MessagesView portalContext={portalContext} earlier={false} page={{ threads: [], complete: true, nextCursor: null }} />
+          : <MessagesView portalContext={portalContext} earlier={false} page={{ threads: [thread, recoveryThread], complete: true, nextCursor: null }} />}
     </>
   )
 }

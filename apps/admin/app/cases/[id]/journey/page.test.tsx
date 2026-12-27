@@ -26,7 +26,7 @@ const getPreparedPackCase = vi.fn(async (..._args: unknown[]): Promise<PreparedP
 
 vi.mock("next/navigation", () => ({
   notFound: () => { throw notFoundError },
-  useRouter: () => ({ refresh: () => undefined }),
+  useRouter: () => ({ refresh: () => undefined, replace: () => undefined }),
 }))
 vi.mock("next/link", () => ({
   default({ href, children, ...props }: { href: string; children: React.ReactNode } & Record<string, unknown>) {
@@ -675,7 +675,10 @@ describe("the case journey route", () => {
     expect(screen.queryByRole("button", { name: "Record the screening decision" })).toBeNull()
     const system = screen.getByText("System details").closest("details")
     expect(system).not.toHaveAttribute("open")
-    expect(system).toHaveTextContent("Review the new case")
+    expect(screen.getByRole("heading", { name: "Recommended next action" })).toBeInTheDocument()
+    expect(screen.getAllByRole("heading", { name: "Raise an evidence request" }).length).toBeGreaterThan(0)
+    expect(system).toHaveTextContent("Raise an evidence request")
+    expect(system).not.toHaveTextContent("Review the new case")
     expect(screen.queryByRole("heading", { name: "What the case-flow model already recommends" })).toBeNull()
   })
 

@@ -172,7 +172,7 @@ export function ServiceView({
       sectionId="agreement"
       kind="agreement"
       item={service.serviceAgreement}
-      empty="There isn't a service agreement for this case yet."
+      empty="Not issued yet. ProfileRelaunch will send this when it is needed."
       acceptLabel="I have read and agree to this Service Agreement."
       agreed={agreed}
       setAgreed={setAgreed}
@@ -194,7 +194,7 @@ export function ServiceView({
       sectionId="permission"
       kind="permission"
       item={service.casePermission}
-      empty="There isn't a case management permission for this case yet."
+      empty="Not issued yet. No action is required from you until it is."
       acceptLabel="I have read and agree to this case management permission."
       agreed={permissionAgreed}
       setAgreed={setPermissionAgreed}
@@ -249,7 +249,7 @@ export function ServiceView({
       {quoteAccepted ? (
         <section className="service-setup" aria-labelledby="setup-heading">
           <h2 id="setup-heading">Service setup</h2>
-          <p>Quotation acceptance is the commercial decision. It is not case-management permission, Google Manager access, or service activation.</p>
+          <p>The selected service arrangement is the commercial decision you accepted. It is not an activated service, Google Manager access, or case-management permission.</p>
           <ol className="service-setup-list">
             <SetupItem done label="Quotation accepted" />
             {managed ? (
@@ -269,16 +269,14 @@ export function ServiceView({
                 <SetupItem
                   done={false}
                   label="Google Manager access verified"
-                  pending="Google Manager access — status not yet confirmed"
+                  pending="Google Manager access — not issued yet"
                 />
                 <SetupItem
                   done={false}
                   label="Service activation"
                   pending={historicalActivation
                     ? "Historical service activation recorded — this is not current Google access"
-                    : workStage == null
-                      ? "Service activation — status not yet confirmed"
-                      : "Service activation"}
+                    : "Not activated yet"}
                 />
               </>
             ) : null}
@@ -352,7 +350,7 @@ function QuoteSection({
           {compact && quote.status === "accepted" ? (
             <>
             <dl className="accepted-quote-facts">
-              <div><dt>Selected service</dt><dd>{quote.serviceName}</dd></div>
+              <div><dt>Selected service arrangement</dt><dd>{quote.serviceName}</dd></div>
               <div><dt>Agreed price</dt><dd>{moneyLabel(quote.totalAmountMinor, quote.currency)}</dd></div>
               {paymentFacts?.amountDueLabel && paymentFacts.amountDueValue ? (
                 <div><dt>{paymentFacts.amountDueLabel}</dt><dd>{paymentFacts.amountDueValue}</dd></div>

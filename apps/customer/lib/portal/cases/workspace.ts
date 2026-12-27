@@ -363,7 +363,7 @@ export function presentNextStep(input: {
   const state = customerCaseState(input.status, input.workStage, 0)
   if (state === "RECEIVED") {
     return {
-      title: "We're reviewing your case",
+      title: "We're reviewing your request",
       body: "We've received your request and are reviewing the information you provided.",
       timing: null,
       support: null,

@@ -3,12 +3,27 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { PortalLink } from "@/components/portal-link"
-import { currentProductKey, type ProductSwitchChoice, type ProductSwitchKind } from "@/lib/portal/products/switch"
+import { currentProductKey, type ProductSwitchChoice } from "@/lib/portal/products/switch"
 
-function availabilityLabel(kind: ProductSwitchKind): string {
-  if (kind === "open") return "Subscribed"
-  if (kind === "unconfirmed") return "Status unavailable"
+function availabilityLabel(choice: ProductSwitchChoice): string {
+  if (choice.kind === "open") {
+    if (choice.key === "recovery") return "Cases open"
+    if (choice.statusLabel === "Suspended" || choice.statusLabel === "Active" || choice.statusLabel === "Pilot") {
+      return choice.statusLabel
+    }
+    return "Subscribed"
+  }
+  if (choice.kind === "pending") return choice.statusLabel ?? "Pending"
+  if (choice.kind === "unconfirmed") return "Status unavailable"
+  if (choice.key === "recovery") return "Available"
   return "Not available"
+}
+
+function availabilityClass(choice: ProductSwitchChoice): string {
+  if (choice.kind === "open") return "is-subscribed"
+  if (choice.kind === "pending") return "is-pending"
+  if (choice.kind === "unconfirmed") return "is-unconfirmed"
+  return "is-unavailable"
 }
 
 const productsHome = { label: "My Products", href: "/portal/products" } as const
@@ -121,14 +136,14 @@ export function ProductSwitch({ initial, defaultOpen = false }: { initial?: Prod
                     <PortalLink role="menuitem" href={choice.href} {...(active ? { "aria-current": "true" as const } : {})}>
                       {choice.name}
                     </PortalLink>
-                    <p className="portal-switch-availability is-subscribed">{availabilityLabel(choice.kind)}</p>
+                    <p className={`portal-switch-availability ${availabilityClass(choice)}`}>{availabilityLabel(choice)}</p>
                   </li>
                 )
               }
               return (
                 <li key={choice.key} className={`portal-switch-item portal-switch-item-${choice.kind}`} {...(active ? { "aria-current": "true" as const } : {})}>
                   <p className="portal-switch-name">{choice.name}</p>
-                  <p className={`portal-switch-availability ${choice.kind === "unconfirmed" ? "is-unconfirmed" : "is-unavailable"}`}>{availabilityLabel(choice.kind)}</p>
+                  <p className={`portal-switch-availability ${availabilityClass(choice)}`}>{availabilityLabel(choice)}</p>
                   {choice.note ? <p className="portal-switch-note">{choice.note}</p> : null}
                   {choice.action ? (
                     <PortalLink

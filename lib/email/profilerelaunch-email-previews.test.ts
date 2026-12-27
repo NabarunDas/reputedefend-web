@@ -311,11 +311,12 @@ describe("ProfileRelaunch customer email previews", () => {
 
     for (const sample of samples) {
       expect(sample.html.length, sample.slug).toBeGreaterThan(400)
-      if (sample.slug !== "email-confirmation") {
-        assertProfileRelaunchBrand(sample.html, sample.text)
-      } else {
-        expect(sample.html).toContain('bgcolor="#10261F"')
-        expect(sample.html).toContain("ProfileRelaunch")
+      assertProfileRelaunchBrand(sample.html, sample.text)
+      if (sample.slug === "email-confirmation") {
+        expect(sample.html).toContain("Confirm my email address")
+        expect(sample.text).toContain("Google password")
+        expect(sample.html).toContain("#t=")
+        expect(sample.html).not.toContain("?t=")
       }
       if (sample.slug.startsWith("quotation-managed")) {
         expect(sample.text).toContain("Pay today: £0.00")

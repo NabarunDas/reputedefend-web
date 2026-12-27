@@ -156,7 +156,7 @@ describe("customer case presentation", () => {
       attention: [],
       recent: [closed, active],
       publishedPackRefs: new Set(["PR-26-ABCDEF"]),
-    })).toMatchObject({ title: "We're working on your case", href: "/portal/cases/PR-26-NEWCASE" })
+    })).toMatchObject({ title: "We're reviewing your request", href: "/portal/cases/PR-26-NEWCASE" })
     expect(presentDashboardHero({
       attention: [{ ...active, attentionItems: [{ code: "EVIDENCE_REQUIRED", dueAt: "2026-10-20T12:00:00.000Z" }] }],
       recent: [closed],

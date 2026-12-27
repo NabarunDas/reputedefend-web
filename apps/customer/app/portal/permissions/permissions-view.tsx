@@ -3,7 +3,7 @@ import { formatPortalDate, presentCase, type PresentedCase } from "@/lib/portal/
 import type { CustomerCasePage, CustomerCaseRow, WorkStage } from "@/lib/portal/cases/parse"
 import type { ServiceAgreement } from "@/lib/portal/service/parse"
 
-export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unavailable" | "unknown"
+export type SetupStatus = "accepted" | "required" | "waiting" | "not_applicable" | "declined" | "revoked" | "unavailable" | "unknown" | "not_issued"
 
 export type PermissionRecords = {
   loaded: boolean
@@ -44,12 +44,12 @@ function fromRecord(
   }
   if (attention) return "required"
   if (!loaded) return "unknown"
-  return "unknown"
+  return "not_issued"
 }
 
 function googleStatus(row: CustomerCaseRow): SetupStatus {
   if (row.serviceTrack !== "MANAGED") return "not_applicable"
-  return "unknown"
+  return "not_issued"
 }
 
 function statusLabel(status: SetupStatus, pending: string, done: string): string {
@@ -59,6 +59,7 @@ function statusLabel(status: SetupStatus, pending: string, done: string): string
   if (status === "revoked") return "Revoked"
   if (status === "not_applicable") return "Not applicable"
   if (status === "unavailable") return "Not available"
+  if (status === "not_issued") return "Not issued yet"
   if (status === "unknown") return "Status not yet confirmed"
   return "Waiting for ProfileRelaunch"
 }
@@ -95,7 +96,7 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
   const outstanding = step?.label
     ?? (agreement === "unknown" || permission === "unknown" || google === "unknown"
       ? "Status not yet confirmed"
-      : "No customer action required")
+      : "No action required")
   const owner = step ? "You" : (managed ? "ProfileRelaunch" : "No action needed")
   const href = step?.href ?? `/portal/cases/${item.reference}/service`
   return {
@@ -193,7 +194,7 @@ export function PermissionsView({
                     <dd>{card.startedLabel}</dd>
                   </div>
                 </dl>
-                {card.google === "unknown" && card.owner !== "You" ? (
+                {(card.google === "unknown" || card.google === "not_issued") && card.owner !== "You" ? (
                   <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access.</p>
                 ) : null}
                 {card.historicalActivation ? (

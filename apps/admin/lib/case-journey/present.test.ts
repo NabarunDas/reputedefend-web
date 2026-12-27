@@ -232,6 +232,10 @@ describe("journey status from authoritative records", () => {
     expect(verification.known.join(" ")).toMatch(/Verified customer email is recorded/)
     expect(verification.known.join(" ")).toMatch(/not authority/)
     expect(verification.known.join(" ")).toMatch(/Business authority is not recorded/)
+    expect(verification.known.join(" ")).toMatch(/awaiting authority check/)
+    expect(verification.known.join(" ")).not.toMatch(/\bpending\b/)
+    expect(step(journey, "CASE_RECEIVED").known.join(" ")).toMatch(/status Open/)
+    expect(step(journey, "CASE_RECEIVED").known.join(" ")).not.toMatch(/UNDER_REVIEW/)
     expect(verification.known.join(" ")).toMatch(/purchasing establishment/)
     expect(verification.known.join(" ")).toMatch(/not a verified Google listing/)
     expect(verification.missing.join(" ")).toMatch(/preliminary screening record/)
@@ -1083,6 +1087,16 @@ describe("intake review and business screening records", () => {
   it("does not treat a delivered confirmation as the review", () => {
     const journey = show({ communications: [{ ...delivered(), templateKey: "CASE_RECEIVED_CUSTOMER" }] })
     expect(step(journey, "CASE_RECEIVED").state).not.toBe("COMPLETED")
+  })
+
+  it("replaces review-the-new-case after intake and screening with an evidence request", () => {
+    expect(show().nextAction?.id).toBe("REVIEW_NEW_CASE")
+    expect(show().nextAction?.label).toBe("Review the new case")
+    expect(show({}, [intake("REVIEWED")]).nextAction).toBeNull()
+    const screened = show({}, [intake("REVIEWED"), screening()])
+    expect(screened.nextAction?.id).toBe("REQUEST_EVIDENCE")
+    expect(screened.nextAction?.label).toBe("Raise an evidence request")
+    expect(screened.nextAction?.reasonCodes).toContain("INTAKE_AND_SCREENING_RECORDED")
   })
 
   it("completes screening for a genuine business, including one with no website or a suspended listing", () => {

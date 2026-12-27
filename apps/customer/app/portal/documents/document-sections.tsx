@@ -65,7 +65,12 @@ function CaseIdentity({ item, count }: { item: PortalCaseContext; count?: number
 
 export function ActionNeeded({ needs }: { needs: EvidenceNeed[] }) {
   if (needs.length === 0) {
-    return <p className="documents-status documents-empty">Nothing is waiting for you to upload.</p>
+    return (
+      <div className="documents-empty">
+        <p>Nothing is waiting for you to upload.</p>
+        <p><a href="/portal">Back to your dashboard</a></p>
+      </div>
+    )
   }
   const groups = groupByReference(needs)
   return (
@@ -95,7 +100,12 @@ export function ReadyForYou({ cases }: { cases: ReadyCase[] }) {
   return (
     <section className="documents-ready" aria-labelledby="published-heading">
       <h2 id="published-heading">Ready for you</h2>
-      {cases.length === 0 ? <p className="documents-empty">ProfileRelaunch hasn&apos;t published any documents for you yet.</p> : (
+      {cases.length === 0 ? (
+        <div className="documents-empty">
+          <p>ProfileRelaunch hasn&apos;t published any documents for you yet.</p>
+          <p>When a pack or file is ready, it will appear here.</p>
+        </div>
+      ) : (
         <ul className="document-list">
           {cases.map(item => <ReadyCaseCard key={item.reference} item={item} />)}
         </ul>
@@ -150,7 +160,12 @@ function ReadyCaseCard({ item }: { item: ReadyCase }) {
 
 export function SubmittedEvidence({ submissions, expanded }: { submissions: EvidenceSubmission[]; expanded: boolean }) {
   if (submissions.length === 0) {
-    return <p className="documents-status documents-empty">You haven&apos;t submitted any evidence yet.</p>
+    return (
+      <div className="documents-empty">
+        <p>You haven&apos;t submitted any evidence yet.</p>
+        <p>Requested uploads appear under Action needed.</p>
+      </div>
+    )
   }
   const groups = groupByReference(submissions)
   return (

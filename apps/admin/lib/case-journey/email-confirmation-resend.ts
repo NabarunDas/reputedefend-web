@@ -7,6 +7,7 @@ import {
   newEmailConfirmationChallengeId,
   planChallengeDelivery,
 } from "../../../../lib/cases/email-confirmation"
+import { profilerelaunchFromDisplay } from "../../../../lib/email/profilerelaunch-brand"
 import type { OutgoingMailProvider } from "../communications/mail"
 
 export const STAFF_RESEND_NOT_SENT = "Nothing was sent, and the address was not marked verified."
@@ -87,7 +88,7 @@ export async function runStaffEmailResend(input: {
   try {
     const result = await input.provider.send({
       idempotencyKey: `email-confirmation:${challengeId}`,
-      from: input.fromEmail,
+      from: profilerelaunchFromDisplay(input.fromEmail),
       to: email,
       subject: content.subject,
       text: content.text,

@@ -4,9 +4,10 @@
  * Current verified state (2026-12-27): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 195 repository
  * migration versions are applied there through 20261227120000.
- * The repository chain has 196 versions. pendingMigrations() contains
- * 20261227140000_profilerelaunch_experience_v1.sql. Do not apply it
- * without owner approval. Do not apply it to Production.
+ * The repository chain has 197 versions. pendingMigrations() contains
+ * 20261227140000_profilerelaunch_experience_v1.sql and
+ * 20261227160000_intake_preserve_customer_identity_v1.sql. Do not apply them
+ * without owner approval. Do not apply them to Production.
  * Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
  * Hosted ledger count is 196 because of a
@@ -3187,6 +3188,24 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.quote_offer_snapshot_reason_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. CREATE OR REPLACE of create_case_intake_v1 so a later
+    // Get Help enquiry that reuses an existing customer email cannot
+    // overwrite that customer's verified display name. submittedContactName
+    // is stored on the case intake snapshot. Historical rows are not rewritten.
+    version: "20261227160000",
+    filename: "20261227160000_intake_preserve_customer_identity_v1.sql",
+    step: "Intake identity preservation",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "intake identity preservation",
+      probe: "public.create_case_intake_v1",
+    },
+  },
 ]
 
 /**
@@ -3199,10 +3218,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-27): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 196 entries, latest applied version
- * `20261227120000`. Repository chain 196 versions, latest source
- * `20261227140000`. pendingMigrations() contains
- * `20261227140000_profilerelaunch_experience_v1.sql`. Do not apply it
- * without owner approval. Do not apply it to Production. Never replay
+ * `20261227120000`. Repository chain 197 versions, latest source
+ * `20261227160000`. pendingMigrations() contains
+ * `20261227140000_profilerelaunch_experience_v1.sql` and
+ * `20261227160000_intake_preserve_customer_identity_v1.sql`. Do not apply them
+ * without owner approval. Do not apply them to Production. Never replay
  * 20261227120000. 20261226220000 and
  * 20261226230000 are recorded as applied to hosted canonical DEV. Do not
  * replay them. Do not apply them to Production.

@@ -8,6 +8,7 @@ import {
   isSimulatedEvidence,
   managedJourneySimulationGate,
   MEADOW_PRESERVED_CASE,
+  operationalDevIsolatedGate,
   projectRefFromSupabaseUrl,
   recordCaseScopedSimulation,
   resetManagedJourneySimulations,
@@ -82,6 +83,16 @@ describe("DEV QA Managed journey gate", () => {
     expect(simulatedAccessForCase(otherCase)).toBeNull()
     expect(SIMULATED_STATUS).toBe("SIMULATED_NOT_VERIFIED")
     expect(SIMULATED_STATUS).not.toBe("VERIFIED")
+  })
+
+  it("allows labelled DEV isolated operational templates on any canonical DEV Review case except Meadow", () => {
+    expect(operationalDevIsolatedGate(preview).allowed).toBe(true)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ABCDEF" }).allowed).toBe(true)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: MEADOW_PRESERVED_CASE }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "PR-26-ABCDEF" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, vercelEnv: "production" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, projectRef: "rmzozuiamjcclvtgutgd" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ABCDEF" }).reason).toMatch(/not production terms/)
   })
 
   it("labels simulated evidence and refuses credential language", () => {

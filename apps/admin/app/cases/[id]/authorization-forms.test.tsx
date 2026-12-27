@@ -142,6 +142,16 @@ describe("authorization panel", () => {
     expect(screen.getByText(/Owner review draft/)).toBeTruthy()
     expect(screen.queryByText("Select a draft for owner review")).toBeNull()
   })
+  it("offers labelled DEV isolated templates on a Harbour QA case when the server allows them", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-ABCDEF",
+    }} allowDevIsolated />)
+    expect(screen.getAllByText(/DEV isolated/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No approved operative template is selectable/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Meadow Test Clinic/)
+  })
+
   it("does not offer simulated Google access on the preserved Meadow case", () => {
     render(<AuthorizationPanel caseId={data.caseId} data={{
       ...data,

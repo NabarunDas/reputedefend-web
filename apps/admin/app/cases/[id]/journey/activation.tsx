@@ -12,8 +12,8 @@ import { PaymentRequestForm } from "./payment-request-form"
  * Pack preparation and Google submission stay on later steps.
  */
 export function ActivationPanel({
-  caseId, version, panel, email = emptyPaymentRequestEmail, businessName,
-}: { caseId: string; version: number; panel: JourneyActivationPanel; email?: PaymentRequestEmailView; businessName?: string }) {
+  caseId, version, panel, email = emptyPaymentRequestEmail, businessName, allowDevIsolated,
+}: { caseId: string; version: number; panel: JourneyActivationPanel; email?: PaymentRequestEmailView; businessName?: string; allowDevIsolated?: boolean }) {
   const order = panel.order
   const next = panel.nextAction
   return <div className="guided-facts" data-activation={panel.headline}>
@@ -56,7 +56,7 @@ export function ActivationPanel({
       {panel.paymentRequest && offerPaymentRequestSend(email) && <PaymentRequestForm serviceOrderId={panel.paymentRequest.serviceOrderId} version={panel.paymentRequest.version} />}
     </>}
     {panel.track === "MANAGED" && <p>Email status: no upfront payment email is sent for a Managed success fee.</p>}
-    {panel.authorization && <AuthorizationPanel caseId={caseId} data={panel.authorization} scope="activation" businessName={businessName} />}
+    {panel.authorization && <AuthorizationPanel caseId={caseId} data={panel.authorization} scope="activation" businessName={businessName} allowDevIsolated={allowDevIsolated} />}
     <p>Saving a link or recording manager access does not prepare a pack, submit anything to Google, or change the commercial agreement.</p>
   </div>
 }

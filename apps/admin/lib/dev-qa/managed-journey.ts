@@ -76,6 +76,38 @@ export function isPreservedMeadowCase(caseRef: string): boolean {
   return caseRef.trim() === MEADOW_PRESERVED_CASE
 }
 
+export function isReviewPublicRef(caseRef: string): boolean {
+  return PUBLIC_REF.test(caseRef.trim())
+}
+
+/**
+ * Canonical DEV may issue labelled, non-binding DEV isolated operational
+ * templates on any Review public ref except Meadow. Production stays closed.
+ * This is not Google simulation and is not owner-approved production wording.
+ */
+export function operationalDevIsolatedGate(input: ManagedJourneyEnvironment): ManagedJourneyGate {
+  const caseRef = input.caseRef.trim()
+  if (!isReviewPublicRef(caseRef)) {
+    return { allowed: false, reason: "The case reference is not a Review public reference." }
+  }
+  if (isPreservedMeadowCase(caseRef)) {
+    return { allowed: false, reason: "The Meadow DEV case is preserved and cannot receive DEV isolated operational templates." }
+  }
+  const environment = managedJourneySimulationEnvironmentAllowed(input)
+  if (!environment.allowed) {
+    return {
+      allowed: false,
+      reason: environment.reason
+        .replace("Managed journey simulation is not available in production.", "DEV isolated operational templates are not available in production.")
+        .replace("simulation stays closed.", "DEV isolated operational templates stay closed."),
+    }
+  }
+  return {
+    allowed: true,
+    reason: `${SIMULATED_LABEL} DEV isolated operational templates may be issued on this canonical DEV case. They are not production terms and do not bind a live customer.`,
+  }
+}
+
 /**
  * Hosted Next.js Preview sets NODE_ENV=production. Vercel production is the
  * production detector, matching the established DEV mail and journey gates.

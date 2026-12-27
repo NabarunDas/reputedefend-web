@@ -323,7 +323,7 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227140000_profilerelaunch_experience_v1.sql"])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227140000_profilerelaunch_experience_v1.sql", "20261227160000_intake_preserve_customer_identity_v1.sql"])
   expect(appliedMigrationHead.version).toBe("20261227120000")
   await preparePlatform(db)
   await applyChain(db)

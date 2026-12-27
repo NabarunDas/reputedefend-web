@@ -114,6 +114,7 @@ export function CaseJourneyView({
   paymentEmail = emptyPaymentRequestEmail,
   membership,
   emailRecovery = null,
+  allowDevIsolated = false,
 }: {
   reference: string
   customer: string
@@ -142,6 +143,7 @@ export function CaseJourneyView({
   submission?: { caseDetail: CaseDetail; panel: JourneySubmissionPanel } | null
   outcome?: { caseDetail: CaseDetail; panel: JourneyOutcomePanel } | null
   closure?: { caseDetail: CaseDetail; panel: JourneyClosurePanel } | null
+  allowDevIsolated?: boolean
 }) {
   const selected = journey.steps.find(step => step.id === selectedId) ?? journey.steps[0]
   const status = caseStatusLabel(journey.caseStatus)
@@ -180,7 +182,7 @@ export function CaseJourneyView({
 
     <div className="guided-workflow-layout">
       <div id="journey-workspace">
-        <StepWorkspace step={selected} journey={journey} brief={brief} caseId={caseId} customerId={customerId} businessId={businessId} locationId={locationId} customer={customer} business={business} version={version} reference={reference} documents={documents} replyMailbox={replyMailbox} evidenceReview={evidenceReview} assessment={assessment} quote={quote} quoteReadiness={quoteReadiness} quoteEmail={quoteEmail} paymentEmail={paymentEmail} membership={membership} emailRecovery={emailRecovery} activation={activation} preparation={preparation} submission={submission} outcome={outcome} closure={closure} />
+        <StepWorkspace step={selected} journey={journey} brief={brief} caseId={caseId} customerId={customerId} businessId={businessId} locationId={locationId} customer={customer} business={business} version={version} reference={reference} documents={documents} replyMailbox={replyMailbox} evidenceReview={evidenceReview} assessment={assessment} quote={quote} quoteReadiness={quoteReadiness} quoteEmail={quoteEmail} paymentEmail={paymentEmail} membership={membership} emailRecovery={emailRecovery} activation={activation} preparation={preparation} submission={submission} outcome={outcome} closure={closure} allowDevIsolated={allowDevIsolated} />
       </div>
       <nav className="guided-nav" aria-label="Eleven-step case workflow">
         <ol className="guided-steps">
@@ -235,6 +237,7 @@ function StepWorkspace({
   submission,
   outcome,
   closure,
+  allowDevIsolated = false,
 }: {
   step: JourneyStepView
   journey: CaseJourneyPresentation
@@ -262,6 +265,7 @@ function StepWorkspace({
   submission: { caseDetail: CaseDetail; panel: JourneySubmissionPanel } | null
   outcome: { caseDetail: CaseDetail; panel: JourneyOutcomePanel } | null
   closure: { caseDetail: CaseDetail; panel: JourneyClosurePanel } | null
+  allowDevIsolated?: boolean
 }) {
   const intakeReviewed = journey.steps.find(item => item.id === "CASE_RECEIVED")?.state === "COMPLETED"
   const recordsAgree = brief.emailControl !== "records_disagree" && brief.authority !== "records_disagree" && brief.conflicts.length === 0
@@ -321,7 +325,7 @@ function StepWorkspace({
       membership={membership}
       emailRecovery={emailRecovery}
     />}
-    {showActivation && activation && <ActivationPanel caseId={caseId} version={version} panel={activation} email={paymentEmail} businessName={business} />}
+    {showActivation && activation && <ActivationPanel caseId={caseId} version={version} panel={activation} email={paymentEmail} businessName={business} allowDevIsolated={allowDevIsolated} />}
     {showPreparation && preparation && <PreparationPanel caseId={caseId} panel={preparation} />}
     {showSubmission && submission && <SubmissionPanel caseDetail={submission.caseDetail} panel={submission.panel} />}
     {showOutcome && outcome && <OutcomePanel caseDetail={outcome.caseDetail} panel={outcome.panel} />}

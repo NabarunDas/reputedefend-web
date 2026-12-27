@@ -44,6 +44,7 @@ import type { PreparedPackCase } from "@/lib/packs/model"
 import { getPreparedPackCase } from "@/lib/packs/queries"
 import { getMembership, recordDetail } from "@/lib/records/queries"
 import { requireStaff } from "@/lib/require-staff"
+import { currentManagedJourneyEnvironment, operationalDevIsolatedGate } from "@/lib/dev-qa/managed-journey"
 import { CaseJourneyView } from "./view"
 
 export const metadata = { title: "Case workflow" }
@@ -232,6 +233,7 @@ export default async function CaseJourneyPage({
     locationId={detail.locationId}
     membership={membership}
     emailRecovery={quoteEmailRecovery}
+    allowDevIsolated={operationalDevIsolatedGate(currentManagedJourneyEnvironment(detail.reference)).allowed}
     />
   </section>
 }

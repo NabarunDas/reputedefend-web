@@ -65,9 +65,9 @@ describe("DEV payment event worker gate", () => {
     expect(parseDevPaymentCadenceSeconds({ JOB_WORKER_CADENCE_SECONDS: "86400" })).toBe(300)
   })
 
-  it("marks the heartbeat late after three missed cadence intervals, without starting a payment", () => {
-    expect(parseDevPaymentLateAfterSeconds(300)).toBe(900)
-    expect(parseDevPaymentLateAfterSeconds(120)).toBe(360)
+  it("marks the heartbeat late after one extra cadence window, without starting a payment", () => {
+    expect(parseDevPaymentLateAfterSeconds(300)).toBe(600)
+    expect(parseDevPaymentLateAfterSeconds(120)).toBe(420)
   })
 
   it("refuses a Guard checkout and a fenced Guard call before any payment RPC", async () => {

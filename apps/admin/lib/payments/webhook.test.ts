@@ -104,6 +104,28 @@ describe("stripe webhook", () => {
     expect(names).not.toContain("job_promote_outbox_v1")
   })
 
+  it("does not wake the DEV payment worker for a non-settlement event", async () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-dev-01")
+    vi.stubEnv("DEV_PAYMENT_EVENT_WORKER_ENABLED", "true")
+    vi.stubEnv("DEV_PAYMENT_EVENT_WORKER_SECRET", "d".repeat(32))
+    vi.stubEnv("PAYMENTS_PROVIDER_MODE", "stripe_test")
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_placeholdernotarealkey")
+    vi.stubEnv("STRIPE_WEBHOOK_SECRET", "whsec_test_secret_value")
+    mocks.construct.mockReturnValue({
+      id: "evt_customer", type: "customer.updated", livemode: false, data: { object: { id: "cus_1" } },
+    })
+    mocks.rpc.mockResolvedValue({ status: "success", duplicate: false })
+    const response = await handleStripeWebhook(req("{\"id\":\"evt_customer\"}"), process.env)
+    expect(response.status).toBe(200)
+    const names = mocks.rpc.mock.calls.map(call => call[0])
+    expect(names).toEqual(["payment_receive_stripe_event_v1"])
+    expect(names).not.toContain("job_heartbeat_v1")
+    expect(names).not.toContain("dev_payment_event_candidates_v1")
+  })
+
   it("still accepts the webhook when the payment worker fails after the event is stored", async () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")

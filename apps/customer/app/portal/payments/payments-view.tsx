@@ -137,6 +137,42 @@ function successFeePresentation(order: PaymentOrder): {
 }
 
 /**
+ * Payment-details copy follows the issued invoice and obligation, not a
+ * fixed £0 due line. An outstanding payable invoice never shares the page
+ * with “Pay today £0.00”.
+ */
+function managedSuccessFeeDetails(
+  order: PaymentOrder,
+  successFee: NonNullable<ReturnType<typeof successFeePresentation>>,
+): string {
+  const verified = verifiedSuccessPhrase(null, order.serviceName)
+  const google = "No automatic card charge. Google makes the final platform decision."
+  const outstandingClause = successFee.feeIsOutstanding
+    ? " This agreed fee is currently an outstanding balance."
+    : " This agreed fee is not an outstanding balance."
+  const due = order.obligations.find(item => item.kind === "success_fee" && recordedOutstanding(item))
+  if (due) {
+    return `Amount due today ${moneyLabel(due.amountMinor, due.currency)}. The Managed success fee was invoiced after ${verified}. ${google}${outstandingClause}`
+  }
+  if (successFee.showUnearnedBlock) {
+    return `Pay today £0.00. The Managed success fee is invoiced only after ${verified}. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Payment collected") {
+    return `The Managed success fee was invoiced after ${verified} and has been paid. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Invoice voided") {
+    return `This invoice is void. No charge is due. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Payment pending") {
+    return `Payment on the issued invoice is still processing. The Managed success fee was invoiced after ${verified}. ${google}${outstandingClause}`
+  }
+  if (successFee.status === "Payment unsuccessful") {
+    return `Payment on the issued invoice was unsuccessful. The Managed success fee remains payable after ${verified}. ${google}${outstandingClause}`
+  }
+  return `The Managed success fee is invoiced only after ${verified}. ${google}${outstandingClause}`
+}
+
+/**
  * The large figure is one stored amount. A receipt does not make the order paid,
  * and receipts are never subtracted from the order total.
  * A Managed success fee is not an amount due until an issued invoice exists.
@@ -527,7 +563,7 @@ function OrderSection({
         {order.paymentModel === "SUCCESS_FEE" && successFee ? (
           <div className="payments-authority">
             <h4>Managed service payment</h4>
-            <p>Pay today £0.00. The Managed success fee is invoiced only after {verifiedSuccessPhrase(null, order.serviceName)}. No automatic card charge. Google makes the final platform decision.{successFee.feeIsOutstanding ? " This agreed fee is currently an outstanding balance." : " This agreed fee is not an outstanding balance."}</p>
+            <p>{managedSuccessFeeDetails(order, successFee)}</p>
           </div>
         ) : null}
       </details>

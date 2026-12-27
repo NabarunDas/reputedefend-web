@@ -3,6 +3,12 @@ name: DEV payment event worker
 on:
   schedule:
     # GitHub runs this only from the default branch, which is main.
+    # This is the idle heartbeat for DEV payment events. Mail uses pg_cron
+    # (dev-mail-dispatch-recovery) and stays healthy on an empty queue; this
+    # worker has no database idle wake. A skipped or delayed GitHub run, a
+    # closed worker gate, a stale develop preview origin, or a protection
+    # intercept leaves the heartbeat LATE. That is a scheduling gap, not a
+    # customer charge. Do not widen late_after, trigger, or replay payments.
     - cron: "*/5 * * * *"
   workflow_dispatch:
 

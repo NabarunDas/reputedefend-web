@@ -50,9 +50,15 @@ export function devPaymentEventWorkerBlock(env: PaymentEnv = process.env): strin
   return null
 }
 
-/** Three missed 5-minute beats before LATE. One skipped Vercel cron is not a charge. */
+/**
+ * Same late window as the DEV mail worker: one extra cadence after the
+ * expected interval. LATE is the correct signal when GitHub's idle schedule
+ * (or a settlement webhook) has not reached the develop Admin preview.
+ * Widening this window hides a missed wake; it does not restore the schedule,
+ * start a payment, or replay one.
+ */
 export function parseDevPaymentLateAfterSeconds(cadence = parseDevPaymentCadenceSeconds()): number {
-  return cadence * 3
+  return cadence + 300
 }
 
 export function parseDevPaymentCadenceSeconds(env: PaymentEnv = process.env): number {

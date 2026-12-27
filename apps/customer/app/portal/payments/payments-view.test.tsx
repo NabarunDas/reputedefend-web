@@ -437,6 +437,7 @@ describe("payment amount headings", () => {
     expect(screen.getByText(/invoiced only after the contractually defined and verified successful restoration/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/arrears/i)
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
+    expect(document.body.textContent).toMatch(/Pay today £0\.00/)
   })
 
   it("derives Managed success-fee wording from invoice, payment and receipt state", async () => {
@@ -448,28 +449,41 @@ describe("payment amount headings", () => {
       orders: [order({ paymentModel: "SUCCESS_FEE", obligations, receipts })],
       actions: [],
     })
+    const zeroDueWithPayableInvoice = /Pay today £0\.00[\s\S]*currently an outstanding balance|currently an outstanding balance[\s\S]*Pay today £0\.00/
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
     expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
     expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
+    expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due today")
+    expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£99.00")
     expect(document.body.textContent).toMatch(/currently an outstanding balance/)
+    expect(document.body.textContent).toMatch(/Amount due today £99\.00/)
+    expect(document.body.textContent).not.toMatch(/Pay today £0\.00/)
+    expect(document.body.textContent).not.toMatch(zeroDueWithPayableInvoice)
     expect(screen.queryByText("No payment has been collected")).toBeNull()
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "COLLECTING", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
     expect(screen.getByText("Status: Payment pending")).toBeTruthy()
+    expect(document.body.textContent).toMatch(/currently an outstanding balance/)
+    expect(document.body.textContent).not.toMatch(/Pay today £0\.00/)
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "FAILED", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
     expect(screen.getByText("Status: Payment unsuccessful")).toBeTruthy()
+    expect(document.body.textContent).toMatch(/currently an outstanding balance/)
+    expect(document.body.textContent).not.toMatch(/Pay today £0\.00/)
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "PAID", invoice: { status: "PAID", hostedAvailable: false } })], [receipt(9900, "ab")])]} />)
     expect(screen.getByText("Status: Payment collected")).toBeTruthy()
     expect(screen.getByText("This payment has been collected.")).toBeTruthy()
     expect(screen.queryByText("No payment has been collected")).toBeNull()
     expect(screen.queryByText("No charge is due yet.")).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Pay today £0\.00/)
+    expect(document.body.textContent).toMatch(/not an outstanding balance/)
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "VOID", invoice: { status: "VOID", hostedAvailable: false } })])]} />)
     expect(screen.getByText("Status: Invoice voided")).toBeTruthy()
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
+    expect(document.body.textContent).not.toMatch(/Pay today £0\.00/)
     cleanup()
     render(<PaymentsView focused cases={[managed(
       [obligation({ kind: "success_fee", state: "DUE", invoice: { status: "ISSUED", hostedAvailable: true } })],
@@ -478,6 +492,8 @@ describe("payment amount headings", () => {
     expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
     expect(screen.queryByText("Status: Payment collected")).toBeNull()
     expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
+    expect(document.body.textContent).toMatch(/currently an outstanding balance/)
+    expect(document.body.textContent).not.toMatch(/Pay today £0\.00/)
   })
 
   it("lists every receipt and does not replace them with one inferred balance", async () => {

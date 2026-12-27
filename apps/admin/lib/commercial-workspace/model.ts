@@ -35,6 +35,7 @@ import {
 import type { MoneyOrder } from "../payments/model"
 import { isQualifyingSuccessFeeOutcome } from "../payments/success-fee"
 import { isUuid } from "../records/model"
+import { actionPanelTarget } from "../../app/cases/presentation"
 
 export type JourneyTone = "complete" | "current" | "attention" | "not_started" | "not_applicable" | "unknown"
 
@@ -262,23 +263,28 @@ function expectedModel(serviceCode: string | null | undefined): string | null {
   return null
 }
 
-function presentCaseAction(action: CaseNextAction | null): CommercialCaseAction {
+function presentCaseAction(action: CaseNextAction | null, caseId: string): CommercialCaseAction {
   if (!action) return { kind: "none" }
   if (action.destination?.kind === "CASE_COMMERCIAL") {
     return { kind: "here", label: action.label, description: action.description }
   }
-  let href = action.destination && isInternalPath(action.destination.href) ? action.destination.href : null
-  let destinationLabel = href ? action.destination?.label ?? null : null
-  if (action.id === "VERIFY_MANAGER_ACCESS" && href && !href.includes("#")) {
-    href = `${href}#google-access`
-    destinationLabel = "Open Google access verification"
+  if (action.id === "VERIFY_MANAGER_ACCESS") {
+    const target = actionPanelTarget(action, caseId)
+    return {
+      kind: "elsewhere",
+      label: action.label,
+      description: action.description,
+      href: target?.href ?? null,
+      destinationLabel: target?.label ?? null,
+    }
   }
+  const href = action.destination && isInternalPath(action.destination.href) ? action.destination.href : null
   return {
     kind: "elsewhere",
     label: action.label,
     description: action.description,
     href,
-    destinationLabel,
+    destinationLabel: href ? action.destination?.label ?? null : null,
   }
 }
 
@@ -487,7 +493,7 @@ export function buildCommercialWorkspaceModel(input: {
   return {
     notices,
     failClosed: notices.some(notice => notice.startsWith("Commercial records disagree")),
-    caseAction: presentCaseAction(input.primaryAction),
+    caseAction: presentCaseAction(input.primaryAction, input.facts.caseId),
     journey,
     summary,
     quoteHeadline: quoteHeadlines[kind],

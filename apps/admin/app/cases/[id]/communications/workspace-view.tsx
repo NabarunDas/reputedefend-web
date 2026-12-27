@@ -101,7 +101,7 @@ export function CommunicationsWorkspace({ caseDetail, model }: { caseDetail: Cas
       </>}
       {model.commands.queueEvidenceRequest && <>
         <h3>Queue the reviewed message</h3>
-        <QueueCommunicationForm communicationId={current.id} version={current.version} />
+        <QueueCommunicationForm communicationId={current.id} version={current.version} caseId={caseDetail.id} />
       </>}
     </section>}
 
@@ -183,16 +183,17 @@ export function CommunicationsWorkspace({ caseDetail, model }: { caseDetail: Cas
       {model.selected.kind === "foreign" && <p className="notice-danger" role="status">That conversation belongs to another case. Its contents are not shown.</p>}
       {model.selected.kind === "unavailable" && <p className="notice-danger" role="status">That conversation could not be loaded. It is not treated as empty.</p>}
       {model.selected.kind === "disagree" && <p className="notice-danger" role="status">That conversation is not in this case’s conversation list. Its contents are not shown.</p>}
-      {model.selected.kind === "open" && <ConversationThread model={model} detail={model.selected.detail} />}
+      {model.selected.kind === "open" && <ConversationThread model={model} detail={model.selected.detail} caseId={caseDetail.id} />}
     </section>
   </>
 }
 
 function ConversationThread({
-  model, detail,
+  model, detail, caseId,
 }: {
   model: CommunicationsWorkspaceModel
   detail: Extract<CommunicationsWorkspaceModel["selected"], { kind: "open" }>["detail"]
+  caseId: string
 }) {
   const conversation = detail.conversation
   return <article>
@@ -212,7 +213,7 @@ function ConversationThread({
       {!model.caseClosed && entry.lifecycle === "DRAFT" && entry.version && <ReviewCommunicationForm communicationId={entry.id} version={entry.version} />}
       {!model.caseClosed && entry.lifecycle === "REVIEWED" && !model.liveMailEnabled && <p className="muted">Queueing is closed until live customer mail is enabled. This reply has not been sent.</p>}
       {!model.caseClosed && entry.lifecycle === "REVIEWED" && model.liveMailEnabled && !conversation.recipientSuppressed && entry.version && (
-        <QueueCommunicationForm communicationId={entry.id} version={entry.version} />
+        <QueueCommunicationForm communicationId={entry.id} version={entry.version} caseId={caseId} />
       )}
       {model.caseClosed && (entry.lifecycle === "DRAFT" || entry.lifecycle === "REVIEWED") && (
         <p className="muted">This case is closed or cancelled. This reply is not reviewed or queued from here.</p>

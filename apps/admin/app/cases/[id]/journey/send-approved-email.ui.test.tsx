@@ -47,7 +47,7 @@ describe("Step 3 send approved evidence email", () => {
     ])
     const queued = JSON.parse(String(fetchMock.mock.calls[0][1].body))
     const sent = JSON.parse(String(fetchMock.mock.calls[1][1].body))
-    expect(queued).toEqual({ operation: "queue", communicationId, version: 4 })
+    expect(queued).toEqual({ operation: "queue", communicationId, version: 4, caseId })
     expect(sent).toEqual({ communicationId, confirmed: true })
     const queueKey = fetchMock.mock.calls[0][1].headers["idempotency-key"]
     const sendKey = fetchMock.mock.calls[1][1].headers["idempotency-key"]

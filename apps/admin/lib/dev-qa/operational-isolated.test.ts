@@ -1,51 +1,77 @@
 import { readFileSync } from "node:fs"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CANONICAL_DEV } from "../recovery/canonical-dev"
 import {
-  DEV_QA_CONTROLLED_RECIPIENT_EMAIL,
   DEV_QA_OPERATIONAL_IDENTITIES,
   isApprovedControlledQaRecipient,
+  loadIsolatedDispatchDecision,
   loadOperationalIsolatedDecision,
+  operationalIsolatedAllowed,
   operationalIsolatedEligibility,
 } from "./operational-isolated"
-import { MEADOW_PRESERVED_CASE } from "./managed-journey"
+import { MEADOW_PRESERVED_CASE, operationalDevIsolatedGate } from "./managed-journey"
 
-const identity = {
-  customerId: "22222222-2222-4222-8222-222222222222",
-  businessId: "33333333-3333-4333-8333-333333333333",
-  locationId: "44444444-4444-4444-8444-444444444444",
-}
+const TEST_OPERATIONAL_RECIPIENT = "qa-operational-fixture@example.test"
+const qatestIds = DEV_QA_OPERATIONAL_IDENTITIES["RV-26-QATEST"]
+const zepmnbIds = DEV_QA_OPERATIONAL_IDENTITIES["RV-26-ZEPMNB"]
+const otherUuid = "55555555-5555-4555-8555-555555555555"
 
 const qatest = {
+  caseId: qatestIds.caseId,
   caseRef: "RV-26-QATEST",
   membershipStatus: "verified",
-  recipientEmail: DEV_QA_CONTROLLED_RECIPIENT_EMAIL,
-  businessName: "North Harbour Clinic",
-  locationName: "High Street",
-  track: "MANAGED",
-  ...identity,
+  recipientEmail: TEST_OPERATIONAL_RECIPIENT,
+  businessName: qatestIds.businessName,
+  locationName: qatestIds.locationName,
+  track: "MANAGED" as const,
+  customerId: qatestIds.customerId,
+  businessId: qatestIds.businessId,
+  locationId: qatestIds.locationId,
 }
 
 const zepmnb = {
+  caseId: zepmnbIds.caseId,
   caseRef: "RV-26-ZEPMNB",
   membershipStatus: "verified",
-  recipientEmail: DEV_QA_CONTROLLED_RECIPIENT_EMAIL,
-  businessName: "Harbour QA Two",
-  locationName: "Harbour QA Two",
-  track: "MANAGED",
-  ...identity,
+  recipientEmail: TEST_OPERATIONAL_RECIPIENT,
+  businessName: zepmnbIds.businessName,
+  locationName: null,
+  track: "MANAGED" as const,
+  customerId: zepmnbIds.customerId,
+  businessId: zepmnbIds.businessId,
+  locationId: zepmnbIds.locationId,
 }
+
+beforeEach(() => {
+  vi.stubEnv("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL", TEST_OPERATIONAL_RECIPIENT)
+  vi.stubEnv("SUPABASE_URL", `https://${CANONICAL_DEV.projectRef}.supabase.co`)
+})
 
 afterEach(() => {
   vi.unstubAllEnvs()
 })
 
 describe("operational isolated eligibility", () => {
-  it("allows only the designated fixture identity and exact controlled QA recipient", () => {
-    expect(DEV_QA_OPERATIONAL_IDENTITIES["RV-26-QATEST"].recipientEmail).toBe("harbour@example.com")
-    expect(DEV_QA_OPERATIONAL_IDENTITIES["RV-26-ZEPMNB"].businessName).toBe("Harbour QA Two")
+  it("allows the verified QATEST and ZEPMNB hosted identities, including a null location name", () => {
+    expect(DEV_QA_OPERATIONAL_IDENTITIES["RV-26-QATEST"]).toMatchObject({
+      caseId: "d2d6260d-b248-4052-9a86-1cd4265692b5",
+      customerId: "a55c4d62-505d-4bdf-a8aa-97642f98741f",
+      businessId: "f1e03d2f-6c04-42ef-9cc4-2f190350bd10",
+      locationId: "86e8a387-ae46-4aee-b967-fe94248c5fda",
+      businessName: "North Harbour Clinic",
+      locationName: "High Street",
+    })
+    expect(DEV_QA_OPERATIONAL_IDENTITIES["RV-26-ZEPMNB"]).toMatchObject({
+      caseId: "f00028ee-1c71-4075-9ac3-d2a30153a48b",
+      customerId: "a55c4d62-505d-4bdf-a8aa-97642f98741f",
+      businessId: "b5db9042-3cad-4ced-b64f-299d50477169",
+      locationId: "c2bcee98-67b7-4f32-af44-e1e7bd1e0024",
+      businessName: "Harbour QA Two — DEV Fictional",
+      locationName: null,
+    })
     expect(operationalIsolatedEligibility(qatest).allowed).toBe(true)
     expect(operationalIsolatedEligibility(zepmnb).allowed).toBe(true)
+    expect(operationalIsolatedEligibility({ ...zepmnb, locationName: "" }).allowed).toBe(true)
   })
 
   it("rejects an incorrect recipient on an otherwise permitted QATEST fixture", () => {
@@ -59,7 +85,7 @@ describe("operational isolated eligibility", () => {
     }).reason).toMatch(/approved controlled QA mailbox/)
     expect(isApprovedControlledQaRecipient("alex@example.com")).toBe(false)
     expect(isApprovedControlledQaRecipient("meadow@example.com")).toBe(false)
-    expect(isApprovedControlledQaRecipient(DEV_QA_CONTROLLED_RECIPIENT_EMAIL)).toBe(true)
+    expect(isApprovedControlledQaRecipient(TEST_OPERATIONAL_RECIPIENT)).toBe(true)
   })
 
   it("rejects an incorrect recipient on an otherwise permitted ZEPMNB fixture", () => {
@@ -69,10 +95,35 @@ describe("operational isolated eligibility", () => {
     }).allowed).toBe(false)
   })
 
-  it("rejects a mismatched business or location on a designated fixture", () => {
+  it("rejects syntactically valid UUIDs that are not the designated hosted IDs", () => {
     expect(operationalIsolatedEligibility({
       ...qatest,
-      businessName: "Harbour QA Two",
+      caseId: otherUuid,
+    }).allowed).toBe(false)
+    expect(operationalIsolatedEligibility({
+      ...qatest,
+      customerId: otherUuid,
+    }).reason).toMatch(/not the designated fictional QA identity/)
+    expect(operationalIsolatedEligibility({
+      ...qatest,
+      businessId: otherUuid,
+    }).allowed).toBe(false)
+    expect(operationalIsolatedEligibility({
+      ...qatest,
+      locationId: otherUuid,
+    }).allowed).toBe(false)
+    expect(operationalIsolatedEligibility({
+      ...zepmnb,
+      caseId: qatestIds.caseId,
+      businessId: qatestIds.businessId,
+      locationId: qatestIds.locationId,
+    }).allowed).toBe(false)
+  })
+
+  it("rejects a mismatched business or a non-null location on ZEPMNB", () => {
+    expect(operationalIsolatedEligibility({
+      ...qatest,
+      businessName: "Harbour QA Two — DEV Fictional",
     }).allowed).toBe(false)
     expect(operationalIsolatedEligibility({
       ...qatest,
@@ -80,9 +131,33 @@ describe("operational isolated eligibility", () => {
     }).allowed).toBe(false)
     expect(operationalIsolatedEligibility({
       ...zepmnb,
-      businessName: "North Harbour Clinic",
-      locationName: "High Street",
+      businessName: "Harbour QA Two",
     }).allowed).toBe(false)
+    expect(operationalIsolatedEligibility({
+      ...zepmnb,
+      locationName: "Harbour QA Two",
+    }).allowed).toBe(false)
+  })
+
+  it("fails closed when DEV_QA_OPERATIONAL_RECIPIENT_EMAIL is missing", () => {
+    vi.stubEnv("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL", "")
+    expect(operationalIsolatedEligibility(qatest).allowed).toBe(false)
+    expect(operationalIsolatedEligibility(qatest).reason).toMatch(/DEV_QA_OPERATIONAL_RECIPIENT_EMAIL/)
+    expect(isApprovedControlledQaRecipient(TEST_OPERATIONAL_RECIPIENT)).toBe(false)
+    expect(operationalIsolatedEligibility(zepmnb).allowed).toBe(false)
+  })
+
+  it("refuses isolated templates in production even on the designated fixture", () => {
+    expect(operationalDevIsolatedGate({
+      projectRef: CANONICAL_DEV.projectRef,
+      vercelEnv: "production",
+      nodeEnv: "test",
+      supabaseUrl: `https://${CANONICAL_DEV.projectRef}.supabase.co`,
+      caseRef: "RV-26-QATEST",
+    }).allowed).toBe(false)
+    vi.stubEnv("VERCEL_ENV", "production")
+    expect(operationalIsolatedAllowed(qatest).allowed).toBe(false)
+    expect(operationalIsolatedAllowed(qatest).reason).toMatch(/not available in production/)
   })
 
   it("rejects Meadow, unverified membership, and missing identity", () => {
@@ -105,8 +180,6 @@ describe("operational isolated eligibility", () => {
   })
 
   it("loads the unmasked recipient server-side and never treats a masked address as authority", async () => {
-    vi.stubEnv("SUPABASE_URL", `https://${CANONICAL_DEV.projectRef}.supabase.co`)
-    vi.stubEnv("VERCEL_ENV", "preview")
     const calls = vi.fn(async (name: string) => {
       if (name === "admin_case_communications_v1") {
         return { status: "success", verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false }
@@ -119,56 +192,182 @@ describe("operational isolated eligibility", () => {
     const denied = await loadOperationalIsolatedDecision({
       rpc,
       tokenHash: "hash-test",
-      caseId: "55555555-5555-4555-8555-555555555555",
+      caseId: qatestIds.caseId,
       authorization: {
+        caseId: qatestIds.caseId,
         reference: "RV-26-QATEST",
         membershipStatus: "verified",
-        customerId: identity.customerId,
-        businessId: identity.businessId,
-        locationId: identity.locationId,
+        customerId: qatestIds.customerId,
+        businessId: qatestIds.businessId,
+        locationId: qatestIds.locationId,
         track: "MANAGED",
       },
     })
     expect(denied.allowed).toBe(false)
     expect(denied.reason).toMatch(/approved controlled QA mailbox/)
     expect(calls).toHaveBeenCalledWith("admin_case_communications_v1", expect.objectContaining({
-      p_case: "55555555-5555-4555-8555-555555555555",
+      p_case: qatestIds.caseId,
     }))
   })
 
-  it("allows the designated QATEST identity after loading the approved recipient", async () => {
-    vi.stubEnv("SUPABASE_URL", `https://${CANONICAL_DEV.projectRef}.supabase.co`)
-    vi.stubEnv("VERCEL_ENV", "preview")
+  it("allows QATEST after loading the configured recipient and ZEPMNB with a null location name", async () => {
     const rpc = {
-      rpc: async (name: string) => {
+      rpc: async (name: string, args?: Record<string, unknown>) => {
         if (name === "admin_case_communications_v1") {
-          return { status: "success", verifiedEmail: DEV_QA_CONTROLLED_RECIPIENT_EMAIL, verifiedEmailSuppressed: false }
+          return { status: "success", verifiedEmail: TEST_OPERATIONAL_RECIPIENT, verifiedEmailSuppressed: false }
         }
-        if (name === "admin_case_detail_v1") return { business: "North Harbour Clinic" }
-        if (name === "admin_record_detail_v1") return { record: { name: "High Street" } }
+        if (name === "admin_case_detail_v1") {
+          return args?.p_id === zepmnbIds.caseId
+            ? { business: "Harbour QA Two — DEV Fictional" }
+            : { business: "North Harbour Clinic" }
+        }
+        if (name === "admin_record_detail_v1") {
+          return args?.p_id === zepmnbIds.locationId
+            ? { record: { name: null } }
+            : { record: { name: "High Street" } }
+        }
         throw new Error(`unexpected rpc ${name}`)
       },
     } as { rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> }
     const allowed = await loadOperationalIsolatedDecision({
       rpc,
       tokenHash: "hash-test",
-      caseId: "55555555-5555-4555-8555-555555555555",
+      caseId: qatestIds.caseId,
       authorization: {
+        caseId: qatestIds.caseId,
         reference: "RV-26-QATEST",
         membershipStatus: "verified",
-        customerId: identity.customerId,
-        businessId: identity.businessId,
-        locationId: identity.locationId,
+        customerId: qatestIds.customerId,
+        businessId: qatestIds.businessId,
+        locationId: qatestIds.locationId,
         track: "MANAGED",
       },
     })
     expect(allowed.allowed).toBe(true)
-    expect(JSON.stringify(allowed)).not.toContain(DEV_QA_CONTROLLED_RECIPIENT_EMAIL)
+    expect(JSON.stringify(allowed)).not.toContain(TEST_OPERATIONAL_RECIPIENT)
+    const zepmnbAllowed = await loadOperationalIsolatedDecision({
+      rpc,
+      tokenHash: "hash-test",
+      caseId: zepmnbIds.caseId,
+      authorization: {
+        caseId: zepmnbIds.caseId,
+        reference: "RV-26-ZEPMNB",
+        membershipStatus: "verified",
+        customerId: zepmnbIds.customerId,
+        businessId: zepmnbIds.businessId,
+        locationId: zepmnbIds.locationId,
+        track: "MANAGED",
+      },
+    })
+    expect(zepmnbAllowed.allowed).toBe(true)
   })
 
-  it("keeps the unmasked recipient out of Admin UI and client-safe journey modules", () => {
-    expect(readFileSync(new URL("../../app/cases/[id]/authorization-forms.tsx", import.meta.url), "utf8")).not.toContain(DEV_QA_CONTROLLED_RECIPIENT_EMAIL)
-    expect(readFileSync(new URL("./managed-journey.ts", import.meta.url), "utf8")).not.toContain(DEV_QA_CONTROLLED_RECIPIENT_EMAIL)
-    expect(readFileSync(new URL("./managed-journey.ts", import.meta.url), "utf8")).not.toContain("emailMasked")
+  it("refuses dispatch from the persisted linked action, not from browser email wording", async () => {
+    const communicationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const calls = vi.fn(async (name: string) => {
+      if (name === "admin_communication_list_v1") {
+        return {
+          communications: [{
+            id: communicationId,
+            caseId: qatestIds.caseId,
+            recipient: "alex@example.com",
+            subject: "Your service agreement is ready",
+            bodyText: "Please review the agreement in your portal.",
+          }],
+        }
+      }
+      if (name === "admin_case_flow_facts_v1") {
+        return {
+          cases: [{
+            caseId: qatestIds.caseId,
+            communications: [{ id: communicationId, customerActionId: actionId }],
+          }],
+        }
+      }
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId: qatestIds.caseId,
+          reference: "RV-26-QATEST",
+          customerId: qatestIds.customerId,
+          businessId: qatestIds.businessId,
+          locationId: qatestIds.locationId,
+          track: "MANAGED",
+          membershipStatus: "verified",
+          actions: [{ id: actionId, status: "OPEN", agreementVersionId: versionId }],
+          agreements: [{
+            id: versionId,
+            kind: "SERVICE_AGREEMENT",
+            title: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+            body: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+          }],
+        }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const denied = await loadIsolatedDispatchDecision({
+      rpc: { rpc: calls } as { rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> },
+      tokenHash: "hash-test",
+      communicationId,
+    })
+    expect(denied?.allowed).toBe(false)
+    expect(denied?.reason).toMatch(/approved controlled QA mailbox/)
+    expect(calls).toHaveBeenCalledWith("admin_communication_list_v1", expect.any(Object))
+    expect(calls).toHaveBeenCalledWith("admin_case_flow_facts_v1", expect.any(Object))
+    expect(calls).toHaveBeenCalledWith("admin_case_authorization_v1", expect.any(Object))
+  })
+
+  it("does not treat browser DEV wording as dispatch authority when the linked agreement is not isolated", async () => {
+    const communicationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const skipped = await loadIsolatedDispatchDecision({
+      rpc: {
+        rpc: async (name: string) => {
+          if (name === "admin_communication_list_v1") {
+            return {
+              communications: [{
+                id: communicationId,
+                caseId: qatestIds.caseId,
+                recipient: "alex@example.com",
+              }],
+            }
+          }
+          if (name === "admin_case_flow_facts_v1") {
+            return {
+              cases: [{
+                caseId: qatestIds.caseId,
+                communications: [{ id: communicationId, customerActionId: actionId }],
+              }],
+            }
+          }
+          if (name === "admin_case_authorization_v1") {
+            return {
+              caseId: qatestIds.caseId,
+              reference: "RV-26-QATEST",
+              actions: [{ id: actionId, agreementVersionId: versionId }],
+              agreements: [{ id: versionId, kind: "SERVICE_AGREEMENT", title: "Managed recovery service agreement", body: "Owner-approved wording." }],
+            }
+          }
+          throw new Error(`unexpected rpc ${name}`)
+        },
+      } as { rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> },
+      tokenHash: "hash-test",
+      communicationId,
+    })
+    expect(skipped).toBeNull()
+  })
+
+  it("keeps the unmasked recipient and env mailbox out of Admin UI and client-safe journey modules", () => {
+    const isolated = readFileSync(new URL("./operational-isolated.ts", import.meta.url), "utf8")
+    const forms = readFileSync(new URL("../../app/cases/[id]/authorization-forms.tsx", import.meta.url), "utf8")
+    const journey = readFileSync(new URL("./managed-journey.ts", import.meta.url), "utf8")
+    expect(isolated).not.toMatch(/harbour@example\.com/)
+    expect(isolated).toContain("process.env.DEV_QA_OPERATIONAL_RECIPIENT_EMAIL")
+    expect(forms).not.toContain(TEST_OPERATIONAL_RECIPIENT)
+    expect(forms).not.toMatch(/harbour@example\.com/)
+    expect(journey).not.toContain("emailMasked")
+    expect(journey).not.toContain("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL")
   })
 })

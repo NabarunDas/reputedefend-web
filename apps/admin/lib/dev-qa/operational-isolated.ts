@@ -1,12 +1,15 @@
 /**
  * Server-only eligibility for labelled DEV isolated operational templates.
  *
- * The approved recipient and fixture identity stay off the browser bundle.
- * Admin UI receives a boolean only. Masked-email heuristics are not authority.
+ * The approved recipient is a DEV-only environment variable and must never
+ * appear in the repository or the browser bundle. Admin UI receives a boolean
+ * only. Exact hosted fixture IDs are the identity check; a syntactically valid
+ * UUID is not enough. Masked-email heuristics are not authority.
  */
 import "server-only"
 import { isUuid } from "../records/model"
 import type { CaseAuthorization } from "../authorization/model"
+import { agreementUsesIsolatedOperationalWording } from "../authorization/operational-templates"
 import {
   currentManagedJourneyEnvironment,
   DEV_QA_OPERATIONAL_FIXTURES,
@@ -16,15 +19,15 @@ import {
   type ManagedJourneyGate,
 } from "./managed-journey"
 
-/** Exact approved controlled QA recipient for isolated operational notices. */
-export const DEV_QA_CONTROLLED_RECIPIENT_EMAIL = "harbour@example.com"
-
 export type OperationalFixtureIdentity = {
   reference: (typeof DEV_QA_OPERATIONAL_FIXTURES)[number]
+  caseId: string
+  customerId: string
+  businessId: string
+  locationId: string
   businessName: string
-  locationName: string
+  locationName: string | null
   track: "MANAGED"
-  recipientEmail: typeof DEV_QA_CONTROLLED_RECIPIENT_EMAIL
 }
 
 export const DEV_QA_OPERATIONAL_IDENTITIES: Record<
@@ -33,21 +36,28 @@ export const DEV_QA_OPERATIONAL_IDENTITIES: Record<
 > = {
   "RV-26-QATEST": {
     reference: "RV-26-QATEST",
+    caseId: "d2d6260d-b248-4052-9a86-1cd4265692b5",
+    customerId: "a55c4d62-505d-4bdf-a8aa-97642f98741f",
+    businessId: "f1e03d2f-6c04-42ef-9cc4-2f190350bd10",
+    locationId: "86e8a387-ae46-4aee-b967-fe94248c5fda",
     businessName: "North Harbour Clinic",
     locationName: "High Street",
     track: "MANAGED",
-    recipientEmail: DEV_QA_CONTROLLED_RECIPIENT_EMAIL,
   },
   "RV-26-ZEPMNB": {
     reference: "RV-26-ZEPMNB",
-    businessName: "Harbour QA Two",
-    locationName: "Harbour QA Two",
+    caseId: "f00028ee-1c71-4075-9ac3-d2a30153a48b",
+    customerId: "a55c4d62-505d-4bdf-a8aa-97642f98741f",
+    businessId: "b5db9042-3cad-4ced-b64f-299d50477169",
+    locationId: "c2bcee98-67b7-4f32-af44-e1e7bd1e0024",
+    businessName: "Harbour QA Two — DEV Fictional",
+    locationName: null,
     track: "MANAGED",
-    recipientEmail: DEV_QA_CONTROLLED_RECIPIENT_EMAIL,
   },
 }
 
 export type OperationalIsolatedIdentityInput = {
+  caseId: string | null | undefined
   caseRef: string
   membershipStatus: string
   recipientEmail: string | null | undefined
@@ -62,12 +72,29 @@ export type OperationalIsolatedIdentityInput = {
 
 type Rpc = { rpc<T>(name: string, args: Record<string, unknown>): Promise<T> }
 
+type ListedCommunication = {
+  id?: string
+  caseId?: string | null
+  recipient?: string | null
+}
+
 function normalizeName(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase()
 }
 
 function normalizeEmail(value: string): string {
   return value.trim().toLowerCase()
+}
+
+function sameId(actual: string | null | undefined, expected: string): boolean {
+  return typeof actual === "string" && actual.trim().toLowerCase() === expected.toLowerCase()
+}
+
+/** DEV-only mailbox. Fail closed when unset, empty, or Meadow. Never a committed address. */
+export function configuredOperationalQaRecipient(): string | null {
+  const value = process.env.DEV_QA_OPERATIONAL_RECIPIENT_EMAIL?.trim() ?? ""
+  if (!value || !value.includes("@") || /meadow/i.test(value)) return null
+  return normalizeEmail(value)
 }
 
 export function designatedOperationalIdentity(caseRef: string): OperationalFixtureIdentity | null {
@@ -79,20 +106,23 @@ export function designatedOperationalIdentity(caseRef: string): OperationalFixtu
 }
 
 export function isApprovedControlledQaRecipient(email: string | null | undefined): boolean {
-  if (!email) return false
+  const configured = configuredOperationalQaRecipient()
+  if (!configured || !email) return false
   const normalized = normalizeEmail(email)
   if (!normalized || /meadow/i.test(normalized)) return false
-  return normalized === normalizeEmail(DEV_QA_CONTROLLED_RECIPIENT_EMAIL)
+  return normalized === configured
 }
 
-function namesMatch(actual: string | null | undefined, expected: string): boolean {
-  if (!actual) return false
-  return normalizeName(actual) === normalizeName(expected)
+function namesMatch(actual: string | null | undefined, expected: string | null): boolean {
+  const normalizedActual = actual == null ? "" : normalizeName(actual)
+  const normalizedExpected = expected == null ? "" : normalizeName(expected)
+  return normalizedActual === normalizedExpected
 }
 
 /**
- * Authoritative identity + exact recipient check. Does not inspect masked
- * addresses. A verified non-Meadow mailbox is not enough.
+ * Authoritative hosted IDs + configured recipient. Does not inspect masked
+ * addresses or browser-supplied email wording. A verified non-Meadow mailbox
+ * is not enough, and a valid UUID that is not the designated ID is not enough.
  */
 export function operationalIsolatedEligibility(input: OperationalIsolatedIdentityInput): ManagedJourneyGate {
   const caseRef = input.caseRef.trim()
@@ -109,8 +139,13 @@ export function operationalIsolatedEligibility(input: OperationalIsolatedIdentit
   if (input.track !== designated.track) {
     return { allowed: false, reason: "DEV isolated operational templates require the designated Managed fixture track." }
   }
-  if (!isUuid(input.customerId) || !isUuid(input.businessId) || !isUuid(input.locationId)) {
-    return { allowed: false, reason: "The designated customer, business or location identity is missing." }
+  if (
+    !sameId(input.caseId, designated.caseId)
+    || !sameId(input.customerId, designated.customerId)
+    || !sameId(input.businessId, designated.businessId)
+    || !sameId(input.locationId, designated.locationId)
+  ) {
+    return { allowed: false, reason: "The loaded case, customer, business or location is not the designated fictional QA identity." }
   }
   if (!namesMatch(input.businessName, designated.businessName)) {
     return { allowed: false, reason: "The loaded business is not the designated fictional QA identity." }
@@ -120,6 +155,9 @@ export function operationalIsolatedEligibility(input: OperationalIsolatedIdentit
   }
   if (input.recipientSuppressed) {
     return { allowed: false, reason: "The verified fixture recipient is suppressed and cannot receive DEV isolated operational templates." }
+  }
+  if (!configuredOperationalQaRecipient()) {
+    return { allowed: false, reason: "DEV isolated operational templates are closed until DEV_QA_OPERATIONAL_RECIPIENT_EMAIL is configured." }
   }
   if (!isApprovedControlledQaRecipient(input.recipientEmail)) {
     return { allowed: false, reason: "The loaded recipient is not the approved controlled QA mailbox." }
@@ -136,6 +174,29 @@ export function operationalIsolatedAllowed(input: OperationalIsolatedIdentityInp
   return operationalIsolatedEligibility(input)
 }
 
+function identitySnapshot(input: {
+  caseId: string
+  authorization: Pick<CaseAuthorization, "caseId" | "reference" | "membershipStatus" | "customerId" | "businessId" | "locationId" | "track">
+  recipientEmail?: string | null
+  recipientSuppressed?: boolean
+  businessName?: string | null
+  locationName?: string | null
+}): OperationalIsolatedIdentityInput {
+  return {
+    caseId: input.authorization.caseId || input.caseId,
+    caseRef: input.authorization.reference,
+    membershipStatus: input.authorization.membershipStatus,
+    recipientEmail: input.recipientEmail ?? null,
+    recipientSuppressed: input.recipientSuppressed,
+    businessName: input.businessName ?? null,
+    locationName: input.locationName ?? null,
+    customerId: input.authorization.customerId,
+    businessId: input.authorization.businessId,
+    locationId: input.authorization.locationId,
+    track: input.authorization.track,
+  }
+}
+
 function earlyIdentityRefusal(authorization: OperationalIsolatedIdentityInput): ManagedJourneyGate | null {
   const environment = operationalDevIsolatedGate(currentManagedJourneyEnvironment(authorization.caseRef))
   if (!environment.allowed) return environment
@@ -143,7 +204,12 @@ function earlyIdentityRefusal(authorization: OperationalIsolatedIdentityInput): 
   if (!designated) return operationalIsolatedEligibility(authorization)
   if (authorization.membershipStatus !== "verified") return operationalIsolatedEligibility(authorization)
   if (authorization.track !== designated.track) return operationalIsolatedEligibility(authorization)
-  if (!isUuid(authorization.customerId) || !isUuid(authorization.businessId) || !isUuid(authorization.locationId)) {
+  if (
+    !sameId(authorization.caseId, designated.caseId)
+    || !sameId(authorization.customerId, designated.customerId)
+    || !sameId(authorization.businessId, designated.businessId)
+    || !sameId(authorization.locationId, designated.locationId)
+  ) {
     return operationalIsolatedEligibility(authorization)
   }
   return null
@@ -157,30 +223,20 @@ export async function loadOperationalIsolatedDecision(input: {
   rpc: Rpc
   tokenHash: string
   caseId: string
-  authorization: Pick<CaseAuthorization, "reference" | "membershipStatus" | "customerId" | "businessId" | "locationId" | "track">
+  authorization: Pick<CaseAuthorization, "caseId" | "reference" | "membershipStatus" | "customerId" | "businessId" | "locationId" | "track">
   businessName?: string | null
   locationName?: string | null
   recipientEmail?: string | null
   recipientSuppressed?: boolean
 }): Promise<ManagedJourneyGate> {
-  const early = earlyIdentityRefusal({
-    caseRef: input.authorization.reference,
-    membershipStatus: input.authorization.membershipStatus,
-    recipientEmail: input.recipientEmail ?? null,
-    recipientSuppressed: input.recipientSuppressed,
-    businessName: input.businessName ?? null,
-    locationName: input.locationName ?? null,
-    customerId: input.authorization.customerId,
-    businessId: input.authorization.businessId,
-    locationId: input.authorization.locationId,
-    track: input.authorization.track,
-  })
+  const early = earlyIdentityRefusal(identitySnapshot(input))
   if (early && !early.allowed) return early
 
   let recipientEmail = input.recipientEmail ?? null
   let recipientSuppressed = input.recipientSuppressed ?? false
   let businessName = input.businessName ?? null
   let locationName = input.locationName ?? null
+  const designated = designatedOperationalIdentity(input.authorization.reference)
 
   const loads: Promise<void>[] = []
   if (recipientEmail == null) {
@@ -211,7 +267,7 @@ export async function loadOperationalIsolatedDecision(input: {
       businessName = detail && !("missing" in detail) ? detail.business ?? null : null
     })())
   }
-  if (locationName == null && isUuid(input.authorization.locationId)) {
+  if (locationName == null && designated && isUuid(input.authorization.locationId)) {
     loads.push((async () => {
       const location = await input.rpc.rpc<{ record?: { name?: string | null }; missing?: true } | null>("admin_record_detail_v1", {
         p_token: input.tokenHash,
@@ -223,16 +279,76 @@ export async function loadOperationalIsolatedDecision(input: {
   }
   if (loads.length > 0) await Promise.all(loads)
 
-  return operationalIsolatedAllowed({
-    caseRef: input.authorization.reference,
-    membershipStatus: input.authorization.membershipStatus,
+  return operationalIsolatedAllowed(identitySnapshot({
+    ...input,
     recipientEmail,
     recipientSuppressed,
     businessName,
     locationName,
-    customerId: input.authorization.customerId,
-    businessId: input.authorization.businessId,
-    locationId: input.authorization.locationId,
-    track: input.authorization.track,
+  }))
+}
+
+function linkedCustomerActionId(payload: unknown, caseId: string, communicationId: string): string | null {
+  if (!payload || typeof payload !== "object") return null
+  const cases = (payload as { cases?: unknown }).cases
+  if (!Array.isArray(cases)) return null
+  const row = cases.find(entry => (
+    !!entry && typeof entry === "object" && (entry as { caseId?: unknown }).caseId === caseId
+  )) as { communications?: unknown } | undefined
+  if (!row || !Array.isArray(row.communications)) return null
+  const message = row.communications.find(entry => (
+    !!entry && typeof entry === "object" && (entry as { id?: unknown }).id === communicationId
+  )) as { customerActionId?: unknown } | undefined
+  return typeof message?.customerActionId === "string" && isUuid(message.customerActionId)
+    ? message.customerActionId
+    : null
+}
+
+/**
+ * Queue-time safeguard. Uses the persisted communication's linked customer
+ * action and agreement version. Browser-supplied subject/body wording is not
+ * authority; the branded authorization request may not contain DEV labels.
+ *
+ * Returns null when this communication is not an isolated operational dispatch.
+ */
+export async function loadIsolatedDispatchDecision(input: {
+  rpc: Rpc
+  tokenHash: string
+  communicationId: string
+  caseId?: string | null
+}): Promise<ManagedJourneyGate | null> {
+  if (!isUuid(input.communicationId)) return null
+  const listed = await input.rpc.rpc<{ communications?: ListedCommunication[] } | null>("admin_communication_list_v1", {
+    p_token: input.tokenHash,
+    p_case: input.caseId && isUuid(input.caseId) ? input.caseId : null,
+  })
+  const persisted = listed?.communications?.find(row => row.id === input.communicationId)
+  if (!persisted?.caseId || !isUuid(persisted.caseId)) return null
+
+  const facts = await input.rpc.rpc<unknown>("admin_case_flow_facts_v1", {
+    p_token: input.tokenHash,
+    p_case_ids: [persisted.caseId],
+  })
+  const actionId = linkedCustomerActionId(facts, persisted.caseId, input.communicationId)
+  if (!actionId) return null
+
+  const loaded = await input.rpc.rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
+    p_token: input.tokenHash,
+    p_case: persisted.caseId,
+  })
+  if (!loaded || "missing" in loaded) return null
+  const action = loaded.actions.find(item => item.id === actionId)
+  const version = action?.agreementVersionId
+    ? loaded.agreements.find(item => item.id === action.agreementVersionId)
+    : null
+  if (!agreementUsesIsolatedOperationalWording(version)) return null
+  if (!isApprovedControlledQaRecipient(persisted.recipient)) {
+    return { allowed: false, reason: "The loaded recipient is not the approved controlled QA mailbox." }
+  }
+  return loadOperationalIsolatedDecision({
+    rpc: input.rpc,
+    tokenHash: input.tokenHash,
+    caseId: persisted.caseId,
+    authorization: loaded,
   })
 }

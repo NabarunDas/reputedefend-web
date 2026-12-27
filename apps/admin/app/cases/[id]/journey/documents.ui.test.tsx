@@ -327,7 +327,7 @@ describe("the step 3 document request", () => {
     await screen.findByText(/The approved email has been processed/)
     expect(fetchMock).toHaveBeenCalledTimes(2)
     expect(JSON.parse(String(fetchMock.mock.calls[0][1].body))).toEqual({
-      operation: "queue", communicationId: MESSAGE_ID, version: 2,
+      operation: "queue", communicationId: MESSAGE_ID, version: 2, caseId: CASE_ID,
     })
     expect(JSON.parse(String(fetchMock.mock.calls[1][1].body))).toEqual({
       communicationId: MESSAGE_ID, confirmed: true,

@@ -8,30 +8,33 @@ Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam
 
 ## Designated identity
 
-| Field | Value |
-| --- | --- |
-| Recovery case | `RV-26-QATEST` |
-| Telloya case | `VC-26-QATEST` |
-| Business | North Harbour Clinic |
-| Location | High Street (dedicated location, not Meadow's) |
-| Track | MANAGED on the Recovery case |
-| Customer | Isolated dual-product test customer, not Meadow |
-| Controlled QA recipient | `harbour@example.com` |
+| Field | `RV-26-QATEST` | `RV-26-ZEPMNB` |
+| --- | --- | --- |
+| Case ID | `d2d6260d-b248-4052-9a86-1cd4265692b5` | `f00028ee-1c71-4075-9ac3-d2a30153a48b` |
+| Customer ID | `a55c4d62-505d-4bdf-a8aa-97642f98741f` | `a55c4d62-505d-4bdf-a8aa-97642f98741f` |
+| Business ID | `f1e03d2f-6c04-42ef-9cc4-2f190350bd10` | `b5db9042-3cad-4ced-b64f-299d50477169` |
+| Location ID | `86e8a387-ae46-4aee-b967-fe94248c5fda` | `c2bcee98-67b7-4f32-af44-e1e7bd1e0024` |
+| Business name | North Harbour Clinic | Harbour QA Two — DEV Fictional |
+| Location name | High Street | null (do not rename the record) |
+| Track | MANAGED | MANAGED |
+| Telloya case | `VC-26-QATEST` | — |
 
-A second designated fictional QA fixture, `RV-26-ZEPMNB` (Harbour QA Two / Harbour QA Two, same controlled recipient, MANAGED), may receive labelled DEV isolated operational templates. Google simulation stays `RV-26-QATEST` only.
+Recipient: server-only environment variable `DEV_QA_OPERATIONAL_RECIPIENT_EMAIL`, configured at deploy time. The repository must not contain a placeholder or personal mailbox. Issuance and dispatch fail closed when the variable is missing. Production refuses isolated templates.
+
+A syntactically valid UUID that is not one of these hosted IDs is not enough. Do not rename or modify database records to satisfy the gate. Google simulation stays `RV-26-QATEST` only.
 
 The Recovery case, Telloya case, customer, business and location must all be dedicated to this fixture. Do not reuse Meadow identities or share the Meadow location.
 
-Labelled DEV isolated operational templates are allowed only when the server-loaded case, customer, business, location and exact controlled QA recipient match this designated identity. A verified non-Meadow mailbox is not enough. The Admin UI receives a boolean only and must not be given the unmasked recipient.
+Labelled DEV isolated operational templates are allowed only when the server-loaded case, customer, business and location IDs match this designated identity and the verified recipient matches `DEV_QA_OPERATIONAL_RECIPIENT_EMAIL`. A verified non-Meadow mailbox is not enough. Dispatch validates the persisted communication's linked customer action and agreement version; browser-supplied email subject or body is not authority. The Admin UI receives a boolean only and must not be given the unmasked recipient.
 
 ## Required records (once approved)
 
-1. One fictional customer with verified email `harbour@example.com` and a verified business membership.
-2. One fictional business named **North Harbour Clinic**.
-3. One dedicated location named **High Street**, not shared with Meadow or any live case.
-4. One ProfileRelaunch Recovery/Review case with public reference `RV-26-QATEST`, track MANAGED, linked to that customer, business and location.
+1. One fictional customer with a verified email matching the deployed `DEV_QA_OPERATIONAL_RECIPIENT_EMAIL` and a verified business membership.
+2. One fictional business named **North Harbour Clinic**, ID `f1e03d2f-6c04-42ef-9cc4-2f190350bd10`.
+3. One dedicated location named **High Street**, ID `86e8a387-ae46-4aee-b967-fe94248c5fda`, not shared with Meadow or any live case.
+4. One ProfileRelaunch Recovery/Review case `RV-26-QATEST` (`d2d6260d-b248-4052-9a86-1cd4265692b5`), track MANAGED, linked to that customer, business and location.
 5. One Telloya case or offer workspace with public reference `VC-26-QATEST` for the same customer and business, so dual-product presentation can be rehearsed without touching Meadow.
-6. Optionally, Harbour QA Two case `RV-26-ZEPMNB` with its own business and location named **Harbour QA Two**, same controlled recipient, not Meadow.
+6. Harbour QA Two case `RV-26-ZEPMNB` (`f00028ee-1c71-4075-9ac3-d2a30153a48b`) with business **Harbour QA Two — DEV Fictional** (`b5db9042-3cad-4ced-b64f-299d50477169`) and location ID `c2bcee98-67b7-4f32-af44-e1e7bd1e0024` whose name is null. Do not rename that location.
 
 Do not activate real services, submit to Google, collect a payment, or issue a live Manager verification on this fixture.
 

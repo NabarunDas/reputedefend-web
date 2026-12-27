@@ -4,7 +4,10 @@
  * Current verified state (2026-12-26): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 194 repository
  * migration versions are applied there through 20261226230000.
- * pendingMigrations() is empty. 20261226220000 and 20261226230000 are
+ * The repository chain has 195 versions. pendingMigrations() contains
+ * 20261227120000_customer_portal_google_access_v1.sql. Do not apply it
+ * without owner approval. Do not apply it to Production.
+ * 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
  * Hosted ledger count is 195 because of a
  * separate DEV-only infrastructure entry, recorded in
@@ -3147,6 +3150,24 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.admin_prepared_pack_command_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. Projects customer Google Manager access from current
+    // location_manager_access rows onto the owned-case service RPC. Also
+    // aligns managed notice snapshot copy with Managed Review and the
+    // contracted success-fee invoice sentence.
+    version: "20261227120000",
+    filename: "20261227120000_customer_portal_google_access_v1.sql",
+    step: "Customer portal Google access",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "customer portal Google access",
+      probe: "public.customer_portal_case_service_v1",
+    },
+  },
 ]
 
 /**
@@ -3159,8 +3180,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-26): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 195 entries, latest applied version
- * `20261226230000`. Repository chain 194 versions, latest source
- * `20261226230000`. pendingMigrations() is empty. 20261226220000 and
+ * `20261226230000`. Repository chain 195 versions, latest source
+ * `20261227120000`. pendingMigrations() contains
+ * `20261227120000_customer_portal_google_access_v1.sql`. Do not apply it
+ * without owner approval. Do not apply it to Production. 20261226220000 and
  * 20261226230000 are recorded as applied to hosted canonical DEV. Do not
  * replay them. Do not apply them to Production.
  * Do not replay 20261226200000. Do not apply 20261226200000 to Production.
@@ -3491,6 +3514,8 @@ export {
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   HISTORICAL_PRODUCTION_HEAD,
   MANAGED_QUOTE_OFFER_SNAPSHOT,
+  PACK_DRAFT_ACTIVATION_GATE,
+  CUSTOMER_PORTAL_GOOGLE_ACCESS,
   RECOVERY_EMAIL_ORIGIN,
   USAGE_SECONDS_METERING,
 } from "./canonical-dev"

@@ -178,6 +178,7 @@ const caseActionSections: Partial<Record<CaseNextActionId, CaseSectionId>> = {
   SELECT_SERVICE: "case-plan",
 
   REVIEW_NEW_CASE: "case-progress",
+  COMPLETE_BUSINESS_SCREENING: "case-progress",
   COMPLETE_ASSESSMENT: "case-progress",
   ADVANCE_TO_ASSESSMENT: "case-progress",
   ADVANCE_TO_PREREQUISITES: "case-progress",
@@ -225,6 +226,7 @@ export function actionTarget(action: CaseNextAction, caseBase = ""): { href: str
 
 /** Journey panel hash for the actions that live on an activation subsection. */
 const actionPanelAnchors: Partial<Record<CaseNextActionId, string>> = {
+  COMPLETE_BUSINESS_SCREENING: "journey-workspace",
   VERIFY_MANAGER_ACCESS: "google-access",
   ISSUE_SERVICE_AGREEMENT: "agreements-permissions",
   WAIT_FOR_SERVICE_AGREEMENT: "agreements-permissions",
@@ -234,6 +236,7 @@ const actionPanelAnchors: Partial<Record<CaseNextActionId, string>> = {
 }
 
 export function actionPanelLabel(action: CaseNextAction): string {
+  if (action.id === "COMPLETE_BUSINESS_SCREENING") return "Complete business screening"
   if (action.id === "VERIFY_MANAGER_ACCESS") return "Open Google access verification"
   if (action.id === "ISSUE_SERVICE_AGREEMENT") return "Issue service agreement"
   if (action.id === "WAIT_FOR_SERVICE_AGREEMENT") return "Open service agreement"

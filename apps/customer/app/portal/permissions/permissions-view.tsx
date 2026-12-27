@@ -91,14 +91,15 @@ export function presentPermissionCard(row: CustomerCaseRow, records?: Permission
       row.attentionItems.some(entry => entry.code === "CASE_PERMISSION"),
     )
     : "not_applicable"
+  const historicalActivation = managed && HISTORICAL_ACTIVATION.has(row.workStage)
   const google = presentGoogleAccess({
     serviceTrack: row.serviceTrack,
     loaded,
     locationName: row.locationName,
     permissionRecorded: permission !== "not_issued" && permission !== "not_applicable" && permission !== "unknown",
+    historicalActivation,
     google: records?.google,
   })
-  const historicalActivation = managed && HISTORICAL_ACTIVATION.has(row.workStage)
   const step = item.attention.find(entry =>
     entry.label === "Accept your service agreement" || entry.label === "Confirm case-management permission",
   ) ?? item.attention[0] ?? null

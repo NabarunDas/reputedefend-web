@@ -557,6 +557,31 @@ describe("the case journey route", () => {
     expect(screen.getByText(/no control that skips ahead/)).toBeInTheDocument()
   })
 
+  it("opens the verification screening workspace from the recommended action after intake", async () => {
+    allowPreview()
+    records()
+    loadJourneyExtension.mockResolvedValue({
+      openedAt: "2026-01-15T12:00:00.000Z",
+      snapshot: null,
+      events: [{ event: "INTAKE_REVIEW", createdAt: "2026-01-16T00:00:00.000Z", details: { outcome: "REVIEWED", nextAction: "" } }],
+    })
+    getCase.mockResolvedValue(caseDetail())
+    loadCaseFlowFacts.mockResolvedValue(facts())
+    render(await CaseJourneyPage({
+      params: Promise.resolve({ id: CASE_ID }),
+      searchParams: Promise.resolve({}),
+    }))
+    expect(screen.getAllByRole("heading", { name: "Complete business screening" }).length).toBeGreaterThan(0)
+    const screeningLinks = screen.getAllByRole("link", { name: "Complete business screening" })
+    expect(screeningLinks.length).toBeGreaterThan(0)
+    for (const link of screeningLinks) {
+      expect(link).toHaveAttribute("href", `/cases/${CASE_ID}/journey?step=VERIFICATION#journey-workspace`)
+    }
+    expect(document.querySelector("[data-step='VERIFICATION']")).toHaveAttribute("data-state", "CURRENT")
+    expect(screen.getByRole("button", { name: "Record the screening decision" })).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Record the intake review" })).toBeNull()
+  })
+
   it("shows the original submission in UK time and prefills screening from the recorded website and profile", async () => {
     allowPreview()
     records()

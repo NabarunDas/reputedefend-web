@@ -55,6 +55,7 @@ export type CasePhase = {
 export const caseNextActionIds = [
   // Received
   "REVIEW_NEW_CASE",
+  "COMPLETE_BUSINESS_SCREENING",
   "CONFIRM_CASE_LOCATION",
   // Evidence
   "REQUEST_EVIDENCE",

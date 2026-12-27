@@ -1093,6 +1093,7 @@ describe("intake review and business screening records", () => {
     expect(show().nextAction?.id).toBe("REVIEW_NEW_CASE")
     expect(show().nextAction?.label).toBe("Review the new case")
     const afterIntake = show({}, [intake("REVIEWED")])
+    expect(afterIntake.nextAction?.id).toBe("COMPLETE_BUSINESS_SCREENING")
     expect(afterIntake.nextAction?.label).toBe("Complete business screening")
     expect(afterIntake.focusStepId).toBe("VERIFICATION")
     expect(step(afterIntake, "VERIFICATION").state).toBe("CURRENT")

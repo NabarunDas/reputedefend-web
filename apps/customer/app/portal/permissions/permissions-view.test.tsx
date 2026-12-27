@@ -103,6 +103,26 @@ describe("permissions page", () => {
     expect(card.historicalActivation).toBe(false)
   })
 
+  it("does not infer Not required yet for a historically activated case without a permission record", () => {
+    const omitted = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
+      loaded: true,
+      agreement: null,
+      permission: null,
+    })
+    expect(omitted.historicalActivation).toBe(true)
+    expect(omitted.permission).toBe("not_issued")
+    expect(omitted.google).toBe("unknown")
+
+    const unverified = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
+      loaded: true,
+      agreement: null,
+      permission: null,
+      google: { status: "unverified" },
+    })
+    expect(unverified.google).toBe("unverified")
+    expect(unverified.google).not.toBe("not_yet_required")
+  })
+
   it("does not treat later work stages as current Google access", () => {
     const card = presentPermissionCard(row({ workStage: "READY_TO_SUBMIT" }), {
       loaded: true,

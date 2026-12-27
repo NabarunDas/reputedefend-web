@@ -31,6 +31,36 @@ describe("Google Manager access presentation", () => {
       serviceTrack: "MANAGED",
       loaded: true,
       locationName: "High Street",
+      permissionRecorded: false,
+      historicalActivation: true,
+    })).toBe("unknown")
+    expect(presentGoogleAccess({
+      serviceTrack: "MANAGED",
+      loaded: true,
+      locationName: "High Street",
+      permissionRecorded: false,
+      historicalActivation: true,
+      google: { status: "unverified" },
+    })).toBe("unverified")
+    expect(presentGoogleAccess({
+      serviceTrack: "MANAGED",
+      loaded: true,
+      locationName: "High Street",
+      permissionRecorded: false,
+      google: { status: "unverified" },
+    })).toBe("not_yet_required")
+    expect(presentGoogleAccess({
+      serviceTrack: "MANAGED",
+      loaded: true,
+      locationName: "High Street",
+      permissionRecorded: false,
+      historicalActivation: true,
+      google: { status: "verified" },
+    })).toBe("verified")
+    expect(presentGoogleAccess({
+      serviceTrack: "MANAGED",
+      loaded: true,
+      locationName: "High Street",
       permissionRecorded: true,
     })).toBe("unknown")
     expect(presentGoogleAccess({

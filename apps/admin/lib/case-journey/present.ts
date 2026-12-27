@@ -133,6 +133,7 @@ const savedCardReason =
  */
 export const journeyStepForAction: Record<CaseNextActionId, JourneyStepId | null> = {
   REVIEW_NEW_CASE: "CASE_RECEIVED",
+  COMPLETE_BUSINESS_SCREENING: "VERIFICATION",
   CONFIRM_CASE_LOCATION: "VERIFICATION",
   REQUEST_EVIDENCE: "REQUEST_DOCUMENTS",
   PREPARE_EVIDENCE_REQUEST_MESSAGE: "REQUEST_DOCUMENTS",
@@ -380,11 +381,7 @@ function recommendedNextAction(
   if (primary.id !== "REVIEW_NEW_CASE") return primary
   if (readings.CASE_RECEIVED.proof !== "complete") return primary
   if (readings.VERIFICATION.proof !== "complete") {
-    return {
-      ...catalogueNextAction("REVIEW_NEW_CASE", facts, ["INTAKE_RECORDED_SCREENING_OUTSTANDING"]),
-      label: "Complete business screening",
-      description: "Record preliminary screening of the business, profile and contact.",
-    }
+    return catalogueNextAction("COMPLETE_BUSINESS_SCREENING", facts, ["INTAKE_RECORDED_SCREENING_OUTSTANDING"])
   }
   const outstanding = firstOutstandingAfterScreening(readings)
   if (outstanding === "EVIDENCE_REVIEW") return catalogueNextAction("REVIEW_EVIDENCE", facts, ["INTAKE_AND_SCREENING_RECORDED"])

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { parseCaseService, type CustomerCaseService } from "./parse"
+import { presentGoogleAccess } from "./google-access"
 
 const selector = `ca-${"ab".repeat(32)}`
 const validUntil = "2026-11-01T12:00:00.000Z"
@@ -55,6 +56,12 @@ describe("case service parser", () => {
     expect(parseCaseService({ ...payload(), stripeCustomerId: "cus_secret" })).toBeNull()
     expect(parseCaseService(payload({ googleAccess: { status: "verified" } }))).toMatchObject({
       googleAccess: { status: "verified" },
+    })
+    expect(parseCaseService(payload({ googleAccess: { status: "unverified" } }))).toMatchObject({
+      googleAccess: { status: "unverified" },
+    })
+    expect(parseCaseService(payload({ googleAccess: { status: "unavailable" } }))).toMatchObject({
+      googleAccess: { status: "unavailable" },
     })
     expect(parseCaseService(payload({ googleAccess: { status: "revoked", id: "secret" } }))).toBeNull()
     expect(parseCaseService(payload({ googleAccess: { status: "NOT_ISSUED" } }))).toBeNull()
@@ -116,5 +123,36 @@ describe("case service parser", () => {
     const parsed = parseCaseService(payload()) as CustomerCaseService
     expect(JSON.stringify(parsed)).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
     expect(parsed.actions[0]?.selector).toBe(selector)
+  })
+
+  it("presents the owned-case googleAccess RPC contract", () => {
+    const managed = (status: string, permission: unknown = null) => payload({
+      case: { ...payload().case, serviceTrack: "MANAGED" },
+      casePermission: permission,
+      googleAccess: { status },
+    })
+    const present = (value: unknown, historicalActivation = false) => {
+      const parsed = parseCaseService(value)
+      expect(parsed).not.toBeNull()
+      expect(parsed).not.toBe("not_found")
+      if (!parsed || parsed === "not_found") return "unknown"
+      return presentGoogleAccess({
+        serviceTrack: parsed.case.serviceTrack,
+        loaded: true,
+        locationName: parsed.case.locationName,
+        permissionRecorded: Boolean(parsed.casePermission),
+        historicalActivation,
+        google: parsed.googleAccess,
+      })
+    }
+    expect(present(managed("verified"))).toBe("verified")
+    expect(present(managed("revoked"))).toBe("revoked")
+    expect(present(managed("unavailable"))).toBe("unavailable")
+    expect(present(managed("unverified"))).toBe("not_yet_required")
+    expect(present(managed("unverified"), true)).toBe("unverified")
+    expect(present(payload({
+      case: { ...payload().case, serviceTrack: "MANAGED" },
+      casePermission: null,
+    }), true)).toBe("unknown")
   })
 })

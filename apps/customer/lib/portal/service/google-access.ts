@@ -14,11 +14,22 @@ export function presentGoogleAccess(options: {
   loaded: boolean
   locationName: string | null
   permissionRecorded: boolean
+  historicalActivation?: boolean
   google?: GoogleAccess | null
 }): PresentedGoogleAccess {
   if (options.serviceTrack !== "MANAGED") return "not_applicable"
   if (!options.loaded) return "unknown"
-  if (options.google) return options.google.status
+  if (options.google) {
+    if (
+      options.google.status === "unverified"
+      && !options.permissionRecorded
+      && !options.historicalActivation
+    ) {
+      return "not_yet_required"
+    }
+    return options.google.status
+  }
+  if (options.historicalActivation) return "unknown"
   if (!options.locationName) return "unavailable"
   if (!options.permissionRecorded) return "not_yet_required"
   return "unknown"

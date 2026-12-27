@@ -140,14 +140,15 @@ export function ServiceView({
   const agreementAccepted = setupDone(service.serviceAgreement?.status)
   const permissionAccepted = setupDone(service.casePermission?.status)
   const managed = item.serviceTrack === "MANAGED"
+  const historicalActivation = managed && workStage != null && HISTORICAL_ACTIVATION.has(workStage)
   const google = presentGoogleAccess({
     serviceTrack: item.serviceTrack,
     loaded: true,
     locationName: item.locationName,
     permissionRecorded: Boolean(service.casePermission),
+    historicalActivation,
     google: service.googleAccess,
   })
-  const historicalActivation = managed && workStage != null && HISTORICAL_ACTIVATION.has(workStage)
   const outstandingKind = !quoteAccepted
     ? null
     : agreementAction ? "agreement" : permissionAction ? "permission" : null

@@ -626,6 +626,51 @@ describe("service and permissions", () => {
     expect(completed.join(" ")).not.toMatch(/Service activation/)
   })
 
+  it("does not infer Not required yet when a historically activated case has no permission record", () => {
+    render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: null,
+      casePermission: null,
+      actions: [],
+    })} workStage="READY_TO_SUBMIT" />)
+    expect(screen.getByText("Google Manager access — status not yet confirmed")).toBeTruthy()
+    expect(screen.queryByText("Google Manager access not required yet")).toBeNull()
+    cleanup()
+    render(<ServiceView service={view({
+      case: {
+        reference: "RV-26-QATEST",
+        businessName: "North Harbour Clinic",
+        locationName: "High Street",
+        serviceTrack: "MANAGED",
+      },
+      quote: quote({
+        status: "accepted",
+        canAccept: false,
+        acceptedAt,
+        orderReference: "SO-26-ABCDEF",
+        paymentNext: null,
+      }),
+      serviceAgreement: null,
+      casePermission: null,
+      googleAccess: { status: "unverified" },
+      actions: [],
+    })} workStage="READY_TO_SUBMIT" />)
+    expect(screen.getByText("Google Manager access not verified")).toBeTruthy()
+    expect(screen.queryByText("Google Manager access not required yet")).toBeNull()
+  })
+
   it("shows verified and revoked Google access from the case record", () => {
     render(<ServiceView service={view({
       case: {

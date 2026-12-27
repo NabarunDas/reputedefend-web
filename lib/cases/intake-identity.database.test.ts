@@ -18,7 +18,12 @@ type IntakeRow = {
   business_id: string
   location_id: string
   was_existing: boolean
-  intake_snapshot: { submittedContactName?: string; fullName?: string }
+  intake_snapshot: {
+    submittedContactName?: string
+    submittedContactPhone?: string | null
+    fullName?: string
+    phone?: string
+  }
 }
 
 function loadSql(filename: string) {
@@ -30,6 +35,7 @@ async function intake(options: {
   name: string
   business: string
   country?: string
+  phone?: string | null
   snapshot?: Record<string, unknown>
 }) {
   const key = crypto.randomUUID()
@@ -37,7 +43,9 @@ async function intake(options: {
     service: "profile-recovery",
     fullName: options.name,
     submittedContactName: options.name,
+    submittedContactPhone: options.phone ?? "",
     email: options.email,
+    phone: options.phone ?? "",
     businessName: options.business,
     country: options.country ?? "United Kingdom",
     details: "The listing needs a recovery review.",
@@ -46,10 +54,18 @@ async function intake(options: {
   const result = await db.query<IntakeRow>(
     `select case_id, customer_id, business_id, location_id, was_existing, intake_snapshot
      from public.create_case_intake_v1(
-       $1::uuid, 'PROFILE_RECOVERY', null, $2, $3, null, $4, $5, null, null, null,
-       'The listing needs a recovery review.', true, true, $6::jsonb, 'ops@example.com'
+       $1::uuid, 'PROFILE_RECOVERY', null, $2, $3, $4, $5, $6, null, null, null,
+       'The listing needs a recovery review.', true, true, $7::jsonb, 'ops@example.com'
      )`,
-    [key, options.name, options.email, options.business, options.country ?? "United Kingdom", JSON.stringify(snapshot)],
+    [
+      key,
+      options.name,
+      options.email,
+      options.phone ?? null,
+      options.business,
+      options.country ?? "United Kingdom",
+      JSON.stringify(snapshot),
+    ],
   )
   return { key, row: result.rows[0] }
 }
@@ -135,6 +151,89 @@ describe("intake identity preservation", () => {
     }
   })
 
+  it("does not fill an existing customer's phone from a later public enquiry", async () => {
+    await db.exec("BEGIN")
+    try {
+      const first = await intake({
+        email: "verified.harbour@example.com",
+        name: "Verified Harbour Owner",
+        business: "North Harbour Clinic",
+        phone: null,
+      })
+      expect(await customerName(first.row.customer_id)).toMatchObject({
+        full_name: "Verified Harbour Owner",
+        phone: null,
+      })
+      const second = await intake({
+        email: "verified.harbour@example.com",
+        name: "Harbour QA Two Contact",
+        business: "Harbour QA Two",
+        phone: "+44 7700 900999",
+      })
+      expect(second.row.customer_id).toBe(first.row.customer_id)
+      expect(await customerName(second.row.customer_id)).toEqual({
+        full_name: "Verified Harbour Owner",
+        email: "verified.harbour@example.com",
+        phone: null,
+      })
+      expect(second.row.intake_snapshot.submittedContactPhone).toBe("+44 7700 900999")
+      expect(second.row.business_id).not.toBe(first.row.business_id)
+    } finally {
+      await db.exec("ROLLBACK")
+    }
+  })
+
+  it("keeps a stored customer phone when a later enquiry submits a different number", async () => {
+    await db.exec("BEGIN")
+    try {
+      const first = await intake({
+        email: "stored.harbour@example.com",
+        name: "Stored Harbour Owner",
+        business: "North Harbour Clinic",
+        phone: "+44 7700 900111",
+      })
+      await db.exec(`
+        create table if not exists public.customer_contact_verifications (
+          customer_id uuid not null,
+          channel text not null,
+          verified_value text not null,
+          verified_by text not null,
+          evidence text
+        );
+        insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
+        values ('${first.row.customer_id}', 'email', 'stored.harbour@example.com', 'test', 'case-specific verification');
+      `)
+      const second = await intake({
+        email: "stored.harbour@example.com",
+        name: "Another Harbour Contact",
+        business: "Harbour QA Two",
+        phone: "+44 7700 900222",
+      })
+      expect(second.row.customer_id).toBe(first.row.customer_id)
+      expect(await customerName(second.row.customer_id)).toEqual({
+        full_name: "Stored Harbour Owner",
+        email: "stored.harbour@example.com",
+        phone: "+44 7700 900111",
+      })
+      expect(second.row.intake_snapshot.submittedContactName).toBe("Another Harbour Contact")
+      expect(second.row.intake_snapshot.submittedContactPhone).toBe("+44 7700 900222")
+      expect(second.row.business_id).not.toBe(first.row.business_id)
+      const sameBusiness = await intake({
+        email: "stored.harbour@example.com",
+        name: "North Harbour Owner Again",
+        business: "North Harbour Clinic",
+        phone: "+44 7700 900333",
+      })
+      expect(sameBusiness.row.business_id).toBe(first.row.business_id)
+      expect(sameBusiness.row.case_id).not.toBe(first.row.case_id)
+      expect(await customerName(sameBusiness.row.customer_id)).toMatchObject({
+        phone: "+44 7700 900111",
+      })
+    } finally {
+      await db.exec("ROLLBACK")
+    }
+  })
+
   it("still records the submitted name on a new customer", async () => {
     await db.exec("BEGIN")
     try {
@@ -142,12 +241,16 @@ describe("intake identity preservation", () => {
         email: "new-harbour@example.com",
         name: "Fresh Harbour Contact",
         business: "Fresh Harbour",
+        phone: "+44 7700 900444",
       })
       expect(await customerName(created.row.customer_id)).toMatchObject({
         full_name: "Fresh Harbour Contact",
         email: "new-harbour@example.com",
       })
       expect(created.row.intake_snapshot.submittedContactName).toBe("Fresh Harbour Contact")
+      expect(await customerName(created.row.customer_id)).toMatchObject({
+        phone: "+44 7700 900444",
+      })
     } finally {
       await db.exec("ROLLBACK")
     }
@@ -157,11 +260,14 @@ describe("intake identity preservation", () => {
     const sql = loadSql("20261227160000_intake_preserve_customer_identity_v1.sql")
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.create_case_intake_v1(")
     expect(sql).toContain("submittedContactName")
+    expect(sql).toContain("submittedContactPhone")
     expect(sql).not.toMatch(/full_name = v_full_name/)
     expect(sql).not.toMatch(/UPDATE public\.customers[\s\S]*full_name/)
+    expect(sql).not.toMatch(/UPDATE public\.customers[\s\S]*SET phone/)
     expect(sql).not.toMatch(/UPDATE public\.cases/)
     expect(sql).not.toMatch(/Meadow Test Clinic|RV-26-KVCR8E/i)
     expect(sql).toMatch(/Do not apply without owner approval/)
-    expect(sql).toMatch(/Do not replay 20261227120000/)
+    expect(sql).toMatch(/Never replay 20261227140000/)
+    expect(sql).toMatch(/Never replay 20261227120000/)
   })
 })

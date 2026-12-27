@@ -14,8 +14,10 @@ export const MEADOW_PRESERVED_CASE = "RV-26-KVCR8E"
 export const MEADOW_PRESERVED_QUOTE = "QT-26-CJURDT"
 export const MEADOW_PRESERVED_ORDER = "SO-26-EQ28YP"
 
-/** Isolated fictional fixtures. Not Meadow. Not live customer data. */
+/** Isolated fictional fixtures. Not Meadow. Not live customer data. Google simulation stays QATEST-only. */
 export const DEV_QA_MANAGED_FIXTURES = ["RV-26-QATEST"] as const
+/** Designated fictional QA fixtures that may receive labelled DEV isolated operational templates. */
+export const DEV_QA_OPERATIONAL_FIXTURES = ["RV-26-QATEST", "RV-26-ZEPMNB"] as const
 export const DEV_QA_TELLOYA_FIXTURE = "VC-26-QATEST"
 
 export const DEV_QA_FIXTURE_IDENTITY = {
@@ -72,6 +74,10 @@ export function isDesignatedManagedQaFixture(caseRef: string): boolean {
   return (DEV_QA_MANAGED_FIXTURES as readonly string[]).includes(caseRef.trim())
 }
 
+export function isDesignatedOperationalQaFixture(caseRef: string): boolean {
+  return (DEV_QA_OPERATIONAL_FIXTURES as readonly string[]).includes(caseRef.trim())
+}
+
 export function isPreservedMeadowCase(caseRef: string): boolean {
   return caseRef.trim() === MEADOW_PRESERVED_CASE
 }
@@ -82,8 +88,9 @@ export function isReviewPublicRef(caseRef: string): boolean {
 
 /**
  * Canonical DEV may issue labelled, non-binding DEV isolated operational
- * templates on any Review public ref except Meadow. Production stays closed.
- * This is not Google simulation and is not owner-approved production wording.
+ * templates only on designated fictional QA fixtures. Google simulation stays
+ * QATEST-only. Production and Meadow stay closed. This is not owner-approved
+ * production wording.
  */
 export function operationalDevIsolatedGate(input: ManagedJourneyEnvironment): ManagedJourneyGate {
   const caseRef = input.caseRef.trim()
@@ -92,6 +99,9 @@ export function operationalDevIsolatedGate(input: ManagedJourneyEnvironment): Ma
   }
   if (isPreservedMeadowCase(caseRef)) {
     return { allowed: false, reason: "The Meadow DEV case is preserved and cannot receive DEV isolated operational templates." }
+  }
+  if (!isDesignatedOperationalQaFixture(caseRef)) {
+    return { allowed: false, reason: "DEV isolated operational templates are limited to designated fictional QA fixtures." }
   }
   const environment = managedJourneySimulationEnvironmentAllowed(input)
   if (!environment.allowed) {
@@ -104,8 +114,35 @@ export function operationalDevIsolatedGate(input: ManagedJourneyEnvironment): Ma
   }
   return {
     allowed: true,
-    reason: `${SIMULATED_LABEL} DEV isolated operational templates may be issued on this canonical DEV case. They are not production terms and do not bind a live customer.`,
+    reason: `${SIMULATED_LABEL} DEV isolated operational templates may be issued on designated fictional QA fixtures ${DEV_QA_OPERATIONAL_FIXTURES.join(", ")}. They are not production terms and do not bind a live customer.`,
   }
+}
+
+/**
+ * Isolated issuance uses the server-loaded case identity and a verified
+ * fictional fixture recipient. Client-supplied case refs and Meadow mailboxes
+ * cannot authorise this path.
+ */
+export function operationalIsolatedRecipientAllowed(input: {
+  caseRef: string
+  membershipStatus: string
+  emailMasked: string
+}): ManagedJourneyGate {
+  const caseRef = input.caseRef.trim()
+  if (isPreservedMeadowCase(caseRef)) {
+    return { allowed: false, reason: "The Meadow DEV case is preserved and cannot receive DEV isolated operational templates." }
+  }
+  if (!isDesignatedOperationalQaFixture(caseRef)) {
+    return { allowed: false, reason: "DEV isolated operational templates are limited to designated fictional QA fixtures." }
+  }
+  if (input.membershipStatus !== "verified") {
+    return { allowed: false, reason: "DEV isolated operational templates can only be issued to a verified fixture customer." }
+  }
+  const masked = input.emailMasked.trim()
+  if (!masked.includes("@") || /meadow/i.test(masked)) {
+    return { allowed: false, reason: "The loaded recipient is not a designated fictional QA mailbox." }
+  }
+  return { allowed: true, reason: "The loaded case identity and verified fixture recipient are authorised for labelled DEV isolated wording." }
 }
 
 /**

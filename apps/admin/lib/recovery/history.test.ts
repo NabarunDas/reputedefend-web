@@ -25,14 +25,14 @@ const infrastructureRemote: RemoteMigration = {
   name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
 }
 const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name}.sql`
-// This validator fixture models the complete applied repository chain (195
+// This validator fixture models the complete applied repository chain (196
 // versions, including the three foundation files). That is the correct remote
 // history for a local rehearsal. Current canonical DEV
-// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 195
+// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 196
 // applied repository versions plus the separate DEV-only infrastructure row
 // 20261223232003, which is not in this synthetic chain. Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
-// is not the current canonical DEV database. pendingMigrations() contains 20261227140000 and 20261227160000.
+// is not the current canonical DEV database. pendingMigrations() contains 20261227160000.
 // 20261226220000 and 20261226230000 are recorded as applied and must not be
 // replayed. 20261226200000 is applied and must not be replayed. 20261226180000 is
 // applied and must not be replayed. Production remains at SEC-08 and is NOT
@@ -57,17 +57,17 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual(["20261227140000", "20261227160000"])
+    expect(pending.map(entry => entry.version)).toEqual(["20261227160000"])
     expect(healthyRemote.at(-1)).toEqual({
-      version: "20261227120000",
-      name: "customer_portal_google_access_v1",
+      version: "20261227140000",
+      name: "profilerelaunch_experience_v1",
     })
     const appliedPredecessor = healthyRemote.slice(0, -1)
     expect(appliedPredecessor.at(-1)).toEqual({
-      version: "20261226230000",
-      name: "pack_draft_activation_gate_v1",
+      version: "20261227120000",
+      name: "customer_portal_google_access_v1",
     })
-    const previousTail = appliedPredecessor.slice(0, -4)
+    const previousTail = appliedPredecessor.slice(0, -5)
     expect(previousTail.slice(-48).map(entry => entry.version)).toEqual([
       "20261207010000",
       "20261207120000",
@@ -877,9 +877,9 @@ function withInfrastructure(remote: readonly RemoteMigration[], extra: RemoteMig
 }
 
 describe("canonical DEV infrastructure ledger recognition", () => {
-  it("accepts the 196-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
+  it("accepts the 197-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
     const remote = withInfrastructure(healthyRemote)
-    expect(remote).toHaveLength(196)
+    expect(remote).toHaveLength(197)
     expect(remote.filter(row => row.version === infrastructureRemote.version)).toEqual([infrastructureRemote])
     const result = validateMigrationHistory({
       repoFilenames,
@@ -894,7 +894,7 @@ describe("canonical DEV infrastructure ledger recognition", () => {
   })
 
   it("keeps the applied repository chain valid for a local rehearsal", () => {
-    expect(healthyRemote).toHaveLength(195)
+    expect(healthyRemote).toHaveLength(196)
     expect(healthyRemote.some(row => row.version === infrastructureRemote.version)).toBe(false)
     const result = validateMigrationHistory({
       repoFilenames,

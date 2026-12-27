@@ -156,8 +156,14 @@ export function suggestDocuments(input: { caseType: string; issue: string }): Su
   })
 }
 
-export function requirementTitle(items: Array<{ title: string }>): string | null {
-  const titles = items.map(item => item.title.trim()).filter(Boolean)
+export function requirementTitle(items: Array<{ title: string; requestText?: string }>): string | null {
+  const titles = items.map(item => {
+    const title = item.title.trim()
+    const requestText = item.requestText?.trim() ?? ""
+    if (!title) return ""
+    if (requestText && requestText !== title) return requestText
+    return title
+  }).filter(Boolean)
   if (titles.length === 0) return null
   const joined = titles.join("; ")
   if (joined.length > 200) return null
@@ -272,11 +278,22 @@ export function buildJourneyDocuments(input: {
   if (relevant.filter(row => row.draftedAt === newest.draftedAt).length > 1 || newest.supersededBy) {
     return { ...base, history: "ambiguous", currentMessage: null, cancelledMessage: false }
   }
+  const openIds = new Set(requests.filter(request => request.status === "OPEN").map(request => request.id))
+  const openLinked = relevant.filter(row => row.evidenceRequestId && openIds.has(row.evidenceRequestId) && row.lifecycle !== "CANCELLED")
+  if (openLinked.length === 0) {
+    return {
+      ...base,
+      history: "ready",
+      currentMessage: null,
+      cancelledMessage: newest.lifecycle === "CANCELLED",
+    }
+  }
+  const current = openLinked.reduce((latest, row) => (row.draftedAt > latest.draftedAt ? row : latest))
   return {
     ...base,
     history: "ready",
-    currentMessage: newest.lifecycle === "CANCELLED" ? null : toMessage(newest),
-    cancelledMessage: newest.lifecycle === "CANCELLED",
+    currentMessage: toMessage(current),
+    cancelledMessage: false,
   }
 }
 

@@ -109,6 +109,7 @@ export function documentFromQuotation(quote: QuotationDocumentDownload): Billing
     validUntil: quote.validUntil,
     paymentModel: quote.paymentModel,
     testLane: billingTestLane(),
+    commercialStatus: quote.commercialStatus,
   })
 }
 

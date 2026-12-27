@@ -150,6 +150,17 @@ describe("assembled portal accessibility", () => {
     vi.unstubAllEnvs()
   })
 
+  it("keeps the Telloya account heading labelled at a compact layout", async () => {
+    nav.pathname = "/portal/account"
+    render(await PortalLayout({
+      children: <AccountView account={{ name: "Alex Customer", email: "alex@example.com", phone: null, emailVerified: true, phoneVerified: false }} product="telloya" />,
+    }))
+    oneHeading("Account")
+    expect(screen.getByText("These are the contact details on your Telloya account.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toBeTruthy()
+    expect(document.querySelector("[tabindex='1'], [tabindex='2']")).toBeNull()
+  })
+
   it("gives Permissions one labelled heading and named controls", () => {
     nav.pathname = "/portal/permissions"
     const { unmount } = render(<PermissionsView page={{ cases: [], nextCursor: null }} />)

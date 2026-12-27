@@ -145,7 +145,7 @@ describe("authorization panel", () => {
   it("offers labelled DEV isolated templates on a Harbour QA case when the server allows them", () => {
     render(<AuthorizationPanel caseId={data.caseId} data={{
       ...data,
-      reference: "RV-26-ABCDEF",
+      reference: "RV-26-ZEPMNB",
     }} allowDevIsolated />)
     expect(screen.getAllByText(/DEV isolated/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/No approved operative template is selectable/)).toBeNull()
@@ -163,7 +163,7 @@ describe("authorization panel", () => {
   })
 
   it("writes authorization panel HTML at the review viewports", () => {
-    const OUT = "/opt/cursor/artifacts/profilerelaunch-recovery-previews"
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
     const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
     mkdirSync(OUT, { recursive: true })
     const view = render(<AuthorizationPanel caseId={data.caseId} data={{

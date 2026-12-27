@@ -1,12 +1,13 @@
 -- Source-only. Do not apply without owner approval. Do not apply to Production.
--- Do not replay 20261227120000. Do not apply 20261227140000 without owner approval.
+-- Never replay 20261227140000. Never replay 20261227120000.
 -- CREATE OR REPLACE of public.create_case_intake_v1 so a later Get Help enquiry
 -- that reuses an existing customer email cannot overwrite that customer's
--- verified full_name or display identity. The submitted contact name is stored
--- on the case intake snapshot as submittedContactName. Historical customers,
--- businesses, locations, cases, quotations and communications are not rewritten.
--- Meadow wording is not present. This does not activate a service, grant Google
--- access, send mail, or take payment.
+-- verified identity or contact fields. Submitted contact name and phone are
+-- stored on the case intake snapshot as submittedContactName and
+-- submittedContactPhone. Historical customers, businesses, locations, cases,
+-- quotations and communications are not rewritten. Meadow wording is not
+-- present. This does not activate a service, grant Google access, send mail,
+-- or take payment.
 
 CREATE OR REPLACE FUNCTION public.create_case_intake_v1(
   p_submission_key uuid,
@@ -59,7 +60,10 @@ DECLARE
   v_internal text := btrim(coalesce(p_internal_recipient, ''));
   v_subtype text := nullif(btrim(coalesce(p_issue_subtype, '')), '');
   v_snapshot jsonb := coalesce(p_intake_snapshot, '{}'::jsonb)
-    || jsonb_build_object('submittedContactName', v_full_name);
+    || jsonb_build_object(
+      'submittedContactName', v_full_name,
+      'submittedContactPhone', v_phone
+    );
   v_persisted_snapshot jsonb;
   v_customer_id uuid;
   v_business_id uuid;
@@ -177,13 +181,9 @@ BEGIN
     END;
   END IF;
 
-  -- Existing-email matches keep the stored verified identity and display name.
-  -- The enquiry contact name is stored on the case intake snapshot only.
-  UPDATE public.customers AS matched_customer
-  SET phone = v_phone
-  WHERE matched_customer.id = v_customer_id
-    AND matched_customer.phone IS NULL
-    AND v_phone IS NOT NULL;
+  -- Existing-email matches keep the stored verified identity and contact
+  -- fields. Public intake never writes phone, name, or email onto that
+  -- customer. Submitted contact details live on the case intake snapshot.
 
   SELECT COUNT(DISTINCT matched_business.id)
   INTO v_match_count

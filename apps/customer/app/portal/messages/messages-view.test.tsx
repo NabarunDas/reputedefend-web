@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react"
-import { readFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -267,7 +267,7 @@ describe("messages page", () => {
     expect(screen.getByText(stored)).toBeTruthy()
     expect(screen.getByText(/We recorded your payment of £99\.00/)).toBeTruthy()
     expect(screen.getByText("This message is the full stored text.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Open payments" })).toHaveAttribute("href", payments)
+    expect(screen.getByRole("link", { name: "Open payments for this case" })).toHaveAttribute("href", payments)
     expect(screen.getByText("Delivered by email")).toBeTruthy()
     expect(screen.getByText("4 Sept 2026, 13:00")).toBeTruthy()
     expect(screen.queryByRole("textbox")).toBeNull()
@@ -362,6 +362,26 @@ describe("messages page", () => {
     }
   }
 
+  it("renders bullet paragraphs as a list instead of flattening them", async () => {
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    render(<MessageView portalContext={portalContext} thread={messageThread("Please send:\n\n- Shop licence\n- Suspension notice")} />)
+    expect(document.querySelectorAll(".message-list li")).toHaveLength(2)
+    expect(screen.getByText("Shop licence")).toBeTruthy()
+    expect(screen.getByText("Suspension notice")).toBeTruthy()
+    writeFileSync(`${OUT}/customer-message-list-390.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>customer-message-list — 390px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:390px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    writeFileSync(`${OUT}/customer-message-list-1440.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>customer-message-list — 1440px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+  })
+
   it("keeps a short message fully visible, including markup-like text", async () => {
     render(<MessageView portalContext={portalContext} thread={messageThread("Hello <strong>there</strong><script>alert(1)</script>")} />)
     expect(screen.getByText("Hello <strong>there</strong><script>alert(1)</script>")).toBeTruthy()
@@ -398,7 +418,7 @@ describe("messages page", () => {
     }} />)
     expect(screen.getByText(shortReply)).toBeTruthy()
     expect(document.querySelector(".message-body")?.textContent).toContain(hostile)
-    expect(screen.getByRole("link", { name: "Open this action" })).toHaveAttribute("href", action)
+    expect(screen.getByRole("link", { name: "Open this secure action" })).toHaveAttribute("href", action)
     expect(screen.queryByRole("button", { name: /expand message|collapse message/i })).toBeNull()
     expect(document.querySelector(".messages-page script, .messages-page img")).toBeNull()
     expect(document.querySelector(".messages-page script, .messages-page img, .messages-page strong")).toBeNull()

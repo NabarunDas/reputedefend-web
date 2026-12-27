@@ -12,6 +12,7 @@ import {
   isSimulatedEvidence,
   managedJourneySimulationGate,
   operationalDevIsolatedGate,
+  operationalIsolatedRecipientAllowed,
   recordCaseScopedSimulation,
   SIMULATED_STATUS,
   SIMULATION_CONTROL,
@@ -107,7 +108,13 @@ export async function authorizationCommand(request: NextRequest) {
       })
       if (loadedCase == null) return reply("Please sign in again.", 401)
       if ("missing" in loadedCase) return reply("The case could not be confirmed.", 403)
-      const allowDevIsolated = operationalDevIsolatedGate(currentManagedJourneyEnvironment(loadedCase.reference)).allowed
+      const isolatedEnv = operationalDevIsolatedGate(currentManagedJourneyEnvironment(loadedCase.reference))
+      const isolatedRecipient = operationalIsolatedRecipientAllowed({
+        caseRef: loadedCase.reference,
+        membershipStatus: loadedCase.membershipStatus,
+        emailMasked: loadedCase.emailMasked,
+      })
+      const allowDevIsolated = isolatedEnv.allowed && isolatedRecipient.allowed
       const template = issuableTemplate(args.templateId, args.templateVersion, args.kind, allowDevIsolated)
       if (!template) {
         return reply("That template is not an approved operative version and cannot be issued.", 403)

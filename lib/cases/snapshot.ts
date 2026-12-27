@@ -11,6 +11,8 @@ export type IntakeSnapshot = {
   fullName: string
   /** Enquiry contact name as submitted. Distinct from the stored customer identity. */
   submittedContactName: string
+  /** Enquiry contact phone as submitted. Distinct from the stored customer phone. */
+  submittedContactPhone: string
   email: string
   businessName: string
   country: string
@@ -30,6 +32,7 @@ export function buildIntakeSnapshot(data: EnquiryInput): IntakeSnapshot {
     service: data.service,
     fullName: data.fullName,
     submittedContactName: data.fullName,
+    submittedContactPhone: data.phone,
     email: data.email,
     businessName: data.businessName,
     country: data.country,
@@ -74,11 +77,13 @@ export function parseIntakeSnapshot(value: unknown): IntakeSnapshot | null {
   const source = sourceRaw && isEnquirySource(sourceRaw) ? sourceRaw : "get-help"
 
   const submittedContactName = asTrimmedString(raw.submittedContactName) ?? fullName
+  const submittedContactPhone = asTrimmedString(raw.submittedContactPhone) ?? asOptionalString(raw.phone)
 
   return {
     service,
     fullName,
     submittedContactName,
+    submittedContactPhone,
     email,
     businessName,
     country,
@@ -95,7 +100,7 @@ export function parseIntakeSnapshot(value: unknown): IntakeSnapshot | null {
 }
 
 export function enquiryInputFromSnapshot(snapshot: IntakeSnapshot): EnquiryInput {
-  const { submittedContactName: _submittedContactName, ...fields } = snapshot
+  const { submittedContactName: _submittedContactName, submittedContactPhone: _submittedContactPhone, ...fields } = snapshot
   return {
     ...fields,
     subject: "",

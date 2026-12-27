@@ -335,11 +335,25 @@ describe("authorization commands", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
   })
 
-  it("issues a labelled DEV isolated template on a non-designated canonical DEV Review case", async () => {
+  it("refuses labelled DEV isolated templates on a non-designated canonical DEV Review case", async () => {
     vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "admin_case_authorization_v1") return { ...fixtureAuth, reference: "RV-26-ABCDEF" }
-      if (name === "admin_case_detail_v1") return { business: "Harbour QA Two" }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
+  })
+
+  it("issues a labelled DEV isolated template on RV-26-ZEPMNB with the server-loaded identity", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return { ...fixtureAuth, reference: "RV-26-ZEPMNB", emailMasked: "h***@example.com", membershipStatus: "verified" }
+      }
+      if (name === "admin_case_detail_v1") return { business: "North Harbour Clinic" }
       if (name === "admin_authorization_command_v1") {
         return { status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", replay: false, expiresAt: createBody.expiresAt }
       }
@@ -355,6 +369,19 @@ describe("authorization commands", () => {
     }
     expect(payload.p_data.bodyText).toContain("Issued operational template: oa-managed-service-agreement-v1-dev-isolated")
     expect(payload.p_data.bodyText).toContain("DEV-only fictional agreement")
+  })
+
+  it("refuses DEV isolated templates when the loaded fixture recipient is not verified", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return { ...fixtureAuth, membershipStatus: "unverified" }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
   })
 
   it("refuses DEV isolated templates on Meadow and outside canonical DEV", async () => {

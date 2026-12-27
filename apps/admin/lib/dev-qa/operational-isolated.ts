@@ -288,20 +288,65 @@ export async function loadOperationalIsolatedDecision(input: {
   }))
 }
 
-function linkedCustomerActionId(payload: unknown, caseId: string, communicationId: string): string | null {
-  if (!payload || typeof payload !== "object") return null
+/** `admin_communication_list_v1` and `admin_case_flow_facts_v1` both cap communications at 50. */
+export const DISPATCH_LOOKUP_WINDOW = 50
+
+export type IsolatedDispatchOutcome = "ordinary" | "isolated" | "unresolved"
+
+export type IsolatedDispatchDecision = ManagedJourneyGate & {
+  outcome: IsolatedDispatchOutcome
+}
+
+const ordinaryDispatch: IsolatedDispatchDecision = {
+  outcome: "ordinary",
+  allowed: true,
+  reason: "The persisted communication is not a labelled DEV isolated authorization request.",
+}
+
+function unresolvedDispatch(reason: string): IsolatedDispatchDecision {
+  return { outcome: "unresolved", allowed: false, reason }
+}
+
+function isolatedDispatch(gate: ManagedJourneyGate): IsolatedDispatchDecision {
+  return { outcome: "isolated", allowed: gate.allowed, reason: gate.reason }
+}
+
+function communicationLinkFromFacts(
+  payload: unknown,
+  caseId: string,
+  communicationId: string,
+): { actionId: string | null } | IsolatedDispatchDecision {
+  if (!payload || typeof payload !== "object") {
+    return unresolvedDispatch("The case records for this communication could not be confirmed.")
+  }
   const cases = (payload as { cases?: unknown }).cases
-  if (!Array.isArray(cases)) return null
+  if (!Array.isArray(cases)) {
+    return unresolvedDispatch("The case records for this communication could not be confirmed.")
+  }
   const row = cases.find(entry => (
     !!entry && typeof entry === "object" && (entry as { caseId?: unknown }).caseId === caseId
   )) as { communications?: unknown } | undefined
-  if (!row || !Array.isArray(row.communications)) return null
+  if (!row || !Array.isArray(row.communications)) {
+    return unresolvedDispatch("The case records for this communication could not be confirmed.")
+  }
   const message = row.communications.find(entry => (
     !!entry && typeof entry === "object" && (entry as { id?: unknown }).id === communicationId
   )) as { customerActionId?: unknown } | undefined
-  return typeof message?.customerActionId === "string" && isUuid(message.customerActionId)
-    ? message.customerActionId
-    : null
+  if (!message) {
+    return unresolvedDispatch(
+      row.communications.length >= DISPATCH_LOOKUP_WINDOW
+        ? "The persisted communication was not in the 50-record CaseFlow lookup window."
+        : "The persisted communication was not in the loaded case records.",
+    )
+  }
+  if (!("customerActionId" in message)) {
+    return unresolvedDispatch("The persisted communication's linked customer action could not be confirmed.")
+  }
+  if (message.customerActionId == null) return { actionId: null }
+  if (typeof message.customerActionId !== "string" || !isUuid(message.customerActionId)) {
+    return unresolvedDispatch("The persisted communication's linked customer action could not be confirmed.")
+  }
+  return { actionId: message.customerActionId }
 }
 
 /**
@@ -309,46 +354,80 @@ function linkedCustomerActionId(payload: unknown, caseId: string, communicationI
  * action and agreement version. Browser-supplied subject/body wording is not
  * authority; the branded authorization request may not contain DEV labels.
  *
- * Returns null when this communication is not an isolated operational dispatch.
+ * Ordinary mail may proceed. Isolated DEV authorization must pass fixture and
+ * recipient checks. Missing, truncated or incomplete records fail closed.
  */
 export async function loadIsolatedDispatchDecision(input: {
   rpc: Rpc
   tokenHash: string
   communicationId: string
   caseId?: string | null
-}): Promise<ManagedJourneyGate | null> {
-  if (!isUuid(input.communicationId)) return null
+}): Promise<IsolatedDispatchDecision> {
+  if (!isUuid(input.communicationId)) {
+    return unresolvedDispatch("The persisted communication could not be confirmed.")
+  }
+  const caseFilter = input.caseId && isUuid(input.caseId) ? input.caseId : null
   const listed = await input.rpc.rpc<{ communications?: ListedCommunication[] } | null>("admin_communication_list_v1", {
     p_token: input.tokenHash,
-    p_case: input.caseId && isUuid(input.caseId) ? input.caseId : null,
+    p_case: caseFilter,
   })
-  const persisted = listed?.communications?.find(row => row.id === input.communicationId)
-  if (!persisted?.caseId || !isUuid(persisted.caseId)) return null
+  if (!listed || !Array.isArray(listed.communications)) {
+    return unresolvedDispatch("The persisted communication could not be confirmed.")
+  }
+  const persisted = listed.communications.find(row => row.id === input.communicationId)
+  if (!persisted) {
+    return unresolvedDispatch(
+      listed.communications.length >= DISPATCH_LOOKUP_WINDOW
+        ? "The persisted communication was not in the 50-record communication lookup window."
+        : "The persisted communication was not in the loaded records.",
+    )
+  }
+  if (!persisted.caseId || !isUuid(persisted.caseId)) {
+    return unresolvedDispatch("The persisted communication's case could not be confirmed.")
+  }
+  if (caseFilter && persisted.caseId !== caseFilter) {
+    return unresolvedDispatch("The persisted communication is not on the requested case.")
+  }
 
   const facts = await input.rpc.rpc<unknown>("admin_case_flow_facts_v1", {
     p_token: input.tokenHash,
     p_case_ids: [persisted.caseId],
   })
-  const actionId = linkedCustomerActionId(facts, persisted.caseId, input.communicationId)
-  if (!actionId) return null
+  const linked = communicationLinkFromFacts(facts, persisted.caseId, input.communicationId)
+  if ("outcome" in linked) return linked
+  if (!linked.actionId) return ordinaryDispatch
 
   const loaded = await input.rpc.rpc<CaseAuthorization | { missing: true } | null>("admin_case_authorization_v1", {
     p_token: input.tokenHash,
     p_case: persisted.caseId,
   })
-  if (!loaded || "missing" in loaded) return null
-  const action = loaded.actions.find(item => item.id === actionId)
-  const version = action?.agreementVersionId
-    ? loaded.agreements.find(item => item.id === action.agreementVersionId)
-    : null
-  if (!agreementUsesIsolatedOperationalWording(version)) return null
-  if (!isApprovedControlledQaRecipient(persisted.recipient)) {
-    return { allowed: false, reason: "The loaded recipient is not the approved controlled QA mailbox." }
+  if (!loaded) {
+    return unresolvedDispatch("The linked authorization record could not be confirmed.")
   }
-  return loadOperationalIsolatedDecision({
+  if ("missing" in loaded) {
+    return unresolvedDispatch("The linked authorization record is missing.")
+  }
+  if (!Array.isArray(loaded.actions) || !Array.isArray(loaded.agreements)) {
+    return unresolvedDispatch("The linked authorization record is incomplete.")
+  }
+  const action = loaded.actions.find(item => item.id === linked.actionId)
+  if (!action) return ordinaryDispatch
+  if (!action.agreementVersionId) return ordinaryDispatch
+  const version = loaded.agreements.find(item => item.id === action.agreementVersionId)
+  if (!version) {
+    return unresolvedDispatch("The linked agreement version is missing.")
+  }
+  if (!agreementUsesIsolatedOperationalWording(version)) return ordinaryDispatch
+  if (!isApprovedControlledQaRecipient(persisted.recipient)) {
+    return isolatedDispatch({
+      allowed: false,
+      reason: "The loaded recipient is not the approved controlled QA mailbox.",
+    })
+  }
+  return isolatedDispatch(await loadOperationalIsolatedDecision({
     rpc: input.rpc,
     tokenHash: input.tokenHash,
     caseId: persisted.caseId,
     authorization: loaded,
-  })
+  }))
 }

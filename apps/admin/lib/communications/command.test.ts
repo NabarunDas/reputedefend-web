@@ -302,6 +302,12 @@ describe("communications admin commands", () => {
     expect(source).not.toContain("runDevMailDispatchWorker")
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name.startsWith("dev_mail_dispatch_") || name === "communication_begin_provider_attempt_v1") return new Promise(() => {})
+      if (name === "admin_communication_list_v1") {
+        return { communications: [{ id: key, caseId, recipient: "ops@example.com" }] }
+      }
+      if (name === "admin_case_flow_facts_v1") {
+        return { cases: [{ caseId, communications: [{ id: key, customerActionId: null }] }] }
+      }
       return { status: "success" }
     })
     const pending = communicationsCommand(req({ operation: "queue", communicationId: key, version: 1 }))
@@ -313,9 +319,10 @@ describe("communications admin commands", () => {
     expect(await response.json()).toEqual({ message: "The communication was queued for the durable email worker." })
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "admin_communication_list_v1",
+      "admin_case_flow_facts_v1",
       "admin_communication_command_v1",
     ])
-    expect(mocks.rpc.mock.calls[1][1]).toEqual(expect.objectContaining({
+    expect(mocks.rpc.mock.calls[2][1]).toEqual(expect.objectContaining({
       p_operation: "queue",
       p_payload: expect.objectContaining({
         sendEnabled: true,
@@ -540,5 +547,40 @@ describe("communications admin commands", () => {
     expect(response.status).toBe(200)
     expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("admin_communication_command_v1")
     expect(JSON.stringify(mocks.rpc.mock.calls.find(call => call[0] === "admin_communication_command_v1"))).not.toContain(TEST_OPERATIONAL_RECIPIENT)
+  })
+
+  it("refuses to queue when the persisted communication cannot be confirmed", async () => {
+    const branch = stubDevelopMailLane()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_communication_list_v1") return { communications: [] }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId: key,
+      version: 1,
+    }, {}, branch))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/records can be confirmed/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_communication_command_v1")
+  })
+
+  it("refuses to queue when the requested case does not match the persisted communication", async () => {
+    const branch = stubDevelopMailLane()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_communication_list_v1") {
+        return { communications: [{ id: key, caseId: qatestIds.caseId, recipient: TEST_OPERATIONAL_RECIPIENT }] }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId: key,
+      caseId: zepmnbIds.caseId,
+      version: 1,
+    }, {}, branch))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/records can be confirmed/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_communication_command_v1")
   })
 })

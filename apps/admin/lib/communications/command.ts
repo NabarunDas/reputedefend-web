@@ -226,16 +226,22 @@ export async function communicationsCommand(request: NextRequest) {
       if (!communicationsSendEnabled()) return reply(sendDisabledReason(), 403)
       if (!config.customerOrigin) return reply("The customer site origin is not configured.", 503)
       const communicationId = payload.communicationId
-      if (typeof communicationId === "string" && isUuid(communicationId)) {
-        const isolated = await loadIsolatedDispatchDecision({
-          rpc: backend(),
-          tokenHash: tokenHash(token),
-          communicationId,
-          caseId: typeof payload.caseId === "string" && isUuid(payload.caseId) ? payload.caseId : null,
-        })
-        if (isolated && !isolated.allowed) {
-          return reply("That authorization request cannot be dispatched to this recipient.", 403)
-        }
+      if (typeof communicationId !== "string" || !isUuid(communicationId)) {
+        return reply("That communication cannot be queued until its records can be confirmed.", 403)
+      }
+      const isolated = await loadIsolatedDispatchDecision({
+        rpc: backend(),
+        tokenHash: tokenHash(token),
+        communicationId,
+        caseId: typeof payload.caseId === "string" && isUuid(payload.caseId) ? payload.caseId : null,
+      })
+      if (!isolated.allowed) {
+        return reply(
+          isolated.outcome === "isolated"
+            ? "That authorization request cannot be dispatched to this recipient."
+            : "That communication cannot be queued until its records can be confirmed.",
+          403,
+        )
       }
       payload.sendEnabled = true
       payload.customerOrigin = config.customerOrigin

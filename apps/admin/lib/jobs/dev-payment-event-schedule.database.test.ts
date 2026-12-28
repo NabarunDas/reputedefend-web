@@ -50,6 +50,80 @@ beforeAll(async () => {
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`
+    CREATE SCHEMA IF NOT EXISTS extensions;
+    CREATE TYPE extensions.http_header AS (field varchar, value varchar);
+    CREATE TYPE extensions.http_request AS (
+      method varchar,
+      uri varchar,
+      headers extensions.http_header[],
+      content_type varchar,
+      content varchar
+    );
+    CREATE TYPE extensions.http_response AS (
+      status integer,
+      content_type varchar,
+      headers extensions.http_header[],
+      content varchar
+    );
+    CREATE TABLE extensions._http_curlopt (option text PRIMARY KEY, value text NOT NULL);
+    CREATE TABLE extensions._http_next_status (
+      id smallint PRIMARY KEY CHECK (id = 1),
+      status integer NOT NULL
+    );
+    INSERT INTO extensions._http_next_status(id, status) VALUES (1, 200);
+    CREATE TABLE extensions._http_call (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      method text NOT NULL,
+      uri text NOT NULL,
+      has_bearer boolean NOT NULL,
+      has_bypass boolean NOT NULL,
+      header_count integer NOT NULL,
+      timeout_ms text
+    );
+    CREATE FUNCTION extensions.http_header(field varchar, value varchar)
+    RETURNS extensions.http_header LANGUAGE sql AS $fn$
+      SELECT ROW($1, $2)::extensions.http_header
+    $fn$;
+    CREATE FUNCTION extensions.http_reset_curlopt() RETURNS boolean LANGUAGE sql AS $fn$ SELECT true $fn$;
+    CREATE FUNCTION extensions.http_set_curlopt(curlopt text, curlvalue text)
+    RETURNS boolean LANGUAGE plpgsql AS $fn$
+    BEGIN
+      INSERT INTO extensions._http_curlopt(option, value) VALUES (curlopt, curlvalue)
+      ON CONFLICT (option) DO UPDATE SET value = EXCLUDED.value;
+      RETURN true;
+    END $fn$;
+    CREATE FUNCTION extensions.http(request extensions.http_request)
+    RETURNS extensions.http_response LANGUAGE plpgsql AS $fn$
+    DECLARE
+      v_status integer;
+      v_has_bearer boolean;
+      v_has_bypass boolean;
+    BEGIN
+      SELECT status INTO v_status FROM extensions._http_next_status WHERE id = 1;
+      SELECT EXISTS (
+        SELECT 1 FROM unnest(request.headers) h
+        WHERE h.field = 'Authorization' AND h.value LIKE 'Bearer %' AND length(h.value) >= 39
+      ) INTO v_has_bearer;
+      SELECT EXISTS (
+        SELECT 1 FROM unnest(request.headers) h
+        WHERE h.field = 'x-vercel-protection-bypass' AND length(h.value) >= 32
+      ) INTO v_has_bypass;
+      INSERT INTO extensions._http_call(method, uri, has_bearer, has_bypass, header_count, timeout_ms)
+      VALUES (
+        request.method,
+        request.uri,
+        v_has_bearer,
+        v_has_bypass,
+        coalesce(array_length(request.headers, 1), 0),
+        (SELECT value FROM extensions._http_curlopt WHERE option = 'CURLOPT_TIMEOUT_MS')
+      );
+      RETURN ROW(
+        coalesce(v_status, 200),
+        'application/json',
+        ARRAY[]::extensions.http_header[],
+        ''
+      )::extensions.http_response;
+    END $fn$;
     CREATE SCHEMA IF NOT EXISTS net;
     CREATE TABLE net.http_request_queue (
       id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY
@@ -131,6 +205,7 @@ describe("DEV payment idle recovery", () => {
       eligible: 0,
       wake: "not_installed",
     })
+    expect(await count("select count(*)::int as n from extensions._http_call")).toBe(0)
     expect(await count("select count(*)::int as n from net._http_request")).toBe(0)
 
     await db.exec(`
@@ -138,17 +213,35 @@ describe("DEV payment idle recovery", () => {
       values (1, now(), 'Test activation for idle recovery rehearsal.');
     `)
     const empty = await rpc<Json>("dev_payment_event_recovery_v1", [])
-    expect(empty).toMatchObject({ status: "pending", eligible: 0, wake: "requested", requestId: 1 })
+    expect(empty).toMatchObject({ status: "success", eligible: 0, wake: "completed", httpStatus: 200 })
     expect(JSON.stringify(empty)).not.toMatch(/b{32}|p{32}|Bearer /)
-    const calls = await rows<{ method: string; url: string; headers: { Authorization?: string; "x-vercel-protection-bypass"?: string } }>(
-      "select method, url, headers from net._http_request order by id",
-    )
+    expect(empty).not.toHaveProperty("requestId")
+    const calls = await rows<{
+      method: string
+      uri: string
+      has_bearer: boolean
+      has_bypass: boolean
+      header_count: number
+      timeout_ms: string | null
+    }>("select method, uri, has_bearer, has_bypass, header_count, timeout_ms from extensions._http_call order by id")
     expect(calls).toHaveLength(1)
-    expect(calls[0].method).toBe("GET")
-    expect(calls[0].url).toBe(dispatchUrl)
-    expect(calls[0].url).not.toContain("?")
-    expect(calls[0].headers.Authorization).toBe(`Bearer ${"b".repeat(32)}`)
-    expect(calls[0].headers["x-vercel-protection-bypass"]).toBe("p".repeat(32))
+    expect(calls[0]).toMatchObject({
+      method: "GET",
+      uri: dispatchUrl,
+      has_bearer: true,
+      has_bypass: true,
+      header_count: 3,
+      timeout_ms: "5000",
+    })
+    expect(calls[0].uri).not.toContain("?")
+    expect(await count("select count(*)::int as n from net._http_request")).toBe(0)
+    expect(await rows<{ column_name: string }>(
+      "select column_name from information_schema.columns where table_schema = 'admin_private' and table_name = 'dev_payment_event_http' order by column_name",
+    )).toEqual([
+      { column_name: "id" },
+      { column_name: "requested_at" },
+      { column_name: "status_code" },
+    ])
   })
 
   it("holds historical pending test payments and still claims a fresh event", async () => {
@@ -179,25 +272,23 @@ describe("DEV payment idle recovery", () => {
     })
   })
 
-  it("restricts pg_net queue tables from PUBLIC, anon, and authenticated without breaking mail recovery", async () => {
+  it("leaves pg_net queue grants alone so mail recovery can still run", async () => {
     const privileges = await rows<{
       table_name: string
       anon_select: boolean
       authenticated_select: boolean
-      owner_select: boolean
     }>(`
       select relname as table_name,
         has_table_privilege('anon', n.oid, 'SELECT') as anon_select,
-        has_table_privilege('authenticated', n.oid, 'SELECT') as authenticated_select,
-        has_table_privilege(current_user, n.oid, 'SELECT') as owner_select
+        has_table_privilege('authenticated', n.oid, 'SELECT') as authenticated_select
       from pg_class n
       join pg_namespace ns on ns.oid = n.relnamespace
       where ns.nspname = 'net' and relname in ('http_request_queue', '_http_response')
       order by relname
     `)
     expect(privileges).toEqual([
-      { table_name: "_http_response", anon_select: false, authenticated_select: false, owner_select: true },
-      { table_name: "http_request_queue", anon_select: false, authenticated_select: false, owner_select: true },
+      { table_name: "_http_response", anon_select: true, authenticated_select: true },
+      { table_name: "http_request_queue", anon_select: true, authenticated_select: true },
     ])
     await expect(rpc<Json>("dev_mail_dispatch_recovery_v1", [])).resolves.toMatchObject({ status: expect.stringMatching(/success|pending|blocked/) })
   })
@@ -295,6 +386,8 @@ describe("DEV payment idle recovery", () => {
       cronActive: true,
       schedule: true,
       heartbeat: "missing",
+      httpFresh: true,
+      lastHttpStatus: 200,
       workerHealthy: false,
       automatic: false,
       cadenceSeconds: 300,
@@ -307,6 +400,7 @@ describe("DEV payment idle recovery", () => {
     `)
     expect(await rpc<Json>("dev_payment_event_readiness_v1", [])).toMatchObject({
       heartbeat: "fresh",
+      httpFresh: true,
       workerHealthy: true,
       cronActive: true,
       automatic: true,
@@ -325,12 +419,12 @@ describe("DEV payment idle recovery", () => {
       insert into admin_private.dev_payment_event_emergency_pause(id, note)
       values (1, 'Emergency pause of idle payment wake.');
     `)
-    const before = await count("select count(*)::int as n from net._http_request")
+    const before = await count("select count(*)::int as n from extensions._http_call")
     expect(await rpc<Json>("dev_payment_event_recovery_v1", [])).toMatchObject({
       status: "success",
       wake: "paused",
     })
-    expect(await count("select count(*)::int as n from net._http_request")).toBe(before)
+    expect(await count("select count(*)::int as n from extensions._http_call")).toBe(before)
     await db.exec("delete from admin_private.dev_payment_event_emergency_pause where id = 1")
   })
 
@@ -359,6 +453,14 @@ describe("DEV payment idle recovery", () => {
       status: "success",
       wake: "not_installed",
     })
+    await db.exec("update extensions._http_next_status set status = 302 where id = 1")
+    expect(await rpc<Json>("dev_payment_event_recovery_v1", [])).toMatchObject({
+      status: "blocked",
+      wake: "blocked",
+      httpStatus: 302,
+    })
+    expect(JSON.stringify(await rpc<Json>("dev_payment_event_recovery_v1", []))).not.toMatch(/b{32}|p{32}|Bearer /)
+    await db.exec("update extensions._http_next_status set status = 200 where id = 1")
     await expect(db.exec(productionScheduleSql)).rejects.toThrow(/not activated in this change/)
     expect(await count("select count(*)::int as n from cron.job where jobname = 'dev-mail-dispatch-recovery'")).toBe(1)
   })

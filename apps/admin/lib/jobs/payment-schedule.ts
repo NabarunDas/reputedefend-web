@@ -4,7 +4,8 @@
  * The two lanes share cadence parsing, cron mapping, and heartbeat lateness.
  * They do not share credentials, enable flags, or activation. Immediate Stripe
  * webhook processing is outside this module and stays on the signed settlement
- * path. Idle wake is pg_cron/pg_net, the same design as DEV mail.
+ * path. Idle wake is pg_cron plus the http extension in schema extensions.
+ * DEV mail stays on pg_net.
  */
 
 export type PaymentSchedulerLane = "dev" | "production"

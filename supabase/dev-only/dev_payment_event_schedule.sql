@@ -51,8 +51,15 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'pg_cron') THEN
     RAISE EXCEPTION 'dev_payment_event_schedule: pg_cron is not installed';
   END IF;
-  IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'pg_net') THEN
-    RAISE EXCEPTION 'dev_payment_event_schedule: pg_net is not installed';
+  IF NOT (
+    EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'http')
+    OR EXISTS (
+      SELECT 1 FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace ns ON ns.oid = p.pronamespace
+      WHERE ns.nspname = 'extensions' AND p.proname = 'http'
+    )
+  ) THEN
+    RAISE EXCEPTION 'dev_payment_event_schedule: http extension is not installed';
   END IF;
   IF to_regprocedure('public.dev_payment_event_recovery_v1()') IS NULL THEN
     RAISE EXCEPTION 'dev_payment_event_schedule: public.dev_payment_event_recovery_v1() is not installed';

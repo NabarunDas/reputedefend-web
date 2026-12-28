@@ -2,9 +2,10 @@
 
 DEV and Production share cadence parsing, cron mapping, and heartbeat
 lateness. They do not share environment values, credentials, or activation.
-Idle wake is pg_cron/pg_net, the same design as DEV mail. Signed Stripe
-webhooks still apply settlement events immediately; the idle scheduler is the
-backup path when no settlement webhook arrives.
+Idle wake is pg_cron plus the `http` extension in schema `extensions`. DEV
+mail stays on `pg_net`. Signed Stripe webhooks still apply settlement events
+immediately; the idle scheduler is the backup path when no settlement webhook
+arrives.
 
 Source-only SQL and the install procedure live in
 `apps/admin/docs/dev-payment-scheduler-install.md`. This change does not
@@ -68,12 +69,13 @@ Dedicated Vault names, never reused from mail, and never stored in
 - DEV: `dev_payment_event_url`, `dev_payment_event_bearer`, `dev_payment_event_bypass`
 - Production (prepared): `production_payment_event_url`, `production_payment_event_bearer`, `production_payment_event_bypass`
 
-The wake is HTTP GET. Deployment protection stays enabled. A 302, 401,
-timeout, or missing response is a blocked wake, not settlement. The Admin
-proxy exposes the develop Preview GET only on the protected develop alias.
-`net.http_request_queue` and `net._http_response` are revoked from `PUBLIC`,
-`anon`, and `authenticated`. Mail and payment SECURITY DEFINER recovery keep
-owner access.
+The wake is a synchronous HTTPS GET through `extensions.http`. Deployment
+protection stays enabled. Vault credentials are read into plpgsql variables
+and are not stored as headers, URL, or response body. Timeout is 5000ms. A
+302, 401, or other non-2xx status is a blocked wake, not settlement. The
+Admin proxy exposes the develop Preview GET only on the protected develop
+alias. Payment recovery does not revoke `pg_net` queue tables. Mail recovery
+stays on `pg_net`.
 
 ## Batch 2 (not this change)
 

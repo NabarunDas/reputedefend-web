@@ -1,46 +1,77 @@
 # Payment reconciliation scheduler
 
-DEV and Production share cadence parsing and heartbeat lateness. They do not
-share environment values, credentials, or activation. Signed Stripe webhooks
-still apply settlement events immediately; the idle scheduler is the backup
-path when no settlement webhook arrives.
+DEV and Production share cadence parsing, cron mapping, and heartbeat
+lateness. They do not share environment values, credentials, or activation.
+Idle wake is pg_cron/pg_net, the same design as DEV mail. Signed Stripe
+webhooks still apply settlement events immediately; the idle scheduler is the
+backup path when no settlement webhook arrives.
+
+Source-only SQL and the install procedure live in
+`apps/admin/docs/dev-payment-scheduler-install.md`. This change does not
+apply those files, activate DEV pg_cron, or change Production.
 
 ## Cadence
 
 | Lane | Default | Environment override | Idle wake |
 | --- | --- | --- | --- |
-| DEV | 1800 seconds (30 minutes) | `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS` | GitHub Actions `*/30 * * * *` |
+| DEV | 1800 seconds (30 minutes) | `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS` | pg_cron `*/30 * * * *` after reviewed install |
 | Production | 300 seconds (5 minutes) | `PAYMENT_EVENT_WORKER_CADENCE_SECONDS` | Uninstalled (Batch 2) |
 
 Heartbeat `late_after` is twice the configured cadence: one extra cadence
-window. Values outside 60 to 3600 seconds fall back to that lane's default.
-`JOB_WORKER_CADENCE_SECONDS` is a different worker and is ignored here.
+window. Cadence must be a whole minute between 60 and 3600 seconds. Other
+values fall back to that lane's default. `JOB_WORKER_CADENCE_SECONDS` is a
+different worker and is ignored here.
 
-A temporary DEV test can set `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS` on the
-develop Admin Preview without an application code change. That updates the
-heartbeat contract. The GitHub workflow remains the default idle poll.
-`workflow_dispatch` can run an extra idle reconciliation. Settlement webhooks
-do not wait for either.
+The Preview env is the heartbeat contract. The actual job frequency is the
+singleton config row (`admin_private.dev_payment_event_schedule_config` on
+DEV). After install, keep them aligned. `public.dev_payment_event_reschedule_v1()`
+rewrites the cron expression from the config row without touching mail jobs.
+
+Unlike mail, an empty eligible set still HTTP-wakes the payment worker so the
+idle heartbeat stays fresh.
 
 ## Activation
 
 DEV opens only on the develop Admin Preview, the canonical DEV project, Stripe
 test mode, `DEV_PAYMENT_EVENT_WORKER_ENABLED=true`, and
-`DEV_PAYMENT_EVENT_WORKER_SECRET`. Production uses a separate enable flag,
-secret, cadence, and `PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED`, plus the code
-latch `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED`. That latch is false. Do not
+`DEV_PAYMENT_EVENT_WORKER_SECRET`. `DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED`
+records that the reviewed recovery job, hold snapshot, and activation row are
+in place. It does not open the worker by itself.
+
+Historical pending test-mode settlement events are snapshotted into
+`admin_private.dev_payment_legacy_hold` at install and are also blocked by
+`active_from`. Automatic idle recovery must not replay them. New settlement
+webhooks after activation still drain immediately.
+
+Production uses a separate enable flag, secret, cadence, Vault names, and
+`PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED`, plus the code latch
+`PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED`. That latch is false.
+`supabase/dev-only/production_payment_event_schedule.sql` raises. Do not
 install a Production GitHub or Vercel cron, and do not set the Production
 enable flag, until Batch 2.
 
+## Vault and HTTP access
+
+Dedicated Vault names, never reused from mail, and never stored in
+`cron.command`:
+
+- DEV: `dev_payment_event_url`, `dev_payment_event_bearer`, `dev_payment_event_bypass`
+- Production (prepared): `production_payment_event_url`, `production_payment_event_bearer`, `production_payment_event_bypass`
+
+The wake is HTTP GET. Deployment protection stays enabled. A 302, 401,
+timeout, or missing response is a blocked wake, not settlement. The Admin
+proxy exposes the develop Preview GET only on the protected develop alias.
+
 ## Batch 2 (not this change)
 
-1. Confirm DEV heartbeat behaviour at 1800 seconds, including a temporary
-   Preview cadence override.
-2. Set Production `PAYMENT_EVENT_WORKER_SECRET` and
-   `PAYMENT_EVENT_WORKER_CADENCE_SECONDS` (default 300).
-3. Install the Production idle schedule at `*/5 * * * *`.
-4. Set `PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED=true` and
+1. Confirm DEV pg_cron heartbeat behaviour at 1800 seconds, including a
+   reviewed cadence reschedule.
+2. Apply Production source-only recovery SQL on Production only.
+3. Store Production Vault credentials and set cadence 300.
+4. Install `payment-event-recovery` at `*/5 * * * *` from a later reviewed
+   change that no longer raises.
+5. Set `PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED=true` and
    `PAYMENT_EVENT_WORKER_ENABLED=true`.
-5. Flip `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` in a reviewed change.
-6. Preserve immediate webhook processing and the existing payment safety
-   controls.
+6. Flip `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` in a reviewed change.
+7. Preserve immediate webhook processing, historical-hold protection, and
+   existing payment safety controls.

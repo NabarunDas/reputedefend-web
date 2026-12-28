@@ -1,10 +1,21 @@
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
 import { describe, expect, it } from "vitest"
+import {
+  assessDevPaymentSchedule,
+  observeDevPaymentWorkflow,
+  PAYMENT_SCHEDULER,
+} from "./payment-schedule"
 import {
   DEV_PAYMENT_HEARTBEAT_FAILURE_CONDITIONS,
   DEV_PAYMENT_IDLE_HEARTBEAT,
   devPaymentScheduleUrl,
 } from "./dev-payment-schedule"
+
+const recovery = readFileSync(new URL("../../../../supabase/dev-only/dev_payment_event_recovery_v1.sql", import.meta.url), "utf8")
+const schedule = readFileSync(new URL("../../../../supabase/dev-only/dev_payment_event_schedule.sql", import.meta.url), "utf8")
+const preflight = readFileSync(new URL("../../../../supabase/dev-only/dev_payment_event_preflight.sql", import.meta.url), "utf8")
+const productionRecovery = readFileSync(new URL("../../../../supabase/dev-only/production_payment_event_recovery_v1.sql", import.meta.url), "utf8")
+const productionSchedule = readFileSync(new URL("../../../../supabase/dev-only/production_payment_event_schedule.sql", import.meta.url), "utf8")
 
 describe("DEV payment schedule target", () => {
   it("accepts only the develop Admin preview origin", () => {
@@ -24,45 +35,154 @@ describe("DEV payment schedule target", () => {
     expect(devPaymentScheduleUrl("https://profilerelaunch-admin-git-develop-clientcove.vercel.app?x-vercel-protection-bypass=secret")).toBeNull()
   })
 
-  it("keeps the GitHub schedule on the same develop Admin origin", () => {
+  it("keeps the emergency GitHub dispatch on the same develop Admin origin", () => {
     const workflow = readFileSync(new URL("../../../../.github/workflows/dev-payment-event-worker.yml", import.meta.url), "utf8")
-    expect(workflow).toContain('cron: "*/30 * * * *"')
+    expect(workflow).not.toMatch(/schedule:|cron:/)
     expect(workflow).toContain("github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'")
-    expect(workflow).toContain("https://profilerelaunch-admin-git-develop-[a-z0-9-]+\\.vercel\\.app")
+    expect(workflow).toContain("https://profilerelaunch-admin-git-develop-[a-z0-9-]+\\.vercel.app")
     expect(workflow).toContain("x-vercel-protection-bypass")
     expect(workflow).not.toMatch(/--location|-L |x-vercel-protection-bypass=/)
     expect(workflow).not.toMatch(/echo .*(WORKER_SECRET|BYPASS|PREVIEW_ORIGIN)/)
   })
 
-  it("documents GitHub Actions as the idle wake, unlike mail's pg_cron heartbeat", () => {
+  it("documents pg_cron as the idle wake, matching mail's database heartbeat", () => {
     expect(DEV_PAYMENT_IDLE_HEARTBEAT).toEqual({
-      scheduler: "github_actions",
+      scheduler: "pg_cron",
       workflow: "dev-payment-event-worker.yml",
       cadenceSeconds: 1800,
       cron: "*/30 * * * *",
+      cronJobName: "dev-payment-event-recovery",
+      recoveryFunction: "dev_payment_event_recovery_v1",
       routePath: "/api/internal/jobs/dev-payment-events",
       defaultBranchOnly: true,
-      idleDatabaseWake: false,
+      idleDatabaseWake: true,
+      emptyQueueHttpWake: true,
+      scheduleInstalled: false,
       webhookWake: "settlement_events_only",
     })
     expect(DEV_PAYMENT_HEARTBEAT_FAILURE_CONDITIONS).toEqual([
-      "github_schedule_skipped_or_delayed",
-      "github_actions_disabled_or_secrets_missing",
+      "pg_cron_uninstalled_or_job_missing",
+      "vault_credentials_missing_or_invalid",
       "preview_protection_intercepted_authenticated_request",
       "develop_preview_origin_stale",
       "worker_gate_closed",
       "no_settlement_webhook_in_the_gap",
     ])
     const workflow = readFileSync(new URL("../../../../.github/workflows/dev-payment-event-worker.yml", import.meta.url), "utf8")
-    expect(workflow).toContain("GitHub runs this only from the default branch, which is main.")
+    expect(workflow).toContain("No schedule.")
     expect(workflow).toContain("/api/internal/jobs/dev-payment-events")
     expect(workflow).not.toMatch(/cron\.schedule/)
     expect(workflow).not.toContain("/api/internal/jobs/dev-mail-dispatch")
+    expect(assessDevPaymentSchedule(observeDevPaymentWorkflow(workflow, { defaultBranch: "main", onDefaultBranch: true }))).toEqual({
+      scheduled: false,
+      reason: "database_recovery",
+    })
+    const cron = `${workflow}\n  schedule:\n    - cron: "*/30 * * * *"\n`
+    expect(assessDevPaymentSchedule(observeDevPaymentWorkflow(cron, { defaultBranch: "main", onDefaultBranch: true }))).toEqual({
+      scheduled: false,
+      reason: "github_schedule_refused",
+    })
     const vercel = readFileSync(new URL("../../vercel.json", import.meta.url), "utf8")
     expect(vercel).not.toContain("crons")
     const mailSchedule = readFileSync(new URL("../../../../supabase/dev-only/dev_mail_dispatch_schedule.sql", import.meta.url), "utf8")
     expect(mailSchedule).toContain("cron.schedule")
     expect(mailSchedule).toContain("dev-mail-dispatch-recovery")
     expect(mailSchedule).not.toContain("dev-payment-events")
+    expect(mailSchedule).not.toContain("dev-payment-event-recovery")
+  })
+})
+
+describe("DEV payment pg_cron source-only SQL", () => {
+  it("keeps recovery, schedule, and preflight out of the migration chain", () => {
+    const migrations = readdirSync(new URL("../../../../supabase/migrations", import.meta.url))
+    expect(migrations.some(name => name.includes("dev_payment_event_recovery"))).toBe(false)
+    expect(migrations.some(name => name.includes("dev_payment_event_schedule"))).toBe(false)
+    expect(recovery).toContain("NOT a migration")
+    expect(schedule).toContain("NOT a migration")
+    expect(preflight).toContain("NOT a migration")
+    expect(recovery).not.toContain("supabase/migrations")
+    expect(schedule).not.toContain("supabase/migrations")
+  })
+
+  it("stores Vault names, never secrets, and wakes with HTTP GET", () => {
+    expect(recovery).toContain("dev_payment_event_url")
+    expect(recovery).toContain("dev_payment_event_bearer")
+    expect(recovery).toContain("dev_payment_event_bypass")
+    expect(recovery).toContain("net.http_get")
+    expect(recovery).not.toContain("net.http_post")
+    expect(recovery).toContain("x-vercel-protection-bypass")
+    expect(recovery).not.toMatch(/x-vercel-protection-bypass=/)
+    expect(recovery).not.toMatch(/Bearer [A-Za-z0-9]/)
+    expect(recovery).toContain("SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1")
+    expect(recovery).toContain("net._http_response WHERE id = $1")
+    expect(recovery).not.toContain("WHERE url")
+    expect(recovery).toContain("'SELECT public.dev_payment_event_recovery_v1()'")
+    expect(schedule).toContain("public.dev_payment_event_reschedule_v1()")
+    expect(schedule).not.toMatch(/Bearer [A-Za-z0-9]/)
+    expect(schedule).not.toContain("decrypted_secret")
+    expect(schedule).toContain("dev_payment_event_bearer")
+    expect(schedule).toContain("1800")
+    expect(schedule).toContain("*/30 * * * *")
+  })
+
+  it("HTTP-wakes on an empty eligible set after activation, unlike mail", () => {
+    expect(recovery).toContain("wake', 'not_installed'")
+    expect(recovery).toContain("wake', 'paused'")
+    expect(recovery).toContain("net.http_get")
+    expect(recovery).not.toContain("wake', 'not_needed'")
+    const fn = recovery.indexOf("CREATE FUNCTION public.dev_payment_event_recovery_v1")
+    const empty = recovery.indexOf("wake', 'not_installed'", fn)
+    const network = recovery.lastIndexOf("net.http_get")
+    expect(fn).toBeGreaterThan(0)
+    expect(empty).toBeGreaterThan(fn)
+    expect(network).toBeGreaterThan(empty)
+  })
+
+  it("protects historical pending test payments and preserves mail", () => {
+    expect(recovery).toContain("dev_payment_legacy_hold")
+    expect(recovery).toContain("legacy_hold")
+    expect(recovery).toContain("before_activation")
+    expect(schedule).toContain("INSERT INTO admin_private.dev_payment_legacy_hold")
+    expect(schedule).toContain("general dispatch schedule changed")
+    expect(schedule).toContain("pack retry schedule changed")
+    expect(schedule).toContain("general dispatch activation changed")
+    expect(schedule).not.toMatch(/cron\.schedule\(\s*'dev-mail-dispatch-recovery'/)
+    expect(schedule).not.toContain("dev_mail_dispatch_recovery_v1")
+    expect(schedule).not.toMatch(/insert\s+into\s+admin_private\.dev_mail_dispatch_activation/i)
+    expect(recovery).not.toContain("dev_mail_dispatch_bearer")
+    expect(recovery).toContain("Do not reuse mail Vault names")
+    expect(preflight).toContain("dev-mail-dispatch-recovery")
+    expect(preflight).toContain("dev_mail_dispatch_bearer")
+    expect(preflight).not.toMatch(/^\s*(insert|update|delete)\b/im)
+    expect(preflight).not.toContain("cron.schedule")
+    expect(preflight).not.toContain("cron.unschedule")
+    expect(preflight).not.toMatch(/SELECT\s+decrypted_secret/i)
+    expect(preflight).not.toMatch(/Bearer [A-Za-z0-9]/)
+  })
+
+  it("restricts HTTP queue tables and function execute grants", () => {
+    expect(recovery).toContain("REVOKE ALL ON TABLE admin_private.dev_payment_event_http")
+    expect(recovery).toContain("REVOKE ALL ON TABLE admin_private.dev_payment_legacy_hold")
+    expect(recovery).toContain("GRANT EXECUTE ON FUNCTION public.dev_payment_event_recovery_v1() TO service_role")
+    expect(recovery).not.toContain("GRANT EXECUTE ON FUNCTION public.dev_payment_event_recovery_v1()\n  TO anon")
+    expect(recovery).toContain("profilerelaunch-admin-git-develop-")
+  })
+})
+
+describe("Production payment scheduler preparation", () => {
+  it("uses the same design at 300 seconds and refuses to install", () => {
+    expect(PAYMENT_SCHEDULER.production.defaultCadenceSeconds).toBe(300)
+    expect(productionRecovery).toContain("NOT a migration")
+    expect(productionRecovery).toContain("production_payment_event_url")
+    expect(productionRecovery).toContain("production_payment_event_bearer")
+    expect(productionRecovery).toContain("livemode' = 'true'")
+    expect(productionRecovery).toContain("https://admin.profilerelaunch.com/api/internal/jobs/payment-events")
+    expect(productionRecovery).toContain("net.http_get")
+    expect(productionRecovery).not.toContain("dev_payment_event_bearer")
+    expect(productionRecovery).not.toContain("dev_mail_dispatch_bearer")
+    expect(productionRecovery).toContain("payment-event-recovery")
+    expect(productionSchedule).toContain("RAISE EXCEPTION 'production_payment_event_schedule: not activated in this change'")
+    expect(productionSchedule).toContain("300-second default cadence")
+    expect(productionSchedule).not.toContain("cron.schedule")
   })
 })

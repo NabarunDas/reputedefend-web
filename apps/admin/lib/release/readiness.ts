@@ -549,20 +549,20 @@ export const readinessModel: readonly ReadinessItem[] = [
     id: "stripe.payment-scheduler",
     area: "Stripe",
     requirement:
-      "Production payment reconciliation uses a dedicated scheduler with separate credentials, a configurable 300-second default cadence, and its own activation latch. The repository prepares that configuration for Batch 2 and does not install or activate it in Production. DEV is verified first on a 1800-second default cadence.",
+      "Production payment reconciliation uses a dedicated pg_cron/pg_net scheduler with separate Vault credentials, a configurable 300-second default cadence, and its own activation latch. The repository prepares that configuration for Batch 2 and does not install or activate it in Production. DEV is verified first on a 1800-second default cadence using the same design.",
     status: "DEFERRED",
     evidence:
-      "apps/admin/lib/jobs/payment-schedule.ts shares cadence parsing and heartbeat lateness for DEV and Production. apps/admin/lib/jobs/payment-events.ts keeps PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED false. apps/admin/vercel.json has no crons. Signed settlement webhooks still drain immediately through handleStripeWebhook and the DEV worker.",
+      "apps/admin/lib/jobs/payment-schedule.ts shares cadence parsing, cron mapping, and heartbeat lateness for DEV and Production. Idle wake is pg_cron, not GitHub Actions. supabase/dev-only holds source-only recovery and schedule SQL. apps/admin/lib/jobs/payment-events.ts keeps PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED false. supabase/dev-only/production_payment_event_schedule.sql raises. apps/admin/vercel.json has no crons. Signed settlement webhooks still drain immediately through handleStripeWebhook and the DEV worker.",
     codeAction:
-      "Do not add a Production GitHub or Vercel payment cron, do not set PAYMENT_EVENT_WORKER_ENABLED, and do not flip PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED in this change.",
+      "Do not add a Production GitHub or Vercel payment cron, do not apply supabase/dev-only SQL, do not set PAYMENT_EVENT_WORKER_ENABLED, and do not flip PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED in this change.",
     externalAction:
-      "Batch 2, in Vercel Production: set the dedicated payment-worker secret and cadence, then install the idle schedule only after DEV cadence and heartbeat behaviour are accepted.",
+      "Batch 2, after DEV pg_cron install is accepted: apply the Production source-only SQL on Production only, store dedicated Vault credentials, set the 300-second cadence, then flip the schedule latch in a reviewed change.",
     requiredBeforeAdminProductionAccess: false,
     requiredBeforeActivationOf: ["stripe_payments"],
     verification:
-      "Confirm PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED is false, the Production payment route returns disabled/uninstalled, and DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS defaults to 1800 with late_after at twice the cadence.",
+      "Confirm PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED is false, the Production payment route returns disabled/uninstalled, assessDevPaymentSchedule reports database_recovery, and DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS defaults to 1800 with late_after at twice the cadence.",
     stopCondition:
-      "If a Production payment schedule is present in vercel.json or a GitHub workflow other than the DEV worker, remove it. Do not process Production payment events from this change. Immediate webhook processing must stay intact.",
+      "If a Production payment schedule is present in vercel.json, a GitHub workflow, or an applied Production cron job, remove it. Do not process Production payment events from this change. Immediate webhook processing must stay intact. Do not alter mail cron jobs.",
   },
   {
     id: "stripe.live-key-structurally-refused",

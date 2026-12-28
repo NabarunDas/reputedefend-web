@@ -8,6 +8,7 @@ vi.mock("@/lib/auth/backend", () => ({ backend: () => mocks }))
 import {
   checkoutSessionIsGuard,
   devPaymentEventWorkerBlock,
+  devPaymentScheduleInstalled,
   fenceDevPaymentRpc,
   orderDevPaymentCandidates,
   parseDevPaymentCadenceSeconds,
@@ -62,7 +63,10 @@ describe("DEV payment event worker gate", () => {
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "300" })).toBe(300)
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "120" })).toBe(120)
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "30" })).toBe(1800)
+    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "90" })).toBe(1800)
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "86400" })).toBe(1800)
+    expect(devPaymentScheduleInstalled({})).toBe(false)
+    expect(devPaymentScheduleInstalled({ DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED: "true" })).toBe(true)
     expect(parseDevPaymentCadenceSeconds({ JOB_WORKER_CADENCE_SECONDS: "86400" })).toBe(1800)
   })
 

@@ -1,16 +1,10 @@
 name: DEV payment event worker
 
 on:
-  schedule:
-    # GitHub runs this only from the default branch, which is main.
-    # This is the idle heartbeat for DEV payment events (default 1800 seconds).
-    # Mail uses pg_cron (dev-mail-dispatch-recovery) and stays healthy on an
-    # empty queue; this worker has no database idle wake. A skipped or delayed
-    # GitHub run, a closed worker gate, a stale develop preview origin, or a
-    # protection intercept leaves the heartbeat LATE. That is a scheduling
-    # gap, not a customer charge. Do not widen late_after, trigger, or replay
-    # payments. Temporary cadence tests use DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS.
-    - cron: "*/30 * * * *"
+  # No schedule. Idle recovery is the DEV database function
+  # public.dev_payment_event_recovery_v1(), woken by pg_cron. Unlike mail, that
+  # function still HTTP-wakes on an empty eligible set so the heartbeat stays
+  # fresh. workflow_dispatch is an emergency control: it does call the preview.
   workflow_dispatch:
 
 permissions:
@@ -22,9 +16,8 @@ concurrency:
 
 jobs:
   reconcile:
-    # A schedule event always reports the default branch. A manual run is
-    # accepted from develop or main. The request below still refuses every
-    # host except the develop Admin preview.
+    # A manual run is accepted from develop or main. The request below still
+    # refuses every host except the develop Admin preview.
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -45,7 +38,7 @@ jobs:
           origin = os.environ["PREVIEW_ORIGIN"]
           secret = os.environ["WORKER_SECRET"]
           bypass = os.environ["BYPASS"]
-          if not re.fullmatch(r"https://profilerelaunch-admin-git-develop-[a-z0-9-]+\.vercel\.app", origin):
+          if not re.fullmatch(r"https://profilerelaunch-admin-git-develop-[a-z0-9-]+\.vercel.app", origin):
               sys.exit("DEV_ADMIN_PREVIEW_URL must be the https develop Admin origin, with no path or query")
           unsafe = re.compile(r"[\s$`\"'\\]")
           if len(secret) < 32 or unsafe.search(secret):

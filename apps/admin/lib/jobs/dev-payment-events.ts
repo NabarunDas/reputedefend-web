@@ -55,13 +55,18 @@ export function devPaymentEventWorkerBlock(env: PaymentEnv = process.env): strin
 
 /**
  * One extra cadence window after the expected interval, derived from the
- * configured cadence. LATE is the correct signal when GitHub's idle schedule
+ * configured cadence. LATE is the correct signal when the pg_cron idle wake
  * (or a settlement webhook) has not reached the develop Admin preview.
  * Widening this window hides a missed wake; it does not restore the schedule,
  * start a payment, or replay one.
  */
 export function parseDevPaymentLateAfterSeconds(cadence = parseDevPaymentCadenceSeconds()): number {
   return paymentLateAfterSeconds(cadence)
+}
+
+/** Set only after the reviewed DEV database recovery job and activation row are in place. */
+export function devPaymentScheduleInstalled(env: PaymentEnv = process.env): boolean {
+  return env.DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED === "true"
 }
 
 export function parseDevPaymentCadenceSeconds(env: PaymentEnv = process.env): number {

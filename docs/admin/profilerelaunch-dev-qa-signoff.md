@@ -1,0 +1,40 @@
+# ProfileRelaunch DEV QA sign-off — 28 December 2026
+
+This is the DEV close-out record against `develop` after the authorised apply of `20261228140000_customer_portal_evidence_message_status_v1.sql` to canonical DEV. It is not a Production sign-off. It does not authorise hosted SQL, a replay, a Production apply, or Location Monitoring.
+
+## Ledger
+
+Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independently recorded on 28 December 2026:
+
+| Fact | Value |
+| --- | --- |
+| Applied head | `20261228140000` |
+| Repository canonical migrations | 199 |
+| Hosted ledger entries | 200 (199 canonical + 1 DEV-only `20261223232003`) |
+| `pendingMigrations()` | empty |
+| Flags on `20261228140000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+
+Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
+
+## Guided journey
+
+Runnable rehearsal: `apps/admin/lib/case-journey/acceptance-walk.database.test.ts` on a disposable PGlite database that loads the repository migration chain. No hosted DEV or Production connection. No live Stripe charge, Google submission, or outbound customer email.
+
+Result on 28 December 2026: **PASS** (1 test). The walk records intake through evidence, assessment, quote acceptance, test-mode settlement, pack publication, customer submission, `RESTORED`, and closure. Signed-in browser acceptance is **NOT TESTED**.
+
+## Managed journey
+
+Runnable remaining-journey rehearsal: `apps/admin/lib/case-journey/managed-acceptance-walk.database.test.ts` on a disposable PGlite database. CaseFlow stored-fact denials: `apps/admin/lib/dev-qa/managed-journey-rehearsal.test.ts`. Isolated remaining-journey notes and billing gates: `apps/admin/lib/dev-qa/remaining-journey.test.ts` and `remaining-journey-functional.test.ts`.
+
+Result on 28 December 2026: **PASS** (Managed walk 4 tests; remaining-journey and CaseFlow suites 18 tests). The composed walk covers:
+
+- outcome verification (`record_outcome` `RESTORED` / `NOT_RESTORED`)
+- success-fee eligibility (`approve_success_fee` after a qualifying outcome; denied before an outcome and after `NOT_RESTORED`)
+- simulated test-mode payment (`invoice.paid` with `livemode` omitted)
+- closure (`close` after settlement; refused while the fee is unpaid)
+
+No live Google submission. No collectible hosted payment. Google simulation stays `RV-26-QATEST` only. Signed-in browser acceptance is **NOT TESTED**.
+
+## Out of scope
+
+Do not apply or replay migrations from this record. Do not deploy to Production. Do not enable Location Monitoring, Guard automation, or the Google Business Profile API. Final production sign-off remains withheld pending Step 22B and the existing external gates.

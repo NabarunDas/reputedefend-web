@@ -2,14 +2,14 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2026-12-28): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 198 repository
- * migration versions are applied there through 20261228120000.
- * The repository chain has 199 versions. pendingMigrations() contains
- * 20261228140000_customer_portal_evidence_message_status_v1.sql.
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 199 repository
+ * migration versions are applied there through 20261228140000.
+ * The repository chain has 199 versions. pendingMigrations() is empty.
+ * Never replay 20261228140000. Do not apply it to Production.
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
- * Hosted ledger count is 198 because of a
+ * Hosted ledger count is 200 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3229,17 +3229,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Do not apply without owner approval. Do not apply to
-    // Production. Never replay 20261228120000. CREATE OR REPLACE of
-    // customer_portal_linked_action_status_v1 so a fulfilled evidence request
-    // projects as completed even when the COMMUNICATION_ACCESS action remains
-    // OPEN. Historical rows are not rewritten. Action identifiers are not
-    // returned.
+    // Applied once to canonical DEV. Do not replay. Do not apply to
+    // Production. Never replay 20261228140000. Never replay 20261228120000.
+    // CREATE OR REPLACE of customer_portal_linked_action_status_v1 so a
+    // fulfilled evidence request projects as completed even when the
+    // COMMUNICATION_ACCESS action remains OPEN. Historical rows are not
+    // rewritten. Action identifiers are not returned.
     version: "20261228140000",
     filename: "20261228140000_customer_portal_evidence_message_status_v1.sql",
     step: "Portal evidence message status",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3258,11 +3258,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2026-12-28): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 199 entries, latest applied version
- * `20261228120000`. Repository chain 199 versions, latest source
- * `20261228140000`. pendingMigrations() contains
- * 20261228140000_customer_portal_evidence_message_status_v1.sql.
- * Never replay 20261228120000. Do not apply it to Production. Never replay
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 200 entries, latest applied version
+ * `20261228140000`. Repository chain 199 versions, latest source
+ * `20261228140000`. pendingMigrations() is empty.
+ * Never replay 20261228140000. Do not apply it to Production. Never replay
+ * 20261228120000. Do not apply it to Production. Never replay
  * 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and
  * 20261226230000 are recorded as applied to hosted canonical DEV. Do not
  * replay them. Do not apply them to Production.

@@ -34,6 +34,11 @@ describe("customer evidence storage policy", () => {
     process.env.AWS_ACCESS_KEY_ID = "AKIAEXAMPLE"
     expect(customerEvidenceAwsConfig()).toBeNull()
     expect(createCustomerEvidenceStorage()).toBeNull()
+    delete process.env.AWS_ACCESS_KEY_ID
+    delete process.env.VERCEL_ENV
+    process.env.AWS_EVIDENCE_BUCKET = PROD_EVIDENCE_BUCKET
+    process.env.AWS_CUSTOMER_EVIDENCE_ROLE_ARN = "arn:aws:iam::337909767363:role/ProfileRelaunchProdCustomerEvidence"
+    expect(customerEvidenceAwsConfig()).toBeNull()
   })
 
   it("limits the presigned POST to five minutes, the exact key, type and 10 MB", () => {

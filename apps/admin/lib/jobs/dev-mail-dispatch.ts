@@ -6,6 +6,7 @@ import { devAdminOutgoingMailLane, devPreviewMailConfigured } from "../communica
 import { communicationsSendEnabled, MAX_LIVE_MAIL_CADENCE_SECONDS } from "../communications/gate"
 import { settleDevSendEmailClaim, type DevSendClaim, type DevSendSettlement } from "../communications/dev-send"
 import type { OutgoingMailProvider } from "../communications/mail"
+import { refuseDevOperation } from "../../../../lib/isolation/dev-operations"
 import { cronAuthorized, jobWorkerConfig, type EnvMap } from "./config"
 import type { JobRpc } from "./model"
 
@@ -23,6 +24,11 @@ const reply = (body: Record<string, unknown>, status = 200) =>
  */
 export function devMailDispatchWorkerBlock(env: EnvMap = process.env): string | null {
   if (jobWorkerConfig(env).enabled) return "production_worker"
+  const productionResource = refuseDevOperation({
+    supabaseUrl: env.SUPABASE_URL,
+    evidenceBucket: env.AWS_EVIDENCE_BUCKET,
+  })
+  if (productionResource) return productionResource
   if (env.VERCEL_ENV !== "preview") return "wrong_environment"
   if (!devAdminOutgoingMailLane(env) || !devPreviewMailConfigured(env)) return "wrong_lane"
   if (!communicationsSendEnabled(env)) return "mail_disabled"

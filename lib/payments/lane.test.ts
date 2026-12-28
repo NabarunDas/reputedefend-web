@@ -155,6 +155,15 @@ describe("payment lanes", () => {
     expect(paymentsEnabled({ ...production, STRIPE_SECRET_KEY: testKey })).toBe(false)
     expect(paymentsEnabled({ ...production, STRIPE_LIVE_ACTIVATION: undefined })).toBe(false)
     expect(paymentsEnabled({ PAYMENTS_PROVIDER_MODE: "stripe_test", STRIPE_SECRET_KEY: testKey })).toBe(true)
+    expect(paymentsEnabled({
+      PAYMENTS_PROVIDER_MODE: "stripe_test",
+      STRIPE_SECRET_KEY: testKey,
+      SUPABASE_URL: prodPins.SUPABASE_URL,
+    })).toBe(false)
+    expect(paymentsEnabled({
+      PAYMENTS_PROVIDER_MODE: "stripe_test",
+      STRIPE_SECRET_KEY: liveKey,
+    })).toBe(false)
   })
 
   it("never constructs a Stripe client for a live key outside Production", () => {

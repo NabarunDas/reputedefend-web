@@ -1,17 +1,27 @@
 import "server-only"
 
+import {
+  DEV_EVIDENCE_BUCKET,
+  PROD_ADMIN_EVIDENCE_ROLE_SUFFIX,
+  PROD_EVIDENCE_BUCKET,
+  identifiesProductionEvidenceBucket,
+  identifiesProductionEvidenceRole,
+} from "../../../../lib/isolation/resources"
+
 export type EvidenceAwsConfig = { region: string; bucket: string; roleArn: string }
 
-export const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
-export const PROD_EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
+export { DEV_EVIDENCE_BUCKET, PROD_EVIDENCE_BUCKET }
 
 function evidenceEnvironmentMatches(bucket: string, roleArn: string) {
   const environment = process.env.VERCEL_ENV
-  if (environment === "production") {
-    return bucket === PROD_EVIDENCE_BUCKET && roleArn.endsWith("/ProfileRelaunchProdAdminEvidence")
+  if (identifiesProductionEvidenceBucket(bucket) || identifiesProductionEvidenceRole(roleArn)) {
+    return environment === "production"
+      && bucket === PROD_EVIDENCE_BUCKET
+      && roleArn.endsWith(PROD_ADMIN_EVIDENCE_ROLE_SUFFIX)
   }
+  if (environment === "production") return false
   if (environment === "preview" || environment === "development") {
-    return bucket === DEV_EVIDENCE_BUCKET && !roleArn.endsWith("/ProfileRelaunchProdAdminEvidence")
+    return bucket === DEV_EVIDENCE_BUCKET
   }
   return true
 }

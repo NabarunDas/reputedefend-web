@@ -134,7 +134,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "authConfig() and customerBackendConfig() are null, so customer actions and the Customer Portal both stay closed. The marketing site falls back to its email-only intake path.",
     blocksAdminLaunch: true,
     blocksOptionalCapabilityOnly: false,
-    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/dev-qa/managed-journey.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/config.ts", "apps/customer/lib/payments/central-dispatch.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts", "lib/payments/config.ts", "lib/supabase/config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/commercial/provider-lane.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/dev-qa/managed-journey.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-mail-pack-retry.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/config.ts", "apps/customer/lib/payments/central-dispatch.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts", "lib/payments/config.ts", "lib/supabase/config.ts"],
   },
   {
     name: "SUPABASE_SECRET_KEY",
@@ -887,7 +887,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Evidence storage config is null and the Admin evidence surface cannot presign an upload.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/evidence/config.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/customer/lib/case/config.ts", "lib/payments/config.ts"],
+    readBy: ["apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/evidence/config.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-mail-pack-retry.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/customer/lib/case/config.ts", "lib/payments/config.ts"],
   },
   {
     name: "AWS_EVIDENCE_ROLE_ARN",

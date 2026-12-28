@@ -10,6 +10,7 @@ import {
   isDevSupabaseProjectUrl,
   isDevSupabaseUrl,
   isProdSupabaseHostname,
+  isProdSupabaseUrl,
 } from "./projects"
 
 describe("supabase project pins", () => {
@@ -35,5 +36,7 @@ describe("supabase project pins", () => {
     expect(isDevSupabaseProjectUrl(`https://${PROD_SUPABASE_PROJECT_REF}.supabase.co`)).toBe(false)
     expect(isProdSupabaseHostname(`${PROD_SUPABASE_PROJECT_REF}.supabase.co`)).toBe(true)
     expect(isProdSupabaseHostname(`${CLEAN_DEV_SUPABASE_PROJECT_REF}.supabase.co`)).toBe(false)
+    expect(isProdSupabaseUrl(`https://${PROD_SUPABASE_PROJECT_REF}.supabase.co`)).toBe(true)
+    expect(isProdSupabaseUrl(`https://${CLEAN_DEV_SUPABASE_PROJECT_REF}.supabase.co`)).toBe(false)
   })
 })

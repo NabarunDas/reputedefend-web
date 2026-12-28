@@ -53,6 +53,10 @@ describe("readSupabaseConfig", () => {
       SUPABASE_URL: `https://${DEV_SUPABASE_PROJECT_REF}.supabase.co`,
       SUPABASE_SECRET_KEY: secret,
     }).ready).toBe(false)
+    expect(readSupabaseConfig({
+      SUPABASE_URL: `https://${PROD_SUPABASE_PROJECT_REF}.supabase.co`,
+      SUPABASE_SECRET_KEY: secret,
+    }).ready).toBe(false)
   })
 
   it("does not require credentials to import unrelated modules", () => {

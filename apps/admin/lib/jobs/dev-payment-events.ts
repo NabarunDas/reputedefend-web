@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server"
 import { isStripeLiveSecret, isStripeTestSecret, isStripeWebhookSecret, type PaymentEnv } from "../../../../lib/payments/config"
 import type { PaymentProvider } from "../../../../lib/payments/provider"
 import { commercialPaymentSettlementEnabled, commercialPaymentVerificationEnabled } from "../../../../lib/payments/commercial-settlement"
+import { refuseDevOperation } from "../../../../lib/isolation/dev-operations"
+import { DEV_EVIDENCE_BUCKET } from "../../../../lib/isolation/resources"
 import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import { processStripeEventHandler } from "../payments/handlers"
 import {
@@ -26,7 +28,6 @@ import {
   paymentLateAfterSeconds,
 } from "./payment-schedule"
 
-const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 export const DEV_PAYMENT_EVENT_WORKER_NAME = "dev-payment-events"
 export const DEFAULT_DEV_PAYMENT_CADENCE_SECONDS = SHARED_DEV_PAYMENT_CADENCE_SECONDS
 const MAX_CLAIMS_PER_RUN = 5
@@ -40,6 +41,12 @@ const reply = (body: Record<string, unknown>, status = 200) =>
  * This does not read or enable the production worker.
  */
 export function devPaymentEventWorkerBlock(env: PaymentEnv = process.env): string | null {
+  const productionResource = refuseDevOperation({
+    supabaseUrl: env.SUPABASE_URL,
+    evidenceBucket: env.AWS_EVIDENCE_BUCKET,
+    stripeSecretKey: env.STRIPE_SECRET_KEY,
+  })
+  if (productionResource) return productionResource
   if (env.VERCEL_ENV !== "preview") return "wrong_environment"
   if (env.VERCEL_GIT_COMMIT_REF !== "develop") return "wrong_branch"
   if (!isDevSupabaseUrl(env.SUPABASE_URL)) return "wrong_project"

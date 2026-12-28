@@ -4,6 +4,8 @@ import { paymentProvider } from "../../../../lib/payments"
 import { isStripeLiveSecret, isStripeTestSecret, paymentsEnabled, type PaymentEnv } from "../../../../lib/payments/config"
 import { guardExternalPayment } from "../../../../lib/payments/lane-agreement"
 import { PaymentsDisabledError, type PaymentProvider } from "../../../../lib/payments/provider"
+import { refuseDevOperation } from "../../../../lib/isolation/dev-operations"
+import { DEV_EVIDENCE_BUCKET } from "../../../../lib/isolation/resources"
 import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import { processStripeEventHandler } from "../payments/handlers"
 import { backend, tokenHash, validToken } from "../auth/backend"
@@ -13,7 +15,6 @@ import { isUuid } from "../records/model"
 import type { JobHandlerResult, JobRpc } from "./model"
 import { ADMIN_RECENT_SIGN_IN_MESSAGE } from "../admin/reauth-copy"
 
-const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 const CLAIM = "admin_dev_stripe_one_shot_claim_v1"
 
 const reply = (message: string, status = 200) =>
@@ -24,6 +25,12 @@ const reply = (message: string, status = 200) =>
  * This does not read or enable the production worker.
  */
 export function devStripeOneShotBlock(env: PaymentEnv = process.env): string | null {
+  const productionResource = refuseDevOperation({
+    supabaseUrl: env.SUPABASE_URL,
+    evidenceBucket: env.AWS_EVIDENCE_BUCKET,
+    stripeSecretKey: env.STRIPE_SECRET_KEY,
+  })
+  if (productionResource) return productionResource
   if (env.VERCEL_ENV !== "preview") return "wrong_environment"
   if (env.VERCEL_GIT_COMMIT_REF !== "develop") return "wrong_branch"
   if (!isDevSupabaseUrl(env.SUPABASE_URL)) return "wrong_project"

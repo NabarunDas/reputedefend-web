@@ -84,6 +84,17 @@ describe("Customer environment isolation", () => {
     expect(customerBackendConfig()).toBeNull()
   })
 
+  it("refuses a Production project when VERCEL_ENV is missing or development", () => {
+    process.env.SUPABASE_URL = `https://${PROD}.supabase.co`
+    process.env.SUPABASE_SECRET_KEY = "test-value"
+    process.env.SUPABASE_PUBLISHABLE_KEY = "test-value"
+    process.env.CUSTOMER_ORIGIN = "https://customer-local.example"
+    process.env.VERCEL_ENV = "development"
+    expect(customerBackendConfig()).toBeNull()
+    delete process.env.VERCEL_ENV
+    expect(customerBackendConfig()).toBeNull()
+  })
+
   it("fails Preview closed when Vercel does not provide a valid preview hostname", () => {
     configure(CLEAN, "preview")
     delete process.env.VERCEL_BRANCH_URL

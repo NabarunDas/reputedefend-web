@@ -25,6 +25,7 @@
  * or names, duplicates, and replay attempts remain fail-closed.
  */
 
+import { identifiesProductionProjectRef } from "../../../../lib/isolation/resources"
 import {
   CANONICAL_DEV,
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
@@ -191,6 +192,11 @@ function finding(code: HistoryFindingCode, detail: string, version: string | nul
   return { code, detail, version, name }
 }
 
+function identifiesProductionTarget(environment: HistoryEnvironment | undefined): boolean {
+  if (!environment) return false
+  return environment.kind === "production" || identifiesProductionProjectRef(environment.projectRef)
+}
+
 function historyReport(
   status: HistoryStatus,
   compared: number,
@@ -198,12 +204,12 @@ function historyReport(
   environment: HistoryEnvironment | undefined,
 ): HistoryReport {
   const environmentKind = environment?.kind ?? null
-  if (environmentKind !== "production") {
+  if (!identifiesProductionTarget(environment)) {
     return { status, compared, findings, environmentKind }
   }
   const productionFinding = finding(
     "production_apply_not_authorised",
-    "validateMigrationHistory never authorises a Production apply, including a complete DEV ledger plus the Production overlay. Use validateProductionBaseline. mayApplyProductionMigrations remains false.",
+    "validateMigrationHistory never authorises a Production apply, including a complete DEV ledger plus the Production overlay, and including a Production project ref labelled canonical_dev, preview, or anything else. Use validateProductionBaseline. mayApplyProductionMigrations remains false.",
     null,
     null,
   )
@@ -424,5 +430,9 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
 
 /** A chain may only be extended when validation is clean. Production is never authorised. */
 export function mayApplyMigrations(report: HistoryReport): boolean {
-  return report.status === "clean" && report.environmentKind !== "production"
+  return (
+    report.status === "clean"
+    && report.environmentKind !== "production"
+    && !report.findings.some(item => item.code === "production_apply_not_authorised")
+  )
 }

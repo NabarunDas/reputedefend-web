@@ -23,23 +23,18 @@ export function supabaseUrlMatchesEnvironment(
   value: string,
   vercelEnv: string | undefined,
 ): boolean {
-  if (vercelEnv === "production") {
-    try {
-      const url = new URL(value)
-      return url.protocol === "https:" && isProdSupabaseHostname(url.hostname)
-    } catch {
-      return false
+  try {
+    const url = new URL(value)
+    if (url.protocol !== "https:") return false
+    if (isProdSupabaseHostname(url.hostname)) return vercelEnv === "production"
+    if (vercelEnv === "production") return false
+    if (vercelEnv === "preview" || vercelEnv === "development") {
+      return isDevSupabaseHostname(url.hostname)
     }
+    return true
+  } catch {
+    return false
   }
-  if (vercelEnv === "preview" || vercelEnv === "development") {
-    try {
-      const url = new URL(value)
-      return url.protocol === "https:" && isDevSupabaseHostname(url.hostname)
-    } catch {
-      return false
-    }
-  }
-  return true
 }
 
 function trimEnv(value: string | undefined) {

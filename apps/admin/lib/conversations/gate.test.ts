@@ -38,5 +38,10 @@ describe("inbound mail gate", () => {
       bucket: "inbound-mail-private",
       roleArn: "arn:aws:iam::123456789012:role/inbound",
     })
+    expect(inboundStorageConfig({
+      AWS_REGION: "eu-west-2",
+      AWS_INBOUND_MAIL_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",
+      AWS_INBOUND_MAIL_ROLE_ARN: "arn:aws:iam::123456789012:role/inbound",
+    })).toBeNull()
   })
 })

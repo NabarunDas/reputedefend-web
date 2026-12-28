@@ -6,6 +6,7 @@ import { devAdminOutgoingMailLane, devCustomerPortalOrigin, devPreviewMailConfig
 import { communicationsSendEnabled } from "../communications/gate"
 import { settleDevSendEmailClaim, type DevSendClaim, type DevSendSettlement } from "../communications/dev-send"
 import type { OutgoingMailProvider } from "../communications/mail"
+import { refuseDevOperation } from "../../../../lib/isolation/dev-operations"
 import { cronAuthorized, type EnvMap } from "./config"
 import type { JobRpc } from "./model"
 
@@ -20,6 +21,11 @@ const reply = (body: Record<string, unknown>, status = 200) =>
  * and setting this route's bearer does not open the general sweep.
  */
 export function devMailPackRetryBlock(env: EnvMap = process.env): string | null {
+  const productionResource = refuseDevOperation({
+    supabaseUrl: env.SUPABASE_URL,
+    evidenceBucket: env.AWS_EVIDENCE_BUCKET,
+  })
+  if (productionResource) return productionResource
   if (env.VERCEL_ENV !== "preview") return "wrong_environment"
   if (!devAdminOutgoingMailLane(env) || !devPreviewMailConfigured(env)) return "wrong_lane"
   if (!communicationsSendEnabled(env)) return "mail_disabled"

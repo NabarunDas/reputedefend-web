@@ -1087,4 +1087,17 @@ describe("canonical DEV infrastructure ledger recognition", () => {
     expect(codes(result)).toContain("production_apply_not_authorised")
     expect(mayApplyMigrations(result)).toBe(false)
   })
+
+  it("refuses a Production project ref even when the history kind claims canonical_dev", () => {
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: healthyRemote,
+      environment: { kind: "canonical_dev", projectRef: HISTORICAL_PRODUCTION_HEAD.projectRef },
+      candidates: ["20261017120000_paid_service_acceptance_prod_v1.sql"],
+    })
+    expect(result.environmentKind).toBe("canonical_dev")
+    expect(result.status).toBe("diverged")
+    expect(codes(result)).toContain("production_apply_not_authorised")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
 })

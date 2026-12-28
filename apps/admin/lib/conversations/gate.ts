@@ -1,3 +1,4 @@
+import { identifiesProductionEvidenceBucket } from "../../../../lib/isolation/resources"
 import { resolveProviderMode, type EnvMap } from "../jobs/config"
 
 export function inboundWebhookSecret(env: EnvMap = process.env): string | null {
@@ -44,6 +45,7 @@ export function inboundStorageConfig(env: EnvMap = process.env): InboundStorageC
   const region = env.AWS_REGION
   const bucket = env.AWS_INBOUND_MAIL_BUCKET
   const roleArn = env.AWS_INBOUND_MAIL_ROLE_ARN
+  if (identifiesProductionEvidenceBucket(bucket)) return null
   if (!region || !bucket || !roleArn) return null
   if (!/^arn:aws:iam::\d+:role\/[A-Za-z0-9+=,.@_-]+$/.test(roleArn)) return null
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) return null

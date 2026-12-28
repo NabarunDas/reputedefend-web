@@ -51,3 +51,15 @@ export function isDevSupabaseProjectUrl(value: string | undefined): boolean {
     return false
   }
 }
+
+/** https URL whose hostname is the Production project. */
+export function isProdSupabaseUrl(value: string | undefined): boolean {
+  const raw = value?.trim() ?? ""
+  if (!raw) return false
+  try {
+    const parsed = new URL(raw)
+    return parsed.protocol === "https:" && isProdSupabaseHostname(parsed.hostname)
+  } catch {
+    return false
+  }
+}

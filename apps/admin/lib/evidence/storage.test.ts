@@ -72,6 +72,9 @@ describe("evidence storage policy", () => {
     expect(evidenceAwsConfig()).toBeNull()
 
     delete process.env.VERCEL_ENV
+    process.env.AWS_EVIDENCE_BUCKET = PROD_EVIDENCE_BUCKET
+    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::337909767363:role/ProfileRelaunchProdAdminEvidence"
+    expect(evidenceAwsConfig()).toBeNull()
     delete process.env.AWS_EVIDENCE_ROLE_ARN
     expect(evidenceAwsConfig()).toBeNull()
     expect(createEvidenceStorage()).toBeNull()

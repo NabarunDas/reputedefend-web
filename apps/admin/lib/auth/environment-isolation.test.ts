@@ -128,6 +128,15 @@ describe("Admin environment isolation", () => {
     expect(authConfig()?.url).toBe(`https://${ROLLBACK}.supabase.co`)
   })
 
+  it("refuses a Production project when VERCEL_ENV is missing or development", () => {
+    configure(PROD, "development")
+    process.env.ADMIN_ORIGIN = "https://admin-local.example"
+    expect(authConfig()).toBeNull()
+    delete process.env.VERCEL_ENV
+    process.env.ADMIN_ORIGIN = "https://admin-local.example"
+    expect(authConfig()).toBeNull()
+  })
+
   it("fails closed when Preview credentials are incomplete", () => {
     configure(CLEAN, "preview")
     delete process.env.SUPABASE_PUBLISHABLE_KEY

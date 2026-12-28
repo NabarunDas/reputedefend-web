@@ -44,6 +44,8 @@ export type ReleaseArea =
   | "Guard"
   | "Google"
   | "Privacy"
+  | "Environment isolation"
+  | "Security review"
 
 export type ReadinessItem = {
   /** Stable identifier. Quoted in the release record. */
@@ -744,6 +746,99 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Run one export against a record created for the purpose during the controlled-mutation pass. Do not export a real customer.",
     stopCondition:
       "If an export contains a field it should not, stop and treat it as a disclosure issue rather than a formatting one.",
+  },
+
+  // ----------------------------------------------------- Environment isolation
+  {
+    id: "isolation.resource-identity",
+    area: "Environment isolation",
+    requirement:
+      "DEV operations refuse Production project references, evidence buckets, evidence roles and Stripe live keys even when VERCEL_ENV, history kind or other labels claim canonical_dev, preview, development or are missing.",
+    status: "READY",
+    evidence:
+      "lib/isolation/resources.ts classifies ownership from the resource, not the label. refuseDevOperation() is called by the DEV payment, Stripe one-shot and mail workers before they trust VERCEL_ENV. validateMigrationHistory injects production_apply_not_authorised when the project ref is cxwwekdzkkjjbiyofrov even if kind is canonical_dev. commercialProviderLane() returns null when a Production Supabase URL is paired with a Preview label. lib/isolation/resources.test.ts and apps/admin/lib/release/isolation.test.ts prove the refusals.",
+    codeAction: null,
+    externalAction: null,
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: ["stripe_payments", "outgoing_mail", "inbound_mail"],
+    verification:
+      "Run the isolation suite. Confirm a canonical_dev label with Production project ref cannot mayApplyMigrations, and Preview plus Production SUPABASE_URL cannot open DEV workers, Retell, payments or evidence config.",
+    stopCondition:
+      "If a DEV-labelled operation accepts the Production project, evidence bucket or a live Stripe key, stop. Do not apply migrations, send mail, take payment or call Retell until the pin is restored.",
+  },
+  {
+    id: "isolation.provider-boundaries",
+    area: "Environment isolation",
+    requirement:
+      "Stripe, Resend, Retell, AWS storage, Supabase, webhooks and scheduled workers have distinct DEV and Production resource identities, and a single incorrect environment label cannot cross that boundary.",
+    status: "READY",
+    evidence:
+      "ENVIRONMENT_RESOURCE_MATRIX in lib/isolation/resources.ts names each boundary. paymentDataLaneMatches() refuses a Production URL or live key on the local lane. inboundStorageConfig() refuses the Production evidence bucket. jobWorkerConfig() cannot enable the Production worker on Preview. GitHub DEV worker workflows remain workflow_dispatch. This batch does not execute Production SQL or activate live services.",
+    codeAction: null,
+    externalAction: null,
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: ["stripe_payments", "outgoing_mail", "inbound_mail"],
+    verification:
+      "Read ENVIRONMENT_RESOURCE_MATRIX and the isolation tests. Confirm Production worker flags stay absent and DEV workers still refuse Production resources.",
+    stopCondition:
+      "If a Preview deployment can construct a live Stripe client, assume a Production evidence role, or sign a Production Retell webhook, stop and treat it as a cross-environment incident.",
+  },
+  {
+    id: "isolation.environment-matrix",
+    area: "Environment isolation",
+    requirement:
+      "An environment resource matrix records DEV versus Production ownership for Vercel apps, Supabase, AWS, Stripe, Resend, Retell, webhooks and workers, including credential-scope findings and outstanding infrastructure verification.",
+    status: "READY",
+    evidence:
+      "lib/isolation/resources.ts holds ENVIRONMENT_RESOURCE_MATRIX, CREDENTIAL_SCOPE_FINDINGS and OUTSTANDING_INFRA_VERIFICATION. docs/admin/environment-resource-matrix.md is checked against those arrays. Duplicate evidence-bucket constants now re-export the isolation pins. Residual findings such as unpinned inbound buckets and Production-only Retell keys in Vercel remain listed, not silently accepted.",
+    codeAction: null,
+    externalAction: null,
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: [],
+    verification:
+      "Diff the markdown matrix against ENVIRONMENT_RESOURCE_MATRIX on every test run. A new provider without a row fails the isolation tests.",
+    stopCondition:
+      "If a live provider is added without a matrix row, stop the cutover until the row exists and the DEV refusal tests cover it.",
+  },
+  {
+    id: "isolation.infra-verification",
+    area: "Environment isolation",
+    requirement:
+      "Independent review observes the hosted Vercel, Supabase, AWS, Stripe, Resend and Retell accounts and confirms the source pins, including negative cross-environment access tests that do not mutate Production.",
+    status: "ACTION_REQUIRED",
+    evidence:
+      "A repository cannot observe Vercel variable values, AWS OIDC trust, Stripe dashboard endpoints or Retell workspaces. OUTSTANDING_INFRA_VERIFICATION lists the checks. Issue #672 Gate A forbids marking this passed from code inspection alone. This PR performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation.",
+    codeAction:
+      "Keep source fail-closed. Do not mark this item READY until an independent reviewer records the hosted observations.",
+    externalAction:
+      "Independent reviewer: in Vercel, Supabase, AWS, Stripe, Resend and Retell, confirm the matrix identities, least privilege, and that develop Preview cannot assume Production roles or emit live payment, mail or telephony events. Record names and presence only. Do not copy secret values.",
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: ["stripe_payments", "outgoing_mail", "inbound_mail", "guard_automation", "privacy_deletion", "google_api"],
+    verification:
+      "Write the hosted observations into the release record against OUTSTANDING_INFRA_VERIFICATION. Do not tick them from this repository.",
+    stopCondition:
+      "If Preview can assume a Production evidence role, reach Production Supabase, or send live Stripe/Resend/Retell events, stop. Do not apply Production migrations or activate billing, mail, telephony or Guard.",
+  },
+
+  // ---------------------------------------------------------- Security review
+  {
+    id: "security.source-runtime-audit",
+    area: "Security review",
+    requirement:
+      "Gate B of issue #672 — source, dependency, runtime and infrastructure security review — is completed by independent review with pass/fail evidence. Code inspection alone does not pass the gate.",
+    status: "ACTION_REQUIRED",
+    evidence:
+      "This Batch 2C change implements Gate A isolation safeguards and records Gate B as outstanding. It does not inventory Node/Next/React support dates, run production SAST against live infrastructure, or accept residual risk. Issue #672 states both gates need owner sign-off before production database changes or activation.",
+    codeAction:
+      "Do not treat this item as READY from this PR. A later source-only batch may add dependency inventories; live scans stay on isolated DEV or disposable rehearsal environments.",
+    externalAction:
+      "Independent reviewer: inventory supported runtimes, scan first-party code, lockfiles, CI and IaC, review auth/RLS/webhooks, and record findings with owners and deadlines. Use non-destructive checks on live infrastructure. No live charges, unsolicited mail/calls, or credential output.",
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: ["stripe_payments", "outgoing_mail", "inbound_mail", "guard_automation", "privacy_deletion", "google_api"],
+    verification:
+      "Record Gate B evidence in the release record. Do not mark it passed because isolation tests are green.",
+    stopCondition:
+      "An unreviewed critical or high finding, or any attempt to pass Gate B from code inspection alone, stops production database changes and live activation.",
   },
 ]
 

@@ -48,8 +48,9 @@ accounts, Resend, Retell and Production Supabase remain outstanding.
 Do not mark `isolation.infra-verification` READY from this repository.
 Operator CloudShell dumps 2026-12-28 observed evidence-bucket public-access
 block, AES256, Production versioning, Preview vs Production OIDC trust,
-bucket policies, CORS, IAM `cases/*` least-privilege, and a separate private
-AES256 backup bucket. GuardDuty plan-to-bucket mapping remains.
+bucket policies, CORS, IAM `cases/*` least-privilege, a separate private
+AES256 backup bucket, and one ACTIVE GuardDuty malware plan per evidence
+bucket.
 
 - Vercel Production vs Preview variable presence (names only) for all four apps, including that Production Retell, Stripe live, and Resend secrets are absent from develop Preview
 - Supabase Auth URLs, service-role key ownership, and advisors on ProfileRelaunch-prod versus profilerelaunch-clean-dev

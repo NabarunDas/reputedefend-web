@@ -402,6 +402,7 @@ describe("messages page", () => {
     const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
     const body = [
       "Please review and accept the case-management permission for this case.",
+      "This operational request is separate from the paid-service agreement accepted with the quotation.",
       service,
     ].join("\n\n")
     render(<MessageView portalContext={portalContext} thread={{
@@ -419,6 +420,7 @@ describe("messages page", () => {
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/service")
     expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
+    expect(screen.getByRole("link", { name: "View details" }).getAttribute("href")).not.toContain("/quotation")
     expect(screen.getByText("Original email")).toBeTruthy()
     const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
     mkdirSync(OUT, { recursive: true })
@@ -486,6 +488,7 @@ describe("messages page", () => {
 
   it("shows complete View details for a Harbour QA Two agreement message that is not a conversation", async () => {
     const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    const overlap = "This operational request is separate from the paid-service agreement accepted with the quotation."
     render(<MessageView portalContext={portalContext} thread={{
       ...thread({
         selector: `mm-${"aa".repeat(32)}`,
@@ -499,7 +502,12 @@ describe("messages page", () => {
         role: "ProfileRelaunch",
         at,
         subject: null,
-        body: `Please review and accept the service agreement for this case.\n\n${service}`,
+        body: [
+          "Please review and accept the operational service agreement for this case.",
+          overlap,
+          "Review service agreement",
+          service,
+        ].join("\n\n"),
         delivery: "Delivered by email",
         actionStatus: "complete",
       }],
@@ -507,6 +515,9 @@ describe("messages page", () => {
     expect(screen.getByText("This action is complete.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/service")
     expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+    const reading = document.querySelector("article.message-entry > .message-body.message-reading")
+    expect(reading?.textContent).toContain(overlap)
+    expect(screen.getByRole("link", { name: "View details" }).getAttribute("href")).not.toContain("/quotation")
   })
 
   it("routes a completed Harbour quotation View details to the case quotation page, not the retired action link", async () => {
@@ -524,7 +535,13 @@ describe("messages page", () => {
         role: "ProfileRelaunch",
         at,
         subject: "Your quotation is ready — Case RV-26-ZEPMNB",
-        body: `The quotation has already been accepted.\n\nOpen this secure action\n\n${action}`,
+        body: [
+          "The quotation has already been accepted.",
+          "Open the secure link below to review your quotation.",
+          "Open this secure action",
+          action,
+          "Quotation number QT-26-ZEPM01. Valid until 12 January 2026. Your full quotation and service agreement are available through the secure link.",
+        ].join("\n\n"),
         delivery: "Delivered by email",
         actionStatus: "complete",
       }],
@@ -532,6 +549,12 @@ describe("messages page", () => {
     expect(screen.getByText("This action is complete.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/quotation")
     expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
+    const reading = document.querySelector("article.message-entry > .message-body.message-reading")
+    expect(reading?.textContent).toContain("The quotation has already been accepted.")
+    expect(reading?.textContent).toContain("Quotation number QT-26-ZEPM01")
+    expect(reading?.textContent).toContain("Valid until 12 January 2026")
+    expect(reading?.textContent).not.toContain("Open the secure link below to review your quotation.")
+    expect(reading?.textContent).not.toContain("through the secure link")
     expect(screen.queryByRole("link", { name: action })).toBeNull()
     fireEvent.click(screen.getByText("Original email"))
     expect(screen.getByText(action)).toBeTruthy()

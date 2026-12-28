@@ -1,7 +1,20 @@
 import { describe, expect, it } from "vitest"
+import {
+  agreementRequestButton,
+  authorizationGoogleSentence,
+  authorizationPortalSentence,
+  authorizationSeparateSentence,
+  permissionRequestButton,
+} from "../../../../../lib/email/authorization-request"
+import {
+  quotationButtonLabel,
+  quotationFullTermsSentence,
+  quotationLinkExpirySentence,
+} from "../../../../../lib/email/quotation-offer"
 import type { CustomerMessageThread } from "./parse"
 import {
   groupCustomerMessages,
+  messageActionKind,
   messageCountLabel,
   messageListItems,
   messageParagraphs,
@@ -287,8 +300,12 @@ describe("message presentation", () => {
     expect(complete.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/quotation", label: "View details" })
     expect(complete.reading).not.toContain(action)
     expect(complete.reading).not.toContain("/action/")
+    expect(complete.reading).not.toMatch(/open the secure link/i)
+    expect(complete.reading).not.toMatch(/open this secure action/i)
     expect(complete.original).toBe(body)
     expect(complete.original).toContain(action)
+    expect(complete.original).toContain("Open the secure link below to review your quotation.")
+    expect(pending.reading).toContain("Open the secure link below to review your quotation.")
     const expired = presentPortalMessage(body, {
       actionStatus: "expired",
       caseReference: "RV-26-ZEPMNB",
@@ -304,6 +321,131 @@ describe("message presentation", () => {
     expect(presentPortalMessage(body, { actionStatus: "complete", caseReference: "RV-26-ZYXWVU", subject: "Your quotation is ready" }).action?.href)
       .toBe("/portal/cases/RV-26-ZYXWVU/quotation")
     expect(presentPortalMessage(body, { actionStatus: "complete", caseReference: "../evil", subject: "Your quotation is ready" }).action).toBeNull()
+  })
+
+  it("does not treat incidental quotation wording in agreement or permission emails as a quotation action", () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const agreementBody = [
+      "Hello,",
+      "Please review and accept the operational service agreement for this case.",
+      "What you need to know",
+      `- ${authorizationSeparateSentence}`,
+      `- ${authorizationGoogleSentence}`,
+      `- ${authorizationPortalSentence}`,
+      "Open the signed-in Customer Portal, read the wording, and accept or decline. Acceptance records your decision. It does not take a payment.",
+      agreementRequestButton,
+      service,
+    ].join("\n\n")
+    const permissionBody = [
+      "Hello,",
+      "Please review and accept the case-management permission for this case.",
+      "What you need to know",
+      `- ${authorizationSeparateSentence}`,
+      `- ${authorizationGoogleSentence}`,
+      `- ${authorizationPortalSentence}`,
+      "Open the signed-in Customer Portal, read the wording, and accept or decline. Acceptance records your decision. It does not take a payment.",
+      permissionRequestButton,
+      service,
+    ].join("\n\n")
+    const quotationBody = [
+      "Hello,",
+      "Your Managed Review quotation is ready to review.",
+      "Open the secure link below to review your quotation.",
+      quotationButtonLabel,
+      action,
+      `Payment: The £59 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card.`,
+      quotationFullTermsSentence,
+      quotationLinkExpirySentence,
+    ].join("\n\n")
+
+    expect(messageActionKind(
+      "ProfileRelaunch — Your service agreement is ready · Case RV-26-ZEPMNB",
+      agreementBody,
+    )).toBe("service")
+    expect(messageActionKind(
+      "ProfileRelaunch — Your case-management permission is ready · Case RV-26-ZEPMNB",
+      permissionBody,
+    )).toBe("service")
+    expect(messageActionKind("Your quotation is ready — Case RV-26-ZEPMNB", quotationBody)).toBe("quotation")
+    expect(messageActionKind(null, agreementBody)).toBe("service")
+    expect(messageActionKind(null, permissionBody)).toBe("service")
+    expect(messageActionKind(null, quotationBody)).toBe("quotation")
+    expect(messageActionKind(null, authorizationSeparateSentence)).toBeNull()
+
+    const completeAgreement = presentPortalMessage(agreementBody, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "ProfileRelaunch — Your service agreement is ready · Case RV-26-ZEPMNB",
+    })
+    expect(completeAgreement.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/service", label: "View details" })
+    expect(completeAgreement.reading).toContain(authorizationSeparateSentence)
+    expect(completeAgreement.reading).not.toMatch(/open (?:the |this )?secure (?:link|action)/i)
+    expect(completeAgreement.original).toBe(agreementBody)
+
+    const completePermission = presentPortalMessage(permissionBody, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "ProfileRelaunch — Your case-management permission is ready · Case RV-26-ZEPMNB",
+    })
+    expect(completePermission.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/service", label: "View details" })
+    expect(completePermission.original).toBe(permissionBody)
+
+    const completeQuotation = presentPortalMessage(quotationBody, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    })
+    expect(completeQuotation.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/quotation", label: "View details" })
+    expect(completeQuotation.reading).not.toMatch(/open the secure link/i)
+    expect(completeQuotation.reading).not.toContain(quotationFullTermsSentence)
+    expect(completeQuotation.reading).not.toContain(quotationLinkExpirySentence)
+    expect(completeQuotation.original).toBe(quotationBody)
+    expect(completeQuotation.original).toContain("Open the secure link below to review your quotation.")
+    expect(completeQuotation.original).toContain(quotationFullTermsSentence)
+
+    const pendingQuotation = presentPortalMessage(quotationBody, {
+      actionStatus: "pending",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    })
+    expect(pendingQuotation.action).toEqual({ href: action, label: "Open this secure action" })
+    expect(pendingQuotation.reading).toContain("Open the secure link below to review your quotation.")
+  })
+
+  it("keeps quotation details when a completed paragraph also has a retired secure-link sentence", () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const mixed = `Quotation number QT-26-ZEPM01. Valid until 12 January 2026. ${quotationFullTermsSentence}`
+    const payment = "Payment: The £59.00 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
+    const body = [
+      "Hello,",
+      "Your Managed Review quotation is ready to review.",
+      "Open the secure link below to review your quotation.",
+      mixed,
+      quotationLinkExpirySentence,
+      payment,
+      action,
+    ].join("\n\n")
+    const complete = presentPortalMessage(body, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    })
+    expect(complete.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/quotation", label: "View details" })
+    expect(complete.reading).toContain("Quotation number QT-26-ZEPM01")
+    expect(complete.reading).toContain("Valid until 12 January 2026")
+    expect(complete.reading).toContain(payment)
+    expect(complete.reading).not.toContain(quotationFullTermsSentence)
+    expect(complete.reading).not.toContain("through the secure link")
+    expect(complete.reading).not.toContain(quotationLinkExpirySentence)
+    expect(complete.reading).not.toMatch(/open the secure link/i)
+    expect(complete.original).toBe(body)
+    expect(complete.original).toContain(mixed)
+    expect(presentPortalMessage(body, {
+      actionStatus: "pending",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    }).reading).toContain(mixed)
   })
 
   it("does not reuse a retired action URL when status is missing or the destination cannot be derived", () => {

@@ -2,16 +2,22 @@ import { describe, expect, it } from "vitest"
 import {
   CLEAN_DEV_SUPABASE_PROJECT_REF,
   CREDENTIAL_SCOPE_FINDINGS,
+  DEV_ADMIN_EVIDENCE_ROLE_ARN,
+  DEV_CUSTOMER_EVIDENCE_ROLE_ARN,
   DEV_EVIDENCE_BUCKET,
   ENVIRONMENT_RESOURCE_MATRIX,
   OUTSTANDING_INFRA_VERIFICATION,
   PROD_ADMIN_EVIDENCE_ROLE_ARN,
+  PROD_CUSTOMER_EVIDENCE_ROLE_ARN,
   PROD_EVIDENCE_BUCKET,
   PROD_SUPABASE_PROJECT_REF,
   VERCEL_PROFILERELAUNCH_MARKETING_PROJECT,
   VERCEL_TELLOYA_MARKETING_PROJECT,
+  identifiesDevEvidenceRole,
   identifiesProductionEvidenceRole,
   looksLikeProductionEvidenceRole,
+  matchesApprovedAdminEvidenceRole,
+  matchesApprovedCustomerEvidenceRole,
   ownerFromProjectRef,
   ownerFromSupabaseUrl,
   productionDeploymentIdentityHolds,
@@ -59,10 +65,31 @@ describe("resource identity is independent of labels", () => {
     }
   })
 
-  it("pins Production evidence roles to the Production account, not a role-name suffix", () => {
+  it("pins evidence roles to exact DEV and PROD ARNs in the shared account, not the account ID", () => {
     expect(identifiesProductionEvidenceRole(PROD_ADMIN_EVIDENCE_ROLE_ARN)).toBe(true)
+    expect(identifiesProductionEvidenceRole(PROD_CUSTOMER_EVIDENCE_ROLE_ARN)).toBe(true)
+    expect(identifiesProductionEvidenceRole(DEV_ADMIN_EVIDENCE_ROLE_ARN)).toBe(false)
+    expect(identifiesProductionEvidenceRole(DEV_CUSTOMER_EVIDENCE_ROLE_ARN)).toBe(false)
     expect(identifiesProductionEvidenceRole("arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence")).toBe(false)
+    expect(looksLikeProductionEvidenceRole(PROD_ADMIN_EVIDENCE_ROLE_ARN)).toBe(true)
     expect(looksLikeProductionEvidenceRole("arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence")).toBe(true)
+    expect(looksLikeProductionEvidenceRole(DEV_ADMIN_EVIDENCE_ROLE_ARN)).toBe(false)
+    expect(looksLikeProductionEvidenceRole(DEV_CUSTOMER_EVIDENCE_ROLE_ARN)).toBe(false)
+    expect(looksLikeProductionEvidenceRole("arn:aws:iam::337909767363:role/SomeOtherSharedAccountRole")).toBe(false)
+    expect(identifiesDevEvidenceRole(DEV_ADMIN_EVIDENCE_ROLE_ARN)).toBe(true)
+    expect(identifiesDevEvidenceRole(DEV_CUSTOMER_EVIDENCE_ROLE_ARN)).toBe(true)
+    expect(identifiesDevEvidenceRole(PROD_ADMIN_EVIDENCE_ROLE_ARN)).toBe(false)
+    expect(identifiesDevEvidenceRole("arn:aws:iam::123456789012:role/ProfileRelaunchAdminEvidenceDevRole")).toBe(false)
+    expect(matchesApprovedAdminEvidenceRole(DEV_ADMIN_EVIDENCE_ROLE_ARN, false)).toBe(true)
+    expect(matchesApprovedAdminEvidenceRole(PROD_ADMIN_EVIDENCE_ROLE_ARN, true)).toBe(true)
+    expect(matchesApprovedAdminEvidenceRole(DEV_ADMIN_EVIDENCE_ROLE_ARN, true)).toBe(false)
+    expect(matchesApprovedAdminEvidenceRole(PROD_ADMIN_EVIDENCE_ROLE_ARN, false)).toBe(false)
+    expect(matchesApprovedAdminEvidenceRole(DEV_CUSTOMER_EVIDENCE_ROLE_ARN, false)).toBe(false)
+    expect(matchesApprovedCustomerEvidenceRole(DEV_CUSTOMER_EVIDENCE_ROLE_ARN, false)).toBe(true)
+    expect(matchesApprovedCustomerEvidenceRole(PROD_CUSTOMER_EVIDENCE_ROLE_ARN, true)).toBe(true)
+    expect(matchesApprovedCustomerEvidenceRole(DEV_CUSTOMER_EVIDENCE_ROLE_ARN, true)).toBe(false)
+    expect(matchesApprovedCustomerEvidenceRole(PROD_CUSTOMER_EVIDENCE_ROLE_ARN, false)).toBe(false)
+    expect(matchesApprovedCustomerEvidenceRole(DEV_ADMIN_EVIDENCE_ROLE_ARN, false)).toBe(false)
     expect(productionDeploymentIdentityHolds({
       vercelEnv: "production",
       supabaseUrl: PROD_URL,
@@ -76,16 +103,25 @@ describe("resource identity is independent of labels", () => {
     })).toBe(false)
   })
 
-  it("does not refuse a DEV-only observation", () => {
+  it("does not refuse a DEV-only observation, including verified DEV roles in the shared AWS account", () => {
     expect(refuseDevOperation({
       vercelEnv: "preview",
       supabaseUrl: DEV_URL,
       evidenceBucket: DEV_EVIDENCE_BUCKET,
+      evidenceRoleArn: DEV_ADMIN_EVIDENCE_ROLE_ARN,
+      stripeSecretKey: TEST_KEY,
+    })).toBeNull()
+    expect(refuseDevOperation({
+      vercelEnv: "preview",
+      supabaseUrl: DEV_URL,
+      evidenceBucket: DEV_EVIDENCE_BUCKET,
+      evidenceRoleArn: DEV_CUSTOMER_EVIDENCE_ROLE_ARN,
       stripeSecretKey: TEST_KEY,
     })).toBeNull()
     expect(productionResourceFindings({
       supabaseUrl: DEV_URL,
       evidenceBucket: DEV_EVIDENCE_BUCKET,
+      evidenceRoleArn: DEV_ADMIN_EVIDENCE_ROLE_ARN,
       stripeSecretKey: TEST_KEY,
     })).toEqual([])
   })
@@ -118,5 +154,11 @@ describe("resource identity is independent of labels", () => {
     expect(vercel?.resource).toContain("profilerelaunch-admin")
     expect(vercel?.resource).toContain("profilerelaunch-customer")
     expect(vercel?.isolation).toMatch(/environment configurations/)
+    const evidence = ENVIRONMENT_RESOURCE_MATRIX.find(row => row.id === "aws.evidence")
+    expect(evidence?.dev).toContain("ProfileRelaunchAdminEvidenceDevRole")
+    expect(evidence?.dev).toContain("ProfileRelaunchCustomerEvidenceReadPolicyRole")
+    expect(evidence?.isolation).toMatch(/share AWS account 337909767363/)
+    expect(evidence?.isolation).toMatch(/not the account ID/)
+    expect(CREDENTIAL_SCOPE_FINDINGS.some(finding => finding.id === "shared-aws-account")).toBe(true)
   })
 })

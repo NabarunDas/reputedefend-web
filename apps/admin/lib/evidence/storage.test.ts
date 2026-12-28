@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { readFileSync } from "node:fs"
+import { DEV_ADMIN_EVIDENCE_ROLE_ARN, PROD_ADMIN_EVIDENCE_ROLE_ARN } from "../../../../lib/isolation/resources"
 import { DEV_EVIDENCE_BUCKET, PROD_EVIDENCE_BUCKET, evidenceAwsConfig } from "./config"
 import { createEvidenceStorage, isMissingS3Object, presignedPostInput, probeFromTaggingError, contentDisposition, readObjectInput, signedUrlExpiresSeconds, isAllowedReadExpiry } from "./storage"
 import { MAX_EVIDENCE_BYTES, READ_EXPIRES_SECONDS, UPLOAD_EXPIRES_SECONDS, evidenceObjectKey, isOpaqueEvidenceKey, mapGuardDutyStatus, usesConfiguredEvidenceBucket } from "./model"
@@ -57,25 +58,34 @@ describe("evidence storage policy", () => {
     process.env.AWS_REGION = "eu-west-2"
     process.env.VERCEL_ENV = "preview"
     process.env.AWS_EVIDENCE_BUCKET = DEV_EVIDENCE_BUCKET
-    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::123456789012:role/ProfileRelaunchDevAdminEvidence"
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_EVIDENCE_ROLE_ARN
     expect(evidenceAwsConfig()?.bucket).toBe(DEV_EVIDENCE_BUCKET)
+    expect(evidenceAwsConfig()?.roleArn).toBe(DEV_ADMIN_EVIDENCE_ROLE_ARN)
 
+    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::123456789012:role/ProfileRelaunchAdminEvidenceDevRole"
+    expect(evidenceAwsConfig()).toBeNull()
     process.env.AWS_EVIDENCE_BUCKET = PROD_EVIDENCE_BUCKET
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_EVIDENCE_ROLE_ARN
+    expect(evidenceAwsConfig()).toBeNull()
     process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence"
     expect(evidenceAwsConfig()).toBeNull()
 
     process.env.VERCEL_ENV = "production"
     expect(evidenceAwsConfig()).toBeNull()
-    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::337909767363:role/ProfileRelaunchProdAdminEvidence"
+    process.env.AWS_EVIDENCE_ROLE_ARN = PROD_ADMIN_EVIDENCE_ROLE_ARN
     expect(evidenceAwsConfig()?.bucket).toBe(PROD_EVIDENCE_BUCKET)
 
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_EVIDENCE_ROLE_ARN
+    expect(evidenceAwsConfig()).toBeNull()
     process.env.AWS_EVIDENCE_BUCKET = DEV_EVIDENCE_BUCKET
-    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::123456789012:role/ProfileRelaunchDevAdminEvidence"
+    process.env.AWS_EVIDENCE_ROLE_ARN = PROD_ADMIN_EVIDENCE_ROLE_ARN
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_EVIDENCE_ROLE_ARN
     expect(evidenceAwsConfig()).toBeNull()
 
     delete process.env.VERCEL_ENV
     process.env.AWS_EVIDENCE_BUCKET = PROD_EVIDENCE_BUCKET
-    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::337909767363:role/ProfileRelaunchProdAdminEvidence"
+    process.env.AWS_EVIDENCE_ROLE_ARN = PROD_ADMIN_EVIDENCE_ROLE_ARN
     expect(evidenceAwsConfig()).toBeNull()
     delete process.env.AWS_EVIDENCE_ROLE_ARN
     expect(evidenceAwsConfig()).toBeNull()

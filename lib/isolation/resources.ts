@@ -1,8 +1,8 @@
 /**
  * Batch 2C environment resource identities.
  *
- * Ownership is the resource itself (project ref, bucket, key prefix, role
- * suffix), not the label an operator or platform attached to the process.
+ * Ownership is the resource itself (project ref, bucket, key prefix, exact
+ * role ARN), not the label an operator or platform attached to the process.
  * A Preview VERCEL_ENV, a canonical_dev history kind, or a missing label does
  * not make a Production resource safe for DEV operations.
  *
@@ -33,13 +33,17 @@ export {
 
 export const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 export const PROD_EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
-export const PRODUCTION_AWS_ACCOUNT = "337909767363"
-export const DEV_ADMIN_EVIDENCE_ROLE_NAME = "ProfileRelaunchDevAdminEvidence"
-export const DEV_CUSTOMER_EVIDENCE_ROLE_NAME = "ProfileRelaunchDevCustomerEvidence"
+/** DEV and Production evidence share this account. Isolation is the role ARN and bucket, not the account ID. */
+export const EVIDENCE_AWS_ACCOUNT = "337909767363"
+export const PRODUCTION_AWS_ACCOUNT = EVIDENCE_AWS_ACCOUNT
+export const DEV_ADMIN_EVIDENCE_ROLE_NAME = "ProfileRelaunchAdminEvidenceDevRole"
+export const DEV_CUSTOMER_EVIDENCE_ROLE_NAME = "ProfileRelaunchCustomerEvidenceReadPolicyRole"
 export const PROD_ADMIN_EVIDENCE_ROLE_NAME = "ProfileRelaunchProdAdminEvidence"
 export const PROD_CUSTOMER_EVIDENCE_ROLE_NAME = "ProfileRelaunchProdCustomerEvidence"
-export const PROD_ADMIN_EVIDENCE_ROLE_ARN = `arn:aws:iam::${PRODUCTION_AWS_ACCOUNT}:role/${PROD_ADMIN_EVIDENCE_ROLE_NAME}`
-export const PROD_CUSTOMER_EVIDENCE_ROLE_ARN = `arn:aws:iam::${PRODUCTION_AWS_ACCOUNT}:role/${PROD_CUSTOMER_EVIDENCE_ROLE_NAME}`
+export const DEV_ADMIN_EVIDENCE_ROLE_ARN = `arn:aws:iam::${EVIDENCE_AWS_ACCOUNT}:role/${DEV_ADMIN_EVIDENCE_ROLE_NAME}`
+export const DEV_CUSTOMER_EVIDENCE_ROLE_ARN = `arn:aws:iam::${EVIDENCE_AWS_ACCOUNT}:role/${DEV_CUSTOMER_EVIDENCE_ROLE_NAME}`
+export const PROD_ADMIN_EVIDENCE_ROLE_ARN = `arn:aws:iam::${EVIDENCE_AWS_ACCOUNT}:role/${PROD_ADMIN_EVIDENCE_ROLE_NAME}`
+export const PROD_CUSTOMER_EVIDENCE_ROLE_ARN = `arn:aws:iam::${EVIDENCE_AWS_ACCOUNT}:role/${PROD_CUSTOMER_EVIDENCE_ROLE_NAME}`
 export const PROD_ADMIN_EVIDENCE_ROLE_SUFFIX = `/${PROD_ADMIN_EVIDENCE_ROLE_NAME}`
 export const PROD_CUSTOMER_EVIDENCE_ROLE_SUFFIX = `/${PROD_CUSTOMER_EVIDENCE_ROLE_NAME}`
 /** Inbound mail storage stays closed until these identities are verified. */
@@ -135,33 +139,32 @@ export function parseIamRoleArn(roleArn: string | undefined): { account: string;
   return { account: match[1], name: match[2] }
 }
 
-/** Exact Production account and approved role name. A matching suffix in another account is not enough. */
+export function identifiesDevEvidenceRole(roleArn: string | undefined): boolean {
+  return roleArn === DEV_ADMIN_EVIDENCE_ROLE_ARN || roleArn === DEV_CUSTOMER_EVIDENCE_ROLE_ARN
+}
+
+/** Exact approved Production evidence role ARNs in the shared evidence account. */
 export function identifiesProductionEvidenceRole(roleArn: string | undefined): boolean {
   return roleArn === PROD_ADMIN_EVIDENCE_ROLE_ARN || roleArn === PROD_CUSTOMER_EVIDENCE_ROLE_ARN
 }
 
-/** Production account or Production evidence role name, including a copied suffix in another account. */
+/**
+ * A Production evidence role name, including a copied suffix in another account.
+ * The shared evidence account is not Production by itself.
+ */
 export function looksLikeProductionEvidenceRole(roleArn: string | undefined): boolean {
+  if (identifiesProductionEvidenceRole(roleArn)) return true
   const parsed = parseIamRoleArn(roleArn)
   if (!parsed) return false
-  if (parsed.account === PRODUCTION_AWS_ACCOUNT) return true
   return parsed.name === PROD_ADMIN_EVIDENCE_ROLE_NAME || parsed.name === PROD_CUSTOMER_EVIDENCE_ROLE_NAME
 }
 
 export function matchesApprovedAdminEvidenceRole(roleArn: string | undefined, production: boolean): boolean {
-  if (production) return roleArn === PROD_ADMIN_EVIDENCE_ROLE_ARN
-  const parsed = parseIamRoleArn(roleArn)
-  return parsed !== null
-    && parsed.name === DEV_ADMIN_EVIDENCE_ROLE_NAME
-    && parsed.account !== PRODUCTION_AWS_ACCOUNT
+  return production ? roleArn === PROD_ADMIN_EVIDENCE_ROLE_ARN : roleArn === DEV_ADMIN_EVIDENCE_ROLE_ARN
 }
 
 export function matchesApprovedCustomerEvidenceRole(roleArn: string | undefined, production: boolean): boolean {
-  if (production) return roleArn === PROD_CUSTOMER_EVIDENCE_ROLE_ARN
-  const parsed = parseIamRoleArn(roleArn)
-  return parsed !== null
-    && parsed.name === DEV_CUSTOMER_EVIDENCE_ROLE_NAME
-    && parsed.account !== PRODUCTION_AWS_ACCOUNT
+  return production ? roleArn === PROD_CUSTOMER_EVIDENCE_ROLE_ARN : roleArn === DEV_CUSTOMER_EVIDENCE_ROLE_ARN
 }
 
 /** Production worker and mail gates require the Production project, not VERCEL_ENV alone. */
@@ -242,9 +245,9 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
     id: "aws.evidence",
     surface: "AWS S3 / IAM / OIDC",
     resource: "Evidence bucket and assumed roles",
-    dev: "profilerelaunch-evidence-dev-01, DEV Admin/Customer evidence roles, Preview OIDC",
-    production: "profilerelaunch-evidence-prod-euw2-337909767363, ProfileRelaunchProdAdminEvidence / ProfileRelaunchProdCustomerEvidence, environment:production OIDC",
-    isolation: "Production evidence uses the exact account 337909767363 role ARNs. A matching role-name suffix in another account is refused. Static AWS keys disable storage",
+    dev: "profilerelaunch-evidence-dev-01 with ProfileRelaunchAdminEvidenceDevRole / ProfileRelaunchCustomerEvidenceReadPolicyRole in account 337909767363, Preview OIDC",
+    production: "profilerelaunch-evidence-prod-euw2-337909767363 with ProfileRelaunchProdAdminEvidence / ProfileRelaunchProdCustomerEvidence in the same account, environment:production OIDC",
+    isolation: "DEV and Production share AWS account 337909767363. Isolation is the exact role ARN and bucket pair, not the account ID. Cross-environment combinations and copied role names in another account are refused. Static AWS keys disable storage",
     infraVerification: "Confirm public-access block, encryption, backup isolation, and that Preview OIDC cannot assume Production roles",
   },
   {
@@ -295,6 +298,12 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
 ]
 
 export const CREDENTIAL_SCOPE_FINDINGS: readonly CredentialScopeFinding[] = [
+  {
+    id: "shared-aws-account",
+    subject: "AWS account 337909767363",
+    finding: "DEV and Production evidence share this account, with independent IAM roles and S3 buckets. A role in this account is not Production unless it is an approved Production evidence role ARN.",
+    disposition: "documented_intentional",
+  },
   {
     id: "static-aws-keys",
     subject: "AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY / AWS_SESSION_TOKEN",

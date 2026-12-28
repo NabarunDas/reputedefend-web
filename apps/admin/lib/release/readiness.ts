@@ -773,7 +773,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Stripe, Resend, Retell, AWS storage, Supabase, webhooks and scheduled workers have distinct DEV and Production resource identities, and a single incorrect environment label cannot cross that boundary.",
     status: "READY",
     evidence:
-      "ENVIRONMENT_RESOURCE_MATRIX in lib/isolation/resources.ts names each boundary, including all four Vercel apps. paymentDataLaneMatches() refuses a Production URL or live key on the local lane. inboundStorageConfig() stays null until a pinned inbound identity exists. jobWorkerConfig(), outgoing mail and inbound mail require the Production Supabase project, not VERCEL_ENV alone. GitHub DEV worker workflows remain workflow_dispatch. This batch does not execute Production SQL or activate live services.",
+      "ENVIRONMENT_RESOURCE_MATRIX in lib/isolation/resources.ts names each boundary, including all four Vercel apps. AWS evidence DEV and Production share account 337909767363; isolation is the exact role ARN and bucket pair, not the account ID. paymentDataLaneMatches() refuses a Production URL or live key on the local lane. inboundStorageConfig() stays null until a pinned inbound identity exists. jobWorkerConfig(), outgoing mail and inbound mail require the Production Supabase project, not VERCEL_ENV alone. GitHub DEV worker workflows remain workflow_dispatch. This batch does not execute Production SQL or activate live services.",
     codeAction: null,
     externalAction: null,
     requiredBeforeAdminProductionAccess: false,

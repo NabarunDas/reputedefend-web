@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import {
   CREDENTIAL_SCOPE_FINDINGS,
+  DEV_ADMIN_EVIDENCE_ROLE_ARN,
+  DEV_CUSTOMER_EVIDENCE_ROLE_ARN,
   DEV_EVIDENCE_BUCKET,
   ENVIRONMENT_RESOURCE_MATRIX,
   OUTSTANDING_INFRA_VERIFICATION,
@@ -29,8 +31,10 @@ const PROD_URL = `https://${PROD_SUPABASE_PROJECT_REF}.supabase.co`
 const LIVE_KEY = "sk_live_placeholdernotarealkey"
 const TEST_KEY = "sk_test_placeholdernotarealkey"
 const PROD_ADMIN_ROLE = PROD_ADMIN_EVIDENCE_ROLE_ARN
-const DEV_ADMIN_ROLE = "arn:aws:iam::123456789012:role/ProfileRelaunchDevAdminEvidence"
+const DEV_ADMIN_ROLE = DEV_ADMIN_EVIDENCE_ROLE_ARN
 const WRONG_ACCOUNT_PROD_ROLE = "arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence"
+const WRONG_ACCOUNT_DEV_ROLE = "arn:aws:iam::123456789012:role/ProfileRelaunchAdminEvidenceDevRole"
+const UNKNOWN_SHARED_ACCOUNT_ROLE = "arn:aws:iam::337909767363:role/SomeOtherSharedAccountRole"
 const secret = "d".repeat(32)
 
 const previewWorker = {
@@ -167,7 +171,26 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     process.env.AWS_EVIDENCE_BUCKET = DEV_EVIDENCE_BUCKET
     process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_ROLE
     expect(evidenceAwsConfig()?.bucket).toBe(DEV_EVIDENCE_BUCKET)
+    expect(evidenceAwsConfig()?.roleArn).toBe(DEV_ADMIN_EVIDENCE_ROLE_ARN)
     process.env.AWS_EVIDENCE_ROLE_ARN = WRONG_ACCOUNT_PROD_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = WRONG_ACCOUNT_DEV_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = UNKNOWN_SHARED_ACCOUNT_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_CUSTOMER_EVIDENCE_ROLE_ARN
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = PROD_ADMIN_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_BUCKET = PROD_EVIDENCE_BUCKET
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.VERCEL_ENV = "production"
+    process.env.AWS_EVIDENCE_BUCKET = PROD_EVIDENCE_BUCKET
+    process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_BUCKET = DEV_EVIDENCE_BUCKET
+    process.env.AWS_EVIDENCE_ROLE_ARN = PROD_ADMIN_ROLE
     expect(evidenceAwsConfig()).toBeNull()
     delete process.env.AWS_REGION
     delete process.env.AWS_EVIDENCE_BUCKET

@@ -35,6 +35,13 @@ The tables below are checked against `lib/isolation/resources.ts`.
 | oidc-environment-claim | Vercel OIDC sub environment:production | Production evidence roles trust environment:production only. Preview OIDC must not assume those roles. Source records the template; AWS must be observed. | infra_verification_required |
 | cors-wildcard-headers | Production evidence CORS AllowedHeaders * | infra/aws/prod-evidence.yaml allows any request header on the Production origins. Not changed in this source-only batch; record as residual IAM/S3 review. | infra_verification_required |
 
+## Hosted verification (2026-12-28)
+
+Read-only results are in `docs/admin/environment-isolation-verification.md`.
+Batch 2C is **not complete**. Canonical DEV payment idle wake is 30 minutes and
+the Production Stripe webhook is disabled. AWS IAM/S3, Vercel variable names,
+Stripe accounts, Resend, Retell and Production Supabase remain BLOCKED.
+
 ## Outstanding infrastructure verification
 
 Do not mark `isolation.infra-verification` READY from this repository.

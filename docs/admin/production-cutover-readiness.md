@@ -78,7 +78,7 @@ decision is unresolved; `DEFERRED` postponed to a named later step.
 | `isolation.resource-identity` | Environment isolation | READY | DEV operations refuse Production project references, evidence buckets, evidence roles and Stripe live keys even when VERCEL_ENV, history kind or other labels claim canonical_dev, preview, development or are missing. |
 | `isolation.provider-boundaries` | Environment isolation | READY | Stripe, Resend, Retell, AWS storage, Supabase, webhooks and scheduled workers have distinct DEV and Production resource identities, and a single incorrect environment label cannot cross that boundary. |
 | `isolation.environment-matrix` | Environment isolation | READY | An environment resource matrix records DEV versus Production ownership for Vercel apps, Supabase, AWS, Stripe, Resend, Retell, webhooks and workers, including credential-scope findings and outstanding infrastructure verification. |
-| `isolation.infra-verification` | Environment isolation | ACTION_REQUIRED | Independent review observes the hosted Vercel, Supabase, AWS, Stripe, Resend and Retell accounts and confirms the source pins, including negative cross-environment access tests that do not mutate Production. |
+| `isolation.infra-verification` | Environment isolation | ACTION_REQUIRED | Partial hosted observation is in docs/admin/environment-isolation-verification.md. AWS IAM/S3, Vercel variable names, Stripe accounts, Resend, Retell and Production Supabase remain unobserved. Independent review must complete those checks, including negative cross-environment access tests that do not mutate Production. |
 | `security.source-runtime-audit` | Security review | ACTION_REQUIRED | Gate B of issue #672 — source, dependency, runtime and infrastructure security review — is completed by independent review with pass/fail evidence. Code inspection alone does not pass the gate. |
 
 Nineteen items are `READY`, eight are `READY_DISABLED`, nine are
@@ -98,8 +98,9 @@ Issue #672 Gate A source safeguards live under `lib/isolation/` and in the
 DEV workers, payment lanes, Retell lane, evidence/inbound storage, Auth
 config and migration-history validator. The environment resource matrix,
 credential-scope findings and outstanding hosted checks are in
-`docs/admin/environment-resource-matrix.md`. Gate A hosted observation and
-Gate B remain `ACTION_REQUIRED`. This repository does not execute Production
+`docs/admin/environment-resource-matrix.md`. Partial hosted results are in
+`docs/admin/environment-isolation-verification.md`. Gate A hosted observation
+and Gate B remain `ACTION_REQUIRED`. This repository does not execute Production
 SQL, change hosted configuration, rotate credentials or activate live
 services.
 

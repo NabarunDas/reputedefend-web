@@ -1,0 +1,292 @@
+# Gate A hosted isolation verification (issue #672 / Batch 2C)
+
+Observed 2026-12-28. This is read-only evidence against the matrix in
+`docs/admin/environment-resource-matrix.md`. It does **not** execute Production
+SQL, change hosted configuration, rotate credentials, activate live services,
+or close #672.
+
+PR #673 (source fail-closed) is already on `develop`. This note does not
+duplicate that work. `isolation.infra-verification` stays `ACTION_REQUIRED`
+until every mandatory hosted check below is PASS.
+
+No secret values, API keys, or Vault contents are recorded here.
+
+## Verdict
+
+Batch 2C is **not complete**. Mandatory AWS IAM/S3 observation, Vercel
+variable-name review, Stripe account/webhook inventory, Resend, Retell, and
+Production Supabase remain **BLOCKED** from this environment.
+
+| ID | Component | Result | Why |
+| --- | --- | --- | --- |
+| vercel.apps | Vercel apps and hosts | PARTIAL | Production ProfileRelaunch hosts respond. Preview is SSO-protected. Variable names were not readable. `telloya.com` has no DNS from this environment. |
+| supabase.projects | Supabase projects | PARTIAL | Canonical DEV observed and isolated from Production credentials. Production project, Auth URLs and advisors were not readable. |
+| aws.evidence | Evidence S3 / IAM / OIDC | BLOCKED | AWS CLI had no credentials in this environment. Buckets, roles, OIDC trust, encryption, public-access block and cross-environment AssumeRole were not observed. |
+| aws.inbound-mail | Inbound mail storage | PASS | Source still returns null in every environment until a pinned inbound identity exists. No hosted inbound bucket was enabled. |
+| stripe | Stripe keys, webhooks, cadence | PARTIAL | Production webhook is disabled (`503 {"status":"disabled"}`). DEV idle wake is 30 minutes on canonical DEV. Stripe account IDs, endpoint lists and signing secrets were not readable. |
+| resend | Email | BLOCKED | Sending domains, webhooks and Preview vs Production `RESEND_API_KEY` values require Vercel/Resend access. |
+| retell | Retell / telephony | BLOCKED | Workspaces, agents, numbers and webhook signing keys were not readable. |
+| workers.webhooks | Workers and webhooks | PARTIAL | No Production `vercel.json` crons. GitHub DEV payment workflow is `workflow_dispatch` and disabled. Production pg_cron was not readable. |
+| functionality | Shared product, env-specific config | PASS | One codebase. Hosted cadence and fail-closed gates match the documented intentional differences. Live Production activation stays off. |
+
+## What this environment could and could not use
+
+- Supabase MCP is authenticated to organisation `ProfileRelaunch-Dev` only.
+  Visible projects: `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`),
+  rollback `profilerelaunch-dev` (`rmzozuiamjcclvtgutgd`), inactive
+  `ProfileRelaunch-Restore` (`mguynvowyhupycznwbyd`).
+- `get_project` / `execute_sql` against Production
+  `cxwwekdzkkjjbiyofrov` returned permission denied. That is isolation of this
+  credential, not a Production health check.
+- AWS CLI 1.46.3 is installed. `aws sts get-caller-identity` returned
+  `Unable to locate credentials`. No `~/.aws` profile, instance role, or
+  `AWS_*` environment variables were present. GitHub Actions secrets and
+  variables were not listable (`403`).
+- No Vercel, Stripe, Resend or Retell tokens were present.
+
+## vercel.apps
+
+**PARTIAL**
+
+Observed:
+
+- GitHub deployment environments exist for Preview and Production of
+  `reputedefend-web`, `profilerelaunch-admin` and `profilerelaunch-customer`.
+  `telloya-marketing` has no GitHub environment row.
+- `https://profilerelaunch.com/` → 200
+- `https://admin.profilerelaunch.com/login` → 200
+- `https://customer.profilerelaunch.com/` → 200
+- `https://profilerelaunch-admin.vercel.app/login` redirects to
+  `https://admin.profilerelaunch.com/login`
+- Develop Admin and Customer preview hosts resolve and redirect unauthenticated
+  browsers to Vercel SSO. That is deployment protection, not an open Preview.
+- `apps/admin/vercel.json` and `apps/customer/vercel.json` have no `crons`.
+
+Not observed / blocked:
+
+- Vercel Production vs Preview variable **names** on all four apps, including
+  absence of Production Retell, Stripe live and Resend secrets on develop
+  Preview.
+- `telloya.com` and `www.telloya.com` have no DNS from this environment.
+  `https://telloya-marketing.vercel.app/` returned 404. Confirm the Telloya
+  Production hostname in Vercel.
+
+Manual access required: Vercel team `clientcove`, all four projects, Preview
+and Production environment variable lists (names only).
+
+## supabase.projects
+
+**PARTIAL**
+
+Canonical DEV `profilerelaunch-clean-dev`:
+
+- Status `ACTIVE_HEALTHY`, region `eu-west-2`, API URL
+  `https://zxrpyhqjlkkyjphctiam.supabase.co`, Postgres 17.12.0.002.
+- `schema_migrations` count **200**, latest version **20261228140000**. Matches
+  the Batch 2B ledger recorded in readiness.
+- DEV-only row `20261223232003` is present. Production overlay
+  `20261017114946` is **absent**.
+- Installed extensions used by isolation: `pg_cron` 1.6.4, `http` 1.6 in
+  `extensions`, `pg_net` 0.20.4, `supabase_vault` 0.3.2.
+- `cron.job` (2 rows, both active):
+  - `dev-payment-event-recovery` schedule `*/30 * * * *` →
+    `SELECT public.dev_payment_event_recovery_v1()`
+  - `dev-mail-dispatch-recovery` schedule `*/5 * * * *` (identity-gated via
+    `telloya_dev_database_identity_ok_v1()`)
+- No cron job name contains `prod` or `production`.
+- `admin_private.dev_payment_event_schedule_config.cadence_seconds` = **1800**
+  (30 minutes).
+- Vault secret **names** only: `dev_mail_dispatch_bearer`,
+  `dev_mail_dispatch_bypass`, `dev_mail_dispatch_url`,
+  `dev_payment_event_bearer`, `dev_payment_event_bypass`,
+  `dev_payment_event_url`. No Production-prefixed names.
+- Functions present: `dev_payment_event_recovery_v1`,
+  `telloya_dev_database_identity_ok_v1`. Functions **absent**:
+  `production_payment_event_recovery_v1`,
+  `production_payment_event_reschedule_v1`.
+
+Rollback DEV `profilerelaunch-dev` has mail recovery jobs only
+(`dev-mail-dispatch-recovery`, `dev-mail-pack-retry-recovery`). It does not
+host the canonical DEV payment idle wake. That matches “rollback is not the
+develop target”.
+
+Negative tests:
+
+- Production project metadata and SQL are refused from this credential.
+
+Not observed / blocked:
+
+- Production Auth site URLs, service-role key ownership, and advisors on
+  `ProfileRelaunch-prod`.
+- Develop Preview `SUPABASE_URL` hostname in Vercel.
+
+Residual (not an isolation leak; belongs with Gate B): canonical DEV Auth
+advisor `auth_leaked_password_protection` is disabled.
+
+Manual access required: Production Supabase org/project, Auth URL settings,
+and a Vercel variable-name review.
+
+## aws.evidence
+
+**BLOCKED**
+
+Source pins from PR #673 remain the contract. DEV and Production share AWS
+account `337909767363`. Isolation is the exact role ARN and bucket pair:
+
+| Lane | Bucket | Admin role | Customer role |
+| --- | --- | --- | --- |
+| DEV | `profilerelaunch-evidence-dev-01` | `ProfileRelaunchAdminEvidenceDevRole` | `ProfileRelaunchCustomerEvidenceReadPolicyRole` |
+| PROD | `profilerelaunch-evidence-prod-euw2-337909767363` | `ProfileRelaunchProdAdminEvidence` | `ProfileRelaunchProdCustomerEvidence` |
+
+`infra/aws/prod-evidence.yaml` still templates Production public-access block,
+AES256, versioning, and OIDC `environment:production` on the Production roles.
+That template is not a hosted observation.
+
+This environment could not run any of the following read-only checks:
+
+```text
+aws sts get-caller-identity
+aws s3api get-public-access-block --bucket profilerelaunch-evidence-dev-01
+aws s3api get-bucket-encryption --bucket profilerelaunch-evidence-dev-01
+aws s3api get-bucket-versioning --bucket profilerelaunch-evidence-dev-01
+aws s3api get-bucket-policy --bucket profilerelaunch-evidence-dev-01
+aws s3api get-public-access-block --bucket profilerelaunch-evidence-prod-euw2-337909767363
+aws s3api get-bucket-encryption --bucket profilerelaunch-evidence-prod-euw2-337909767363
+aws s3api get-bucket-versioning --bucket profilerelaunch-evidence-prod-euw2-337909767363
+aws iam get-role --role-name ProfileRelaunchAdminEvidenceDevRole
+aws iam get-role --role-name ProfileRelaunchCustomerEvidenceReadPolicyRole
+aws iam get-role --role-name ProfileRelaunchProdAdminEvidence
+aws iam get-role --role-name ProfileRelaunchProdCustomerEvidence
+aws iam list-role-policies / get-role-policy / list-attached-role-policies for each
+aws iam get-open-id-connect-provider --open-id-connect-provider-arn \
+  arn:aws:iam::337909767363:oidc-provider/oidc.vercel.com/clientcove
+```
+
+Cross-environment denial must compare trust-policy `sub` claims
+(`environment:preview` vs `environment:production`) and must not Put/Delete
+objects. Do not use the Production backup role as a substitute for evidence
+OIDC.
+
+Manual access required: an IAM principal that can describe those buckets and
+roles, without write. Remaining configuration: none from this pass; hosted
+confirmation is still required. `cors-wildcard-headers` stays
+`infra_verification_required`.
+
+## aws.inbound-mail
+
+**PASS** (fail-closed / unpinned)
+
+`PINNED_INBOUND_MAIL_BUCKET` and `PINNED_INBOUND_MAIL_ROLE_ARN` remain null.
+`inboundStorageConfig()` stays closed. No hosted inbound bucket was enabled
+in this pass. If inbound is later enabled, pin a Production-only bucket and
+role, then re-run negative tests.
+
+## stripe
+
+**PARTIAL**
+
+Source (already on `develop` via #673):
+
+- Preview / unlabeled local refuse `sk_live_` / `rk_live_`.
+- Live mode also requires `STRIPE_LIVE_ACTIVATION=enabled` and
+  `VERCEL_ENV=production`.
+- DEV payment worker refuses live keys, live activation, and any non-test
+  secret.
+
+Hosted:
+
+- `POST https://admin.profilerelaunch.com/api/webhooks/stripe` with a dummy
+  JSON body and invalid `Stripe-Signature` returned **503**
+  `{"status":"disabled"}`. Production is not constructing a Stripe client or
+  accepting events. This is not a live charge.
+- Canonical DEV idle wake is **1800 seconds** / `*/30 * * * *` (30 minutes).
+- Production default cadence in source is **300 seconds** / `*/5 * * * *`
+  (5 minutes), with `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED = false` and
+  `idleScheduler: "uninstalled"`. The 5-minute Production schedule is prepared,
+  not running.
+
+Not observed / blocked:
+
+- Stripe sandbox vs live **account** IDs.
+- Webhook endpoint URLs and signing secrets in the Stripe dashboard.
+- Whether develop Preview has any live key or live webhook (needs Vercel names
+  plus Stripe dashboard).
+
+Manual access required: Stripe sandbox and live dashboards (account id,
+mode, endpoint list, destination URLs). Do not send live events.
+
+## resend
+
+**BLOCKED** hosted. Source still refuses Production mail on Preview and keeps
+Production outgoing mail `READY_DISABLED`. Confirm sending domains and that
+Production `RESEND_API_KEY` is absent from develop Preview.
+
+## retell
+
+**BLOCKED** hosted. Source `commercialProviderLane()` still requires a known
+Supabase URL, not `VERCEL_ENV` alone. Confirm separate workspaces, agents,
+numbers and webhook signing keys, and that Preview cannot sign Production
+webhooks.
+
+## workers.webhooks
+
+**PARTIAL**
+
+- GitHub workflow `DEV payment event worker` is `workflow_dispatch` only and
+  **disabled_manually**.
+- Production backup workflow is also `workflow_dispatch` (no schedule).
+- Production Admin `POST /api/internal/jobs/payment-events` and
+  `POST /api/internal/jobs/dev-payment-events` without a bearer returned **401**
+  `Staff sign-in is required.`
+- Canonical DEV has no Production-named pg_cron jobs.
+
+Not observed: Production database cron catalogue.
+
+## Equivalent functionality
+
+**PASS** for the isolation contract: one product codebase, independently
+deployed components, differences only through environment-specific
+configuration (cadence, project URL, evidence role/bucket, payment mode,
+mail gates). Live Production billing, mail, telephony and Guard stay off.
+
+This pass did not run a customer journey on Production.
+
+## Negative isolation tests performed
+
+Non-destructive only:
+
+| Test | Result |
+| --- | --- |
+| Production Supabase metadata/SQL from the DEV organisation credential | Denied |
+| Production Stripe webhook with invalid signature | 503 disabled |
+| Production payment and DEV-payment worker routes without auth | 401 |
+| Unauthenticated develop Preview Admin/Customer | Vercel SSO |
+| Source suite `lib/isolation/resources.test.ts` and Admin isolation tests | Already green on #673 |
+
+Not performed (would need AWS or Vercel tokens, or would mutate):
+
+- AssumeRoleWithWebIdentity from Preview onto Production evidence roles
+- Object Get/Put across evidence buckets
+- Live Stripe events, unsolicited mail, or telephone calls
+
+## Remaining configuration changes
+
+None authorised from this pass. Do not create AWS resources, rotate keys, or
+change Vercel/Stripe/Resend/Retell settings here.
+
+When credentials exist, complete the BLOCKED rows above. Then, and only then,
+reconsider `isolation.infra-verification`. Gate B
+(`security.source-runtime-audit`) is a separate gate.
+
+## Checks requiring manual access
+
+1. AWS account `337909767363`: evidence buckets, four evidence roles, OIDC
+   provider, encryption, public-access block, versioning, trust conditions,
+   cross-environment denial.
+2. Vercel team `clientcove`: Preview vs Production variable names on all four
+   apps; Telloya Production hostname.
+3. Stripe sandbox and live dashboards: accounts, endpoints, livemode.
+4. Resend: domains and webhook endpoints.
+5. Retell: workspaces, agents, numbers, signing keys.
+6. Production Supabase: Auth URLs, advisors, pg_cron catalogue, service-role
+   ownership — without copying secret values.

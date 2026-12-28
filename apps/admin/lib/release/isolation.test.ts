@@ -63,6 +63,10 @@ const matrixDoc = readFileSync(
   fileURLToPath(new URL("../../../../docs/admin/environment-resource-matrix.md", import.meta.url)),
   "utf8",
 )
+const verificationDoc = readFileSync(
+  fileURLToPath(new URL("../../../../docs/admin/environment-isolation-verification.md", import.meta.url)),
+  "utf8",
+)
 
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -245,6 +249,9 @@ describe("DEV operations refuse Production resources even when labels are wrong"
   it("keeps Gate A infra verification and Gate B security review unpassed", () => {
     expect(item("isolation.infra-verification")?.status).toBe("ACTION_REQUIRED")
     expect(item("isolation.infra-verification")?.evidence).toContain("code inspection alone")
+    expect(item("isolation.infra-verification")?.evidence).toContain("environment-isolation-verification.md")
+    expect(verificationDoc).toMatch(/Batch 2C is \*\*not complete\*\*/)
+    expect(verificationDoc).toContain("Unable to locate credentials")
     expect(item("security.source-runtime-audit")?.status).toBe("ACTION_REQUIRED")
     expect(item("security.source-runtime-audit")?.requirement).toContain("Gate B")
   })
@@ -260,6 +267,7 @@ describe("environment resource matrix document", () => {
       expect(matrixDoc).toContain(finding.id)
     }
     expect(matrixDoc).toContain("Issue #672")
+    expect(matrixDoc).toContain("environment-isolation-verification.md")
     expect(OUTSTANDING_INFRA_VERIFICATION.every(item => matrixDoc.includes(item.slice(0, 24)))).toBe(true)
   })
 })

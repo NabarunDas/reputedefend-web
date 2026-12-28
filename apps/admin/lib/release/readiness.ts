@@ -807,7 +807,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Independent review observes the hosted Vercel, Supabase, AWS, Stripe, Resend and Retell accounts and confirms the source pins, including negative cross-environment access tests that do not mutate Production.",
     status: "ACTION_REQUIRED",
     evidence:
-      "A repository cannot observe Vercel variable values, AWS OIDC trust, Stripe dashboard endpoints or Retell workspaces. OUTSTANDING_INFRA_VERIFICATION lists the checks. Issue #672 Gate A forbids marking this passed from code inspection alone. This PR performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation.",
+      "Partial hosted observation is recorded in docs/admin/environment-isolation-verification.md (2026-12-28). AWS IAM/S3, Vercel variable names, Stripe dashboard endpoints, Resend, Retell and Production Supabase remain unobserved from this environment. OUTSTANDING_INFRA_VERIFICATION lists the remaining checks. Issue #672 Gate A forbids marking this passed from code inspection alone. This change performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation.",
     codeAction:
       "Keep source fail-closed. Do not mark this item READY until an independent reviewer records the hosted observations.",
     externalAction:

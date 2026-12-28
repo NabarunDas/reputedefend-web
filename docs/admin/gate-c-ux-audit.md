@@ -10,8 +10,9 @@ Portal, and Telloya marketing. It is not a Production sign-off. It does not
 authorise hosted SQL, a replay, a Production apply, Stripe Live, public
 enquiry enablement, legal publication, or live answering.
 
-Issue #672 Gate A (PR #674) and Gate B (PR #675) stay unmerged and
-`ACTION_REQUIRED`. This batch does not mark those gates passed.
+Issue #672 Gate A is merged to `develop` on PR #674 and remains
+`ACTION_REQUIRED`. Gate B (PR #675) stays unmerged and `ACTION_REQUIRED`.
+This batch does not mark those gates passed.
 
 The machine-readable row is `ux.journey-audit` in
 `apps/admin/lib/release/readiness.ts`. Code inspection alone is not Gate C
@@ -146,6 +147,6 @@ as if those gates were already open.
 ## Out of scope
 
 - Production infrastructure, migrations, credential rotation.
-- Merging PR #674 (Gate A) or PR #675 (Gate B).
+- Merging PR #675 (Gate B).
 - Opening `TELLOYA_ENQUIRY_ENABLED`, `TELLOYA_LAUNCHED`, `STRIPE_LIVE_ACTIVATION` or Guard automation.
 - Adding a customer compose surface or self-serve account editor.

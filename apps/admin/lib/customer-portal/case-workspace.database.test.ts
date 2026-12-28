@@ -173,6 +173,7 @@ const upgradedFiles = [
   "20261227120000_customer_portal_google_access_v1.sql",
   "20261227140000_profilerelaunch_experience_v1.sql",
   "20261227160000_intake_preserve_customer_identity_v1.sql",
+  "20261228120000_customer_portal_message_action_status_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()

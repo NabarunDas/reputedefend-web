@@ -23,7 +23,7 @@ controls remain external.
 | Area | Result | Why |
 | --- | --- | --- |
 | Versions / support | PASS with residuals | Node 24 (CI and this environment) is the even-numbered LTS line. Next 16 / React 19 are current majors; no security-driven major upgrade is proposed. |
-| Dependencies / lockfile | PARTIAL | Production `npm audit --omit=dev` reported cross-spawn (critical, Windows spawn) and semver (moderate). This PR pins patched 7.x overrides. Vite/parse5 findings are dev-only. |
+| Dependencies / lockfile | PARTIAL | Production `npm audit --omit=dev` reported cross-spawn (critical, Windows spawn) and semver (moderate). This PR pins **version-scoped** 7.x overrides (`cross-spawn@7`, `semver@7`). 6.x `semver` consumers stay on patched 6.3.2. Vite/parse5/minimatch remain in the full (dev) audit. |
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is still `http://localhost:3000`. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
 | CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
@@ -72,8 +72,10 @@ in this PR unless marked external.
   → `execa` → `cross-spawn@7.0.6`. Advisory range `7.0.0 – 7.1.0`.
 - **Impact:** Windows batch spawn injection. Production surfaces here are
   Linux.
-- **Remediation:** Override `cross-spawn` to `^7.1.2` (last 7.x, not major 8).
-  CI `npm audit --omit=dev --audit-level=high`.
+- **Remediation:** Version-scoped override `"cross-spawn@7": "7.1.2"` (patched
+  7.x, not major 8). `npm why` shows only 7.x requesters: `execa@5.1.1`
+  (`^7.0.3`, production via `@vercel/oidc`) and `eslint@9.39.5` (`^7.0.6`,
+  dev). No 6.x or 8.x consumers. CI `npm audit --omit=dev --audit-level=high`.
 - **Owner:** engineering. **Deadline:** this PR.
 
 ### G-B2 — Production transitive `semver` ReDoS
@@ -81,7 +83,21 @@ in this PR unless marked external.
 - **Severity:** Medium.
 - **Evidence:** `npm audit --omit=dev`. Path: `next` → `sharp` → `semver@7.8.5`
   (advisory through 7.8.5).
-- **Remediation:** Override `semver` to `^7.8.6`.
+- **Remediation:** Version-scoped override `"semver@7": "7.8.6"`. Do **not**
+  blanket-pin `"semver"` to 7.x: that replaced patched `semver@6.3.1` consumers.
+- **`npm ls semver --all` / `npm why semver` (after `npm ci`, Node 24 /
+  npm 11):**
+  - 7.x (pinned 7.8.6): `sharp@0.35.5` (`^7.8.5`, production via `next`);
+    `@typescript-eslint/typescript-estree@8.72.1` (`^7.7.3`, dev);
+    `is-bun-module@2.0.0` (`^7.7.1`, dev).
+  - 6.x (resolved 6.3.2, the current patched 6.x line for `^6.3.1`):
+    `@babel/core`, `@babel/helper-compilation-targets`,
+    `eslint-plugin-import`, `eslint-plugin-react`, `node-exports-info`
+    (all dev).
+- **Audit (this environment, after scoped pins):** production
+  `npm audit --omit=dev --audit-level=high` — 0 vulnerabilities, exit 0.
+  Full `npm audit` — 9 findings (7 moderate, 1 high, 1 critical), all
+  toolchain: Vite RCE, parse5, minimatch / typescript-eslint (G-B9).
 - **Owner:** engineering. **Deadline:** this PR.
 
 ### G-B3 — Production Auth Site URL is `http://localhost:3000`
@@ -90,14 +106,23 @@ in this PR unless marked external.
 - **Evidence:** Independent Gate A observation on
   `ProfileRelaunch-prod` (`cxwwekdzkkjjbiyofrov`): Site URL
   `http://localhost:3000`, Redirect URLs empty.
-- **Impact:** Admin OTP cannot complete on `admin.profilerelaunch.com` until
-  Auth URLs are cut over. Localhost on a Production project is also a
-  redirect-confusion risk if OTP were enabled against that project today.
-- **Proposed allowlist (do not apply in this batch):**
-  - Site URL: `https://admin.profilerelaunch.com`
-  - Redirect URLs: `https://admin.profilerelaunch.com/**`,
-    `https://customer.profilerelaunch.com/**`
-  - Do not add `localhost` or Preview `*.vercel.app` to Production Auth.
+- **Source-confirmed OTP:** Admin `apps/admin/app/auth/[action]/route.ts`
+  and Customer portal `signInWithOtp` both send an 8-digit email OTP with
+  `{ shouldCreateUser: false }` and **no** `emailRedirectTo`. Verify is
+  `verifyOtp({ type: "email" })`. First-party code has no Auth redirect
+  callback route. OTP completion is not shown from source to depend on
+  Redirect URLs.
+- **Impact:** Localhost Site URL on the Production project is still a
+  hosted hygiene / redirect-confusion residual (Auth email templates and
+  any future magic-link or redirect flow would inherit it). It is **not**
+  asserted here as an intrinsic OTP blocker.
+- **Proposed hosted change (do not apply in this batch):**
+  - Site URL: `https://admin.profilerelaunch.com` (Production Admin origin
+    already used as the Auth request origin in source).
+  - Redirect URLs: leave empty until a first-party callback is added and
+    reviewed. Do not add `/**` wildcards, Customer origins, `localhost`,
+    or Preview `*.vercel.app` to Production Auth without a source-confirmed
+    callback.
   - DEV Auth stays on `zxrpyhqjlkkyjphctiam`.
 - **Owner:** operator / independent reviewer. **Deadline:** before first
   Production Admin sign-in (`email.auth-otp`).
@@ -149,14 +174,22 @@ in this PR unless marked external.
 - **Remediation:** Record; align Customer DEV with Admin scan-gate if DEV
   customer downloads are enabled. Production Customer matches the template.
 
-### G-B9 — Dev-only audit findings (Vite RCE, parse5, minimatch, typescript-eslint)
+### G-B9 — Dev/build audit findings (Vite RCE, parse5, minimatch, typescript-eslint)
 
-- **Severity:** High/Medium on paper; **not in the production bundle**.
-- **Evidence:** Full `npm audit` (not `--omit=dev`). Vite network-exposed
-  dev-server RCE; parse5 DoS via jsdom; glob ReDoS in eslint toolchain.
+- **Severity:** Critical/High/Medium on paper; **not in the production
+  `npm audit --omit=dev` tree**. Not dismissed solely because they are
+  dev-only.
+- **Evidence:** Full `npm audit` after scoped pins: 9 findings
+  (Vite 8.3.0–8.3.6 network-exposed dev-server RCE, critical; parse5
+  7.0.0–8.1.0 DoS via jsdom, high; minimatch 7.0.0–11.0.7 plus
+  typescript-eslint ≤8.72.2, moderate).
+- **Impact:** Vite RCE requires a network-exposed `vite`/`vitest` server.
+  CI and Vercel production builds do not serve that. parse5/minimatch sit
+  under jsdom and eslint, which are not shipped in the production bundle.
 - **Remediation:** Do not expose `vitest`/`vite` to the network. Do not
-  major-upgrade Vite in this batch. Re-audit after the next vitest line that
-  ships a patched Vite. CI `npm audit --omit=dev` ignores these by design.
+  major-upgrade Vite in this batch. Track until a vitest line ships a
+  patched Vite and typescript-eslint clears minimatch. CI
+  `npm audit --omit=dev` is the production gate, not a full-tree pass.
 
 ### G-B10 — Production Security Advisor informational RLS-without-policy
 
@@ -248,9 +281,9 @@ is appropriate. Confirm the backup role cannot write evidence buckets
 
 ## Prioritised remediation
 
-1. **This PR (source):** pin `cross-spawn` 7.1.2 and `semver` 7.8.6; add
-   production `npm audit` to CI; add Dependabot; keep both gates
-   `ACTION_REQUIRED`.
+1. **This PR (source):** pin `cross-spawn@7` to 7.1.2 and `semver@7` to
+   7.8.6 (leave patched 6.x `semver` in place); add production `npm audit`
+   to CI; add Dependabot; keep both gates `ACTION_REQUIRED`.
 2. **Before Production Admin sign-in:** apply the Auth URL allowlist on
    `cxwwekdzkkjjbiyofrov` (G-B3). Confirm Turnstile hostnames.
 3. **Before live payments:** Stripe live onboarding + Production webhook on

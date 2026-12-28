@@ -130,12 +130,14 @@ Independent dashboard observation of Production `cxwwekdzkkjjbiyofrov`
 (separate organisation, `PRODUCTION` branch; no configuration updates):
 
 - Auth URL Configuration: Site URL `http://localhost:3000`, Redirect URLs
-  empty. This is a pre-cutover gap. Proposed allowlist (not applied):
-  Site URL `https://admin.profilerelaunch.com`; Redirect URLs
-  `https://admin.profilerelaunch.com/**` and
-  `https://customer.profilerelaunch.com/**`. Do not add `localhost` or
-  Preview `*.vercel.app` hosts to the Production project. DEV Auth stays on
-  `zxrpyhqjlkkyjphctiam`.
+  empty. This is a pre-cutover hygiene gap. First-party Admin and Customer
+  OTP send an 8-digit email code with no `emailRedirectTo` and have no
+  Auth callback route, so Redirect URLs are not asserted as an OTP
+  requirement. Proposed unapplied Site URL:
+  `https://admin.profilerelaunch.com`. Leave Production Redirect URLs empty
+  until a source-confirmed callback exists. Do not add `localhost`,
+  Preview `*.vercel.app`, Customer origins, or `/**` wildcards to the
+  Production project. DEV Auth stays on `zxrpyhqjlkkyjphctiam`.
 - Cron integration / Jobs: “Cron is not installed”. Consistent with
   `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED=false` and uninstalled Production
   payment scheduler. Install only during a separately approved cutover.
@@ -410,7 +412,9 @@ reconsider `isolation.infra-verification`. Gate B
 1. AWS CloudShell dumps are complete and accepted as configuration evidence.
 2. Stripe live onboarding, live webhook inventory and live credentials —
    deferred by owner until final production preparation.
-3. Production Auth URL cutover (proposed allowlist above; not applied).
+3. Production Auth Site URL cutover to `https://admin.profilerelaunch.com`
+   (not applied). Do not add Redirect URLs without a source-confirmed
+   callback.
 4. Resend key-to-environment identity and Production outbound webhook.
 5. Retell workspaces, agents, numbers, signing keys.
 6. Production service-role key ownership — without copying secret values.

@@ -260,6 +260,14 @@ describe("DEV operations refuse Production resources even when labels are wrong"
       fileURLToPath(new URL("../../../../docs/admin/gate-b-security-audit.md", import.meta.url)),
       "utf8",
     )).toMatch(/Gate B is \*\*not complete\*\*/)
+    const rootPackage = JSON.parse(readFileSync(
+      fileURLToPath(new URL("../../../../package.json", import.meta.url)),
+      "utf8",
+    )) as { overrides?: Record<string, string> }
+    expect(rootPackage.overrides?.semver).toBeUndefined()
+    expect(rootPackage.overrides?.["semver@7"]).toBe("7.8.6")
+    expect(rootPackage.overrides?.["cross-spawn"]).toBeUndefined()
+    expect(rootPackage.overrides?.["cross-spawn@7"]).toBe("7.1.2")
   })
 })
 

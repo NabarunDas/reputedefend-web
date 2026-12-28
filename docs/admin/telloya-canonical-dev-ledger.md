@@ -1,6 +1,6 @@
 # Telloya canonical DEV ledger (verified 28 December 2026)
 
-Authoritative current-state record. Machine-readable copy: `apps/admin/lib/recovery/canonical-dev.ts`. Historical production evidence remains in `apps/admin/lib/release/readiness.ts` (`supabase.applied-head` evidence) and was not independently re-queried in this review.
+Authoritative current-state record. Machine-readable copy: `apps/admin/lib/recovery/canonical-dev.ts`. Independently verified Production ledger is `VERIFIED_PRODUCTION` in that module and `docs/admin/production-migration-reconciliation.md`. This document does not authorise applying the missing Production migrations.
 
 This document does not authorise hosted SQL, migrations, provider changes, or Production enablement.
 
@@ -102,4 +102,15 @@ That is intentional routine DEV testing configuration, not an outstanding implem
 
 ## Production
 
-Authorised historical production migration head remains `20261014170000` `evidence_content_sha256_v1`. Production was not independently queried on 25 December 2026.
+Independently verified on 28 December 2026 against ProfileRelaunch-prod (`cxwwekdzkkjjbiyofrov`):
+
+| Fact | Value |
+| --- | --- |
+| Recorded migrations | 42 |
+| Canonical repository versions | 41, through `20261014170000` `evidence_content_sha256_v1` |
+| Latest row | `20261017114946` `get_help_legacy_country_match_prod_v1` (not in `supabase/migrations`; preserve it) |
+| AWS `ApprovedMigrationHead` | `20261014170000` (omits the production-specific row) |
+| Target canonical DEV head | `20261228140000` |
+| DEV-only infrastructure | `20261223232003` must not be added |
+
+This Batch 2B change classifies the 158 missing canonical versions and does not apply them. Billing, payment scheduling, outbound email, and other automation stay disabled. See `docs/admin/production-migration-reconciliation.md`.

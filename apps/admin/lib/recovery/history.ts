@@ -12,8 +12,16 @@
  * row that is not a repository migration: `20261223232003`
  * `dev_only_mail_scheduler_extensions`. That row is recognised only when the
  * caller identifies that project. It is not a generic unknown-remote exception.
- * Production, legacy DEV, local rehearsals, unknown environments, wrong
- * versions or names, duplicates, and replay attempts remain fail-closed.
+ *
+ * Production (`cxwwekdzkkjjbiyofrov`) may contain exactly one extra hosted row
+ * that is not a repository migration: `20261017114946`
+ * `get_help_legacy_country_match_prod_v1`. That row is recognised only when the
+ * caller identifies Production. It must not be replayed, copied into
+ * `supabase/migrations`, or granted on DEV. A 42-row Production transcription
+ * still fails this DEV-chain validator (`applied_not_in_remote`); use
+ * `validateProductionBaseline` for the Production ledger. Legacy DEV, local
+ * rehearsals, unknown environments, wrong versions or names, duplicates, and
+ * replay attempts remain fail-closed.
  */
 
 import {
@@ -21,6 +29,7 @@ import {
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   HISTORICAL_PRODUCTION_HEAD,
   LEGACY_DEV,
+  PRODUCTION_SPECIFIC_LEDGER_ENTRY,
 } from "./canonical-dev"
 import { manifestFilenames, migrationChain } from "./manifest"
 
@@ -63,6 +72,11 @@ const AUTHORISED_INFRASTRUCTURE: RemoteMigration = {
   name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
 }
 
+const AUTHORISED_PRODUCTION_SPECIFIC: RemoteMigration = {
+  version: PRODUCTION_SPECIFIC_LEDGER_ENTRY.version,
+  name: PRODUCTION_SPECIFIC_LEDGER_ENTRY.name,
+}
+
 export function isAuthorisedCanonicalDevInfrastructureEntry(row: RemoteMigration): boolean {
   return row.version === AUTHORISED_INFRASTRUCTURE.version && row.name === AUTHORISED_INFRASTRUCTURE.name
 }
@@ -85,6 +99,30 @@ function recognisedCanonicalDevInfrastructure(
 
 function isDevOnlyInfrastructureCandidate(version: string, name: string): boolean {
   return version === AUTHORISED_INFRASTRUCTURE.version || name === AUTHORISED_INFRASTRUCTURE.name
+}
+
+export function isAuthorisedProductionSpecificEntry(row: RemoteMigration): boolean {
+  return row.version === AUTHORISED_PRODUCTION_SPECIFIC.version && row.name === AUTHORISED_PRODUCTION_SPECIFIC.name
+}
+
+export function environmentAllowsProductionSpecific(environment: HistoryEnvironment | undefined): boolean {
+  return environment?.kind === "production" && environment.projectRef === HISTORICAL_PRODUCTION_HEAD.projectRef
+}
+
+function recognisedProductionSpecific(
+  row: RemoteMigration,
+  environment: HistoryEnvironment | undefined,
+  alreadyRecognised: boolean,
+): boolean {
+  return (
+    !alreadyRecognised
+    && environmentAllowsProductionSpecific(environment)
+    && isAuthorisedProductionSpecificEntry(row)
+  )
+}
+
+function isProductionSpecificCandidate(version: string, name: string): boolean {
+  return version === AUTHORISED_PRODUCTION_SPECIFIC.version || name === AUTHORISED_PRODUCTION_SPECIFIC.name
 }
 
 export type HistoryFindingCode =
@@ -128,7 +166,9 @@ export type HistoryInput = {
    * Hosted project this remote history was transcribed from. Omit for a
    * local rehearsal of the repository chain. The DEV-only infrastructure
    * exception is granted only when this identifies canonical DEV
-   * (`zxrpyhqjlkkyjphctiam`) exactly.
+   * (`zxrpyhqjlkkyjphctiam`) exactly. The Production-specific country-match
+   * exception is granted only when this identifies Production
+   * (`cxwwekdzkkjjbiyofrov`) exactly.
    */
   environment?: HistoryEnvironment
 }
@@ -276,11 +316,16 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
 
   const appliedVersions = new Set(migrationChain.filter(entry => entry.appliedToDev).map(entry => entry.version))
   let recognisedInfrastructure = false
+  let recognisedProductionOverlay = false
   for (const row of remote) {
     if (appliedVersions.has(row.version)) continue
     if (repoFiles.some(filename => logicalName(filename) === row.name)) continue
     if (recognisedCanonicalDevInfrastructure(row, input.environment, recognisedInfrastructure)) {
       recognisedInfrastructure = true
+      continue
+    }
+    if (recognisedProductionSpecific(row, input.environment, recognisedProductionOverlay)) {
+      recognisedProductionOverlay = true
       continue
     }
     findings.push(finding(
@@ -309,6 +354,13 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
       findings.push(finding(
         "replay_of_applied_migration",
         `${candidate} is DEV-only infrastructure provenance (${AUTHORISED_INFRASTRUCTURE.version} ${AUTHORISED_INFRASTRUCTURE.name}) and must not be replayed or added to any migration chain`,
+        version,
+        name,
+      ))
+    } else if (isProductionSpecificCandidate(version, name)) {
+      findings.push(finding(
+        "replay_of_applied_migration",
+        `${candidate} is the Production-specific country-match statement (${AUTHORISED_PRODUCTION_SPECIFIC.version} ${AUTHORISED_PRODUCTION_SPECIFIC.name}) and must not be replayed or copied into supabase/migrations`,
         version,
         name,
       ))

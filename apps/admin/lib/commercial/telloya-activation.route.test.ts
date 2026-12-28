@@ -66,7 +66,7 @@ function req(payload: Record<string, unknown>) {
 beforeEach(() => {
   vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
   vi.stubEnv("ADMIN_ORIGIN", origin)
-  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   vi.stubEnv("ADMIN_COMMERCIAL_SETUP_QUEUE_ENABLED", "true")
@@ -409,6 +409,7 @@ describe("Telloya activation controls over HTTP", () => {
 
   it("rejects DEV grant commands in the Production deployment environment", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     mocks.rpc.mockResolvedValue({ status: "granted", live: false })
     const response = await POST(req({
       operation: "grant",

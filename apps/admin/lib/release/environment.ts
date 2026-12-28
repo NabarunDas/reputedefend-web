@@ -134,7 +134,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "authConfig() and customerBackendConfig() are null, so customer actions and the Customer Portal both stay closed. The marketing site falls back to its email-only intake path.",
     blocksAdminLaunch: true,
     blocksOptionalCapabilityOnly: false,
-    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/commercial/provider-lane.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/dev-qa/managed-journey.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-mail-pack-retry.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/proxy.ts", "apps/customer/lib/config.ts", "apps/customer/lib/payments/central-dispatch.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts", "lib/payments/config.ts", "lib/supabase/config.ts"],
+    readBy: ["apps/admin/lib/auth/config.ts", "apps/admin/lib/case-journey/gate.ts", "apps/admin/lib/commercial/dev-establishment-gate.ts", "apps/admin/lib/commercial/provider-lane.ts", "apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/communications/gate.ts", "apps/admin/lib/conversations/gate.ts", "apps/admin/lib/dev-qa/managed-journey.ts", "apps/admin/lib/jobs/config.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-mail-pack-retry.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/admin/lib/jobs/payment-events.ts", "apps/admin/proxy.ts", "apps/customer/lib/config.ts", "apps/customer/lib/payments/central-dispatch.ts", "lib/cases/email-confirmation.ts", "lib/cases/persistence-config.ts", "lib/payments/config.ts", "lib/supabase/config.ts"],
   },
   {
     name: "SUPABASE_SECRET_KEY",
@@ -700,7 +700,7 @@ export const environmentContract: readonly EnvVariable[] = [
     secret: false,
     scope: "PLATFORM_PROVIDED",
     atAdminCutover: "PRESENT",
-    controls: "Selects the deployment lane. Production is pinned to PROD Supabase/evidence resources; Preview/Development are pinned to DEV. Other live provider gates still require exactly \"production\". A production lane also rejects non-live Stripe Checkout and hosted-invoice hostnames. Confirm AI configuration treats production as the production provider lane and preview or development as the dev provider lane. Any other value leaves that command closed. The browser cannot choose the lane.",
+    controls: "Selects the deployment lane. Production is pinned to PROD Supabase/evidence resources; Preview/Development are pinned to DEV. Other live provider gates still require exactly \"production\". A production lane also rejects non-live Stripe Checkout and hosted-invoice hostnames. Confirm AI and other Retell recording commands treat production as the production provider lane only with the Production Supabase URL, and preview or development as the dev provider lane only with a known DEV project URL. A label alone, or a missing, malformed or unknown URL, leaves that command closed. The browser cannot choose the lane.",
     whenAbsent: "Environment-specific resource pinning is not applied outside Vercel; production-only provider capabilities remain off or fail their own gates.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: false,
@@ -887,7 +887,7 @@ export const environmentContract: readonly EnvVariable[] = [
     whenAbsent: "Evidence storage config is null and the Admin evidence surface cannot presign an upload.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
-    readBy: ["apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/evidence/config.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-mail-pack-retry.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/customer/lib/case/config.ts", "lib/payments/config.ts"],
+    readBy: ["apps/admin/lib/communications/dev-lane.ts", "apps/admin/lib/communications/gate.ts", "apps/admin/lib/evidence/config.ts", "apps/admin/lib/jobs/dev-mail-dispatch.ts", "apps/admin/lib/jobs/dev-mail-pack-retry.ts", "apps/admin/lib/jobs/dev-payment-events.ts", "apps/admin/lib/jobs/dev-stripe-one-shot.ts", "apps/customer/lib/case/config.ts", "lib/payments/config.ts"],
   },
   {
     name: "AWS_EVIDENCE_ROLE_ARN",

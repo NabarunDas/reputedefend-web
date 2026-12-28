@@ -33,13 +33,26 @@ export {
 
 export const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 export const PROD_EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
-export const PROD_ADMIN_EVIDENCE_ROLE_SUFFIX = "/ProfileRelaunchProdAdminEvidence"
-export const PROD_CUSTOMER_EVIDENCE_ROLE_SUFFIX = "/ProfileRelaunchProdCustomerEvidence"
 export const PRODUCTION_AWS_ACCOUNT = "337909767363"
+export const DEV_ADMIN_EVIDENCE_ROLE_NAME = "ProfileRelaunchDevAdminEvidence"
+export const DEV_CUSTOMER_EVIDENCE_ROLE_NAME = "ProfileRelaunchDevCustomerEvidence"
+export const PROD_ADMIN_EVIDENCE_ROLE_NAME = "ProfileRelaunchProdAdminEvidence"
+export const PROD_CUSTOMER_EVIDENCE_ROLE_NAME = "ProfileRelaunchProdCustomerEvidence"
+export const PROD_ADMIN_EVIDENCE_ROLE_ARN = `arn:aws:iam::${PRODUCTION_AWS_ACCOUNT}:role/${PROD_ADMIN_EVIDENCE_ROLE_NAME}`
+export const PROD_CUSTOMER_EVIDENCE_ROLE_ARN = `arn:aws:iam::${PRODUCTION_AWS_ACCOUNT}:role/${PROD_CUSTOMER_EVIDENCE_ROLE_NAME}`
+export const PROD_ADMIN_EVIDENCE_ROLE_SUFFIX = `/${PROD_ADMIN_EVIDENCE_ROLE_NAME}`
+export const PROD_CUSTOMER_EVIDENCE_ROLE_SUFFIX = `/${PROD_CUSTOMER_EVIDENCE_ROLE_NAME}`
+/** Inbound mail storage stays closed until these identities are verified. */
+export const PINNED_INBOUND_MAIL_BUCKET: string | null = null
+export const PINNED_INBOUND_MAIL_ROLE_ARN: string | null = null
 export const VERCEL_TEAM = "clientcove"
 export const VERCEL_ADMIN_PROJECT = "profilerelaunch-admin"
 export const VERCEL_CUSTOMER_PROJECT = "profilerelaunch-customer"
-export const VERCEL_MARKETING_PROJECT = "telloya-marketing"
+export const VERCEL_PROFILERELAUNCH_MARKETING_PROJECT = "reputedefend-web"
+export const VERCEL_TELLOYA_MARKETING_PROJECT = "telloya-marketing"
+export const VERCEL_MARKETING_PROJECT = VERCEL_TELLOYA_MARKETING_PROJECT
+
+const IAM_ROLE_ARN = /^arn:aws:iam::(\d+):role\/([A-Za-z0-9+=,.@_-]+)$/
 
 export type ResourceOwner = "canonical_dev" | "legacy_dev" | "production" | "unknown"
 
@@ -116,9 +129,47 @@ export function identifiesProductionEvidenceBucket(bucket: string | undefined): 
   return (bucket ?? "") === PROD_EVIDENCE_BUCKET
 }
 
+export function parseIamRoleArn(roleArn: string | undefined): { account: string; name: string } | null {
+  const match = IAM_ROLE_ARN.exec(roleArn ?? "")
+  if (!match) return null
+  return { account: match[1], name: match[2] }
+}
+
+/** Exact Production account and approved role name. A matching suffix in another account is not enough. */
 export function identifiesProductionEvidenceRole(roleArn: string | undefined): boolean {
-  const arn = roleArn ?? ""
-  return arn.endsWith(PROD_ADMIN_EVIDENCE_ROLE_SUFFIX) || arn.endsWith(PROD_CUSTOMER_EVIDENCE_ROLE_SUFFIX)
+  return roleArn === PROD_ADMIN_EVIDENCE_ROLE_ARN || roleArn === PROD_CUSTOMER_EVIDENCE_ROLE_ARN
+}
+
+/** Production account or Production evidence role name, including a copied suffix in another account. */
+export function looksLikeProductionEvidenceRole(roleArn: string | undefined): boolean {
+  const parsed = parseIamRoleArn(roleArn)
+  if (!parsed) return false
+  if (parsed.account === PRODUCTION_AWS_ACCOUNT) return true
+  return parsed.name === PROD_ADMIN_EVIDENCE_ROLE_NAME || parsed.name === PROD_CUSTOMER_EVIDENCE_ROLE_NAME
+}
+
+export function matchesApprovedAdminEvidenceRole(roleArn: string | undefined, production: boolean): boolean {
+  if (production) return roleArn === PROD_ADMIN_EVIDENCE_ROLE_ARN
+  const parsed = parseIamRoleArn(roleArn)
+  return parsed !== null
+    && parsed.name === DEV_ADMIN_EVIDENCE_ROLE_NAME
+    && parsed.account !== PRODUCTION_AWS_ACCOUNT
+}
+
+export function matchesApprovedCustomerEvidenceRole(roleArn: string | undefined, production: boolean): boolean {
+  if (production) return roleArn === PROD_CUSTOMER_EVIDENCE_ROLE_ARN
+  const parsed = parseIamRoleArn(roleArn)
+  return parsed !== null
+    && parsed.name === DEV_CUSTOMER_EVIDENCE_ROLE_NAME
+    && parsed.account !== PRODUCTION_AWS_ACCOUNT
+}
+
+/** Production worker and mail gates require the Production project, not VERCEL_ENV alone. */
+export function productionDeploymentIdentityHolds(observed: {
+  vercelEnv?: string
+  supabaseUrl?: string
+}): boolean {
+  return observed.vercelEnv === "production" && identifiesProductionSupabaseUrl(observed.supabaseUrl)
 }
 
 export function identifiesProductionStripeSecret(secret: string | undefined): boolean {
@@ -139,10 +190,10 @@ export function productionResourceFindings(observed: ObservedResources): readonl
       reason: `Production evidence bucket ${PROD_EVIDENCE_BUCKET} is present`,
     })
   }
-  if (identifiesProductionEvidenceRole(observed.evidenceRoleArn)) {
+  if (looksLikeProductionEvidenceRole(observed.evidenceRoleArn)) {
     findings.push({
       resource: "evidence_role",
-      reason: "Production evidence IAM role is present",
+      reason: "A Production evidence IAM role identity is present",
     })
   }
   if (identifiesProductionStripeSecret(observed.stripeSecretKey)) {
@@ -172,11 +223,11 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
   {
     id: "vercel.apps",
     surface: "Vercel",
-    resource: "telloya-marketing, profilerelaunch-admin, profilerelaunch-customer",
-    dev: "develop Preview, team clientcove, pointing at canonical DEV",
-    production: "main Production, admin.profilerelaunch.com / customer.profilerelaunch.com / telloya.com",
-    isolation: "Separate Vercel projects; Preview hostnames cannot satisfy Production origin pins",
-    infraVerification: "Confirm Production and Preview variable sets, OIDC environment:production vs preview, and no shared Production secrets on develop Preview",
+    resource: "reputedefend-web (ProfileRelaunch marketing), telloya-marketing, profilerelaunch-admin, profilerelaunch-customer",
+    dev: "Each of the four Vercel projects has a develop Preview environment configuration on team clientcove, pointing at canonical DEV",
+    production: "The same four Vercel projects have Production environment configurations on main: profilerelaunch.com, admin.profilerelaunch.com, customer.profilerelaunch.com, telloya.com",
+    isolation: "DEV and Production are environment configurations on the same four Vercel projects, not separate projects per environment. Preview hostnames cannot satisfy Production origin pins",
+    infraVerification: "Confirm Production and Preview variable sets on all four apps, OIDC environment:production vs preview, and no shared Production secrets on develop Preview",
   },
   {
     id: "supabase.projects",
@@ -193,7 +244,7 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
     resource: "Evidence bucket and assumed roles",
     dev: "profilerelaunch-evidence-dev-01, DEV Admin/Customer evidence roles, Preview OIDC",
     production: "profilerelaunch-evidence-prod-euw2-337909767363, ProfileRelaunchProdAdminEvidence / ProfileRelaunchProdCustomerEvidence, environment:production OIDC",
-    isolation: "Production bucket or role is refused unless VERCEL_ENV is production; static AWS keys disable storage",
+    isolation: "Production evidence uses the exact account 337909767363 role ARNs. A matching role-name suffix in another account is refused. Static AWS keys disable storage",
     infraVerification: "Confirm public-access block, encryption, backup isolation, and that Preview OIDC cannot assume Production roles",
   },
   {
@@ -202,7 +253,7 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
     resource: "AWS_INBOUND_MAIL_BUCKET / AWS_INBOUND_MAIL_ROLE_ARN",
     dev: "Preview returns null; no DEV inbound bucket is pinned",
     production: "ABSENT at cutover; no canonical Production inbound bucket name in source",
-    isolation: "Preview cannot configure inbound storage; Production evidence bucket cannot be reused as inbound",
+    isolation: "inboundStorageConfig() is null in every environment until a pinned inbound bucket and role exist. The Production evidence bucket cannot be reused as inbound",
     infraVerification: "If inbound is later enabled, pin a Production-only bucket and role, then re-run negative cross-environment access tests",
   },
   {
@@ -227,9 +278,9 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
     id: "retell",
     surface: "Retell / telephony",
     resource: "TELLOYA_RETELL_DEV_API_KEY vs TELLOYA_RETELL_PRODUCTION_API_KEY",
-    dev: "commercialProviderLane() is dev only when VERCEL_ENV is preview/development and the Supabase URL is not Production",
-    production: "production lane only when VERCEL_ENV is production and the Supabase URL is not DEV",
-    isolation: "A Production Supabase URL never selects the DEV Retell key; a DEV URL never selects the Production key",
+    dev: "commercialProviderLane() is dev only when VERCEL_ENV is preview/development and the Supabase URL is a known DEV project",
+    production: "production lane only when VERCEL_ENV is production and the Supabase URL is the Production project",
+    isolation: "A valid environment label alone never selects a Retell lane. Missing, malformed and unknown Supabase URLs return null",
     infraVerification: "Confirm separate Retell workspaces/agents/numbers and that Preview cannot sign Production webhooks",
   },
   {
@@ -237,8 +288,8 @@ export const ENVIRONMENT_RESOURCE_MATRIX: readonly EnvironmentResourceRow[] = [
     surface: "Scheduled workers and webhooks",
     resource: "Admin jobs, DEV payment/mail workers, Stripe/Resend/Retell webhooks",
     dev: "DEV workers require develop Preview + DEV project + DEV bucket; GitHub Actions is workflow_dispatch only",
-    production: "jobWorkerConfig requires VERCEL_ENV=production; live capability flags ABSENT; no vercel.json crons",
-    isolation: "DEV workers refuse Production resources before they trust VERCEL_ENV; Production worker stays disabled on Preview",
+    production: "jobWorkerConfig requires VERCEL_ENV=production and the Production Supabase project; live capability flags ABSENT; no vercel.json crons",
+    isolation: "DEV workers refuse Production resources before they trust VERCEL_ENV. Production worker, outgoing mail and inbound mail require Production resource identity, not the label alone",
     infraVerification: "Confirm no Production cron, no Production pg_cron payment/mail jobs, and webhook 503 while gates are off",
   },
 ]
@@ -271,13 +322,13 @@ export const CREDENTIAL_SCOPE_FINDINGS: readonly CredentialScopeFinding[] = [
   {
     id: "inbound-bucket-unpinned",
     subject: "AWS_INBOUND_MAIL_BUCKET",
-    finding: "No canonical Production inbound bucket is pinned. Preview is closed. Unlabeled local still accepts a well-formed non-evidence-prod bucket. Pin before inbound activation.",
-    disposition: "infra_verification_required",
+    finding: "No canonical inbound bucket or role is pinned. inboundStorageConfig() returns null in every environment, including unlabeled local, until those identities are verified.",
+    disposition: "source_fail_closed",
   },
   {
     id: "dev-mail-provider-mode",
     subject: "JOB_PROVIDER_MODE=production on develop Preview",
-    finding: "Intentional DEV mail exception. jobWorkerConfig still requires VERCEL_ENV=production before the Production worker can run.",
+    finding: "Intentional DEV mail exception. jobWorkerConfig still requires VERCEL_ENV=production and the Production Supabase project before the Production worker can run.",
     disposition: "documented_intentional",
   },
   {
@@ -301,7 +352,7 @@ export const CREDENTIAL_SCOPE_FINDINGS: readonly CredentialScopeFinding[] = [
 ]
 
 export const OUTSTANDING_INFRA_VERIFICATION: readonly string[] = [
-  "Vercel Production vs Preview variable presence (names only) for all three apps, including that Production Retell, Stripe live, and Resend secrets are absent from develop Preview",
+  "Vercel Production vs Preview variable presence (names only) for all four apps, including that Production Retell, Stripe live, and Resend secrets are absent from develop Preview",
   "Supabase Auth URLs, service-role key ownership, and advisors on ProfileRelaunch-prod versus profilerelaunch-clean-dev",
   "AWS IAM: Preview OIDC cannot AssumeRoleWithWebIdentity on ProfileRelaunchProdAdminEvidence or ProfileRelaunchProdCustomerEvidence",
   "AWS S3: public-access block, encryption, versioning, and backup/restore isolation for the Production evidence bucket",

@@ -19,7 +19,7 @@ const bareProduction: EnvMap = {
   VERCEL_ENV: "production",
   ADMIN_AUTH_ENABLED: "true",
   ADMIN_ORIGIN: "https://admin.profilerelaunch.com",
-  SUPABASE_URL: "https://project.supabase.co",
+  SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
   SUPABASE_SECRET_KEY: "placeholder-not-a-key",
   SUPABASE_PUBLISHABLE_KEY: "placeholder-not-a-key",
 }
@@ -46,7 +46,7 @@ const everyCredentialNoFlags: EnvMap = {
   GOOGLE_BUSINESS_PROFILE_REDIRECT_URI: "https://admin.profilerelaunch.com/api/integrations/google/callback",
   GOOGLE_BUSINESS_PROFILE_TOKEN_KEY: "placeholder-token-key-at-least-32-characters",
   AWS_REGION: "eu-west-2",
-  AWS_EVIDENCE_BUCKET: "placeholder-evidence-bucket",
+  AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",
   AWS_EVIDENCE_ROLE_ARN: "arn:aws:iam::000000000000:role/placeholder",
   CRON_SECRET: "placeholder-cron-secret",
   JOB_WORKER_CADENCE_SECONDS: "60",
@@ -201,7 +201,7 @@ describe("release safety: each capability needs its own deliberate action", () =
     expect(liveCapabilityIds({ ...production, AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-dev-01" })).toEqual([])
   })
 
-  it("keeps outgoing mail off until all six of its conditions hold", () => {
+  it("keeps outgoing mail off until its production identity and enable flags hold", () => {
     const complete: EnvMap = {
       ...everyCredentialNoFlags,
       COMMUNICATIONS_SEND_ENABLED: "true",
@@ -217,9 +217,15 @@ describe("release safety: each capability needs its own deliberate action", () =
       "RESEND_API_KEY",
       "COMMUNICATIONS_FROM_EMAIL",
       "VERCEL_ENV",
+      "SUPABASE_URL",
+      "AWS_EVIDENCE_BUCKET",
     ]) {
       expect({ name, live: liveCapabilityIds({ ...complete, [name]: undefined }) }).toEqual({ name, live: [] })
     }
+    expect(liveCapabilityIds({
+      ...complete,
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
+    })).toEqual([])
   })
 
   it("opens outgoing mail on the develop DEV preview without enabling another capability", () => {

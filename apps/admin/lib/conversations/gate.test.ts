@@ -33,11 +33,14 @@ describe("inbound mail gate", () => {
       AWS_REGION: "eu-west-2",
       AWS_INBOUND_MAIL_BUCKET: "inbound-mail-private",
       AWS_INBOUND_MAIL_ROLE_ARN: "arn:aws:iam::123456789012:role/inbound",
-    })).toEqual({
-      region: "eu-west-2",
-      bucket: "inbound-mail-private",
-      roleArn: "arn:aws:iam::123456789012:role/inbound",
-    })
+    })).toBeNull()
+    expect(inboundStorageConfig({
+      VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+      AWS_REGION: "eu-west-2",
+      AWS_INBOUND_MAIL_BUCKET: "inbound-mail-private",
+      AWS_INBOUND_MAIL_ROLE_ARN: "arn:aws:iam::123456789012:role/inbound",
+    })).toBeNull()
     expect(inboundStorageConfig({
       AWS_REGION: "eu-west-2",
       AWS_INBOUND_MAIL_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",

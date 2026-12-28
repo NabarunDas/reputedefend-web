@@ -478,7 +478,7 @@ describe("branded evidence request migration", () => {
       communicationId: created!.id, sendEnabled: true,
     }, reviewed!.version])).toMatchObject({ status: "success" })
     const provider = createIdempotentMailProvider()
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
     await runJobWorker({
       rpc: namedRpc(),
       env,

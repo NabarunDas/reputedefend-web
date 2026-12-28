@@ -29,6 +29,8 @@ describe("customer evidence storage policy", () => {
     expect(customerEvidenceAwsConfig()).toBeNull()
 
     process.env.VERCEL_ENV = "production"
+    expect(customerEvidenceAwsConfig()).toBeNull()
+    process.env.AWS_CUSTOMER_EVIDENCE_ROLE_ARN = "arn:aws:iam::337909767363:role/ProfileRelaunchProdCustomerEvidence"
     expect(customerEvidenceAwsConfig()?.bucket).toBe(PROD_EVIDENCE_BUCKET)
 
     process.env.AWS_ACCESS_KEY_ID = "AKIAEXAMPLE"

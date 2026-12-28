@@ -12,8 +12,17 @@ describe("job worker environment safety", () => {
     expect(resolveProviderMode({ JOB_PROVIDER_MODE: "production" })).toBe("disabled")
     expect(productionProviderAllowed({ VERCEL_ENV: "preview" })).toBe(false)
     expect(canRegisterLiveProvider("production", { VERCEL_ENV: "preview" })).toBe(false)
-    expect(resolveProviderMode({ JOB_PROVIDER_MODE: "production", VERCEL_ENV: "production" })).toBe("production")
-    expect(canRegisterLiveProvider("production", { VERCEL_ENV: "production" })).toBe(true)
+    expect(resolveProviderMode({
+      JOB_PROVIDER_MODE: "production",
+      VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+    })).toBe("production")
+    expect(resolveProviderMode({ JOB_PROVIDER_MODE: "production", VERCEL_ENV: "production" })).toBe("disabled")
+    expect(canRegisterLiveProvider("production", {
+      VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+    })).toBe(true)
+    expect(canRegisterLiveProvider("production", { VERCEL_ENV: "production" })).toBe(false)
   })
 
   it("does not let the DEV payment event flag enable the production worker", () => {
@@ -28,10 +37,16 @@ describe("job worker environment safety", () => {
     expect(jobWorkerConfig({
       JOB_WORKER_ENABLED: "true",
       VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
       CRON_SECRET: "a".repeat(32),
       DEV_PAYMENT_EVENT_WORKER_ENABLED: "true",
       DEV_PAYMENT_EVENT_WORKER_SECRET: "b".repeat(32),
     })).toMatchObject({ enabled: true, environment: "production", workerName: "admin-jobs" })
+    expect(jobWorkerConfig({
+      JOB_WORKER_ENABLED: "true",
+      VERCEL_ENV: "production",
+      CRON_SECRET: "a".repeat(32),
+    })).toMatchObject({ enabled: false, environment: "production", workerName: "admin-jobs" })
   })
 
   it("does not let the DEV Stripe one-shot flag enable the production worker", () => {
@@ -76,6 +91,7 @@ describe("job worker environment safety", () => {
     expect(jobWorkerConfig({
       JOB_WORKER_ENABLED: "true",
       VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
       CRON_SECRET: "a".repeat(32),
     })).toMatchObject({ enabled: true, environment: "production", providerMode: "disabled" })
     expect(jobWorkerConfig({

@@ -65,6 +65,8 @@ describe("evidence storage policy", () => {
     expect(evidenceAwsConfig()).toBeNull()
 
     process.env.VERCEL_ENV = "production"
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = "arn:aws:iam::337909767363:role/ProfileRelaunchProdAdminEvidence"
     expect(evidenceAwsConfig()?.bucket).toBe(PROD_EVIDENCE_BUCKET)
 
     process.env.AWS_EVIDENCE_BUCKET = DEV_EVIDENCE_BUCKET

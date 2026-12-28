@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto"
+import { productionDeploymentIdentityHolds } from "../../../../lib/isolation/resources"
 import type { ProviderMode } from "./model"
 
 export type EnvMap = Record<string, string | undefined>
@@ -35,7 +36,10 @@ export function lateAfterSeconds(cadenceSeconds: number): number {
 }
 
 export function productionProviderAllowed(env: EnvMap = process.env): boolean {
-  return env.VERCEL_ENV === "production"
+  return productionDeploymentIdentityHolds({
+    vercelEnv: env.VERCEL_ENV,
+    supabaseUrl: env.SUPABASE_URL,
+  })
 }
 
 export function viewingEnvironment(env: EnvMap = process.env): string {
@@ -56,7 +60,7 @@ export function jobWorkerConfig(env: EnvMap = process.env): JobWorkerConfig {
   const cronSecret = env.CRON_SECRET && env.CRON_SECRET.length >= 16 ? env.CRON_SECRET : null
   const environment = env.VERCEL_ENV || "local"
   const enabled = env.JOB_WORKER_ENABLED === "true"
-    && environment === "production"
+    && productionProviderAllowed(env)
     && !!cronSecret
   const cadenceSeconds = parseWorkerCadenceSeconds(env)
   return {

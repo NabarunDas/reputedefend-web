@@ -6,6 +6,7 @@ import {
   DEV_EVIDENCE_BUCKET,
   ENVIRONMENT_RESOURCE_MATRIX,
   OUTSTANDING_INFRA_VERIFICATION,
+  PROD_ADMIN_EVIDENCE_ROLE_ARN,
   PROD_EVIDENCE_BUCKET,
   PROD_SUPABASE_PROJECT_REF,
 } from "../../../../lib/isolation/resources"
@@ -13,19 +14,23 @@ import { CLEAN_DEV_SUPABASE_URL } from "../../../../lib/supabase/projects"
 import { paymentsEnabled } from "../../../../lib/payments/config"
 import { readSupabaseConfig } from "../../../../lib/supabase/config"
 import { commercialProviderLane } from "../commercial/provider-lane"
-import { inboundStorageConfig } from "../conversations/gate"
+import { communicationsSendEnabled } from "../communications/gate"
+import { communicationsInboundEnabled, inboundStorageConfig } from "../conversations/gate"
 import { evidenceAwsConfig } from "../evidence/config"
+import { jobWorkerConfig } from "../jobs/config"
 import { devMailDispatchWorkerBlock } from "../jobs/dev-mail-dispatch"
 import { devMailPackRetryBlock } from "../jobs/dev-mail-pack-retry"
 import { devPaymentEventWorkerBlock } from "../jobs/dev-payment-events"
 import { devStripeOneShotBlock } from "../jobs/dev-stripe-one-shot"
+import { productionPaymentEventWorkerBlock } from "../jobs/payment-events"
 import { item } from "./readiness"
 
 const PROD_URL = `https://${PROD_SUPABASE_PROJECT_REF}.supabase.co`
 const LIVE_KEY = "sk_live_placeholdernotarealkey"
 const TEST_KEY = "sk_test_placeholdernotarealkey"
-const PROD_ADMIN_ROLE = "arn:aws:iam::337909767363:role/ProfileRelaunchProdAdminEvidence"
+const PROD_ADMIN_ROLE = PROD_ADMIN_EVIDENCE_ROLE_ARN
 const DEV_ADMIN_ROLE = "arn:aws:iam::123456789012:role/ProfileRelaunchDevAdminEvidence"
+const WRONG_ACCOUNT_PROD_ROLE = "arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence"
 const secret = "d".repeat(32)
 
 const previewWorker = {
@@ -97,19 +102,33 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     })).toBe("wrong_key")
   })
 
-  it("does not select a Retell lane when the label and Supabase project disagree", () => {
+  it("does not select a Retell lane from a label alone, or from a missing, malformed or unknown URL", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
-    vi.stubEnv("SUPABASE_URL", PROD_URL)
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("SUPABASE_URL", "")
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("SUPABASE_URL", "not-a-url")
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("SUPABASE_URL", "http://zxrpyhqjlkkyjphctiam.supabase.co")
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
     expect(commercialProviderLane()).toBeNull()
     vi.stubEnv("VERCEL_ENV", "development")
     expect(commercialProviderLane()).toBeNull()
     vi.stubEnv("VERCEL_ENV", "production")
-    vi.stubEnv("SUPABASE_URL", CLEAN_DEV_SUPABASE_URL)
     expect(commercialProviderLane()).toBeNull()
     vi.stubEnv("SUPABASE_URL", PROD_URL)
     expect(commercialProviderLane()).toBe("production")
     vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("SUPABASE_URL", PROD_URL)
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("VERCEL_ENV", "production")
     vi.stubEnv("SUPABASE_URL", CLEAN_DEV_SUPABASE_URL)
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("SUPABASE_URL", CLEAN_DEV_SUPABASE_URL)
+    expect(commercialProviderLane()).toBe("dev")
+    vi.stubEnv("VERCEL_ENV", "development")
     expect(commercialProviderLane()).toBe("dev")
   })
 
@@ -140,23 +159,64 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     process.env.VERCEL_ENV = "preview"
     expect(evidenceAwsConfig()).toBeNull()
     process.env.VERCEL_ENV = "production"
+    process.env.AWS_EVIDENCE_ROLE_ARN = WRONG_ACCOUNT_PROD_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
+    process.env.AWS_EVIDENCE_ROLE_ARN = PROD_ADMIN_ROLE
     expect(evidenceAwsConfig()?.bucket).toBe(PROD_EVIDENCE_BUCKET)
     process.env.VERCEL_ENV = "preview"
     process.env.AWS_EVIDENCE_BUCKET = DEV_EVIDENCE_BUCKET
     process.env.AWS_EVIDENCE_ROLE_ARN = DEV_ADMIN_ROLE
     expect(evidenceAwsConfig()?.bucket).toBe(DEV_EVIDENCE_BUCKET)
+    process.env.AWS_EVIDENCE_ROLE_ARN = WRONG_ACCOUNT_PROD_ROLE
+    expect(evidenceAwsConfig()).toBeNull()
     delete process.env.AWS_REGION
     delete process.env.AWS_EVIDENCE_BUCKET
     delete process.env.AWS_EVIDENCE_ROLE_ARN
     delete process.env.VERCEL_ENV
   })
 
-  it("refuses inbound storage that reuses the Production evidence bucket", () => {
+  it("keeps inbound storage closed until a pinned inbound bucket and role exist", () => {
     expect(inboundStorageConfig({
       AWS_REGION: "eu-west-2",
-      AWS_INBOUND_MAIL_BUCKET: PROD_EVIDENCE_BUCKET,
+      AWS_INBOUND_MAIL_BUCKET: "inbound-mail-private",
       AWS_INBOUND_MAIL_ROLE_ARN: "arn:aws:iam::123456789012:role/inbound",
     })).toBeNull()
+    expect(inboundStorageConfig({
+      VERCEL_ENV: "production",
+      SUPABASE_URL: PROD_URL,
+      AWS_REGION: "eu-west-2",
+      AWS_INBOUND_MAIL_BUCKET: PROD_EVIDENCE_BUCKET,
+      AWS_INBOUND_MAIL_ROLE_ARN: PROD_ADMIN_ROLE,
+    })).toBeNull()
+  })
+
+  it("refuses Production worker, outgoing mail and inbound mail when VERCEL_ENV is production but the project is not", () => {
+    const productionFlags = {
+      VERCEL_ENV: "production",
+      JOB_WORKER_ENABLED: "true",
+      JOB_PROVIDER_MODE: "production",
+      CRON_SECRET: "c".repeat(32),
+      COMMUNICATIONS_SEND_ENABLED: "true",
+      RESEND_API_KEY: "re_live_key",
+      COMMUNICATIONS_FROM_EMAIL: "ops@example.com",
+      JOB_WORKER_CADENCE_SECONDS: "300",
+      COMMUNICATIONS_INBOUND_ENABLED: "true",
+      INBOUND_MAIL_DOMAIN: "reply.profilerelaunch.com",
+      PAYMENT_EVENT_WORKER_ENABLED: "true",
+      PAYMENT_EVENT_WORKER_SECRET: secret,
+      PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED: "true",
+      AWS_EVIDENCE_BUCKET: PROD_EVIDENCE_BUCKET,
+    }
+    expect(jobWorkerConfig(productionFlags).enabled).toBe(false)
+    expect(jobWorkerConfig({ ...productionFlags, SUPABASE_URL: CLEAN_DEV_SUPABASE_URL }).enabled).toBe(false)
+    expect(jobWorkerConfig({ ...productionFlags, SUPABASE_URL: PROD_URL }).enabled).toBe(true)
+    expect(communicationsSendEnabled(productionFlags)).toBe(false)
+    expect(communicationsSendEnabled({ ...productionFlags, SUPABASE_URL: CLEAN_DEV_SUPABASE_URL })).toBe(false)
+    expect(communicationsSendEnabled({ ...productionFlags, SUPABASE_URL: PROD_URL })).toBe(true)
+    expect(communicationsInboundEnabled(productionFlags)).toBe(false)
+    expect(communicationsInboundEnabled({ ...productionFlags, SUPABASE_URL: PROD_URL })).toBe(true)
+    expect(productionPaymentEventWorkerBlock(productionFlags)).toBe("wrong_project")
+    expect(productionPaymentEventWorkerBlock({ ...productionFlags, SUPABASE_URL: PROD_URL })).toBe("uninstalled")
   })
 
   it("keeps Gate A infra verification and Gate B security review unpassed", () => {

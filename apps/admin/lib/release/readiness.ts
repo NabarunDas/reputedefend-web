@@ -445,7 +445,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Outgoing transactional mail is off at cutover and cannot be turned on by a single setting.",
     status: "READY_DISABLED",
     evidence:
-      "On a production deployment, communicationsSendEnabled() requires all six of VERCEL_ENV=production, COMMUNICATIONS_SEND_ENABLED=true, JOB_WORKER_ENABLED=true, provider mode production, a Resend key, a parseable sender, and a worker cadence of 300 seconds or less. gates.test.ts proves credentials alone do not open it. The develop DEV preview is a separate lane and does not change these Production settings.",
+      "On a production deployment, communicationsSendEnabled() requires VERCEL_ENV=production, the Production Supabase project, the Production evidence bucket, COMMUNICATIONS_SEND_ENABLED=true, JOB_WORKER_ENABLED=true, provider mode production, a Resend key, a parseable sender, and a worker cadence of 300 seconds or less. gates.test.ts proves credentials alone do not open it. The develop DEV preview is a separate lane and does not change these Production settings.",
     codeAction: null,
     externalAction: null,
     requiredBeforeAdminProductionAccess: false,
@@ -500,7 +500,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Inbound mail ingestion is off at cutover, and the existing Google Workspace mailbox on profilerelaunch.com is untouched.",
     status: "READY_DISABLED",
     evidence:
-      "communicationsInboundEnabled() requires its own flag, independent of outgoing mail, and inboundMailDomain() refuses the apex profilerelaunch.com so inbound MX cannot be pointed at the mailbox domain.",
+      "communicationsInboundEnabled() requires the Production Supabase project, its own flag, independent of outgoing mail, and inboundMailDomain() refuses the apex profilerelaunch.com so inbound MX cannot be pointed at the mailbox domain. inboundStorageConfig() stays null until a pinned inbound identity exists.",
     codeAction: null,
     externalAction: null,
     requiredBeforeAdminProductionAccess: false,
@@ -756,7 +756,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "DEV operations refuse Production project references, evidence buckets, evidence roles and Stripe live keys even when VERCEL_ENV, history kind or other labels claim canonical_dev, preview, development or are missing.",
     status: "READY",
     evidence:
-      "lib/isolation/resources.ts classifies ownership from the resource, not the label. refuseDevOperation() is called by the DEV payment, Stripe one-shot and mail workers before they trust VERCEL_ENV. validateMigrationHistory injects production_apply_not_authorised when the project ref is cxwwekdzkkjjbiyofrov even if kind is canonical_dev. commercialProviderLane() returns null when a Production Supabase URL is paired with a Preview label. lib/isolation/resources.test.ts and apps/admin/lib/release/isolation.test.ts prove the refusals.",
+      "lib/isolation/resources.ts classifies ownership from the resource, not the label. refuseDevOperation() is called by the DEV payment, Stripe one-shot and mail workers before they trust VERCEL_ENV. validateMigrationHistory injects production_apply_not_authorised when the project ref is cxwwekdzkkjjbiyofrov even if kind is canonical_dev. commercialProviderLane() returns null unless the Supabase URL is a known project for that lane. lib/isolation/resources.test.ts and apps/admin/lib/release/isolation.test.ts prove the refusals.",
     codeAction: null,
     externalAction: null,
     requiredBeforeAdminProductionAccess: false,
@@ -773,7 +773,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Stripe, Resend, Retell, AWS storage, Supabase, webhooks and scheduled workers have distinct DEV and Production resource identities, and a single incorrect environment label cannot cross that boundary.",
     status: "READY",
     evidence:
-      "ENVIRONMENT_RESOURCE_MATRIX in lib/isolation/resources.ts names each boundary. paymentDataLaneMatches() refuses a Production URL or live key on the local lane. inboundStorageConfig() refuses the Production evidence bucket. jobWorkerConfig() cannot enable the Production worker on Preview. GitHub DEV worker workflows remain workflow_dispatch. This batch does not execute Production SQL or activate live services.",
+      "ENVIRONMENT_RESOURCE_MATRIX in lib/isolation/resources.ts names each boundary, including all four Vercel apps. paymentDataLaneMatches() refuses a Production URL or live key on the local lane. inboundStorageConfig() stays null until a pinned inbound identity exists. jobWorkerConfig(), outgoing mail and inbound mail require the Production Supabase project, not VERCEL_ENV alone. GitHub DEV worker workflows remain workflow_dispatch. This batch does not execute Production SQL or activate live services.",
     codeAction: null,
     externalAction: null,
     requiredBeforeAdminProductionAccess: false,

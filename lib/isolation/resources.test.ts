@@ -5,10 +5,16 @@ import {
   DEV_EVIDENCE_BUCKET,
   ENVIRONMENT_RESOURCE_MATRIX,
   OUTSTANDING_INFRA_VERIFICATION,
+  PROD_ADMIN_EVIDENCE_ROLE_ARN,
   PROD_EVIDENCE_BUCKET,
   PROD_SUPABASE_PROJECT_REF,
+  VERCEL_PROFILERELAUNCH_MARKETING_PROJECT,
+  VERCEL_TELLOYA_MARKETING_PROJECT,
+  identifiesProductionEvidenceRole,
+  looksLikeProductionEvidenceRole,
   ownerFromProjectRef,
   ownerFromSupabaseUrl,
+  productionDeploymentIdentityHolds,
   productionResourceFindings,
   refuseDevOperation,
 } from "./resources"
@@ -42,11 +48,32 @@ describe("resource identity is independent of labels", () => {
       expect(refuseDevOperation({ ...label, evidenceBucket: PROD_EVIDENCE_BUCKET })).toBe("wrong_bucket")
       expect(refuseDevOperation({
         ...label,
-        evidenceRoleArn: "arn:aws:iam::337909767363:role/ProfileRelaunchProdAdminEvidence",
+        evidenceRoleArn: PROD_ADMIN_EVIDENCE_ROLE_ARN,
+      })).toBe("wrong_bucket")
+      expect(refuseDevOperation({
+        ...label,
+        evidenceRoleArn: "arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence",
       })).toBe("wrong_bucket")
       expect(refuseDevOperation({ ...label, stripeSecretKey: LIVE_KEY })).toBe("wrong_key")
       expect(labeledDevOperationHitsProduction({ ...label, supabaseUrl: PROD_URL })).toBe(true)
     }
+  })
+
+  it("pins Production evidence roles to the Production account, not a role-name suffix", () => {
+    expect(identifiesProductionEvidenceRole(PROD_ADMIN_EVIDENCE_ROLE_ARN)).toBe(true)
+    expect(identifiesProductionEvidenceRole("arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence")).toBe(false)
+    expect(looksLikeProductionEvidenceRole("arn:aws:iam::123456789012:role/ProfileRelaunchProdAdminEvidence")).toBe(true)
+    expect(productionDeploymentIdentityHolds({
+      vercelEnv: "production",
+      supabaseUrl: PROD_URL,
+    })).toBe(true)
+    expect(productionDeploymentIdentityHolds({
+      vercelEnv: "production",
+      supabaseUrl: DEV_URL,
+    })).toBe(false)
+    expect(productionDeploymentIdentityHolds({
+      vercelEnv: "production",
+    })).toBe(false)
   })
 
   it("does not refuse a DEV-only observation", () => {
@@ -85,5 +112,11 @@ describe("resource identity is independent of labels", () => {
     expect(incomplete).toEqual([])
     expect(CREDENTIAL_SCOPE_FINDINGS.length).toBeGreaterThanOrEqual(7)
     expect(OUTSTANDING_INFRA_VERIFICATION.length).toBeGreaterThanOrEqual(8)
+    const vercel = ENVIRONMENT_RESOURCE_MATRIX.find(row => row.id === "vercel.apps")
+    expect(vercel?.resource).toContain(VERCEL_PROFILERELAUNCH_MARKETING_PROJECT)
+    expect(vercel?.resource).toContain(VERCEL_TELLOYA_MARKETING_PROJECT)
+    expect(vercel?.resource).toContain("profilerelaunch-admin")
+    expect(vercel?.resource).toContain("profilerelaunch-customer")
+    expect(vercel?.isolation).toMatch(/environment configurations/)
   })
 })

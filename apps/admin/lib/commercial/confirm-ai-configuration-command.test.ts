@@ -49,7 +49,7 @@ function req(payload: unknown = body, requestOrigin = origin) {
 beforeEach(() => {
   vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
   vi.stubEnv("ADMIN_ORIGIN", origin)
-  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   vi.stubEnv("ADMIN_COMMERCIAL_SETUP_QUEUE_ENABLED", "true")
@@ -105,6 +105,7 @@ describe("confirm AI configuration command messages", () => {
 
   it("records production evidence only when the server lane is production", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     mocks.rpc.mockResolvedValue({ status: "success" })
     const response = await POST(req({ ...body, provider: { ...body.provider, environment: "production" } }))
     expect(response.status).toBe(200)
@@ -158,6 +159,7 @@ describe("confirm AI configuration command messages", () => {
 
   it("rejects DEV evidence on a Production deployment before the database", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     const response = await POST(req())
     expect(response.status).toBe(400)
     expect(await response.json()).toEqual({ message: "That provider environment does not match this deployment, so the configuration cannot be recorded." })
@@ -173,12 +175,14 @@ describe("confirm AI configuration command messages", () => {
     expect(mocks.rpc).not.toHaveBeenCalled()
   })
 
-  it("treats preview and development as DEV and production as Production", () => {
+  it("treats preview and development as DEV and production as Production when the project matches", () => {
     vi.stubEnv("VERCEL_ENV", "development")
     expect(commercialProviderLane()).toBe("dev")
     vi.stubEnv("VERCEL_ENV", "preview")
     expect(commercialProviderLane()).toBe("dev")
     vi.stubEnv("VERCEL_ENV", "production")
+    expect(commercialProviderLane()).toBeNull()
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     expect(commercialProviderLane()).toBe("production")
   })
 })

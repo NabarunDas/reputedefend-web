@@ -33,7 +33,7 @@ beforeEach(() => {
   vi.stubEnv("VERCEL_ENV", "")
   vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
   vi.stubEnv("ADMIN_ORIGIN", origin)
-  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   mocks.rpc.mockReset()
@@ -113,6 +113,7 @@ describe("authenticated solicitor approval command", () => {
   })
   it("allows only the canonical Admin hostname in Production", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     vi.stubEnv("VERCEL_URL", "profilerelaunch-admin-kj0yz08w5-clientcove.vercel.app")
     for (const badOrigin of ["https://profilerelaunch-admin-kj0yz08w5-clientcove.vercel.app", "https://dev-hooks.profilerelaunch.com"]) {
       expect((await solicitorApprovalCommand(req(validBody, {

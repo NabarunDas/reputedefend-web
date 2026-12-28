@@ -3,6 +3,8 @@ import { acceptanceWindowExpired, communicationsSendEnabled, sendDisabledReason 
 
 const live = {
   VERCEL_ENV: "production",
+  SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+  AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",
   COMMUNICATIONS_SEND_ENABLED: "true",
   JOB_WORKER_ENABLED: "true",
   JOB_PROVIDER_MODE: "production",
@@ -50,6 +52,14 @@ describe("customer mail activation gate", () => {
     expect(communicationsSendEnabled({ ...dev, AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363" })).toBe(false)
     expect(communicationsSendEnabled({ ...dev, COMMUNICATIONS_SEND_ENABLED: undefined })).toBe(false)
     expect(communicationsSendEnabled({ ...dev, VERCEL_ENV: "production" })).toBe(false)
+    expect(communicationsSendEnabled({
+      ...live,
+      SUPABASE_URL: undefined,
+    })).toBe(false)
+    expect(communicationsSendEnabled({
+      ...live,
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
+    })).toBe(false)
     expect(sendDisabledReason({ ...dev, RESEND_API_KEY: undefined })).toMatch(/development preview/)
     expect(sendDisabledReason({ ...live, VERCEL_ENV: "preview" })).toMatch(/not enabled yet/)
   })

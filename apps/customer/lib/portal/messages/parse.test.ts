@@ -40,10 +40,12 @@ describe("message projection parser", () => {
     expect(parseMessagePage({ threads: [thread({ actionStatus: "cancelled" })], complete: true })?.threads[0].actionStatus).toBe("cancelled")
     expect(parseMessagePage({ threads: [thread({ actionStatus: "OPEN" })], complete: true })).toBeNull()
     expect(parseMessagePage({ threads: [thread({ actionStatus: "Previous conversation" })], complete: true })).toBeNull()
-    expect(parseMessageDetail({
+    const completeEntry = parseMessageDetail({
       found: true,
       thread: { ...thread(), entries: [entry({ actionStatus: "complete" })], complete: true },
-    })?.thread.entries[0].actionStatus).toBe("complete")
+    })
+    if (!completeEntry || !completeEntry.found) throw new Error("expected a found thread")
+    expect(completeEntry.thread.entries[0].actionStatus).toBe("complete")
     expect(parseMessageDetail({
       found: true,
       thread: { ...thread(), entries: [entry({ actionStatus: "OPEN" })], complete: true },

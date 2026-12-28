@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
 import { CommandForm, Reason } from "../../records/forms"
 import {
   AGREEMENT_WORDING_NOTICE, AUTHORIZATION_READINESS_NOTE, LOST_LINK_NOTE, MANAGER_PASSWORD_WARNING,
@@ -82,16 +82,11 @@ function IssueActionForm({
   recommendedKind?: OperationalTemplateKind
 }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [link, setLink] = useState<string | null>(null)
-  const [kind, setKind] = useState<OperationalTemplateKind>(
-    recommendedKind === "CASE_MANAGEMENT_PERMISSION" ? "CASE_MANAGEMENT_PERMISSION" : recommendedKindFromHash(),
-  )
-  useEffect(() => {
-    if (recommendedKind === "CASE_MANAGEMENT_PERMISSION" || recommendedKind === "SERVICE_AGREEMENT") {
-      setKind(recommendedKind)
-      return
-    }
-    if (recommendedKindFromHash() === "CASE_MANAGEMENT_PERMISSION") setKind("CASE_MANAGEMENT_PERMISSION")
-  }, [recommendedKind])
+  const [kind, setKind] = useState<OperationalTemplateKind>(() => (
+    recommendedKind === "CASE_MANAGEMENT_PERMISSION" || recommendedKind === "SERVICE_AGREEMENT"
+      ? recommendedKind
+      : recommendedKindFromHash()
+  ))
   const [templateId, setTemplateId] = useState("")
   const [issuedKind, setIssuedKind] = useState<string | null>(null)
   const [actionId, setActionId] = useState<string | null>(null)

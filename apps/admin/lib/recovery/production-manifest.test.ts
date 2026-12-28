@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto"
+import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED } from "../jobs/payment-events"
 import {
@@ -10,6 +12,7 @@ import {
   environmentAllowsProductionSpecific,
   isAuthorisedProductionSpecificEntry,
   logicalName,
+  mayApplyMigrations,
   PRODUCTION_HISTORY_ENVIRONMENT,
   validateMigrationHistory,
 } from "./history"
@@ -17,12 +20,18 @@ import { migrationChain, pendingMigrations } from "./manifest"
 import {
   PRODUCTION_AUTOMATION_SAFEGUARDS,
   PRODUCTION_BACKUP_REQUIREMENTS,
+  PRODUCTION_DEPENDENCY_ORDER,
   PRODUCTION_DEV_ONLY_VERSIONS,
   PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS,
   PRODUCTION_HAZARDS,
+  PRODUCTION_PINNED_CHECKSUMS,
   PRODUCTION_POST_MIGRATION_CHECKS,
   PRODUCTION_PREFLIGHT,
+  PRODUCTION_PREREQUISITE_RESTATEMENTS,
+  PRODUCTION_PREREQUISITE_VERSIONS,
+  PRODUCTION_RECOVERED_BUSINESS_SCHEMA_VERSIONS,
   PRODUCTION_RECOVERY_STRATEGY,
+  PRODUCTION_SQL_DEPENDENCIES,
   alreadyOnProduction,
   classifiedBy,
   classifiedCanonicalMigrations,
@@ -33,6 +42,8 @@ import {
   missingFromProduction,
   validateProductionBaseline,
 } from "./production-manifest"
+
+const migrationsRoot = new URL("../../../../supabase/migrations/", import.meta.url)
 
 describe("verified Production ledger", () => {
   it("records ProfileRelaunch-prod at 42 rows with the production-specific overlay", () => {
@@ -59,6 +70,8 @@ describe("verified Production ledger", () => {
     const classified = classifiedCanonicalMigrations()
     expect(classified.filter(entry => entry.classification === "already_on_production")).toHaveLength(41)
     expect(classifiedBy("environment_specific").map(entry => entry.version)).toEqual([...PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS])
+    expect(classifiedBy("prerequisite_restatement").map(entry => entry.version)).toEqual([...PRODUCTION_PREREQUISITE_VERSIONS])
+    expect(classifiedBy("recovered_business_schema").map(entry => entry.version)).toEqual([...PRODUCTION_RECOVERED_BUSINESS_SCHEMA_VERSIONS])
     expect(classifiedBy("dev_only").map(entry => entry.version)).toEqual([...PRODUCTION_DEV_ONLY_VERSIONS])
     expect(classified.every(entry => entry.authorisedToApply === false)).toBe(true)
     const missing = classified.filter(entry => entry.classification !== "already_on_production")
@@ -67,6 +80,8 @@ describe("verified Production ledger", () => {
       missing.filter(entry =>
         entry.classification === "dev_only"
         || entry.classification === "environment_specific"
+        || entry.classification === "prerequisite_restatement"
+        || entry.classification === "recovered_business_schema"
         || entry.classification === "manual_review"
         || entry.classification === "production_applicable"
       ),
@@ -74,8 +89,18 @@ describe("verified Production ledger", () => {
     const counts = productionClassificationCounts()
     expect(counts.already_on_production).toBe(41)
     expect(counts.environment_specific).toBe(1)
-    expect(counts.dev_only).toBe(14)
-    expect(counts.already_on_production + counts.environment_specific + counts.dev_only + counts.manual_review + counts.production_applicable).toBe(199)
+    expect(counts.prerequisite_restatement).toBe(4)
+    expect(counts.recovered_business_schema).toBe(4)
+    expect(counts.dev_only).toBe(8)
+    expect(
+      counts.already_on_production
+      + counts.environment_specific
+      + counts.prerequisite_restatement
+      + counts.recovered_business_schema
+      + counts.dev_only
+      + counts.manual_review
+      + counts.production_applicable,
+    ).toBe(199)
     expect(PRODUCTION_NON_REPOSITORY_LEDGER.map(entry => entry.classification)).toEqual([
       "production_specific_preserved",
       "excluded_dev_infrastructure",
@@ -93,6 +118,68 @@ describe("verified Production ledger", () => {
     const intake = classifiedCanonicalMigrations().find(entry => entry.version === "20261227160000")
     expect(intake?.classification).toBe("manual_review")
     expect(intake?.reason).toContain("create_case_intake_v1")
+  })
+
+  it("reconciles the four overlay-blocked commercial prerequisites instead of skipping them", () => {
+    const classified = classifiedCanonicalMigrations()
+    for (const restatement of PRODUCTION_PREREQUISITE_RESTATEMENTS) {
+      const entry = classified.find(item => item.version === restatement.sourceVersion)
+      expect(entry?.classification).toBe("prerequisite_restatement")
+      expect(entry?.blockedByLedgerOrder).toBe(true)
+      expect(entry?.replacement).toBe("restate_after_overlay")
+      expect(entry?.reservedReplacementVersion).toBe(restatement.reservedReplacementVersion)
+      expect(entry?.authorisedToApply).toBe(false)
+      expect(entry?.reason).toContain("Restate after the overlay")
+      expect(restatement.reservedReplacementVersion > PRODUCTION_SPECIFIC_LEDGER_ENTRY.version).toBe(true)
+    }
+    const com13a = classified.find(entry => entry.version === "20261014234000")
+    expect(com13a?.containsDataChange).toBe(true)
+    expect(com13a?.classification).not.toBe("manual_review")
+    expect(com13a?.classification).not.toBe("dev_only")
+    const gate = classified.find(entry => entry.version === "20261015013000")
+    expect(gate?.dependsOn).toEqual(["20261014234000"])
+    expect(PRODUCTION_DEPENDENCY_ORDER[1]).toContain("20261014234000")
+    expect(PRODUCTION_DEPENDENCY_ORDER[2]).toContain("20261015013000")
+    expect(PRODUCTION_DEPENDENCY_ORDER[3]).toContain("20261015140000")
+    expect(PRODUCTION_DEPENDENCY_ORDER[4]).toContain("20261015153000")
+  })
+
+  it("reclassifies recovered business-function SQL from object dependencies, not filenames", () => {
+    const assessment = classifiedCanonicalMigrations().find(entry => entry.version === "20261019163645")
+    expect(assessment?.filename).toContain("_dev_")
+    expect(assessment?.classification).toBe("recovered_business_schema")
+    expect(assessment?.replacement).toBe("apply_original_sql")
+    expect(assessment?.blockedByLedgerOrder).toBe(false)
+    expect(assessment?.containsDataChange).toBe(false)
+    expect(assessment?.reason).toContain("public.case_assessments")
+
+    const guided = classifiedCanonicalMigrations().find(entry => entry.version === "20261030130000")
+    expect(guided?.classification).toBe("production_applicable")
+    expect(guided?.dependsOn).toEqual(["20261019163645"])
+    expect(guided?.reason).toContain("public.case_assessments")
+
+    const reconcile = classifiedCanonicalMigrations().find(entry => entry.version === "20261024233701")
+    expect(reconcile?.dependsOn).toEqual(["20261019163645"])
+
+    const journey02 = classifiedCanonicalMigrations().find(entry => entry.version === "20261016175917")
+    expect(journey02?.classification).toBe("recovered_business_schema")
+    expect(journey02?.blockedByLedgerOrder).toBe(true)
+    expect(journey02?.replacement).toBe("restate_after_overlay")
+
+    expect(PRODUCTION_DEV_ONLY_VERSIONS).not.toContain("20261019163645")
+    expect(PRODUCTION_SQL_DEPENDENCIES.find(item => item.version === "20261030130000")?.objects).toEqual(["public.case_assessments"])
+  })
+
+  it("pins SHA-256 checksums of the prerequisite and dependent SQL files", () => {
+    for (const [version, sha256] of Object.entries(PRODUCTION_PINNED_CHECKSUMS)) {
+      const entry = migrationChain.find(item => item.version === version)
+      expect(entry, version).toBeDefined()
+      const sql = readFileSync(new URL(entry!.filename, migrationsRoot))
+      expect(createHash("sha256").update(sql).digest("hex")).toBe(sha256)
+    }
+    for (const restatement of PRODUCTION_PREREQUISITE_RESTATEMENTS) {
+      expect(PRODUCTION_PINNED_CHECKSUMS[restatement.sourceVersion]).toBe(restatement.sha256)
+    }
   })
 })
 
@@ -170,6 +257,9 @@ describe("history validator Production-specific exception", () => {
       finding.code === "remote_not_in_repo"
       && finding.version === PRODUCTION_SPECIFIC_LEDGER_ENTRY.version
     )).toBe(false)
+    expect(production.findings.some(finding => finding.code === "production_apply_not_authorised")).toBe(true)
+    expect(production.status).toBe("diverged")
+    expect(mayApplyMigrations(production)).toBe(false)
 
     const onDev = validateMigrationHistory({
       repoFilenames: migrationChain.map(entry => entry.filename),

@@ -22,8 +22,20 @@ export type ProductionClassification =
   | "excluded_dev_infrastructure"
   | "environment_specific"
   | "dev_only"
+  | "prerequisite_restatement"
+  | "recovered_business_schema"
   | "manual_review"
   | "production_applicable"
+
+export type ProductionReplacementKind = "none" | "restate_after_overlay" | "apply_original_sql" | "skip"
+
+export type ProductionDisposition = {
+  classification: ProductionClassification
+  blockedByLedgerOrder: boolean
+  dependsOn: readonly string[]
+  replacement: ProductionReplacementKind
+  reservedReplacementVersion: string | null
+}
 
 export type ProductionHazardKind =
   | "ordering_dependency"
@@ -42,22 +54,82 @@ export type ClassifiedCanonicalMigration = {
   filename: string
   classification: ProductionClassification
   containsDataChange: boolean
+  blockedByLedgerOrder: boolean
+  dependsOn: readonly string[]
+  replacement: ProductionReplacementKind
+  reservedReplacementVersion: string | null
   authorisedToApply: false
   reason: string
 }
 
 /**
- * Recovered DEV-HISTORY-01 statements, DEV workers, and DEV mail/payment
- * infrastructure. These must not be applied to Production.
+ * Canonical versions required on Production whose timestamps sit between
+ * `20261014170000` and the preserved overlay `20261017114946`. Supabase will
+ * not apply the original version numbers because Production latest is already
+ * later. Restate after the overlay. Do not skip the required objects.
+ */
+export const PRODUCTION_PREREQUISITE_VERSIONS = [
+  "20261014234000",
+  "20261015013000",
+  "20261015140000",
+  "20261015153000",
+] as const
+
+export const PRODUCTION_PREREQUISITE_RESTATEMENTS = [
+  {
+    sourceVersion: "20261014234000",
+    sourceFilename: "20261014234000_paid_service_acceptance_v1.sql",
+    sha256: "ed84be1e49691de8bb9ef5b09a74f020ce0005ef2db11aac0aa56c240cb0f357",
+    reservedReplacementVersion: "20261017120000",
+    reservedReplacementName: "paid_service_acceptance_prod_v1",
+    dependsOn: [] as const,
+    requiredDml: "INSERT INTO public.paid_service_agreement_catalogue for PS-2026-10-14.2 as SOLICITOR_REVIEW, operative false. Keep that catalogue row; it is required functionality, not DEV test data.",
+  },
+  {
+    sourceVersion: "20261015013000",
+    sourceFilename: "20261015013000_paid_service_acceptance_gate_v1.sql",
+    sha256: "07574cbafe371bfedeb1a3ab0f7a21f16773a0a52febc8d97ca8cfc31ac36b19",
+    reservedReplacementVersion: "20261017120100",
+    reservedReplacementName: "paid_service_acceptance_gate_prod_v1",
+    dependsOn: ["20261014234000"] as const,
+    requiredDml: null,
+  },
+  {
+    sourceVersion: "20261015140000",
+    sourceFilename: "20261015140000_commercial_eligibility_gate_v1.sql",
+    sha256: "a14121f741b2c1dbd5f0e980a401c3f33419fcd77f269f4e8b6eb2c60d2e95d1",
+    reservedReplacementVersion: "20261017120200",
+    reservedReplacementName: "commercial_eligibility_gate_prod_v1",
+    dependsOn: ["20261014234000"] as const,
+    requiredDml: "INSERT INTO public.seller_vat_position for the not-VAT-registered seller fact. Keep it; it is company configuration, not DEV test data.",
+  },
+  {
+    sourceVersion: "20261015153000",
+    sourceFilename: "20261015153000_payment_lane_isolation_v1.sql",
+    sha256: "9bbd0fd9eee9cc3502a85cad3bdcd948023a621a09010108d15ad057bdc3e6d1",
+    reservedReplacementVersion: "20261017120300",
+    reservedReplacementName: "payment_lane_isolation_prod_v1",
+    dependsOn: ["20261014234000", "20261015013000", "20261015140000"] as const,
+    requiredDml: null,
+  },
+] as const
+
+/**
+ * Recovered DEV-HISTORY-01 files that create production business objects.
+ * Classified from SQL (tables and functions), not from `_dev_` filenames.
+ */
+export const PRODUCTION_RECOVERED_BUSINESS_SCHEMA_VERSIONS = [
+  "20261016175917",
+  "20261017111446",
+  "20261017215625",
+  "20261019163645",
+] as const
+
+/**
+ * True DEV workers and test infrastructure. Not production business schema.
  */
 export const PRODUCTION_DEV_ONLY_VERSIONS = [
   "20261015230000",
-  "20261016175917",
-  "20261017111446",
-  "20261017145801",
-  "20261017210826",
-  "20261017215625",
-  "20261019163645",
   "20261021132018",
   "20261023221042",
   "20261026180000",
@@ -65,6 +137,67 @@ export const PRODUCTION_DEV_ONLY_VERSIONS = [
   "20261029000000",
   "20261029010000",
   "20261222210000",
+] as const
+
+/**
+ * Explicit SQL object dependencies. Not inferred from containsDataChange.
+ */
+export const PRODUCTION_SQL_DEPENDENCIES = [
+  {
+    version: "20261015013000",
+    requires: ["20261014234000"],
+    objects: ["public.paid_service_acceptances", "public.paid_service_agreement_catalogue"],
+  },
+  {
+    version: "20261015153000",
+    requires: [],
+    objects: ["admin_private.payment_provider_lane"],
+  },
+  {
+    version: "20261019163645",
+    requires: [],
+    objects: ["public.case_assessments", "public.admin_case_assessment_command_v1"],
+  },
+  {
+    version: "20261024233701",
+    requires: ["20261019163645"],
+    objects: ["public.case_assessments"],
+  },
+  {
+    version: "20261030130000",
+    requires: ["20261019163645"],
+    objects: ["public.case_assessments"],
+  },
+] as const
+
+export const PRODUCTION_PINNED_CHECKSUMS = {
+  "20261014234000": "ed84be1e49691de8bb9ef5b09a74f020ce0005ef2db11aac0aa56c240cb0f357",
+  "20261015013000": "07574cbafe371bfedeb1a3ab0f7a21f16773a0a52febc8d97ca8cfc31ac36b19",
+  "20261015140000": "a14121f741b2c1dbd5f0e980a401c3f33419fcd77f269f4e8b6eb2c60d2e95d1",
+  "20261015153000": "9bbd0fd9eee9cc3502a85cad3bdcd948023a621a09010108d15ad057bdc3e6d1",
+  "20261016175917": "147c2475b5ed2b596191b5c7d8c9b124995dc056da9b5a528639c70a943c7382",
+  "20261017111446": "a35e909f07ad535b5a5a46fe9278d85f99883ca51a3ed89df798f0d734c6b444",
+  "20261017113702": "1bba4beca6371a30e3bae5e07e1fed5d8c55fd02fdd34ae4eb949af5d84ca1f3",
+  "20261017215625": "498937cfdf285e21d510269640eedf4e0851e15449c41b81e7816d0310e5f689",
+  "20261019163645": "59cf85ef08606b940c2387a84b6bb8ba0a823769f605096b7bb7b055c7618c7c",
+  "20261024233701": "9a3e66b3c5637ce5cad4f9baa5e2f560c59d0edd70dee2bdf930fcf824f88a3a",
+  "20261030130000": "52a683ec10ee90607bd2c27a5c6c954704ace404a2c9610071a26788530327cd",
+} as const
+
+/**
+ * Future Production apply order. None of these steps is authorised in this change.
+ */
+export const PRODUCTION_DEPENDENCY_ORDER = [
+  "Confirm schema_migrations latest is 20261017114946 get_help_legacy_country_match_prod_v1. Do not replay it.",
+  "Restate 20261014234000 as reserved 20261017120000 paid_service_acceptance_prod_v1, keeping the SOLICITOR_REVIEW catalogue insert.",
+  "Restate 20261015013000 as reserved 20261017120100 paid_service_acceptance_gate_prod_v1.",
+  "Restate 20261015140000 as reserved 20261017120200 commercial_eligibility_gate_prod_v1, keeping the seller_vat_position insert.",
+  "Restate 20261015153000 as reserved 20261017120300 payment_lane_isolation_prod_v1.",
+  "Do not apply 20261017113702. The overlay already supplies country-match.",
+  "Restate ledger-blocked recovered business schema 20261016175917 and 20261017111446 after the overlay if those functions are required.",
+  "Apply original 20261019163645 (creates public.case_assessments) before 20261024233701 or 20261030130000.",
+  "Apply 20261024233701 and 20261030130000 only after public.case_assessments exists.",
+  "Never add 20261223232003.",
 ] as const
 
 /** DEV statement whose Production equivalent is already applied. */
@@ -122,6 +255,22 @@ const DEV_ONLY = new Set<string>(PRODUCTION_DEV_ONLY_VERSIONS)
 const ENVIRONMENT_SPECIFIC = new Set<string>(PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS)
 const INTAKE_CONFLICT = new Set<string>(PRODUCTION_INTAKE_CONFLICT_VERSIONS)
 const DESTRUCTIVE = new Set<string>(PRODUCTION_DESTRUCTIVE_VERSIONS)
+const PREREQUISITE = new Set<string>(PRODUCTION_PREREQUISITE_VERSIONS)
+const RECOVERED_BUSINESS = new Set<string>(PRODUCTION_RECOVERED_BUSINESS_SCHEMA_VERSIONS)
+const DEPENDENCY_BY_VERSION = new Map<string, readonly string[]>(
+  PRODUCTION_SQL_DEPENDENCIES.map(item => [item.version, [...item.requires]]),
+)
+const RESTATEMENT_BY_SOURCE = new Map<string, string>(
+  PRODUCTION_PREREQUISITE_RESTATEMENTS.map(item => [item.sourceVersion, item.reservedReplacementVersion]),
+)
+
+function blockedByLedgerOrder(version: string): boolean {
+  return version > HISTORICAL_PRODUCTION_HEAD.version && version < PRODUCTION_SPECIFIC_LEDGER_ENTRY.version
+}
+
+function dependsOn(version: string): readonly string[] {
+  return DEPENDENCY_BY_VERSION.get(version) ?? []
+}
 
 export function productionCanonicalHead(): MigrationEntry {
   const head = migrationChain.find(entry => entry.version === HISTORICAL_PRODUCTION_HEAD.version)
@@ -143,8 +292,18 @@ function reasonFor(entry: MigrationEntry, classification: ProductionClassificati
       return "Present on independently verified Production as a canonical repository version."
     case "environment_specific":
       return "DEV country-match statement. Production already has 20261017114946 get_help_legacy_country_match_prod_v1."
+    case "prerequisite_restatement":
+      return "Required Production functionality whose original version is earlier than the preserved overlay 20261017114946. Restate after the overlay. Do not skip it because containsDataChange is true or because the timestamp sits between the canonical head and the overlay."
+    case "recovered_business_schema":
+      if (entry.version === "20261019163645") {
+        return "Recovered SQL creates public.case_assessments. 20261030130000 and 20261024233701 depend on that table. Filename contains _dev_ but the objects are production business schema. Original version is after the overlay, so apply the pinned original SQL, not a skip."
+      }
+      if (blockedByLedgerOrder(entry.version)) {
+        return "Recovered DEV-HISTORY-01 SQL creates production business functions. Original version is earlier than the overlay, so restate after 20261017114946. Classification is from SQL objects, not the _dev_ filename."
+      }
+      return "Recovered DEV-HISTORY-01 SQL creates production business functions. Classification is from SQL objects, not the _dev_ filename. Original version is after the overlay."
     case "dev_only":
-      return "DEV-only worker, recovered DEV-HISTORY-01 statement, or DEV test infrastructure. Do not apply to Production."
+      return "DEV worker, DEV mail/payment claim, or DEV test-number infrastructure. Do not apply to Production."
     case "manual_review":
       if (INTAKE_CONFLICT.has(entry.version)) {
         return "Replaces public.create_case_intake_v1. Production already has a country-match overlay that this statement must preserve."
@@ -153,13 +312,55 @@ function reasonFor(entry: MigrationEntry, classification: ProductionClassificati
         return "Contains a top-level DROP TABLE. Requires a reviewed Production restatement."
       }
       if (entry.containsDataChange) {
-        return "Contains DML outside a function body. Requires a reviewed Production restatement; do not replay DEV data."
+        return "Unreviewed DML outside a function body. Named required DML (paid-service catalogue, seller VAT position) is classified as prerequisite_restatement instead of skipped."
       }
       return "Requires a reviewed Production restatement."
     case "production_applicable":
+      if (dependsOn(entry.version).includes("20261019163645")) {
+        return "Additive schema that Production does not yet have. SQL depends on public.case_assessments from 20261019163645. Not authorised to apply in Batch 2B."
+      }
       return "Additive schema that Production does not yet have. Not authorised to apply in Batch 2B."
     default:
       return "Unclassified."
+  }
+}
+
+function replacementFor(version: string, classification: ProductionClassification): ProductionDisposition {
+  const ledgerBlocked = blockedByLedgerOrder(version)
+  const required = dependsOn(version)
+  if (classification === "prerequisite_restatement") {
+    return {
+      classification,
+      blockedByLedgerOrder: true,
+      dependsOn: required,
+      replacement: "restate_after_overlay",
+      reservedReplacementVersion: RESTATEMENT_BY_SOURCE.get(version) ?? null,
+    }
+  }
+  if (classification === "recovered_business_schema") {
+    return {
+      classification,
+      blockedByLedgerOrder: ledgerBlocked,
+      dependsOn: required,
+      replacement: ledgerBlocked ? "restate_after_overlay" : "apply_original_sql",
+      reservedReplacementVersion: null,
+    }
+  }
+  if (classification === "environment_specific" || classification === "dev_only") {
+    return {
+      classification,
+      blockedByLedgerOrder: ledgerBlocked,
+      dependsOn: required,
+      replacement: "skip",
+      reservedReplacementVersion: null,
+    }
+  }
+  return {
+    classification,
+    blockedByLedgerOrder: ledgerBlocked,
+    dependsOn: required,
+    replacement: "none",
+    reservedReplacementVersion: null,
   }
 }
 
@@ -167,16 +368,23 @@ export function classifyCanonicalMigration(entry: MigrationEntry): ClassifiedCan
   let classification: ProductionClassification
   if (entry.version <= HISTORICAL_PRODUCTION_HEAD.version) classification = "already_on_production"
   else if (ENVIRONMENT_SPECIFIC.has(entry.version)) classification = "environment_specific"
+  else if (PREREQUISITE.has(entry.version)) classification = "prerequisite_restatement"
+  else if (RECOVERED_BUSINESS.has(entry.version)) classification = "recovered_business_schema"
   else if (DEV_ONLY.has(entry.version)) classification = "dev_only"
-  else if (INTAKE_CONFLICT.has(entry.version) || DESTRUCTIVE.has(entry.version) || entry.containsDataChange) {
-    classification = "manual_review"
-  } else classification = "production_applicable"
+  else if (INTAKE_CONFLICT.has(entry.version) || DESTRUCTIVE.has(entry.version)) classification = "manual_review"
+  else if (entry.containsDataChange) classification = "manual_review"
+  else classification = "production_applicable"
 
+  const disposition = replacementFor(entry.version, classification)
   return {
     version: entry.version,
     filename: entry.filename,
     classification,
     containsDataChange: entry.containsDataChange,
+    blockedByLedgerOrder: disposition.blockedByLedgerOrder,
+    dependsOn: disposition.dependsOn,
+    replacement: disposition.replacement,
+    reservedReplacementVersion: disposition.reservedReplacementVersion,
     authorisedToApply: false,
     reason: reasonFor(entry, classification),
   }
@@ -197,6 +405,8 @@ export function productionClassificationCounts(): Record<ProductionClassificatio
     excluded_dev_infrastructure: 0,
     environment_specific: 0,
     dev_only: 0,
+    prerequisite_restatement: 0,
+    recovered_business_schema: 0,
     manual_review: 0,
     production_applicable: 0,
   }
@@ -228,7 +438,7 @@ export const PRODUCTION_HAZARDS: readonly ProductionHazard[] = [
     kind: "ordering_dependency",
     versions: [HISTORICAL_PRODUCTION_HEAD.version, PRODUCTION_SPECIFIC_LEDGER_ENTRY.version],
     detail:
-      "Production applied 41 canonical versions through 20261014170000, then 20261017114946. Any future apply must start after that preserved overlay and must not insert versions between those two rows.",
+      "Production applied 41 canonical versions through 20261014170000, then 20261017114946. Preserve that overlay. Do not apply original 20261014234000, 20261015013000, 20261015140000 or 20261015153000 — those version numbers are earlier than the overlay — and do not skip them. Restate them after the overlay in that order as reserved 20261017120000–20261017120300. Then apply 20261019163645 before 20261024233701 or 20261030130000.",
   },
   {
     kind: "migration_conflict",

@@ -19,9 +19,10 @@
  * caller identifies Production. It must not be replayed, copied into
  * `supabase/migrations`, or granted on DEV. A 42-row Production transcription
  * still fails this DEV-chain validator (`applied_not_in_remote`); use
- * `validateProductionBaseline` for the Production ledger. Legacy DEV, local
- * rehearsals, unknown environments, wrong versions or names, duplicates, and
- * replay attempts remain fail-closed.
+ * `validateProductionBaseline` for the Production ledger. This validator never
+ * authorises a Production apply, including a complete DEV ledger plus that
+ * overlay. Legacy DEV, local rehearsals, unknown environments, wrong versions
+ * or names, duplicates, and replay attempts remain fail-closed.
  */
 
 import {
@@ -138,6 +139,7 @@ export type HistoryFindingCode =
   | "order_divergence"
   | "replay_of_applied_migration"
   | "foundation_treated_as_new"
+  | "production_apply_not_authorised"
 
 export type HistoryFinding = {
   code: HistoryFindingCode
@@ -153,6 +155,8 @@ export type HistoryReport = {
   /** Number of manifest entries the validator was able to compare. */
   compared: number
   findings: readonly HistoryFinding[]
+  /** Environment the transcription was labelled as. Production never authorises apply. */
+  environmentKind: HistoryEnvironmentKind | null
 }
 
 export type HistoryInput = {
@@ -185,6 +189,33 @@ export function migrationVersion(filename: string): string {
 
 function finding(code: HistoryFindingCode, detail: string, version: string | null, name: string | null): HistoryFinding {
   return { code, detail, version, name }
+}
+
+function historyReport(
+  status: HistoryStatus,
+  compared: number,
+  findings: readonly HistoryFinding[],
+  environment: HistoryEnvironment | undefined,
+): HistoryReport {
+  const environmentKind = environment?.kind ?? null
+  if (environmentKind !== "production") {
+    return { status, compared, findings, environmentKind }
+  }
+  const productionFinding = finding(
+    "production_apply_not_authorised",
+    "validateMigrationHistory never authorises a Production apply, including a complete DEV ledger plus the Production overlay. Use validateProductionBaseline. mayApplyProductionMigrations remains false.",
+    null,
+    null,
+  )
+  const nextFindings = findings.some(item => item.code === "production_apply_not_authorised")
+    ? findings
+    : [...findings, productionFinding]
+  return {
+    status: status === "blocked" ? "blocked" : "diverged",
+    compared,
+    findings: nextFindings,
+    environmentKind,
+  }
 }
 
 function duplicates(values: readonly string[]): string[] {
@@ -257,7 +288,7 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
       null,
       null,
     ))
-    return { status: "blocked", compared: 0, findings }
+    return historyReport("blocked", 0, findings, input.environment)
   }
 
   const malformed = input.remote.filter(row => !validRemoteRow(row))
@@ -268,7 +299,7 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
       null,
       null,
     ))
-    return { status: "blocked", compared: 0, findings }
+    return historyReport("blocked", 0, findings, input.environment)
   }
 
   const remote = [...input.remote]
@@ -383,14 +414,15 @@ export function validateMigrationHistory(input: HistoryInput): HistoryReport {
     }
   }
 
-  return {
-    status: findings.length === 0 ? "clean" : "diverged",
-    compared: migrationChain.filter(entry => entry.appliedToDev).length,
+  return historyReport(
+    findings.length === 0 ? "clean" : "diverged",
+    migrationChain.filter(entry => entry.appliedToDev).length,
     findings,
-  }
+    input.environment,
+  )
 }
 
-/** A chain may only be extended when validation is clean. */
+/** A chain may only be extended when validation is clean. Production is never authorised. */
 export function mayApplyMigrations(report: HistoryReport): boolean {
-  return report.status === "clean"
+  return report.status === "clean" && report.environmentKind !== "production"
 }

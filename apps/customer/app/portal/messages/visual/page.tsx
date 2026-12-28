@@ -46,6 +46,28 @@ const detail: CustomerMessageDetail = {
   }],
 }
 
+const quotationAction = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+const quotationComplete: CustomerMessageDetail = {
+  selector: `mm-${"bb".repeat(32)}`,
+  subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+  caseReference: "RV-26-ZEPMNB",
+  businessName: "Harbour QA Two",
+  locationName: null,
+  activityAt: at,
+  state: "Message from ProfileRelaunch",
+  preview: "The quotation has already been accepted.",
+  actionStatus: "complete",
+  complete: true,
+  entries: [{
+    role: "ProfileRelaunch",
+    at,
+    subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    body: `The quotation has already been accepted.\n\nOpen this secure action\n\n${quotationAction}`,
+    delivery: "Delivered by email",
+    actionStatus: "complete",
+  }],
+}
+
 /** Development-only Messages layout. It does not read a session. */
 export default async function MessagesVisualPage({
   searchParams,
@@ -59,6 +81,8 @@ export default async function MessagesVisualPage({
       <p className="ty-fine">Sample for layout review. Not a customer record.</p>
       {params.view === "detail"
         ? <MessageView portalContext={portalContext} thread={detail} />
+        : params.view === "quotation-complete"
+          ? <MessageView portalContext={portalContext} thread={quotationComplete} />
         : params.view === "empty"
           ? <MessagesView portalContext={portalContext} earlier={false} page={{ threads: [], complete: true, nextCursor: null }} />
           : <MessagesView portalContext={portalContext} earlier={false} page={{ threads: [thread, recoveryThread], complete: true, nextCursor: null }} />}

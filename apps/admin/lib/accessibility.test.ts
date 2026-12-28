@@ -174,6 +174,7 @@ describe("workspace accessibility invariants", () => {
     const shell = read(new URL("app/admin-shell.tsx", adminRoot).pathname)
     expect(layout).toMatch(/className="skip-link" href="#main-content"/)
     expect(shell).toMatch(/id="main-content"/)
+    expect(shell).toMatch(/tabIndex=\{-1\}/)
   })
 
   it("keeps every scrollable table reachable from the keyboard", () => {

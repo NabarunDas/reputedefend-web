@@ -35,8 +35,7 @@
 
 * { box-sizing: border-box; }
 
-html, body { margin: 0; max-width: 100%; }
-html { overflow-x: clip; }
+html, body { margin: 0; max-width: 100%; overflow-x: clip; }
 
 body {
   min-height: 100vh;
@@ -73,7 +72,8 @@ button, input, textarea { font: inherit; color: inherit; }
   text-decoration: none;
 }
 
-.skip-link:focus { top: 0.5rem; }
+.skip-link:focus,
+.skip-link:focus-visible { top: 0.5rem; }
 
 .sr-only {
   position: absolute;

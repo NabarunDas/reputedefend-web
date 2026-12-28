@@ -155,6 +155,20 @@ describe("shared customer email", () => {
     expect(enquiry?.html).not.toContain("white-space:pre-line")
   })
 
+  it("renders an OTP code at 32px without a duplicate heading", () => {
+    const rendered = renderCustomerEmail({
+      title: "Your verification code",
+      previewText: "Enter this one-time code to continue.",
+      blocks: [{ type: "preformatted", text: "847291", emphasis: "otp" }],
+    })
+    expect(rendered?.html).toContain("font-size:32px")
+    expect(rendered?.html).toContain("email-otp")
+    expect(rendered?.html).toContain("847291")
+    expect(rendered?.html).not.toContain(">Sign-in code<")
+    expect(rendered?.html).not.toContain(">Your code<")
+    expect(rendered?.text).toContain("847291")
+  })
+
   it("omits the extra header wordmark on a dark branded header when the logo is present", () => {
     const rendered = renderCustomerEmail({
       title: "Your Telloya proposal",

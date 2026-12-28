@@ -74,6 +74,7 @@ describe("customer layout", () => {
     expect(container.querySelector("script")).toBeNull()
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute("href", "#main-content")
     expect(container.querySelector("main")).toHaveClass("customer-main")
+    expect(container.querySelector("main")).toHaveAttribute("tabindex", "-1")
     expect(container.querySelector("header.brand")).toBeNull()
   })
 

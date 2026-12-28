@@ -43,7 +43,8 @@ button, input, textarea, select { font: inherit; }
   font-weight: 700;
   text-decoration: none;
 }
-.skip-link:focus { top: .5rem; }
+.skip-link:focus,
+.skip-link:focus-visible { top: .5rem; }
 
 .admin-shell {
   display: grid;
@@ -592,10 +593,12 @@ p:last-child { margin-bottom: 0; }
   gap: 1rem;
   padding: .85rem 0;
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 .attention-list li:last-child { border-bottom: 0; }
+.attention-list li > div { min-width: 0; }
 .attention-list p { margin: .25rem 0 0; }
-.attention-list .muted { flex: 0 0 auto; text-align: right; }
+.attention-list .muted { flex: 0 1 auto; min-width: 0; text-align: right; overflow-wrap: anywhere; }
 
 button {
   background: var(--green);
@@ -1790,9 +1793,10 @@ tr.is-selected { background: #f3f7f4; }
   }
 }
 @media (max-width: 480px) {
-  .admin-header { flex-wrap: nowrap; align-items: center; min-height: 3.25rem; height: auto; row-gap: 0; padding-top: .4rem; padding-bottom: .4rem; }
-  .header-actions { flex: 1 1 auto; min-width: 0; flex-wrap: nowrap; gap: .4rem; }
-  .header-search { flex: 1 1 5.5rem; width: auto; max-width: 8.5rem; }
-  .header-crumbs ol { flex-wrap: nowrap; overflow: hidden; }
+  /* Keep the earlier phone wrap: a nowrap header clips crumbs and shrinks search. */
+  .admin-header { flex-wrap: wrap; align-items: center; min-height: 3.25rem; height: auto; row-gap: .4rem; padding-top: .4rem; padding-bottom: .4rem; }
+  .header-actions { flex: 1 1 100%; min-width: 0; flex-wrap: wrap; gap: .4rem; }
+  .header-search { flex: 1 1 100%; width: 100%; max-width: none; }
+  .header-crumbs ol { flex-wrap: wrap; overflow: visible; }
   .account-mark { width: 1.75rem; height: 1.75rem; }
 }

@@ -83,6 +83,7 @@ describe("message presentation", () => {
     const payments = "https://customer.profilerelaunch.com/portal/cases/PR-26-ABCDEF/payments"
     const documents = "https://customer.profilerelaunch.com/portal/cases/PR-26-ABCDEF/documents"
     const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service"
+    const quotation = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/quotation"
     const casePage = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZYXWVU"
     const devAction = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/action/550e8400-e29b-41d4-a716-446655440000"
     const devPayments = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/PR-26-ABCDEF/payments"
@@ -121,8 +122,9 @@ describe("message presentation", () => {
     expect(plain).toContain(attacker)
     const devDocuments = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/RV-26-ZYXWVU/documents"
     const devService = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/RV-26-QATEST/service"
+    const devQuotation = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/RV-26-ZEPMNB/quotation"
     const devCase = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/PR-26-ABCDEF"
-    for (const href of [payments, documents, service, casePage, devPayments, devDocuments, devService, devCase]) {
+    for (const href of [payments, documents, service, quotation, casePage, devPayments, devDocuments, devService, devQuotation, devCase]) {
       expect(messageTextParts(href)).toEqual([{
         type: "link",
         href,
@@ -132,14 +134,22 @@ describe("message presentation", () => {
             ? "Open documents for this case"
             : href.endsWith("/service")
               ? "Open service and permissions"
-              : href.includes("/action/")
-                ? "Open this secure action"
-                : "Open this case",
+              : href.endsWith("/quotation")
+                ? "Open this quotation"
+                : href.includes("/action/")
+                  ? "Open this secure action"
+                  : "Open this case",
       }])
     }
     for (const href of [subdomain, otherHost, featurePreview, attacker, attackerPayments, attackerDocuments, nearTeam, devSuffix, userinfo, atHost, malformed, http, "javascript:alert(1)", "https://", "https://customer.profilerelaunch.com/login"]) {
       expect(messageTextParts(href)).toEqual([{ type: "text", value: href }])
     }
+    expect(messageTextParts(action, { linkSecureActions: false })).toEqual([{ type: "text", value: action }])
+    expect(messageTextParts(quotation, { linkSecureActions: false })).toEqual([{
+      type: "link",
+      href: quotation,
+      label: "Open this quotation",
+    }])
   })
 
   it("binds a return path to one message and one portal session", () => {
@@ -221,11 +231,28 @@ describe("message presentation", () => {
     expect(presented.reading).not.toContain("For your security")
     expect(presented.showOriginal).toBe(true)
     expect(presented.original).toBe(body)
-    expect(presentPortalMessage(body, { actionStatus: "complete" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, {
+      actionStatus: "complete",
+      caseReference: "RV-26-QATEST",
+      subject: "Your case-management permission is ready",
+    }).action).toEqual({ href: "/portal/cases/RV-26-QATEST/service", label: "View details" })
     expect(presentPortalMessage(body, { actionStatus: "pending" }).action?.label).toBe("Open service and permissions")
-    expect(presentPortalMessage(body, { actionStatus: "declined" }).action?.label).toBe("View details")
-    expect(presentPortalMessage(body, { actionStatus: "expired" }).action?.label).toBe("View details")
-    expect(presentPortalMessage(body, { actionStatus: "cancelled" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "pending" }).action?.href).toBe(service)
+    expect(presentPortalMessage(body, {
+      actionStatus: "declined",
+      caseReference: "RV-26-QATEST",
+      subject: "Your service agreement is ready",
+    }).action).toEqual({ href: "/portal/cases/RV-26-QATEST/service", label: "View details" })
+    expect(presentPortalMessage(body, {
+      actionStatus: "expired",
+      caseReference: "RV-26-QATEST",
+      subject: "Your case-management permission is ready",
+    }).action?.href).toBe("/portal/cases/RV-26-QATEST/service")
+    expect(presentPortalMessage(body, {
+      actionStatus: "cancelled",
+      caseReference: "RV-26-QATEST",
+      subject: "Your service agreement is ready",
+    }).action?.href).toBe("/portal/cases/RV-26-QATEST/service")
     const hostile = "Visit https://evil.example/portal/cases/RV-26-QATEST/service"
     expect(presentPortalMessage(hostile).action).toBeNull()
     expect(presentPortalMessage(hostile).reading).toContain("https://evil.example")
@@ -235,5 +262,56 @@ describe("message presentation", () => {
     expect(messageActionNotice("cancelled")).toBe("This action was cancelled.")
     expect(messageActionNotice("pending")).toBeNull()
     expect(messageActionNotice(null)).toBeNull()
+  })
+
+  it("routes a completed quotation to the authenticated case quotation page instead of the retired action URL", () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const body = [
+      "Open the secure link below to review your quotation.",
+      "Open this secure action",
+      action,
+      "For your security, please never share passwords, verification codes or sign-in credentials.",
+    ].join("\n\n")
+    const pending = presentPortalMessage(body, {
+      actionStatus: "pending",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    })
+    expect(pending.action).toEqual({ href: action, label: "Open this secure action" })
+    expect(pending.reading).not.toContain(action)
+    const complete = presentPortalMessage(body, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    })
+    expect(complete.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/quotation", label: "View details" })
+    expect(complete.reading).not.toContain(action)
+    expect(complete.reading).not.toContain("/action/")
+    expect(complete.original).toBe(body)
+    expect(complete.original).toContain(action)
+    const expired = presentPortalMessage(body, {
+      actionStatus: "expired",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready",
+    })
+    expect(expired.action?.href).toBe("/portal/cases/RV-26-ZEPMNB/quotation")
+    const missingCase = presentPortalMessage(body, {
+      actionStatus: "complete",
+      subject: "Your quotation is ready",
+    })
+    expect(missingCase.action).toBeNull()
+    expect(missingCase.reading).not.toContain(action)
+    expect(presentPortalMessage(body, { actionStatus: "complete", caseReference: "RV-26-ZYXWVU", subject: "Your quotation is ready" }).action?.href)
+      .toBe("/portal/cases/RV-26-ZYXWVU/quotation")
+    expect(presentPortalMessage(body, { actionStatus: "complete", caseReference: "../evil", subject: "Your quotation is ready" }).action).toBeNull()
+  })
+
+  it("does not reuse a retired action URL when status is missing or the destination cannot be derived", () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const body = `A later case update.\n\n${action}`
+    expect(presentPortalMessage(body).action).toEqual({ href: action, label: "Open this secure action" })
+    expect(presentPortalMessage(body, { actionStatus: null }).action?.href).toBe(action)
+    expect(presentPortalMessage(body, { actionStatus: "declined" }).action).toBeNull()
+    expect(presentPortalMessage(body, { actionStatus: "declined" }).reading).not.toContain(action)
   })
 })

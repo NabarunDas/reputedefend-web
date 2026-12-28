@@ -416,8 +416,9 @@ describe("messages page", () => {
       entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email", actionStatus: "complete" }],
     }} />)
     expect(screen.getByText("This action is complete.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/service")
     expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
     expect(screen.getByText("Original email")).toBeTruthy()
     const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
     mkdirSync(OUT, { recursive: true })
@@ -474,7 +475,10 @@ describe("messages page", () => {
         complete: true,
         entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email", actionStatus: item.actionStatus }],
       }} />)
-      expect(screen.getByRole("link", { name: item.label })).toHaveAttribute("href", service)
+      expect(screen.getByRole("link", { name: item.label })).toHaveAttribute(
+        "href",
+        item.actionStatus === "pending" ? service : "/portal/cases/RV-26-ZEPMNB/service",
+      )
       if (item.notice) expect(screen.getByText(item.notice)).toBeTruthy()
       else expect(screen.queryByText("This action is complete.")).toBeNull()
     }
@@ -501,8 +505,126 @@ describe("messages page", () => {
       }],
     }} />)
     expect(screen.getByText("This action is complete.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/service")
     expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+  })
+
+  it("routes a completed Harbour quotation View details to the case quotation page, not the retired action link", async () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        selector: `mm-${"bb".repeat(32)}`,
+        subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+        state: "Message from ProfileRelaunch",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: "complete",
+      }),
+      complete: true,
+      entries: [{
+        role: "ProfileRelaunch",
+        at,
+        subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+        body: `The quotation has already been accepted.\n\nOpen this secure action\n\n${action}`,
+        delivery: "Delivered by email",
+        actionStatus: "complete",
+      }],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/quotation")
+    expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
+    expect(screen.queryByRole("link", { name: action })).toBeNull()
+    fireEvent.click(screen.getByText("Original email"))
+    expect(screen.getByText(action)).toBeTruthy()
+    expect(screen.queryByRole("link", { name: action })).toBeNull()
+    expect(screen.getAllByRole("link", { name: "View details" })).toHaveLength(1)
+    expect(document.querySelectorAll(".message-original a")).toHaveLength(0)
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-post-664-qa"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      writeFileSync(`${OUT}/customer-quotation-complete-${width}.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>customer-quotation-complete — ${width}px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:${width}px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    }
+  })
+
+  it("keeps a pending quotation on the secure-action URL and does not share status across mixed entries", async () => {
+    const pendingAction = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const laterAction = "https://customer.profilerelaunch.com/action/660e8400-e29b-41d4-a716-446655440000"
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+        state: "Open conversation",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: "pending",
+      }),
+      complete: true,
+      entries: [
+        {
+          role: "ProfileRelaunch",
+          at,
+          subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+          body: `Open the secure link below to review your quotation.\n\n${pendingAction}`,
+          delivery: "Delivered by email",
+          actionStatus: "complete",
+        },
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-05T12:00:00Z",
+          subject: "Your service agreement is ready",
+          body: `Please review and accept the service agreement for this case.\n\n${laterAction}`,
+          delivery: "Delivered by email",
+          actionStatus: "pending",
+        },
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-06T12:00:00Z",
+          subject: null,
+          body: "A later case update with no linked action.",
+          delivery: "Delivered by email",
+        },
+      ],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/quotation")
+    expect(screen.getByRole("link", { name: "Open this secure action" })).toHaveAttribute("href", laterAction)
+    expect(screen.queryByRole("link", { name: pendingAction })).toBeNull()
+    expect(screen.getByText("A later case update with no linked action.")).toBeTruthy()
+  })
+
+  it("shows declined, expired and cancelled notices without a retired action button when the case is unknown", async () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const cases: Array<{ actionStatus: "declined" | "expired" | "cancelled"; notice: string }> = [
+      { actionStatus: "declined", notice: "You declined this action." },
+      { actionStatus: "expired", notice: "This action has expired." },
+      { actionStatus: "cancelled", notice: "This action was cancelled." },
+    ]
+    for (const item of cases) {
+      cleanup()
+      render(<MessageView portalContext={portalContext} thread={{
+        ...thread({
+          selector: `mm-${item.actionStatus.padEnd(64, "0")}`,
+          subject: "A note without a case",
+          state: "Message from ProfileRelaunch",
+          caseReference: null,
+          actionStatus: item.actionStatus,
+        }),
+        complete: true,
+        entries: [{
+          role: "ProfileRelaunch",
+          at,
+          subject: null,
+          body: `Please finish this step.\n\n${action}`,
+          delivery: "Delivered by email",
+          actionStatus: item.actionStatus,
+        }],
+      }} />)
+      expect(screen.getByText(item.notice)).toBeTruthy()
+      expect(screen.queryByRole("link", { name: "View details" })).toBeNull()
+      expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
+    }
   })
 
   it("keeps a completed request on its own entry when a later unrelated update follows", async () => {
@@ -543,6 +665,7 @@ describe("messages page", () => {
     }} />)
     expect(screen.getByText("This action is complete.")).toBeTruthy()
     expect(screen.getAllByRole("link", { name: "View details" })).toHaveLength(1)
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/service")
     expect(screen.getByRole("link", { name: "Open service and permissions" })).toHaveAttribute("href", laterService)
     expect(screen.queryByText("A later case update with no linked action.")).toBeTruthy()
     expect(screen.getAllByRole("link", { name: /Open service and permissions|View details/ })).toHaveLength(2)

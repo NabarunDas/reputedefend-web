@@ -22,8 +22,8 @@ import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread,
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 
-function MessageText({ text }: { text: string }) {
-  const parts = messageTextParts(text)
+function MessageText({ text, linkSecureActions = true }: { text: string; linkSecureActions?: boolean }) {
+  const parts = messageTextParts(text, { linkSecureActions })
   return (
     <>
       {parts.map((part, index) => part.type === "link"
@@ -33,7 +33,13 @@ function MessageText({ text }: { text: string }) {
   )
 }
 
-function MessageBody({ body, linkActions = true }: { body: string; linkActions?: boolean }) {
+function MessageBody({
+  body, linkActions = true, linkSecureActions = true,
+}: {
+  body: string
+  linkActions?: boolean
+  linkSecureActions?: boolean
+}) {
   return (
     <div className="message-body message-reading">
       {messageParagraphs(body).map((paragraph, paragraphIndex) => {
@@ -42,26 +48,33 @@ function MessageBody({ body, linkActions = true }: { body: string; linkActions?:
           return (
             <ul key={paragraphIndex} className="message-list">
               {items.map((item, itemIndex) => (
-                <li key={itemIndex}>{linkActions ? <MessageText text={item} /> : item}</li>
+                <li key={itemIndex}>{linkActions ? <MessageText text={item} linkSecureActions={linkSecureActions} /> : item}</li>
               ))}
             </ul>
           )
         }
-        return <p key={paragraphIndex} className="preserve-lines">{linkActions ? <MessageText text={paragraph} /> : paragraph}</p>
+        return <p key={paragraphIndex} className="preserve-lines">{linkActions ? <MessageText text={paragraph} linkSecureActions={linkSecureActions} /> : paragraph}</p>
       })}
     </div>
   )
 }
 
 function MessageEntryBody({
-  body, actionStatus, showAction,
+  body, actionStatus, showAction, caseReference, subject,
 }: {
   body: string
   actionStatus: MessageActionStatus | null
   showAction: boolean
+  caseReference: string | null
+  subject: string | null
 }) {
-  const presented = presentPortalMessage(body, { actionStatus: showAction ? actionStatus : null })
+  const presented = presentPortalMessage(body, {
+    actionStatus: showAction ? actionStatus : null,
+    caseReference,
+    subject,
+  })
   const notice = showAction ? messageActionNotice(actionStatus) : null
+  const linkSecureActions = !actionStatus || actionStatus === "pending"
   return (
     <>
       {presented.action ? (
@@ -70,7 +83,7 @@ function MessageEntryBody({
         </p>
       ) : null}
       {notice ? <p className="message-state">{notice}</p> : null}
-      <MessageBody body={presented.reading} />
+      <MessageBody body={presented.reading} linkSecureActions={linkSecureActions} />
       {presented.showOriginal ? (
         <details className="message-original">
           <summary>Original email</summary>
@@ -306,6 +319,8 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
                 body={entry.body}
                 actionStatus={entry.actionStatus ?? null}
                 showAction={entry.role === "ProfileRelaunch"}
+                caseReference={thread.caseReference}
+                subject={entry.subject ?? thread.subject}
               />
               {entry.delivery ? <p className="message-delivery">{entry.delivery}</p> : null}
             </article>

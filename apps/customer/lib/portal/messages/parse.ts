@@ -35,7 +35,7 @@ export type MessageActionStatus = (typeof MESSAGE_ACTION_STATUSES)[number]
 const THREAD_REQUIRED = ["selector", "subject", "activityAt", "state", "preview"] as const
 const THREAD_OPTIONAL = ["caseReference", "businessName", "locationName", "actionStatus"] as const
 const ENTRY_REQUIRED = ["role", "at", "body"] as const
-const ENTRY_OPTIONAL = ["subject", "delivery"] as const
+const ENTRY_OPTIONAL = ["subject", "delivery", "actionStatus"] as const
 
 export type CustomerMessageEntry = {
   role: MessageRole
@@ -43,6 +43,7 @@ export type CustomerMessageEntry = {
   subject: string | null
   body: string
   delivery: DeliveryLabel | null
+  actionStatus?: MessageActionStatus | null
 }
 
 export type CustomerMessageThread = {
@@ -140,7 +141,12 @@ function parseEntry(value: unknown): CustomerMessageEntry | null {
     delivery = oneOf(row.delivery, DELIVERY_LABELS)
     if (!delivery) return null
   }
-  return { role, at, subject, body, delivery }
+  let actionStatus: MessageActionStatus | null = null
+  if ("actionStatus" in row) {
+    actionStatus = oneOf(row.actionStatus, MESSAGE_ACTION_STATUSES)
+    if (!actionStatus) return null
+  }
+  return { role, at, subject, body, delivery, actionStatus }
 }
 
 export function parseMessagePage(value: unknown): CustomerMessagePage | null {

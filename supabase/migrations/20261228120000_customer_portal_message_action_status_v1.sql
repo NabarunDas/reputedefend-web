@@ -1,10 +1,12 @@
 -- Source-only. Do not apply without owner approval. Do not apply to Production.
--- Never replay 20261227140000. Never replay 20261227120000.
--- Projects a customer-safe linked actionStatus on portal message threads from
--- communications.customer_action_id and customer_actions.status. Closed
--- conversations are not treated as completed actions. Historical communication
--- rows are not rewritten. Action identifiers are not returned. This does not
--- activate a service, grant Google access, send mail, or take payment.
+-- Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000.
+-- Projects a customer-safe linked actionStatus on each communication entry from
+-- that row's communications.customer_action_id and customer_actions.status.
+-- Conversation-level latest-action status is not applied to a later team
+-- message that does not own the action. Closed conversations are not treated
+-- as completed actions. Historical communication rows are not rewritten.
+-- Action identifiers are not returned. This does not activate a service, grant
+-- Google access, send mail, or take payment.
 
 CREATE FUNCTION admin_private.customer_portal_linked_action_status_v1(
   p_customer uuid,
@@ -25,6 +27,80 @@ AS $$
   FROM public.customer_actions a
   WHERE a.id = p_action_id
     AND a.customer_id = p_customer;
+$$;
+
+CREATE OR REPLACE FUNCTION admin_private.customer_portal_message_entries_v1(
+  p_customer uuid,
+  p_conversation uuid,
+  p_communication uuid
+) RETURNS jsonb
+LANGUAGE sql
+STABLE
+SET search_path=''
+AS $$
+  WITH raw AS (
+    SELECT
+      comm.id AS entry_id,
+      'ProfileRelaunch'::text AS role,
+      coalesce(comm.delivered_at, comm.provider_accepted_at, comm.queued_at, comm.created_at) AS activity_at,
+      nullif(btrim(comm.subject), '') AS subject,
+      comm.body_text AS body,
+      CASE comm.delivery_status
+        WHEN 'DELIVERED' THEN 'Delivered by email'
+        WHEN 'PROVIDER_ACCEPTED' THEN 'Accepted by the email provider. Delivery is not confirmed.'
+        ELSE NULL
+      END AS delivery,
+      admin_private.customer_portal_linked_action_status_v1(p_customer, comm.customer_action_id) AS action_status
+    FROM public.communications comm
+    WHERE admin_private.customer_portal_outbound_visible_v1(comm, p_customer) IS TRUE
+      AND (
+        (
+          p_conversation IS NOT NULL
+          AND comm.conversation_id = p_conversation
+          AND comm.case_id = (
+            SELECT conv.case_id FROM public.conversations conv WHERE conv.id = p_conversation
+          )
+        )
+        OR (p_communication IS NOT NULL AND comm.id = p_communication AND comm.conversation_id IS NULL)
+      )
+    UNION ALL
+    SELECT
+      msg.id,
+      'From your verified email address'::text,
+      coalesce(msg.received_at, msg.created_at),
+      nullif(btrim(msg.subject), ''),
+      msg.body_text,
+      NULL::text,
+      NULL::text
+    FROM public.conversation_messages msg
+    WHERE p_conversation IS NOT NULL
+      AND msg.conversation_id = p_conversation
+      AND admin_private.customer_portal_inbound_visible_v1(msg, p_customer) IS TRUE
+  ),
+  ranked AS (
+    SELECT *, row_number() OVER (ORDER BY activity_at DESC, entry_id DESC) AS rn, count(*) OVER () AS total
+    FROM raw
+  ),
+  page AS (
+    SELECT * FROM ranked WHERE rn <= 50
+  )
+  SELECT jsonb_build_object(
+    'entries', coalesce((
+      SELECT jsonb_agg(
+        jsonb_strip_nulls(jsonb_build_object(
+          'role', role,
+          'at', activity_at,
+          'subject', subject,
+          'body', body,
+          'delivery', delivery,
+          'actionStatus', action_status
+        ))
+        ORDER BY activity_at ASC, entry_id ASC
+      )
+      FROM page
+    ), '[]'::jsonb),
+    'complete', coalesce((SELECT bool_and(total <= 50) FROM page), true)
+  );
 $$;
 
 DROP FUNCTION IF EXISTS admin_private.customer_portal_message_threads_v1(uuid);
@@ -267,6 +343,7 @@ END;
 $one$;
 
 REVOKE ALL ON FUNCTION admin_private.customer_portal_linked_action_status_v1(uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION admin_private.customer_portal_message_entries_v1(uuid, uuid, uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION admin_private.customer_portal_message_threads_v1(uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.customer_portal_messages_v1(text, timestamptz, text) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.customer_portal_message_v1(text, text) FROM PUBLIC, anon, authenticated;

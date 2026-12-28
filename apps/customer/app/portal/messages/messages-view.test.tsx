@@ -413,7 +413,7 @@ describe("messages page", () => {
         actionStatus: "complete",
       }),
       complete: true,
-      entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email" }],
+      entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email", actionStatus: "complete" }],
     }} />)
     expect(screen.getByText("This action is complete.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
@@ -472,7 +472,7 @@ describe("messages page", () => {
           actionStatus: item.actionStatus,
         }),
         complete: true,
-        entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email" }],
+        entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email", actionStatus: item.actionStatus }],
       }} />)
       expect(screen.getByRole("link", { name: item.label })).toHaveAttribute("href", service)
       if (item.notice) expect(screen.getByText(item.notice)).toBeTruthy()
@@ -497,11 +497,55 @@ describe("messages page", () => {
         subject: null,
         body: `Please review and accept the service agreement for this case.\n\n${service}`,
         delivery: "Delivered by email",
+        actionStatus: "complete",
       }],
     }} />)
     expect(screen.getByText("This action is complete.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
     expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+  })
+
+  it("keeps a completed request on its own entry when a later unrelated update follows", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    const laterService = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        state: "Open conversation",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: "pending",
+      }),
+      complete: true,
+      entries: [
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-04T12:00:00Z",
+          subject: null,
+          body: `Please review and accept the service agreement for this case.\n\n${service}`,
+          delivery: "Delivered by email",
+          actionStatus: "complete",
+        },
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-05T12:00:00Z",
+          subject: null,
+          body: `Please review and accept the case-management permission for this case.\n\n${laterService}`,
+          delivery: "Delivered by email",
+          actionStatus: "pending",
+        },
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-06T12:00:00Z",
+          subject: null,
+          body: "A later case update with no linked action.",
+          delivery: "Delivered by email",
+        },
+      ],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "View details" })).toHaveLength(1)
+    expect(screen.getByRole("link", { name: "Open service and permissions" })).toHaveAttribute("href", laterService)
+    expect(screen.queryByText("A later case update with no linked action.")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: /Open service and permissions|View details/ })).toHaveLength(2)
   })
 
   it("keeps a short message fully visible, including markup-like text", async () => {

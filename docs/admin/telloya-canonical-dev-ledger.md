@@ -1,4 +1,4 @@
-# Telloya canonical DEV ledger (verified 27 December 2026)
+# Telloya canonical DEV ledger (verified 28 December 2026)
 
 Authoritative current-state record. Machine-readable copy: `apps/admin/lib/recovery/canonical-dev.ts`. Historical production evidence remains in `apps/admin/lib/release/readiness.ts` (`supabase.applied-head` evidence) and was not independently re-queried in this review.
 
@@ -19,15 +19,15 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 198 |
-| Applied repository versions | 196 |
-| Latest applied repository version | `20261227140000` |
+| Applied repository versions | 197 |
+| Latest applied repository version | `20261227160000` |
 | Latest repository version | `20261228120000` |
-| `pendingMigrations()` | `20261227160000_intake_preserve_customer_identity_v1.sql`, `20261228120000_customer_portal_message_action_status_v1.sql` |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20261227140000` |
-| Hosted canonical DEV ledger entries | 197 |
+| `pendingMigrations()` | `20261228120000_customer_portal_message_action_status_v1.sql` |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20261227160000` |
+| Hosted canonical DEV ledger entries | 198 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-`20261227140000_profilerelaunch_experience_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently queried on 27 December 2026: `20261227140000` is applied on canonical DEV. Source-only pending files are `20261227160000` and `20261228120000`. Do not apply them without owner approval. Never replay `20261227140000`. Never replay `20261227120000`. `20261226220000_authorization_request_draft_v1.sql` is applied. Do not replay it. Do not apply it to Production. `20261226200000_managed_quote_offer_email_snapshot_v1.sql` was applied once to canonical DEV through the separately approved DEV deployment process. The transient connector-generated version was reconciled to the canonical version. Do not replay it. Do not apply it to Production. `20261226180000_profilerelaunch_recovery_email_origin_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. `20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The files previously listed as pending were already applied and must not be replayed:
+`20261227160000_intake_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently queried on 28 December 2026: `20261227160000` is applied on canonical DEV. Source-only pending file is `20261228120000`. Do not apply it without owner approval. Never replay `20261227160000`. Never replay `20261227140000`. Never replay `20261227120000`. `20261226220000_authorization_request_draft_v1.sql` is applied. Do not replay it. Do not apply it to Production. `20261226200000_managed_quote_offer_email_snapshot_v1.sql` was applied once to canonical DEV through the separately approved DEV deployment process. The transient connector-generated version was reconciled to the canonical version. Do not replay it. Do not apply it to Production. `20261226180000_profilerelaunch_recovery_email_origin_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. `20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The files previously listed as pending were already applied and must not be replayed:
 
 - `20261224200000`
 - `20261225120000`
@@ -44,6 +44,7 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 - `20261226230000`
 - `20261227120000`
 - `20261227140000`
+- `20261227160000`
 
 ## Verified live remaining-seconds calculations
 

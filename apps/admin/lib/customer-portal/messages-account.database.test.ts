@@ -34,7 +34,7 @@ type Thread = {
   preview: string
   actionStatus?: string
 }
-type Entry = { role: string; at: string; subject?: string; body: string; delivery?: string }
+type Entry = { role: string; at: string; subject?: string; body: string; delivery?: string; actionStatus?: string }
 type MessagePage = { threads: Thread[]; complete: boolean; nextCursor?: { activityAt: string; selector: string } }
 type MessageDetail = { found: boolean; thread?: Thread & { entries: Entry[]; complete: boolean } }
 type Account = { name: string; email: string; phone?: string; emailVerified: boolean; phoneVerified: boolean }
@@ -767,6 +767,7 @@ describe("customer portal linked message actions", () => {
     const agreementDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mm-", agreementMessage)])
     expect(agreementDetail.thread?.actionStatus).toBe("complete")
     expect(agreementDetail.thread?.state).toBe("Message from ProfileRelaunch")
+    expect(agreementDetail.thread?.entries[0]).toMatchObject({ actionStatus: "complete", body: "HARBOUR_AGREEMENT_BODY" })
     const closedPendingDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mc-", pendingClosed)])
     expect(closedPendingDetail.thread?.state).toBe("Previous conversation")
     expect(closedPendingDetail.thread?.actionStatus).toBe("pending")
@@ -775,6 +776,41 @@ describe("customer portal linked message actions", () => {
     leak(closedPendingDetail)
     expect(JSON.stringify(list)).not.toContain(completedAgreement)
     expect(JSON.stringify(list)).not.toContain(completedPermission)
+  })
+
+  it("does not apply a completed action to a later unrelated conversation update", async () => {
+    const completedVersion = await agreementVersion("SERVICE_AGREEMENT", "Completed then later update agreement", 7)
+    const pendingVersion = await agreementVersion("CASE_MANAGEMENT_PERMISSION", "Later pending permission", 2)
+    const completed = await linkedAction({ status: "COMPLETED", agreementVersionId: completedVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const pending = await linkedAction({ status: "OPEN", agreementVersionId: pendingVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const mixed = await conversation("OPEN", alexCase, alex, "Completed request then later update")
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: mixed, subject: "Service agreement",
+      body: "COMPLETED_THEN_LATER_AGREEMENT", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-27T10:00:00Z", providerMessageId: "msg_completed_then_later", customerActionId: completed,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: mixed, subject: "Case-management permission",
+      body: "LATER_PENDING_PERMISSION", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-27T11:00:00Z", providerMessageId: "msg_later_pending_permission", customerActionId: pending,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: mixed, subject: "Case update",
+      body: "UNRELATED_LATER_UPDATE", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-27T12:00:00Z", providerMessageId: "msg_unrelated_later_update",
+    })
+
+    const detail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mc-", mixed)])
+    expect(detail.thread?.entries).toEqual([
+      expect.objectContaining({ body: "COMPLETED_THEN_LATER_AGREEMENT", actionStatus: "complete" }),
+      expect.objectContaining({ body: "LATER_PENDING_PERMISSION", actionStatus: "pending" }),
+      expect.objectContaining({ body: "UNRELATED_LATER_UPDATE" }),
+    ])
+    expect(detail.thread?.entries[2]?.actionStatus).toBeUndefined()
+    expect(detail.thread?.actionStatus).toBe("pending")
+    leak(detail)
+    expect(JSON.stringify(detail)).not.toContain(completed)
+    expect(JSON.stringify(detail)).not.toContain(pending)
   })
 })
 

@@ -34,8 +34,8 @@ async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227160000_intake_preserve_customer_identity_v1.sql", "20261228120000_customer_portal_message_action_status_v1.sql"])
-  expect(appliedMigrationHead.filename).toBe("20261227140000_profilerelaunch_experience_v1.sql")
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261228120000_customer_portal_message_action_status_v1.sql"])
+  expect(appliedMigrationHead.filename).toBe("20261227160000_intake_preserve_customer_identity_v1.sql")
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

@@ -62,7 +62,7 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227160000_intake_preserve_customer_identity_v1.sql", "20261228120000_customer_portal_message_action_status_v1.sql"])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261228120000_customer_portal_message_action_status_v1.sql"])
   expect(migrationHead.filename).toBe("20261228120000_customer_portal_message_action_status_v1.sql")
   expect(migrationHead.appliedToDev).toBe(false)
   await preparePlatform(db)

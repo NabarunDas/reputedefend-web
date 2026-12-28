@@ -281,10 +281,6 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
     portalContext,
     withProductContext(group ? `/portal/messages#${group.id}` : "/portal/messages", product),
   )
-  let lastTeamIndex = -1
-  for (let index = 0; index < thread.entries.length; index += 1) {
-    if (thread.entries[index]?.role === "ProfileRelaunch") lastTeamIndex = index
-  }
   return (
     <div className="messages-page">
       <p><PortalLink href={back}>Back to messages</PortalLink></p>
@@ -308,8 +304,8 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
               {entry.subject && entry.subject !== thread.subject ? <p>{entry.subject}</p> : null}
               <MessageEntryBody
                 body={entry.body}
-                actionStatus={thread.actionStatus}
-                showAction={index === lastTeamIndex}
+                actionStatus={entry.actionStatus ?? null}
+                showAction={entry.role === "ProfileRelaunch"}
               />
               {entry.delivery ? <p className="message-delivery">{entry.delivery}</p> : null}
             </article>

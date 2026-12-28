@@ -39,12 +39,17 @@ The tables below are checked against `lib/isolation/resources.ts`.
 
 Read-only results are in `docs/admin/environment-isolation-verification.md`.
 Batch 2C is **not complete**. Canonical DEV payment idle wake is 30 minutes and
-the Production Stripe webhook is disabled. AWS IAM/S3, Vercel variable names,
-Stripe accounts, Resend, Retell and Production Supabase remain BLOCKED.
+the Production Stripe webhook is disabled. Evidence bucket public-access,
+encryption and Production OIDC trust were observed from an operator CloudShell
+dump. Vercel variable names, Stripe accounts, Resend, Retell, Production
+Supabase, IAM permission documents, CORS and bucket policies remain outstanding.
 
 ## Outstanding infrastructure verification
 
 Do not mark `isolation.infra-verification` READY from this repository.
+Operator CloudShell dump 2026-12-28 observed evidence-bucket public-access
+block, AES256, Production versioning, and Preview vs Production OIDC trust.
+IAM permission documents, CORS, bucket policies and backup isolation remain.
 
 - Vercel Production vs Preview variable presence (names only) for all four apps, including that Production Retell, Stripe live, and Resend secrets are absent from develop Preview
 - Supabase Auth URLs, service-role key ownership, and advisors on ProfileRelaunch-prod versus profilerelaunch-clean-dev

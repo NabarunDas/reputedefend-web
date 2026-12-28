@@ -13,15 +13,17 @@ No secret values, API keys, or Vault contents are recorded here.
 
 ## Verdict
 
-Batch 2C is **not complete**. Mandatory AWS IAM/S3 observation, Vercel
-variable-name review, Stripe account/webhook inventory, Resend, Retell, and
-Production Supabase remain **BLOCKED** from this environment.
+Batch 2C is **not complete**. Evidence bucket public-access block, encryption,
+versioning (Production) and OIDC trust were observed from an operator
+CloudShell dump. Vercel variable-name review, Stripe account/webhook
+inventory, Resend, Retell, Production Supabase, IAM permission documents,
+CORS and bucket policies remain outstanding.
 
 | ID | Component | Result | Why |
 | --- | --- | --- | --- |
 | vercel.apps | Vercel apps and hosts | PARTIAL | Production ProfileRelaunch hosts respond. Preview is SSO-protected. Variable names were not readable. `telloya.com` has no DNS from this environment. |
 | supabase.projects | Supabase projects | PARTIAL | Canonical DEV observed and isolated from Production credentials. Production project, Auth URLs and advisors were not readable. |
-| aws.evidence | Evidence S3 / IAM / OIDC | BLOCKED | AWS CLI had no credentials in this environment. Buckets, roles, OIDC trust, encryption, public-access block and cross-environment AssumeRole were not observed. |
+| aws.evidence | Evidence S3 / IAM / OIDC | PARTIAL | Both evidence buckets block public access and use AES256. Production versioning is Enabled. DEV and Production OIDC trust is pinned to `environment:preview` vs `environment:production` on distinct Vercel projects. IAM permission documents, CORS and bucket policies were not dumped. DEV versioning is unset. |
 | aws.inbound-mail | Inbound mail storage | PASS | Source still returns null in every environment until a pinned inbound identity exists. No hosted inbound bucket was enabled. |
 | stripe | Stripe keys, webhooks, cadence | PARTIAL | Production webhook is disabled (`503 {"status":"disabled"}`). DEV idle wake is 30 minutes on canonical DEV. Stripe account IDs, endpoint lists and signing secrets were not readable. |
 | resend | Email | BLOCKED | Sending domains, webhooks and Preview vs Production `RESEND_API_KEY` values require Vercel/Resend access. |
@@ -41,7 +43,9 @@ Production Supabase remain **BLOCKED** from this environment.
 - AWS CLI 1.46.3 is installed. `aws sts get-caller-identity` returned
   `Unable to locate credentials`. No `~/.aws` profile, instance role, or
   `AWS_*` environment variables were present. GitHub Actions secrets and
-  variables were not listable (`403`).
+  variables were not listable (`403`). An operator later ran read-only
+  `aws` commands in CloudShell as account `337909767363` and pasted the
+  JSON (no secret keys) into this record.
 - No Vercel, Stripe, Resend or Retell tokens were present.
 
 ## vercel.apps
@@ -128,49 +132,57 @@ and a Vercel variable-name review.
 
 ## aws.evidence
 
-**BLOCKED**
+**PARTIAL** (hosted dump 2026-12-28 via operator CloudShell; no secret keys)
 
-Source pins from PR #673 remain the contract. DEV and Production share AWS
-account `337909767363`. Isolation is the exact role ARN and bucket pair:
+Observer identity was account root `arn:aws:iam::337909767363:root`. That is
+the person running CloudShell, not an application role.
+
+DEV and Production share AWS account `337909767363`. Isolation is the exact
+role ARN and bucket pair. Hosted identities match the source pins:
 
 | Lane | Bucket | Admin role | Customer role |
 | --- | --- | --- | --- |
 | DEV | `profilerelaunch-evidence-dev-01` | `ProfileRelaunchAdminEvidenceDevRole` | `ProfileRelaunchCustomerEvidenceReadPolicyRole` |
 | PROD | `profilerelaunch-evidence-prod-euw2-337909767363` | `ProfileRelaunchProdAdminEvidence` | `ProfileRelaunchProdCustomerEvidence` |
 
-`infra/aws/prod-evidence.yaml` still templates Production public-access block,
-AES256, versioning, and OIDC `environment:production` on the Production roles.
-That template is not a hosted observation.
+Buckets:
 
-This environment could not run any of the following read-only checks:
+| Check | DEV | Production |
+| --- | --- | --- |
+| Public-access block (all four flags) | true | true |
+| Default encryption | AES256; SSE-C blocked | AES256; SSE-C blocked |
+| Versioning | unset (empty `get-bucket-versioning`) | Enabled |
+| Last application use of Admin/Customer roles | 2026-12-27, `eu-west-2` | never (`RoleLastUsed` empty) |
 
-```text
-aws sts get-caller-identity
-aws s3api get-public-access-block --bucket profilerelaunch-evidence-dev-01
-aws s3api get-bucket-encryption --bucket profilerelaunch-evidence-dev-01
-aws s3api get-bucket-versioning --bucket profilerelaunch-evidence-dev-01
-aws s3api get-bucket-policy --bucket profilerelaunch-evidence-dev-01
-aws s3api get-public-access-block --bucket profilerelaunch-evidence-prod-euw2-337909767363
-aws s3api get-bucket-encryption --bucket profilerelaunch-evidence-prod-euw2-337909767363
-aws s3api get-bucket-versioning --bucket profilerelaunch-evidence-prod-euw2-337909767363
-aws iam get-role --role-name ProfileRelaunchAdminEvidenceDevRole
-aws iam get-role --role-name ProfileRelaunchCustomerEvidenceReadPolicyRole
-aws iam get-role --role-name ProfileRelaunchProdAdminEvidence
-aws iam get-role --role-name ProfileRelaunchProdCustomerEvidence
-aws iam list-role-policies / get-role-policy / list-attached-role-policies for each
-aws iam get-open-id-connect-provider --open-id-connect-provider-arn \
-  arn:aws:iam::337909767363:oidc-provider/oidc.vercel.com/clientcove
-```
+OIDC provider `oidc.vercel.com/clientcove` exists, audience
+`https://vercel.com/clientcove`. Trust conditions (StringEquals on `sub`):
 
-Cross-environment denial must compare trust-policy `sub` claims
-(`environment:preview` vs `environment:production`) and must not Put/Delete
-objects. Do not use the Production backup role as a substitute for evidence
-OIDC.
+| Role | Allowed `sub` |
+| --- | --- |
+| `ProfileRelaunchAdminEvidenceDevRole` | `owner:clientcove:project:profilerelaunch-admin:environment:preview` |
+| `ProfileRelaunchCustomerEvidenceReadPolicyRole` | `owner:clientcove:project:profilerelaunch-customer:environment:preview` |
+| `ProfileRelaunchProdAdminEvidence` | `owner:clientcove:project:profilerelaunch-admin:environment:production` |
+| `ProfileRelaunchProdCustomerEvidence` | `owner:clientcove:project:profilerelaunch-customer:environment:production` |
 
-Manual access required: an IAM principal that can describe those buckets and
-roles, without write. Remaining configuration: none from this pass; hosted
-confirmation is still required. `cors-wildcard-headers` stays
-`infra_verification_required`.
+Negative isolation from these trust policies, without mutating objects:
+
+- A Vercel **Preview** OIDC token cannot assume either Production evidence
+  role (`environment:production` is required).
+- A Vercel **Production** OIDC token cannot assume either DEV evidence role
+  (`environment:preview` is required).
+- Admin and Customer roles are further pinned to distinct Vercel projects.
+
+Residuals still open:
+
+- DEV evidence bucket versioning is unset. Production versioning is Enabled.
+  This is a DEV durability gap, not a cross-environment leak.
+- Inline/attached IAM permission documents were not dumped, so least-privilege
+  (`s3:PutObject` / `GetObject` on `cases/*` only) is not hosted-confirmed.
+- Bucket policies and CORS were not dumped. `cors-wildcard-headers` stays
+  `infra_verification_required`.
+- Production database backup bucket isolation was not in this dump.
+
+No S3 Put/Delete and no IAM Update were run.
 
 ## aws.inbound-mail
 
@@ -262,10 +274,12 @@ Non-destructive only:
 | Production payment and DEV-payment worker routes without auth | 401 |
 | Unauthenticated develop Preview Admin/Customer | Vercel SSO |
 | Source suite `lib/isolation/resources.test.ts` and Admin isolation tests | Already green on #673 |
+| Production evidence role trust is `environment:production` only | Observed in `get-role` dumps; Preview `sub` cannot match |
+| DEV evidence role trust is `environment:preview` only | Observed in `get-role` dumps; Production `sub` cannot match |
 
-Not performed (would need AWS or Vercel tokens, or would mutate):
+Not performed (would need Vercel OIDC tokens, or would mutate):
 
-- AssumeRoleWithWebIdentity from Preview onto Production evidence roles
+- Live `AssumeRoleWithWebIdentity` from Preview onto Production evidence roles
 - Object Get/Put across evidence buckets
 - Live Stripe events, unsolicited mail, or telephone calls
 
@@ -274,15 +288,18 @@ Not performed (would need AWS or Vercel tokens, or would mutate):
 None authorised from this pass. Do not create AWS resources, rotate keys, or
 change Vercel/Stripe/Resend/Retell settings here.
 
-When credentials exist, complete the BLOCKED rows above. Then, and only then,
+DEV evidence versioning is unset. That is a DEV durability residual, not a
+cross-environment leak, and this pass does not enable it.
+
+Complete the remaining BLOCKED and PARTIAL rows above. Then, and only then,
 reconsider `isolation.infra-verification`. Gate B
 (`security.source-runtime-audit`) is a separate gate.
 
 ## Checks requiring manual access
 
-1. AWS account `337909767363`: evidence buckets, four evidence roles, OIDC
-   provider, encryption, public-access block, versioning, trust conditions,
-   cross-environment denial.
+1. AWS remaining: IAM permission documents, CORS, bucket policies, and the
+   Production database backup bucket. Evidence trust and public-access /
+   encryption are already dumped.
 2. Vercel team `clientcove`: Preview vs Production variable names on all four
    apps; Telloya Production hostname.
 3. Stripe sandbox and live dashboards: accounts, endpoints, livemode.

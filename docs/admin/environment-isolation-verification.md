@@ -13,17 +13,17 @@ No secret values, API keys, or Vault contents are recorded here.
 
 ## Verdict
 
-Batch 2C is **not complete**. Evidence bucket public-access block, encryption,
-versioning (Production) and OIDC trust were observed from an operator
-CloudShell dump. Vercel variable-name review, Stripe account/webhook
-inventory, Resend, Retell, Production Supabase, IAM permission documents,
-CORS and bucket policies remain outstanding.
+Batch 2C is **not complete**. Evidence bucket public-access, encryption,
+versioning (Production), OIDC trust, bucket policies and CORS were observed
+from operator CloudShell dumps. Vercel variable-name review, Stripe
+account/webhook inventory, Resend, Retell, Production Supabase, IAM
+permission documents and backup-bucket isolation remain outstanding.
 
 | ID | Component | Result | Why |
 | --- | --- | --- | --- |
 | vercel.apps | Vercel apps and hosts | PARTIAL | Production ProfileRelaunch hosts respond. Preview is SSO-protected. Variable names were not readable. `telloya.com` has no DNS from this environment. |
 | supabase.projects | Supabase projects | PARTIAL | Canonical DEV observed and isolated from Production credentials. Production project, Auth URLs and advisors were not readable. |
-| aws.evidence | Evidence S3 / IAM / OIDC | PARTIAL | Both evidence buckets block public access and use AES256. Production versioning is Enabled. DEV and Production OIDC trust is pinned to `environment:preview` vs `environment:production` on distinct Vercel projects. IAM permission documents, CORS and bucket policies were not dumped. DEV versioning is unset. |
+| aws.evidence | Evidence S3 / IAM / OIDC | PARTIAL | Public-access, AES256, Production versioning, OIDC trust, bucket policies and CORS observed. CORS origins do not cross environments. Production CORS `AllowedHeaders: *` matches the source residual. Inline IAM policy documents were not dumped. DEV versioning is unset. |
 | aws.inbound-mail | Inbound mail storage | PASS | Source still returns null in every environment until a pinned inbound identity exists. No hosted inbound bucket was enabled. |
 | stripe | Stripe keys, webhooks, cadence | PARTIAL | Production webhook is disabled (`503 {"status":"disabled"}`). DEV idle wake is 30 minutes on canonical DEV. Stripe account IDs, endpoint lists and signing secrets were not readable. |
 | resend | Email | BLOCKED | Sending domains, webhooks and Preview vs Production `RESEND_API_KEY` values require Vercel/Resend access. |
@@ -153,6 +153,11 @@ Buckets:
 | Default encryption | AES256; SSE-C blocked | AES256; SSE-C blocked |
 | Versioning | unset (empty `get-bucket-versioning`) | Enabled |
 | Last application use of Admin/Customer roles | 2026-12-27, `eu-west-2` | never (`RoleLastUsed` empty) |
+| Bucket policy | HTTPS deny; Admin GetObject denied unless `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`; Admin cannot change object tags on `cases/*` | HTTPS deny only (`DenyInsecureTransport`). Matches `infra/aws/prod-evidence.yaml`. No scan-tag or tag-lock denies. |
+| CORS origins | `https://profilerelaunch-admin-*.vercel.app`, `https://profilerelaunch-customer-*.vercel.app` | `https://admin.profilerelaunch.com`, `https://customer.profilerelaunch.com` |
+| CORS methods / headers | GET, POST, HEAD; `AllowedHeaders: *`; MaxAge 300 | GET, HEAD, POST; `AllowedHeaders: *`; MaxAge 300 |
+| Inline IAM policy names (documents not dumped) | `ProfileRelaunchAdminEvidenceDevRolePolicy`, `ProfileRelaunchCustomerEvidenceReadPolicyRolePolicy` | `ProductionEvidenceAdminAccess`, `ProductionEvidenceCustomerAccess` |
+| Attached managed policies | none | none |
 
 OIDC provider `oidc.vercel.com/clientcove` exists, audience
 `https://vercel.com/clientcove`. Trust conditions (StringEquals on `sub`):
@@ -172,15 +177,31 @@ Negative isolation from these trust policies, without mutating objects:
   (`environment:preview` is required).
 - Admin and Customer roles are further pinned to distinct Vercel projects.
 
+CORS isolation from this dump, without mutating objects:
+
+- Production CORS allows only `admin.profilerelaunch.com` and
+  `customer.profilerelaunch.com`. Preview `*.vercel.app` origins are absent.
+- DEV CORS allows only Admin/Customer Preview `*.vercel.app` patterns.
+  Production hosts are absent.
+- `cors-wildcard-headers` is hosted-confirmed: both buckets allow `*`.
+  That remains a residual, not a DEV/PROD leak.
+
+Bucket-policy isolation:
+
+- Production policy matches the source template: HTTPS only.
+- DEV adds scan-gate and tag-lock denies for the Admin role on `cases/*`.
+  Application scan-boundary (`aws.evidence-scan-boundary`) is already READY
+  in source. Production S3 does not repeat those denies. Recorded, not
+  changed in this pass.
+
 Residuals still open:
 
 - DEV evidence bucket versioning is unset. Production versioning is Enabled.
   This is a DEV durability gap, not a cross-environment leak.
-- Inline/attached IAM permission documents were not dumped, so least-privilege
+- Inline IAM permission documents were not dumped, so least-privilege
   (`s3:PutObject` / `GetObject` on `cases/*` only) is not hosted-confirmed.
-- Bucket policies and CORS were not dumped. `cors-wildcard-headers` stays
-  `infra_verification_required`.
 - Production database backup bucket isolation was not in this dump.
+- GuardDuty Malware Protection plan presence on Production was not listed.
 
 No S3 Put/Delete and no IAM Update were run.
 
@@ -276,6 +297,8 @@ Non-destructive only:
 | Source suite `lib/isolation/resources.test.ts` and Admin isolation tests | Already green on #673 |
 | Production evidence role trust is `environment:production` only | Observed in `get-role` dumps; Preview `sub` cannot match |
 | DEV evidence role trust is `environment:preview` only | Observed in `get-role` dumps; Production `sub` cannot match |
+| Production CORS origins are Production hosts only | Observed; Preview `*.vercel.app` absent |
+| DEV CORS origins are Preview hosts only | Observed; Production hosts absent |
 
 Not performed (would need Vercel OIDC tokens, or would mutate):
 
@@ -297,9 +320,10 @@ reconsider `isolation.infra-verification`. Gate B
 
 ## Checks requiring manual access
 
-1. AWS remaining: IAM permission documents, CORS, bucket policies, and the
-   Production database backup bucket. Evidence trust and public-access /
-   encryption are already dumped.
+1. AWS remaining: the four inline IAM permission documents, Production
+   backup-bucket isolation, and whether GuardDuty Malware Protection is
+   attached to the Production evidence bucket. Public-access, encryption,
+   OIDC trust, bucket policies and CORS are already dumped.
 2. Vercel team `clientcove`: Preview vs Production variable names on all four
    apps; Telloya Production hostname.
 3. Stripe sandbox and live dashboards: accounts, endpoints, livemode.

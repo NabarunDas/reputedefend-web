@@ -37,8 +37,8 @@ export async function handleStripeWebhook(request: NextRequest, env: Record<stri
   })
   if (result.status !== "success") return reply({ status: "invalid" }, 400)
   // The receipt is already stored. Apply it through the existing DEV worker
-  // before answering Stripe, so a paid Checkout does not wait for the delayed
-  // GitHub schedule. Non-settlement events do not wake the worker, so they
+  // before answering Stripe, so a paid Checkout does not wait for the idle
+  // pg_cron schedule. Non-settlement events do not wake the worker, so they
   // cannot keep the idle heartbeat fresh. A closed gate, or a worker failure,
   // leaves the outbox for the next run. This does not mark an obligation paid
   // by itself.

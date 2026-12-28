@@ -20,12 +20,15 @@ import type { OutgoingMailProvider } from "../communications/mail"
 import { cronAuthorized } from "./config"
 import type { JobHandler, JobHandlerResult, JobRpc } from "./model"
 import { devStripeClassificationProvider } from "./dev-stripe-one-shot"
+import {
+  DEFAULT_DEV_PAYMENT_CADENCE_SECONDS as SHARED_DEV_PAYMENT_CADENCE_SECONDS,
+  parsePaymentCadenceSeconds,
+  paymentLateAfterSeconds,
+} from "./payment-schedule"
 
 const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 export const DEV_PAYMENT_EVENT_WORKER_NAME = "dev-payment-events"
-export const DEFAULT_DEV_PAYMENT_CADENCE_SECONDS = 300
-const MIN_CADENCE_SECONDS = 60
-const MAX_CADENCE_SECONDS = 900
+export const DEFAULT_DEV_PAYMENT_CADENCE_SECONDS = SHARED_DEV_PAYMENT_CADENCE_SECONDS
 const MAX_CLAIMS_PER_RUN = 5
 
 const reply = (body: Record<string, unknown>, status = 200) =>
@@ -51,25 +54,23 @@ export function devPaymentEventWorkerBlock(env: PaymentEnv = process.env): strin
 }
 
 /**
- * Same late window as the DEV mail worker: one extra cadence after the
- * expected interval. LATE is the correct signal when GitHub's idle schedule
+ * One extra cadence window after the expected interval, derived from the
+ * configured cadence. LATE is the correct signal when the pg_cron idle wake
  * (or a settlement webhook) has not reached the develop Admin preview.
  * Widening this window hides a missed wake; it does not restore the schedule,
  * start a payment, or replay one.
  */
 export function parseDevPaymentLateAfterSeconds(cadence = parseDevPaymentCadenceSeconds()): number {
-  return cadence + 300
+  return paymentLateAfterSeconds(cadence)
+}
+
+/** Set only after the reviewed DEV database recovery job and activation row are in place. */
+export function devPaymentScheduleInstalled(env: PaymentEnv = process.env): boolean {
+  return env.DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED === "true"
 }
 
 export function parseDevPaymentCadenceSeconds(env: PaymentEnv = process.env): number {
-  const raw = env.DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS
-  if (raw === undefined || raw === "") return DEFAULT_DEV_PAYMENT_CADENCE_SECONDS
-  if (!/^[0-9]+$/.test(raw)) return DEFAULT_DEV_PAYMENT_CADENCE_SECONDS
-  const value = Number(raw)
-  if (!Number.isSafeInteger(value) || value < MIN_CADENCE_SECONDS || value > MAX_CADENCE_SECONDS) {
-    return DEFAULT_DEV_PAYMENT_CADENCE_SECONDS
-  }
-  return value
+  return parsePaymentCadenceSeconds(env.DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS, "dev")
 }
 
 export function devPaymentEventWorkerSecret(env: PaymentEnv = process.env): string | null {

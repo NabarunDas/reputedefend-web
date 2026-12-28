@@ -8,6 +8,7 @@ vi.mock("@/lib/auth/backend", () => ({ backend: () => mocks }))
 import {
   checkoutSessionIsGuard,
   devPaymentEventWorkerBlock,
+  devPaymentScheduleInstalled,
   fenceDevPaymentRpc,
   orderDevPaymentCandidates,
   parseDevPaymentCadenceSeconds,
@@ -57,17 +58,22 @@ describe("DEV payment event worker gate", () => {
     expect(jobWorkerConfig({ ...preview, JOB_WORKER_ENABLED: "true", CRON_SECRET: "c".repeat(32) }).enabled).toBe(false)
   })
 
-  it("defaults the DEV cadence to 300 seconds and ignores the production daily default", () => {
-    expect(parseDevPaymentCadenceSeconds({})).toBe(300)
+  it("defaults the DEV cadence to 1800 seconds and ignores the production daily default", () => {
+    expect(parseDevPaymentCadenceSeconds({})).toBe(1800)
+    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "300" })).toBe(300)
     expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "120" })).toBe(120)
-    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "30" })).toBe(300)
-    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "86400" })).toBe(300)
-    expect(parseDevPaymentCadenceSeconds({ JOB_WORKER_CADENCE_SECONDS: "86400" })).toBe(300)
+    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "30" })).toBe(1800)
+    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "90" })).toBe(1800)
+    expect(parseDevPaymentCadenceSeconds({ DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "86400" })).toBe(1800)
+    expect(devPaymentScheduleInstalled({})).toBe(false)
+    expect(devPaymentScheduleInstalled({ DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED: "true" })).toBe(true)
+    expect(parseDevPaymentCadenceSeconds({ JOB_WORKER_CADENCE_SECONDS: "86400" })).toBe(1800)
   })
 
   it("marks the heartbeat late after one extra cadence window, without starting a payment", () => {
+    expect(parseDevPaymentLateAfterSeconds(1800)).toBe(3600)
     expect(parseDevPaymentLateAfterSeconds(300)).toBe(600)
-    expect(parseDevPaymentLateAfterSeconds(120)).toBe(420)
+    expect(parseDevPaymentLateAfterSeconds(120)).toBe(240)
   })
 
   it("refuses a Guard checkout and a fenced Guard call before any payment RPC", async () => {
@@ -149,6 +155,25 @@ describe("DEV payment event route", () => {
     expect(names).not.toContain("job_promote_outbox_v1")
     expect(names).not.toContain("job_claim_batch_v1")
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toContain(secret)
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({
+      p_expected_interval: 1800,
+      p_late_after: 3600,
+    })
+  })
+
+  it("applies a temporary DEV cadence override to heartbeat lateness without code changes", async () => {
+    apply({ ...preview, DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "300" })
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "job_heartbeat_v1") return { status: "success" }
+      if (name === "dev_payment_event_candidates_v1") return { status: "success", events: [] }
+      throw new Error(name)
+    })
+    const response = await runDevPaymentEventRequest(req(`Bearer ${secret}`))
+    expect(response.status).toBe(200)
+    expect(mocks.rpc.mock.calls[0][1]).toMatchObject({
+      p_expected_interval: 300,
+      p_late_after: 600,
+    })
   })
 
   it("applies checkout completion before the PaymentIntent", () => {

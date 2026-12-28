@@ -97,6 +97,7 @@ export function jobStatusLabel(status: string): string {
 export function workerDisplayName(workerName: string | null | undefined): string {
   if (workerName === "dev-mail-dispatch") return "DEV mail dispatch"
   if (workerName === "dev-payment-events") return "DEV payment events"
+  if (workerName === "payment-events") return "Payment events"
   if (workerName === "admin-jobs") return "Admin jobs"
   return workerName && workerName.trim() ? workerName : "Worker"
 }
@@ -114,7 +115,7 @@ export function reportedWorkerHealth(input: {
   lastError?: string | null
   viewingEnvironment: string
 }): ReportedWorkerHealth {
-  const productionOnly = input.workerName === "admin-jobs"
+  const productionOnly = input.workerName === "admin-jobs" || input.workerName === "payment-events"
   const viewingProduction = input.viewingEnvironment === "production"
   if (productionOnly && !viewingProduction) return "Intentionally disabled"
   if (!input.status) return productionOnly ? "Not configured" : "Unknown"

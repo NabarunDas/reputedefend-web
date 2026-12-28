@@ -1,3 +1,9 @@
+import {
+  DEFAULT_DEV_PAYMENT_CADENCE_SECONDS,
+  DEV_PAYMENT_IDLE_CRON,
+  PAYMENT_SCHEDULER,
+} from "./payment-schedule"
+
 /**
  * The develop Admin preview is the only host the DEV payment schedule may call.
  * Production, the marketing site, and any path or query string are refused.
@@ -6,35 +12,43 @@ const DEVELOP_ADMIN_PREVIEW = /^https:\/\/profilerelaunch-admin-git-develop-[a-z
 
 export function devPaymentScheduleUrl(origin: string): string | null {
   if (!DEVELOP_ADMIN_PREVIEW.test(origin)) return null
-  return `${origin}/api/internal/jobs/dev-payment-events`
+  return `${origin}${PAYMENT_SCHEDULER.dev.routePath}`
 }
 
 /**
  * Expected idle heartbeat for the DEV payment-event worker.
  *
- * Mail (`dev-mail-dispatch-recovery`) is woken by pg_cron even on an empty
- * queue, so its heartbeat stays fresh. Payment events have no database idle
- * wake. The five-minute GitHub Actions workflow on the default branch
- * (`main`) is the idle path. A Stripe webhook only wakes this worker for
- * settlement events, so an idle period with a healthy mail worker and a LATE
- * payment worker is a scheduling gap, not a customer charge.
+ * Mail (`dev-mail-dispatch-recovery`) and payment events share the same idle
+ * design: pg_cron calls a database recovery function, which issues one HTTP
+ * GET through pg_net. Payment still HTTP-wakes on an empty eligible set so
+ * the idle heartbeat stays fresh. A Stripe webhook only wakes this worker
+ * for settlement events and does not wait for cron.
  *
- * GitHub can delay or skip a scheduled run for hours. LATE after one extra
- * cadence window is the correct signal. Widening late_after hides a missed
- * schedule; it does not restore the wake, start a payment, or replay one.
+ * GitHub Actions is no longer the idle poll. workflow_dispatch remains an
+ * emergency GET. Until the source-only DEV SQL is applied,
+ * DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED stays unset and LATE after one
+ * extra cadence window is the correct idle signal. Widening late_after hides
+ * a missed wake; it does not restore the schedule, start a payment, or replay
+ * one.
  */
 export const DEV_PAYMENT_IDLE_HEARTBEAT = {
-  scheduler: "github_actions",
+  scheduler: "pg_cron",
   workflow: "dev-payment-event-worker.yml",
-  cadenceSeconds: 300,
+  cadenceSeconds: DEFAULT_DEV_PAYMENT_CADENCE_SECONDS,
+  cron: DEV_PAYMENT_IDLE_CRON,
+  cronJobName: PAYMENT_SCHEDULER.dev.cronJobName,
+  recoveryFunction: PAYMENT_SCHEDULER.dev.recoveryFunction,
+  routePath: PAYMENT_SCHEDULER.dev.routePath,
   defaultBranchOnly: true,
-  idleDatabaseWake: false,
-  webhookWake: "settlement_events_only",
+  idleDatabaseWake: true,
+  emptyQueueHttpWake: true,
+  scheduleInstalled: false,
+  webhookWake: PAYMENT_SCHEDULER.dev.webhookWake,
 } as const
 
 export const DEV_PAYMENT_HEARTBEAT_FAILURE_CONDITIONS = [
-  "github_schedule_skipped_or_delayed",
-  "github_actions_disabled_or_secrets_missing",
+  "pg_cron_uninstalled_or_job_missing",
+  "vault_credentials_missing_or_invalid",
   "preview_protection_intercepted_authenticated_request",
   "develop_preview_origin_stale",
   "worker_gate_closed",

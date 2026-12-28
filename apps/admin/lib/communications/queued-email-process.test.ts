@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { deliveryLabel, presentOutboundMailStatus, queuedEmailNeedsProcessing } from "./model"
+import { deliveryLabel, lifecycleLabel, presentOutboundMailStatus, queuedEmailNeedsProcessing } from "./model"
 
 describe("queued email processing", () => {
   it("offers processing only while delivery still needs a send or retry", () => {
@@ -72,5 +72,27 @@ describe("queued email processing", () => {
       lifecycle: "DRAFT",
       templateKey: "SETUP_RECEPTIONIST_REVIEW",
     })).toBe("Not sent")
+  })
+
+  it("labels draft, reviewed, queued, processing, sent, delivered, failed and accepted states", () => {
+    expect(lifecycleLabel("DRAFT")).toBe("Draft")
+    expect(lifecycleLabel("REVIEWED")).toBe("Reviewed")
+    expect(lifecycleLabel("QUEUED")).toBe("Queued")
+    expect(lifecycleLabel("PROCESSING")).toBe("Processing")
+    expect(lifecycleLabel("SENT")).toBe("Sent")
+    expect(lifecycleLabel("CANCELLED")).toBe("Cancelled")
+    expect(presentOutboundMailStatus({ lifecycle: "DRAFT", delivery: "Not sent" }))
+      .toBe("This is a draft. It has not been approved, and it has not been sent.")
+    expect(presentOutboundMailStatus({ lifecycle: "REVIEWED", delivery: "Not sent" }))
+      .toBe("The customer has not been sent this email.")
+    expect(presentOutboundMailStatus({ lifecycle: "PROCESSING", delivery: "Not sent" }))
+      .toBe("Processing.")
+    expect(presentOutboundMailStatus({ lifecycle: "SENT", delivery: "Not sent" }))
+      .toBe("Sent. Waiting for delivery confirmation.")
+    expect(presentOutboundMailStatus({ lifecycle: "SENT", delivery: "Accepted by email provider" }))
+      .toBe("Accepted by email provider. Delivery is not confirmed.")
+    expect(presentOutboundMailStatus({ lifecycle: "QUEUED", delivery: "Delivered" })).toBe("Delivered.")
+    expect(presentOutboundMailStatus({ lifecycle: "QUEUED", delivery: "Failed" }))
+      .toBe("This email was not delivered.")
   })
 })

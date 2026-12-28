@@ -53,9 +53,9 @@ export function DraftCommunicationForm({ caseId }: { caseId?: string }) {
     {template === "EVIDENCE_REQUEST"
       ? <label>Evidence request ID<input name="evidenceRequestId" required maxLength={36} /></label>
       : <>
-        <label>Fact<textarea name="fact" required minLength={10} maxLength={400} rows={2} /></label>
-        <label>Effect<textarea name="effect" required minLength={10} maxLength={400} rows={2} /></label>
-        <label>Next step<textarea name="nextStep" required minLength={10} maxLength={400} rows={2} /></label>
+        <label>Fact<textarea name="fact" required minLength={10} maxLength={400} rows={4} /></label>
+        <label>Effect<textarea name="effect" required minLength={10} maxLength={400} rows={4} /></label>
+        <label>Next step<textarea name="nextStep" required minLength={10} maxLength={400} rows={4} /></label>
       </>}
     <button type="submit" disabled={busy}>{busy ? "Drafting…" : "Draft communication"}</button>
     {message && <p role="status">{message}</p>}

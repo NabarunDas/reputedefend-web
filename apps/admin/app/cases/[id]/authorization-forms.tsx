@@ -1,5 +1,5 @@
 "use client"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { CommandForm, Reason } from "../../records/forms"
 import {
   AGREEMENT_WORDING_NOTICE, AUTHORIZATION_READINESS_NOTE, LOST_LINK_NOTE, MANAGER_PASSWORD_WARNING,
@@ -61,9 +61,16 @@ function CopyOnceLink({ url }: { url: string }) {
   </p>
 }
 
+function recommendedKindFromHash(): OperationalTemplateKind {
+  if (typeof window === "undefined") return "SERVICE_AGREEMENT"
+  return window.location.hash === "#issue-case-permission"
+    ? "CASE_MANAGEMENT_PERMISSION"
+    : "SERVICE_AGREEMENT"
+}
+
 function IssueActionForm({
   caseId, caseRef, businessName = "the named business", operation, extra, allowPermission = false,
-  allowDevIsolated = false,
+  allowDevIsolated = false, recommendedKind,
 }: {
   caseId: string
   caseRef: string
@@ -72,9 +79,19 @@ function IssueActionForm({
   extra?: Record<string, string>
   allowPermission?: boolean
   allowDevIsolated?: boolean
+  recommendedKind?: OperationalTemplateKind
 }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [link, setLink] = useState<string | null>(null)
-  const [kind, setKind] = useState<OperationalTemplateKind>("SERVICE_AGREEMENT")
+  const [kind, setKind] = useState<OperationalTemplateKind>(
+    recommendedKind === "CASE_MANAGEMENT_PERMISSION" ? "CASE_MANAGEMENT_PERMISSION" : recommendedKindFromHash(),
+  )
+  useEffect(() => {
+    if (recommendedKind === "CASE_MANAGEMENT_PERMISSION" || recommendedKind === "SERVICE_AGREEMENT") {
+      setKind(recommendedKind)
+      return
+    }
+    if (recommendedKindFromHash() === "CASE_MANAGEMENT_PERMISSION") setKind("CASE_MANAGEMENT_PERMISSION")
+  }, [recommendedKind])
   const [templateId, setTemplateId] = useState("")
   const [issuedKind, setIssuedKind] = useState<string | null>(null)
   const [actionId, setActionId] = useState<string | null>(null)
@@ -151,7 +168,10 @@ function IssueActionForm({
       <fieldset disabled={busy || !!link}>
         {operation === "create_agreement_action" && <>
           <p className="notice-danger">{AGREEMENT_WORDING_NOTICE}</p>
-          <p className="muted">{NO_OPERATIVE_TEMPLATE_NOTICE}</p>
+          {issuable.length === 0 ? <p className="muted">{NO_OPERATIVE_TEMPLATE_NOTICE}</p> : null}
+          {allowDevIsolated && issuable.some(item => item.status === "DEV_ISOLATED_OPERATIVE") ? (
+            <p className="notice">DEV isolated fixture wording is available. It is not production terms.</p>
+          ) : null}
           <label>Agreement kind
             <select name="kind" required value={kind} onChange={event => {
               const next = event.target.value as OperationalTemplateKind
@@ -200,7 +220,9 @@ function IssueActionForm({
         <label>Link expiry<input name="expiresAt" type="datetime-local" required defaultValue={defaultExpiryIso().slice(0, 16)} /></label>
         <p className="muted">Internal security control. Maximum 7 days. Default 48 hours. This is not a customer service promise.</p>
         <button type="submit" disabled={operation === "create_agreement_action" && !selected}>
-          {busy ? "Saving…" : operation === "create_agreement_action" ? "Create customer action" : operation === "create_case_access_action" ? "Issue customer case-access link" : "Issue revocation action"}
+          {busy ? "Saving…" : operation === "create_agreement_action"
+            ? (kind === "CASE_MANAGEMENT_PERMISSION" ? "Create case-management permission" : "Create service agreement")
+            : operation === "create_case_access_action" ? "Issue customer case-access link" : "Issue revocation action"}
         </button>
       </fieldset>
       <p role="status">{message}</p>
@@ -274,13 +296,14 @@ function GoogleAccessSection({ caseId, data }: { caseId: string; data: CaseAutho
 }
 
 export function AuthorizationPanel({
-  caseId, data, scope = "case", businessName, allowDevIsolated,
+  caseId, data, scope = "case", businessName, allowDevIsolated, recommendedKind,
 }: {
   caseId: string
   data: CaseAuthorization
   scope?: "case" | "activation"
   businessName?: string
   allowDevIsolated?: boolean
+  recommendedKind?: OperationalTemplateKind
 }) {
   const isolatedTemplates = allowDevIsolated === true
   const ready = data.readiness
@@ -345,8 +368,11 @@ export function AuthorizationPanel({
         </details>
       </>}
     </article>)}
-    <details><summary>{managed ? "Create service agreement or case-management permission action" : "Create service agreement action"}</summary>
-      <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_agreement_action" allowPermission={managed} allowDevIsolated={isolatedTemplates} />
+    <span id="issue-service-agreement" />
+    <span id="issue-case-permission" />
+    <details open={recommendedKind === "SERVICE_AGREEMENT" || recommendedKind === "CASE_MANAGEMENT_PERMISSION"}>
+      <summary>{managed ? "Create service agreement or case-management permission action" : "Create service agreement action"}</summary>
+      <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_agreement_action" allowPermission={managed} allowDevIsolated={isolatedTemplates} recommendedKind={recommendedKind} />
     </details>
     {scope === "case" && <details><summary>Issue customer case-access link</summary>
       <p>The customer can view only an explicitly published approved pack after email OTP. This is not a long-lived login and does not allow uploads.</p>

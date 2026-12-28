@@ -1,5 +1,6 @@
-import { customerEmailSecurityNote, renderCustomerEmail, trustedCustomerLink, type CustomerEmailBlock } from "./customer-message"
+import { renderCustomerEmail, trustedCustomerLink, type CustomerEmailBlock } from "./customer-message"
 import { customerCaseSubject, strictCaseReference } from "./customer-reference"
+import { profilerelaunchCustomerEmailBrand, PROFILERELAUNCH_ISOLATED_EMAIL_NOTICE } from "./profilerelaunch-brand"
 import { validReplyMailbox } from "./reply-mailbox"
 
 export const agreementRequestButton = "Review service agreement"
@@ -95,6 +96,8 @@ export function renderAuthorizationRequest(input: {
   portalUrl: string
   replyTo?: string | null
   expiresLabel: string
+  /** Isolated DEV fixture mail only. Production templates must omit this. */
+  isolated?: boolean
 }): { subject: string; html: string; text: string } | null {
   const caseRef = input.caseRef.trim()
   const replyTo = validReplyMailbox(input.replyTo)
@@ -132,7 +135,6 @@ export function renderAuthorizationRequest(input: {
     { type: "heading", text: "What you need to do" },
     { type: "paragraph", text: "Open the signed-in Customer Portal, read the wording, and accept or decline. Acceptance records your decision. It does not take a payment." },
     { type: "button", label: button, url, fullWidth: true },
-    { type: "paragraph", text: customerEmailSecurityNote },
   ]
   const rendered = renderCustomerEmail({
     title: agreement ? "Your service agreement" : "Your case-management permission",
@@ -140,6 +142,11 @@ export function renderAuthorizationRequest(input: {
     previewText: agreement
       ? "Review the operational service agreement. This is not a payment request."
       : "Review the case-management permission. This is not Google access.",
+    brand: profilerelaunchCustomerEmailBrand(
+      input.isolated === true
+        ? { isolatedNotice: PROFILERELAUNCH_ISOLATED_EMAIL_NOTICE }
+        : {},
+    ),
     blocks,
   })
   if (!rendered) return null
@@ -153,6 +160,7 @@ export function brandAuthorizationCaseUpdate(input: {
   replyTo: string | null
   expiresLabel?: string
   businessName?: string
+  isolated?: boolean
 }): { subject: string; html: string; text: string } | null {
   if (!isAuthorizationCaseUpdate(input.subject, input.bodyText)) return null
   const caseRef = caseRefFromAuthorizationCopy(`${input.subject}\n${input.bodyText}`)
@@ -166,5 +174,6 @@ export function brandAuthorizationCaseUpdate(input: {
     portalUrl,
     replyTo: input.replyTo,
     expiresLabel: input.expiresLabel?.trim() || "the date shown in your Customer Portal",
+    isolated: input.isolated === true,
   })
 }

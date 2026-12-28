@@ -36,14 +36,25 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: true,
   },
   {
-    // Provider-managed Supabase Auth OTP. Not composed in-app. Display name
-    // and Google-password reminder are configured in the Auth template, not here.
+    // Provider-managed Supabase Auth OTP. Not composed in-app. Paste
+    // supabaseAuthOtpTemplate("customer") into the Customer Auth email settings.
     templateKey: "AUTH_OTP",
     name: "Identity verification code",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
     subject: "Your ProfileRelaunch verification code",
     previewText: "Enter this one-time code to continue. ProfileRelaunch will never ask for your Google password.",
     customerFacing: true,
+    composedInApp: false,
+  },
+  {
+    // Provider-managed Admin Auth OTP. Paste supabaseAuthOtpTemplate("admin")
+    // into the Admin Auth email settings. Not the transactional mail path.
+    templateKey: "ADMIN_AUTH_OTP",
+    name: "Admin identity verification code",
+    senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
+    subject: "Your ProfileRelaunch Admin verification code",
+    previewText: "Enter this one-time code to continue. ProfileRelaunch will never ask for your Google password.",
+    customerFacing: false,
     composedInApp: false,
   },
   {

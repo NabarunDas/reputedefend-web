@@ -9,6 +9,7 @@ import { renderGuidedCompletion, renderPackReady, renderPaymentConfirmation } fr
 import { renderManagedNotice } from "./managed-journey"
 import { renderPaymentRequest } from "./payment-request"
 import { renderAuthorizationRequest } from "./authorization-request"
+import { supabaseAuthOtpTemplate } from "./auth-otp-template"
 import { renderQuotationOffer } from "./quotation-offer"
 import {
   PROFILERELAUNCH_CTA_GREEN,
@@ -303,6 +304,35 @@ describe("ProfileRelaunch customer email previews", () => {
         })(),
       },
       {
+        slug: "service-agreement-request-isolated",
+        ...(() => {
+          const rendered = renderAuthorizationRequest({
+            kind: "SERVICE_AGREEMENT",
+            caseRef: "RV-26-QATEST",
+            businessName: "North Harbour Clinic",
+            portalUrl: portalServiceUrl,
+            replyTo,
+            expiresLabel: "28 December 2026",
+            isolated: true,
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "auth-otp-customer",
+        ...(() => {
+          const rendered = supabaseAuthOtpTemplate("customer")
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "auth-otp-admin",
+        ...(() => {
+          const rendered = supabaseAuthOtpTemplate("admin")
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
         slug: "managed-complete",
         ...(() => {
           const rendered = renderManagedNotice({
@@ -334,6 +364,17 @@ describe("ProfileRelaunch customer email previews", () => {
       if (sample.slug === "evidence-request") {
         expect(sample.html).toContain("Current premises licence for the listed location.")
         expect(sample.html).toContain("Utility bill or lease showing the trading address.")
+      }
+      if (sample.slug === "service-agreement-request-isolated") {
+        expect(sample.html).toContain("DEV isolated test email")
+        expect(sample.text).toContain("not production terms")
+        expect(sample.html).toContain("Review service agreement")
+      }
+      if (sample.slug.startsWith("auth-otp")) {
+        expect(sample.html).toContain("{{ .Token }}")
+        expect(sample.html).toContain(profilerelaunchEmailLogoUrl)
+        expect(sample.html.match(/For your security/g)).toHaveLength(1)
+        expect(sample.text).toContain("Google password")
       }
       if (sample.slug.startsWith("quotation-managed")) {
         expect(sample.text).toContain("Payable today: £0.00")

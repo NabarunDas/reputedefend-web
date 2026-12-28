@@ -317,7 +317,6 @@ export function PaymentsView({
       ) : null}
       <header className="payments-intro portal-page-head">
         <div className="portal-page-head-copy">
-          <p className="portal-page-context">Billing</p>
           <h1>{title}</h1>
           <p>Your payments and receipts.</p>
         </div>
@@ -509,8 +508,7 @@ function OrderSection({
         <div className="payments-figure">
           <p className={styles.moneyCaption}>{figure.caption}</p>
           <p className={figure.kind === "due" ? "payments-outstanding" : figure.kind === "none" ? "payments-amount recovery-amount-zero" : "payments-amount"}>{moneyLabel(figure.minor, figure.currency)}</p>
-          {figure.kind === "none" ? <p className="payments-secondary-total">Agreed success fee {moneyLabel(order.amountMinor, order.currency)}</p> : null}
-          {orderTotalVisible ? <p className="payments-secondary-total">Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
+          {orderTotalVisible && !successFee ? <p className="payments-secondary-total">Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
         </div>
       </div>
       {soleReceipt ? (
@@ -519,17 +517,25 @@ function OrderSection({
           <ReceiptActions orderRef={order.orderRef} receipt={soleReceipt} index={0} total={1} />
         </div>
       ) : null}
-      {successFee?.showUnearnedBlock ? (
-        <div className="payments-support">
-          <p>Payment due: No</p>
-          <p>{successFee.payable}</p>
-          <p>No automatic card charge.</p>
-        </div>
-      ) : successFee && !successFee.showUnearnedBlock ? (
-        <div className="payments-support">
-          <p>Status: {successFee.status}</p>
-          {successFee.collected ? <p>{successFee.collected}</p> : null}
-        </div>
+      {successFee ? (
+        <dl className="payments-summary">
+          <div>
+            <dt>Agreed success fee</dt>
+            <dd>{moneyLabel(order.amountMinor, order.currency)}</dd>
+          </div>
+          <div>
+            <dt>Payment status</dt>
+            <dd>{successFee.status}</dd>
+          </div>
+          <div>
+            <dt>Payment conditions</dt>
+            <dd>
+              <p>{successFee.payable}</p>
+              {successFee.collected ? <p>{successFee.collected}</p> : null}
+              <p>No automatic card charge.</p>
+            </dd>
+          </div>
+        </dl>
       ) : null}
       {order.obligations.map((obligation, index) => (
         <ObligationBlock
@@ -561,7 +567,7 @@ function OrderSection({
       ) : null}
       {receiptAbsence(order) ? <p className="payments-support">{receiptAbsence(order)}</p> : null}
       <details className="portal-more">
-        <summary>Payment details</summary>
+        <summary>Supplementary details</summary>
         <p>Service order: {order.orderRef}</p>
         {figure.kind !== "total" && figure.kind !== "none" && !orderTotalVisible ? <p>Order total {moneyLabel(order.amountMinor, order.currency)}</p> : null}
         {order.paymentModel === "UPFRONT" ? <p>One-time payment</p> : null}

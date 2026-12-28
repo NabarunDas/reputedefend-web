@@ -108,7 +108,7 @@ describe("actionPanelTarget", () => {
   it("sends agreement issuance to the agreements panel on DEV Preview", () => {
     stubLane(DEV)
     const target = actionPanelTarget(action("ISSUE_SERVICE_AGREEMENT"), CASE_ID)
-    expect(target?.href).toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#agreements-permissions`)
+    expect(target?.href).toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#issue-service-agreement`)
     expect(target?.label).toBe("Issue service agreement")
   })
 

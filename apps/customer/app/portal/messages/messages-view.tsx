@@ -15,6 +15,7 @@ import {
   messagesArePartial,
   messagesReturnHref,
   messagesReturnStorageKey,
+  presentPortalMessage,
 } from "@/lib/portal/messages/present"
 import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
@@ -31,7 +32,7 @@ function MessageText({ text }: { text: string }) {
   )
 }
 
-function MessageBody({ body }: { body: string }) {
+function MessageBody({ body, linkActions = true }: { body: string; linkActions?: boolean }) {
   return (
     <div className="message-body message-reading">
       {messageParagraphs(body).map((paragraph, paragraphIndex) => {
@@ -40,14 +41,35 @@ function MessageBody({ body }: { body: string }) {
           return (
             <ul key={paragraphIndex} className="message-list">
               {items.map((item, itemIndex) => (
-                <li key={itemIndex}><MessageText text={item} /></li>
+                <li key={itemIndex}>{linkActions ? <MessageText text={item} /> : item}</li>
               ))}
             </ul>
           )
         }
-        return <p key={paragraphIndex} className="preserve-lines"><MessageText text={paragraph} /></p>
+        return <p key={paragraphIndex} className="preserve-lines">{linkActions ? <MessageText text={paragraph} /> : paragraph}</p>
       })}
     </div>
+  )
+}
+
+function MessageEntryBody({ body, completed }: { body: string; completed: boolean }) {
+  const presented = presentPortalMessage(body, { completed })
+  return (
+    <>
+      {presented.action ? (
+        <p className="attention-action">
+          <a className="portal-button" href={presented.action.href}>{presented.action.label}</a>
+        </p>
+      ) : null}
+      {completed ? <p className="message-state">This action is complete.</p> : null}
+      <MessageBody body={presented.reading} />
+      {presented.showOriginal ? (
+        <details className="message-original">
+          <summary>Original email</summary>
+          <MessageBody body={presented.original} linkActions={false} />
+        </details>
+      ) : null}
+    </>
   )
 }
 
@@ -272,7 +294,7 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
               <h2>{entry.role}</h2>
               <p><time dateTime={entry.at}>{formatMessageTime(entry.at)}</time></p>
               {entry.subject && entry.subject !== thread.subject ? <p>{entry.subject}</p> : null}
-              <MessageBody body={entry.body} />
+              <MessageEntryBody body={entry.body} completed={thread.state === "Previous conversation"} />
               {entry.delivery ? <p className="message-delivery">{entry.delivery}</p> : null}
             </article>
           </li>

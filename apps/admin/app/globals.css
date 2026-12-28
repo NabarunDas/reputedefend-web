@@ -771,6 +771,12 @@ th { background: color-mix(in srgb, var(--lime) 22%, var(--surface)); font-size:
 .record-section > summary { font-size: 1.05rem; font-weight: 700; }
 .record-form { max-width: 40rem; }
 .record-form textarea { display: block; width: 100%; padding: .7rem .75rem; border: 1px solid #8aa096; border-radius: .4rem; }
+form textarea[name="fact"],
+form textarea[name="effect"],
+form textarea[name="nextStep"] {
+  max-width: min(48rem, 100%);
+  min-height: 6.5rem;
+}
 .record-form fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .record-form .checkbox, .checkbox { display: flex; align-items: start; gap: .7rem; font-weight: 500; }
 .record-form .checkbox input, .checkbox input { width: auto; margin-top: .2rem; }

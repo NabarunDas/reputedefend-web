@@ -119,9 +119,8 @@ export function PortalHome({
   return (
     <div className="portal-dashboard recovery-home telloya-home">
       <PageHeading
-        context={context ?? "Recovery & Review Support"}
+        context={context}
         title={welcomeHeading(accountName)}
-        lede="Your ProfileRelaunch dashboard"
       />
 
       <div className="portal-main">

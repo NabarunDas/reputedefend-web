@@ -82,6 +82,8 @@ export function lifecycleLabel(value: string | null): string {
   if (value === "DRAFT") return "Draft"
   if (value === "REVIEWED") return "Reviewed"
   if (value === "QUEUED") return "Queued"
+  if (value === "PROCESSING") return "Processing"
+  if (value === "SENT") return "Sent"
   if (value === "CANCELLED") return "Cancelled"
   return "Legacy intake"
 }
@@ -132,6 +134,8 @@ export function presentOutboundMailStatus(row: {
     return "Accepted by email provider. Delivery is not confirmed."
   }
   if (delivery === "Failed" || delivery === "Failed (legacy)") return "This email was not delivered."
+  if (row.lifecycle === "PROCESSING") return "Processing."
+  if (row.lifecycle === "SENT") return "Sent. Waiting for delivery confirmation."
   if (row.lifecycle === "QUEUED") return "Queued. Waiting for delivery."
   if (row.lifecycle === "CANCELLED") return "Cancelled."
   return delivery.endsWith(".") ? delivery : `${delivery}.`

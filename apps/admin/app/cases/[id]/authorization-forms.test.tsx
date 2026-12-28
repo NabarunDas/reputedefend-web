@@ -148,9 +148,21 @@ describe("authorization panel", () => {
       reference: "RV-26-ZEPMNB",
     }} allowDevIsolated />)
     expect(screen.getAllByText(/DEV isolated/).length).toBeGreaterThan(0)
+    expect(screen.getByText(/DEV isolated fixture wording is available/)).toBeTruthy()
+    expect(screen.queryByText(/No approved operative template is available. Draft wording/)).toBeNull()
     expect(screen.queryByText(/No approved operative template is selectable/)).toBeNull()
     expect(document.body.textContent).not.toMatch(/Meadow Test Clinic/)
     expect(document.body.textContent).not.toContain("harbour@example.com")
+  })
+
+  it("preselects case-management permission when that is the recommended next action", () => {
+    render(<AuthorizationPanel
+      caseId={data.caseId}
+      data={data}
+      recommendedKind="CASE_MANAGEMENT_PERMISSION"
+    />)
+    expect((screen.getByLabelText("Agreement kind") as HTMLSelectElement).value).toBe("CASE_MANAGEMENT_PERMISSION")
+    expect(screen.getByRole("button", { name: "Create case-management permission" })).toBeTruthy()
   })
 
   it("does not offer isolated templates from the case reference alone", () => {

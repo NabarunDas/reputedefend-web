@@ -265,8 +265,8 @@ describe("messages page", () => {
     }} />)
     expect(screen.getByRole("heading", { level: 1, name: "Payment received" })).toBeTruthy()
     expect(screen.getByText(stored)).toBeTruthy()
-    expect(screen.getByText(/We recorded your payment of £99\.00/)).toBeTruthy()
-    expect(screen.getByText("This message is the full stored text.")).toBeTruthy()
+    expect(screen.getAllByText(/We recorded your payment of £99\.00/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("This message is the full stored text.").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "Open payments for this case" })).toHaveAttribute("href", payments)
     expect(screen.getByText("Delivered by email")).toBeTruthy()
     expect(screen.getByText("4 Sept 2026, 13:00")).toBeTruthy()
@@ -379,6 +379,50 @@ describe("messages page", () => {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>customer-message-list — 1440px</title><style>${css}</style>
 <style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+  })
+
+  it("shows a secure service action button and keeps the original email expandable", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service"
+    const body = [
+      "Please review and accept the case-management permission for this case.",
+      "Review case-management permission",
+      service,
+      "For your security, please never share passwords, verification codes or sign-in credentials.",
+    ].join("\n\n")
+    render(<MessageView portalContext={portalContext} thread={messageThread(body)} />)
+    expect(screen.getByRole("link", { name: "Open service and permissions" })).toHaveAttribute("href", service)
+    expect(screen.getByText("Original email")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: service })).toBeNull()
+    expect(document.body.innerHTML).not.toContain("dangerouslySetInnerHTML")
+  })
+
+  it("shows completion status and View details for a finished action", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service"
+    const body = [
+      "Please review and accept the case-management permission for this case.",
+      service,
+    ].join("\n\n")
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        subject: "ProfileRelaunch — Your case-management permission is ready · Case RV-26-QATEST",
+        state: "Previous conversation",
+        caseReference: "RV-26-QATEST",
+      }),
+      complete: true,
+      entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email" }],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
+    expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+    expect(screen.getByText("Original email")).toBeTruthy()
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    writeFileSync(`${OUT}/customer-message-complete-390.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>customer-message-complete — 390px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:390px;margin:0 auto;padding:1.5rem}</style>
 </head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
   })
 

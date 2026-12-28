@@ -58,6 +58,11 @@ export type CustomerEmailBrand = {
   legalLines?: string[] | null
   /** Optional HTML comment marker (composer contract). Never copied into plain text. */
   htmlComment?: string | null
+  /**
+   * Visible DEV-only marker. Production templates must leave this unset.
+   * Copied into both HTML and plain text so image-blocked clients still see it.
+   */
+  isolatedNotice?: string | null
 }
 
 export type CustomerEmailContent = {
@@ -291,6 +296,8 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
     .map(line => line.trim())
     .filter(line => line.length > 0)
   if (legalLines.some(line => !safeText(line))) return null
+  const isolatedNotice = effectiveBrand.isolatedNotice?.trim() || ""
+  if (isolatedNotice && !safeText(isolatedNotice)) return null
 
   const siteHost = new URL(effectiveBrand.siteUrl).hostname
   const refLabel = effectiveBrand.referenceLabel || "Case reference"
@@ -303,6 +310,7 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
     : colors.forest
 
   const text = [
+    isolatedNotice,
     effectiveBrand.name,
     headerKicker,
     content.title.trim(),
@@ -351,6 +359,13 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
   const kickerHtml = headerKicker
     ? `<p style="margin:6px 0 0 0;font-family:${FONT};font-size:14px;line-height:1.4;font-weight:400;color:${headerFg};">${escapeHtml(headerKicker)}</p>`
     : ""
+  const isolatedHtml = isolatedNotice
+    ? `<tr>
+          <td class="email-pad" style="padding:12px 36px;background-color:#fff6e5;border-bottom:1px solid ${mist};font-family:${FONT};">
+            <p style="margin:0;font-size:13px;line-height:1.5;font-weight:700;color:${forest};">${escapeHtml(isolatedNotice)}</p>
+          </td>
+        </tr>`
+    : ""
   const headerInner = logo
     ? showHeaderWordmark
       ? `<img src="${logo}" alt="${brand}" width="${logoW}" height="${logoH}" style="display:block;width:${logoW}px;height:auto;max-width:100%;border:0;outline:none;text-decoration:none;" />
@@ -387,6 +402,7 @@ ${previewHtml}<table role="presentation" width="100%" cellpadding="0" cellspacin
             ${headerInner}
           </td>
         </tr>
+        ${isolatedHtml}
         <tr>
           <td class="email-pad" style="padding:20px 36px 8px 36px;font-family:${FONT};">
             <h1 style="margin:0;font-size:22px;line-height:1.35;font-weight:700;color:${forest};">${title}</h1>

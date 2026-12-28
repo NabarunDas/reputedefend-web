@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import React from "react"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
@@ -153,7 +155,7 @@ describe("payments screens", () => {
       })],
       actions: [{ selector, kind: "managed_setup", orderRef: "SO-26-ABCDEF" }],
     })]} />)
-    const notes = screen.getByText("Payment details").closest("details")
+    const notes = screen.getByText("Supplementary details").closest("details")
     expect(notes?.querySelector("h4")?.textContent).toBe("Managed service payment")
     expect(notes?.textContent).toMatch(/invoiced only after the contractually defined and verified successful restoration/)
     expect(screen.queryByRole("button", { name: /Save payment method|Record consent/ })).toBeNull()
@@ -249,7 +251,7 @@ describe("payments screens", () => {
     expect(document.querySelector(".payments-amount")).toBeNull()
     expect(screen.getByText("Order total £99.00")).toBeTruthy()
     expect(screen.getAllByText("£99.00")).toHaveLength(1)
-    const notes = screen.getByText("Payment details").closest("details")
+    const notes = screen.getByText("Supplementary details").closest("details")
     expect(notes?.textContent).toContain("One-time payment")
     expect(notes?.textContent).toContain("The total includes any applicable taxes. ProfileRelaunch does not add a further fee.")
     expect(screen.queryByText(/An amount still due is shown separately/)).toBeNull()
@@ -426,8 +428,9 @@ describe("payment amount headings", () => {
     })]} />)
     expect(orderTotal().textContent).toBe("£0.00")
     expect(orderTotal().previousElementSibling?.textContent).toBe("Payable today")
-    expect(screen.getByText("Agreed success fee £99.00")).toBeTruthy()
-    expect(screen.getByText("Payment due: No")).toBeTruthy()
+    expect(screen.getByText("Agreed success fee")).toBeTruthy()
+    expect(screen.getByText("£99.00")).toBeTruthy()
+    expect(screen.getByText("No payment due")).toBeTruthy()
     expect(screen.getByText("Payment required only after the contractually defined and verified successful restoration.")).toBeTruthy()
     expect(screen.getByText("No automatic card charge.")).toBeTruthy()
     expect(screen.queryByText("No payment has been collected. No charge is due yet.")).toBeNull()
@@ -438,6 +441,16 @@ describe("payment amount headings", () => {
     expect(document.body.textContent).not.toMatch(/arrears/i)
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
     expect(document.body.textContent).toMatch(/Payable today £0\.00/)
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      writeFileSync(`${OUT}/customer-payments-unearned-${width}.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>customer-payments-unearned — ${width}px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:${width}px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    }
   })
 
   it("derives Managed success-fee wording from invoice, payment and receipt state", async () => {
@@ -452,7 +465,7 @@ describe("payment amount headings", () => {
     const zeroDueWithPayableInvoice = /Payable today £0\.00[\s\S]*currently an outstanding balance|currently an outstanding balance[\s\S]*Payable today £0\.00/
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
-    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
+    expect(screen.getByText("Invoice issued")).toBeTruthy()
     expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
     expect(document.querySelector(".payments-outstanding")?.previousElementSibling?.textContent).toBe("Amount due today")
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£99.00")
@@ -463,17 +476,17 @@ describe("payment amount headings", () => {
     expect(screen.queryByText("No payment has been collected")).toBeNull()
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "COLLECTING", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
-    expect(screen.getByText("Status: Payment pending")).toBeTruthy()
+    expect(screen.getAllByText("Payment pending").length).toBeGreaterThan(0)
     expect(document.body.textContent).toMatch(/currently an outstanding balance/)
     expect(document.body.textContent).not.toMatch(/Payable today £0\.00/)
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "FAILED", invoice: { status: "ISSUED", hostedAvailable: true } })])]} />)
-    expect(screen.getByText("Status: Payment unsuccessful")).toBeTruthy()
+    expect(screen.getAllByText("Payment unsuccessful").length).toBeGreaterThan(0)
     expect(document.body.textContent).toMatch(/currently an outstanding balance/)
     expect(document.body.textContent).not.toMatch(/Payable today £0\.00/)
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "PAID", invoice: { status: "PAID", hostedAvailable: false } })], [receipt(9900, "ab")])]} />)
-    expect(screen.getByText("Status: Payment collected")).toBeTruthy()
+    expect(screen.getAllByText("Payment collected").length).toBeGreaterThan(0)
     expect(screen.getByText("This payment has been collected.")).toBeTruthy()
     expect(screen.queryByText("No payment has been collected")).toBeNull()
     expect(screen.queryByText("No charge is due yet.")).toBeNull()
@@ -481,7 +494,7 @@ describe("payment amount headings", () => {
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
     cleanup()
     render(<PaymentsView focused cases={[managed([obligation({ kind: "success_fee", state: "VOID", invoice: { status: "VOID", hostedAvailable: false } })])]} />)
-    expect(screen.getByText("Status: Invoice voided")).toBeTruthy()
+    expect(screen.getAllByText("Invoice voided").length).toBeGreaterThan(0)
     expect(document.body.textContent).toMatch(/not an outstanding balance/)
     expect(document.body.textContent).not.toMatch(/Payable today £0\.00/)
     cleanup()
@@ -489,8 +502,8 @@ describe("payment amount headings", () => {
       [obligation({ kind: "success_fee", state: "DUE", invoice: { status: "ISSUED", hostedAvailable: true } })],
       [receipt(9900, "ab")],
     )]} />)
-    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
-    expect(screen.queryByText("Status: Payment collected")).toBeNull()
+    expect(screen.getByText("Invoice issued")).toBeTruthy()
+    expect(screen.queryByText("Payment collected")).toBeNull()
     expect(screen.getByText("Payment is due on this issued invoice.")).toBeTruthy()
     expect(document.body.textContent).toMatch(/currently an outstanding balance/)
     expect(document.body.textContent).not.toMatch(/Payable today £0\.00/)

@@ -19,6 +19,7 @@ const thread: CustomerMessageThread = {
   activityAt: at,
   state: "Message from ProfileRelaunch",
   preview: "We'll let you know when the telephone connection is ready.",
+  actionStatus: null,
 }
 
 const recoveryThread: CustomerMessageThread = {
@@ -30,6 +31,7 @@ const recoveryThread: CustomerMessageThread = {
   activityAt: "2026-12-03T11:00:00.000Z",
   state: "Open conversation",
   preview: "The pack for your Recovery case is ready to read.",
+  actionStatus: null,
 }
 
 const detail: CustomerMessageDetail = {

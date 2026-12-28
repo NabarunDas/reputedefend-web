@@ -163,6 +163,112 @@ describe("authorization panel", () => {
     />)
     expect((screen.getByLabelText("Agreement kind") as HTMLSelectElement).value).toBe("CASE_MANAGEMENT_PERMISSION")
     expect(screen.getByRole("button", { name: "Create case-management permission" })).toBeTruthy()
+    expect(screen.getByText("Create service agreement or case-management permission action").closest("details")?.open).toBe(true)
+  })
+
+  it("shows the issued waiting action instead of opening the creation form", () => {
+    const agreementId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    render(<AuthorizationPanel
+      caseId={data.caseId}
+      data={{
+        ...data,
+        agreements: [{
+          id: agreementId,
+          kind: "SERVICE_AGREEMENT",
+          versionNumber: 1,
+          title: "Managed recovery service agreement",
+          body: "Exact owner-approved body for this snapshot.",
+          scope: "Restore the listed Google Business Profile for this case only.",
+          contentHash: "ab".repeat(32),
+          createdAt: "2026-09-18T12:00:00.000Z",
+        }],
+        actions: [{
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          kind: "AGREEMENT_ACCEPTANCE",
+          status: "OPEN",
+          expiresAt: "2099-09-30T12:00:00.000Z",
+          createdAt: "2026-09-28T12:00:00.000Z",
+          agreementVersionId: agreementId,
+          authorizationId: null,
+          recordVersion: 1,
+        }],
+      }}
+      waitingKind="SERVICE_AGREEMENT"
+      nowIso="2026-09-29T12:00:00.000Z"
+    />)
+    expect(screen.getByRole("heading", { name: "Waiting for customer acceptance" })).toBeTruthy()
+    expect(screen.getByText(/A service agreement action has already been issued/)).toBeTruthy()
+    expect(document.getElementById("waiting-service-agreement")).toBeTruthy()
+    expect(screen.getByText("Create service agreement or case-management permission action").closest("details")?.open).toBeFalsy()
+    expect(screen.queryByText(/Create service agreement or case-management permission action/)?.closest("details")?.querySelector("form")).toBeTruthy()
+  })
+
+  it("keeps the permission waiting card on the issued permission action", () => {
+    const permissionId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    render(<AuthorizationPanel
+      caseId={data.caseId}
+      data={{
+        ...data,
+        agreements: [{
+          id: permissionId,
+          kind: "CASE_MANAGEMENT_PERMISSION",
+          versionNumber: 1,
+          title: "Case-management permission",
+          body: "Exact owner-approved permission wording.",
+          scope: "This permission covers only this case.",
+          contentHash: "cd".repeat(32),
+          createdAt: "2026-09-18T12:00:00.000Z",
+        }],
+        actions: [{
+          id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+          kind: "AGREEMENT_ACCEPTANCE",
+          status: "OPEN",
+          expiresAt: "2099-09-30T12:00:00.000Z",
+          createdAt: "2026-09-28T12:00:00.000Z",
+          agreementVersionId: permissionId,
+          authorizationId: null,
+          recordVersion: 1,
+        }],
+      }}
+      waitingKind="CASE_MANAGEMENT_PERMISSION"
+    />)
+    expect(document.getElementById("waiting-case-permission")).toBeTruthy()
+    expect(screen.getByText(/A case-management permission action has already been issued/)).toBeTruthy()
+    expect(screen.getByText("Create service agreement or case-management permission action").closest("details")?.open).toBeFalsy()
+  })
+
+  it("does not treat an expired issued action as still outstanding acceptance", () => {
+    const agreementId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    render(<AuthorizationPanel
+      caseId={data.caseId}
+      data={{
+        ...data,
+        agreements: [{
+          id: agreementId,
+          kind: "SERVICE_AGREEMENT",
+          versionNumber: 1,
+          title: "Managed recovery service agreement",
+          body: "Exact owner-approved body for this snapshot.",
+          scope: "Restore the listed Google Business Profile for this case only.",
+          contentHash: "ab".repeat(32),
+          createdAt: "2026-09-18T12:00:00.000Z",
+        }],
+        actions: [{
+          id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          kind: "AGREEMENT_ACCEPTANCE",
+          status: "OPEN",
+          expiresAt: "2026-09-20T12:00:00.000Z",
+          createdAt: "2026-09-18T12:00:00.000Z",
+          agreementVersionId: agreementId,
+          authorizationId: null,
+          recordVersion: 1,
+        }],
+      }}
+      waitingKind="SERVICE_AGREEMENT"
+      nowIso="2026-09-21T12:00:00.000Z"
+    />)
+    expect(screen.getByText(/This issued service agreement action has expired/)).toBeTruthy()
+    expect(screen.getByText("Create service agreement or case-management permission action").closest("details")?.open).toBeFalsy()
   })
 
   it("does not offer isolated templates from the case reference alone", () => {

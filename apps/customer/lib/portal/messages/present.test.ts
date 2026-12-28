@@ -10,6 +10,7 @@ import {
   messagesArePartial,
   messagesReturnHref,
   messagesReturnStorageKey,
+  messageActionNotice,
   presentPortalMessage,
 } from "./present"
 
@@ -26,6 +27,7 @@ function thread(overrides: Partial<CustomerMessageThread> = {}): CustomerMessage
     activityAt: at,
     state: "Open conversation",
     preview: "Plain update for you.",
+    actionStatus: null,
     ...overrides,
   }
 }
@@ -219,9 +221,19 @@ describe("message presentation", () => {
     expect(presented.reading).not.toContain("For your security")
     expect(presented.showOriginal).toBe(true)
     expect(presented.original).toBe(body)
-    expect(presentPortalMessage(body, { completed: true }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "complete" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "pending" }).action?.label).toBe("Open service and permissions")
+    expect(presentPortalMessage(body, { actionStatus: "declined" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "expired" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "cancelled" }).action?.label).toBe("View details")
     const hostile = "Visit https://evil.example/portal/cases/RV-26-QATEST/service"
     expect(presentPortalMessage(hostile).action).toBeNull()
     expect(presentPortalMessage(hostile).reading).toContain("https://evil.example")
+    expect(messageActionNotice("complete")).toBe("This action is complete.")
+    expect(messageActionNotice("declined")).toBe("You declined this action.")
+    expect(messageActionNotice("expired")).toBe("This action has expired.")
+    expect(messageActionNotice("cancelled")).toBe("This action was cancelled.")
+    expect(messageActionNotice("pending")).toBeNull()
+    expect(messageActionNotice(null)).toBeNull()
   })
 })

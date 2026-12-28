@@ -3,7 +3,7 @@
  * The stored subject is not rewritten. Full subjects stay on the message page.
  */
 
-import { isMessageSelector, type CustomerMessageThread } from "./parse"
+import { isMessageSelector, type CustomerMessageThread, type MessageActionStatus } from "./parse"
 
 const CASE_REF = /^(PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 const TRAILING_REF = /\s+[—–·-]\s+(?:(?:Case|Quotation number|Service order|Receipt number)\s+)?(?:(?:PR|RV|QT|SO|RC)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})\b/g
@@ -257,21 +257,34 @@ function isFooterOrBrandLine(value: string): boolean {
   return false
 }
 
+export function messageActionNotice(status: MessageActionStatus | null | undefined): string | null {
+  if (status === "complete") return "This action is complete."
+  if (status === "declined") return "You declined this action."
+  if (status === "expired") return "This action has expired."
+  if (status === "cancelled") return "This action was cancelled."
+  return null
+}
+
+export function messageActionButtonLabel(href: string, status: MessageActionStatus | null | undefined): string {
+  return status && status !== "pending" ? "View details" : customerMessageLinkLabel(href)
+}
+
 /**
  * Portal reading copy: keep the original body immutable, strip branding and
  * footer repetition, and surface one approved action as a button.
- * Untrusted URLs stay plain text.
+ * Untrusted URLs stay plain text. Completion comes from the linked action
+ * status, not from a closed conversation label.
  */
 export function presentPortalMessage(
   body: string,
-  options: { completed?: boolean } = {},
+  options: { actionStatus?: MessageActionStatus | null } = {},
 ): PresentedPortalMessage {
   const original = body
   const href = firstApprovedUrl(body)
   const action = href
     ? {
       href,
-      label: options.completed ? "View details" : customerMessageLinkLabel(href),
+      label: messageActionButtonLabel(href, options.actionStatus),
     }
     : null
   const kept = messageParagraphs(body).filter(paragraph => {

@@ -233,9 +233,9 @@ const actionPanelAnchors: Partial<Record<CaseNextActionId, string>> = {
   ISSUE_SERVICE_AGREEMENT: "issue-service-agreement",
   REVIEW_AUTHORIZATION_REQUEST: "agreements-permissions",
   SEND_AUTHORIZATION_REQUEST: "agreements-permissions",
-  WAIT_FOR_SERVICE_AGREEMENT: "issue-service-agreement",
+  WAIT_FOR_SERVICE_AGREEMENT: "waiting-service-agreement",
   ISSUE_CASE_PERMISSION: "issue-case-permission",
-  WAIT_FOR_CASE_PERMISSION: "issue-case-permission",
+  WAIT_FOR_CASE_PERMISSION: "waiting-case-permission",
   RESOLVE_AUTHORISATION_REVIEW: "agreements-permissions",
 }
 

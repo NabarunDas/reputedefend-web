@@ -11,13 +11,14 @@ import {
   messageListItems,
   messageParagraphs,
   messageTextParts,
+  messageActionNotice,
   messageTitle,
   messagesArePartial,
   messagesReturnHref,
   messagesReturnStorageKey,
   presentPortalMessage,
 } from "@/lib/portal/messages/present"
-import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
+import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread, MessageActionStatus } from "@/lib/portal/messages/parse"
 import { parseProductContext, withProductContext } from "@/lib/portal/product-context"
 import { SETUP_CONTACT_SUPPORT_HREF } from "@/lib/portal/onboarding/setup-centre"
 
@@ -52,8 +53,15 @@ function MessageBody({ body, linkActions = true }: { body: string; linkActions?:
   )
 }
 
-function MessageEntryBody({ body, completed }: { body: string; completed: boolean }) {
-  const presented = presentPortalMessage(body, { completed })
+function MessageEntryBody({
+  body, actionStatus, showAction,
+}: {
+  body: string
+  actionStatus: MessageActionStatus | null
+  showAction: boolean
+}) {
+  const presented = presentPortalMessage(body, { actionStatus: showAction ? actionStatus : null })
+  const notice = showAction ? messageActionNotice(actionStatus) : null
   return (
     <>
       {presented.action ? (
@@ -61,7 +69,7 @@ function MessageEntryBody({ body, completed }: { body: string; completed: boolea
           <a className="portal-button" href={presented.action.href}>{presented.action.label}</a>
         </p>
       ) : null}
-      {completed ? <p className="message-state">This action is complete.</p> : null}
+      {notice ? <p className="message-state">{notice}</p> : null}
       <MessageBody body={presented.reading} />
       {presented.showOriginal ? (
         <details className="message-original">
@@ -273,6 +281,10 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
     portalContext,
     withProductContext(group ? `/portal/messages#${group.id}` : "/portal/messages", product),
   )
+  let lastTeamIndex = -1
+  for (let index = 0; index < thread.entries.length; index += 1) {
+    if (thread.entries[index]?.role === "ProfileRelaunch") lastTeamIndex = index
+  }
   return (
     <div className="messages-page">
       <p><PortalLink href={back}>Back to messages</PortalLink></p>
@@ -294,7 +306,11 @@ export function MessageView({ thread, portalContext }: { thread: CustomerMessage
               <h2>{entry.role}</h2>
               <p><time dateTime={entry.at}>{formatMessageTime(entry.at)}</time></p>
               {entry.subject && entry.subject !== thread.subject ? <p>{entry.subject}</p> : null}
-              <MessageEntryBody body={entry.body} completed={thread.state === "Previous conversation"} />
+              <MessageEntryBody
+                body={entry.body}
+                actionStatus={thread.actionStatus}
+                showAction={index === lastTeamIndex}
+              />
               {entry.delivery ? <p className="message-delivery">{entry.delivery}</p> : null}
             </article>
           </li>

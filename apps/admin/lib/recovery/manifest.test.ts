@@ -24,8 +24,8 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261227160000_intake_preserve_customer_identity_v1.sql")
-    expect(migrationHead.version).toBe("20261227160000")
+    expect(migrationHead.filename).toBe("20261228120000_customer_portal_message_action_status_v1.sql")
+    expect(migrationHead.version).toBe("20261228120000")
     expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -379,7 +379,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227160000_intake_preserve_customer_identity_v1.sql"])
+        expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261227160000_intake_preserve_customer_identity_v1.sql", "20261228120000_customer_portal_message_action_status_v1.sql"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -698,6 +698,10 @@ describe("the migration chain manifest", () => {
       probe: "admin_private.quote_offer_snapshot_reason_v1",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "portal message action status",
+      probe: "admin_private.customer_portal_linked_action_status_v1",
+    })
+    expect(findMigration("20261227160000_intake_preserve_customer_identity_v1.sql")?.verification).toEqual({
       category: "intake identity preservation",
       probe: "public.create_case_intake_v1",
     })

@@ -62,9 +62,15 @@ export function ActivationPanel({
       scope="activation"
       businessName={businessName}
       allowDevIsolated={allowDevIsolated}
-      recommendedKind={next?.button === "Open case-management permission"
+      nowIso={new Date().toISOString()}
+      recommendedKind={next?.id === "ISSUE_CASE_PERMISSION"
         ? "CASE_MANAGEMENT_PERMISSION"
-        : next?.button === "Open service agreement"
+        : next?.id === "ISSUE_SERVICE_AGREEMENT"
+          ? "SERVICE_AGREEMENT"
+          : undefined}
+      waitingKind={next?.id === "WAIT_FOR_CASE_PERMISSION"
+        ? "CASE_MANAGEMENT_PERMISSION"
+        : next?.id === "WAIT_FOR_SERVICE_AGREEMENT"
           ? "SERVICE_AGREEMENT"
           : undefined}
     />}

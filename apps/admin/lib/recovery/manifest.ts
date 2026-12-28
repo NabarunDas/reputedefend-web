@@ -4,9 +4,10 @@
  * Current verified state (2026-12-27): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 196 repository
  * migration versions are applied there through 20261227140000.
- * The repository chain has 197 versions. pendingMigrations() contains
- * 20261227160000_intake_preserve_customer_identity_v1.sql. Do not apply it
- * without owner approval. Do not apply it to Production.
+ * The repository chain has 198 versions. pendingMigrations() contains
+ * 20261227160000_intake_preserve_customer_identity_v1.sql and
+ * 20261228120000_customer_portal_message_action_status_v1.sql. Do not apply
+ * them without owner approval. Do not apply them to Production.
  * Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
  * Hosted ledger count is 197 because of a
@@ -3207,6 +3208,26 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.create_case_intake_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. Never replay 20261227140000. DROP/CREATE of
+    // customer_portal_message_threads_v1 so portal messages project a
+    // customer-safe actionStatus from the linked customer_actions row.
+    // Closed conversations are not treated as completed actions.
+    // Historical communications are not rewritten. Action identifiers are
+    // not returned.
+    version: "20261228120000",
+    filename: "20261228120000_customer_portal_message_action_status_v1.sql",
+    step: "Portal message action status",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "portal message action status",
+      probe: "admin_private.customer_portal_linked_action_status_v1",
+    },
+  },
 ]
 
 /**
@@ -3219,10 +3240,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-27): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 197 entries, latest applied version
- * `20261227140000`. Repository chain 197 versions, latest source
- * `20261227160000`. pendingMigrations() contains
- * `20261227160000_intake_preserve_customer_identity_v1.sql`. Do not apply it
- * without owner approval. Do not apply it to Production. Never replay
+ * `20261227140000`. Repository chain 198 versions, latest source
+ * `20261228120000`. pendingMigrations() contains
+ * `20261227160000_intake_preserve_customer_identity_v1.sql` and
+ * `20261228120000_customer_portal_message_action_status_v1.sql`. Do not apply
+ * them without owner approval. Do not apply them to Production. Never replay
  * 20261227140000. Never replay 20261227120000. 20261226220000 and
  * 20261226230000 are recorded as applied to hosted canonical DEV. Do not
  * replay them. Do not apply them to Production.

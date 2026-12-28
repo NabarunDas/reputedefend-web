@@ -36,8 +36,10 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: true,
   },
   {
-    // Provider-managed Supabase Auth OTP. Not composed in-app. Paste
-    // supabaseAuthOtpTemplate("customer") into the Customer Auth email settings.
+    // Provider-managed Supabase Auth OTP. Not composed in-app. Shared Admin
+    // and Customer Auth template. Canonical DEV subject keeps the [DEV] prefix.
+    // Paste supabaseAuthOtpTemplate("customer") HTML; do not modify hosted
+    // templates from this repository.
     templateKey: "AUTH_OTP",
     name: "Identity verification code",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
@@ -47,12 +49,11 @@ export const PROFILERELAUNCH_EMAIL_INVENTORY: readonly ProfileRelaunchEmailInven
     composedInApp: false,
   },
   {
-    // Provider-managed Admin Auth OTP. Paste supabaseAuthOtpTemplate("admin")
-    // into the Admin Auth email settings. Not the transactional mail path.
+    // Same shared Auth OTP HTML as AUTH_OTP. Admin Auth uses the same paste.
     templateKey: "ADMIN_AUTH_OTP",
     name: "Admin identity verification code",
     senderDisplayName: PROFILERELAUNCH_SENDER_DISPLAY_NAME,
-    subject: "Your ProfileRelaunch Admin verification code",
+    subject: "Your ProfileRelaunch verification code",
     previewText: "Enter this one-time code to continue. ProfileRelaunch will never ask for your Google password.",
     customerFacing: false,
     composedInApp: false,

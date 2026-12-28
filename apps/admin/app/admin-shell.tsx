@@ -124,7 +124,7 @@ function AdminShellFrame({ children, environment = null }: { children: ReactNode
   }
 
   if (pathname === "/login") {
-    return <main id="main-content" className="login-main">{children}</main>
+    return <main id="main-content" className="login-main" tabIndex={-1}>{children}</main>
   }
 
   const backgroundInert = narrow && open ? true : undefined

@@ -36,7 +36,7 @@ describe("ProfileRelaunch email inventory", () => {
     const adminOtp = PROFILERELAUNCH_EMAIL_INVENTORY.find(row => row.templateKey === "ADMIN_AUTH_OTP")
     expect(adminOtp?.composedInApp).toBe(false)
     expect(adminOtp?.customerFacing).toBe(false)
-    expect(adminOtp?.subject).toBe("Your ProfileRelaunch Admin verification code")
+    expect(adminOtp?.subject).toBe("Your ProfileRelaunch verification code")
     for (const row of PROFILERELAUNCH_EMAIL_INVENTORY) {
       if (row.templateKey !== "ADMIN_AUTH_OTP") expect(row.customerFacing).toBe(true)
       expect(row.previewText.toLowerCase()).not.toBe(row.subject.toLowerCase())

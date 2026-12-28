@@ -27,7 +27,7 @@ const APPROVED_CUSTOMER_HOSTS = new Set([
   "profilerelaunch-customer-git-develop-clientcove.vercel.app",
 ])
 const ACTION_PATH = /^\/action\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const PORTAL_PATH = /^\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}(?:\/payments|\/documents|\/service)?$/
+const PORTAL_PATH = /^\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}(?:\/payments|\/documents|\/service|\/quotation)?$/
 const FOOTER_LINES = new Set([
   "For your security, please never share passwords, verification codes or sign-in credentials.",
   "Restore visibility. Protect your reputation.",
@@ -41,6 +41,7 @@ const BUTTON_LABELS = new Set([
   "Open payments for this case",
   "Open documents for this case",
   "Open this case",
+  "Open this quotation",
   "Open service and permissions",
 ])
 const URL_TOKEN = /https:\/\/[^\s<>"'`]+/gi
@@ -142,13 +143,62 @@ export function approvedCustomerMessageUrl(token: string): string | null {
   return token === canonical ? canonical : null
 }
 
+function hrefPath(href: string): string {
+  try {
+    return href.startsWith("https://") ? new URL(href).pathname : href
+  } catch {
+    return href
+  }
+}
+
+function isSecureActionHref(href: string): boolean {
+  return ACTION_PATH.test(hrefPath(href))
+}
+
+function sameCustomerPath(left: string, right: string): boolean {
+  return hrefPath(left) === hrefPath(right)
+}
+
+function caseReferenceOf(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? ""
+  return CASE_REF.test(trimmed) ? trimmed : null
+}
+
+export type MessageActionKind = "quotation" | "service" | "payments" | "documents"
+
+export function messageActionKind(subject: string | null | undefined, body: string): MessageActionKind | null {
+  const title = subject ? messageTitle(subject) : ""
+  const haystack = `${title}\n${subject ?? ""}\n${body}`
+  if (/\bquotation\b/i.test(haystack)) return "quotation"
+  if (/\bservice agreement\b/i.test(haystack) || /\bcase-management permission\b/i.test(haystack)) return "service"
+  if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/payments(?:\s|$)/i.test(body)) return "payments"
+  if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/documents(?:\s|$)/i.test(body)) return "documents"
+  if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/service(?:\s|$)/i.test(body)) return "service"
+  return null
+}
+
+function portalDetailsPath(reference: string, kind: MessageActionKind | null): string | null {
+  const suffix = kind === "quotation"
+    ? "/quotation"
+    : kind === "service"
+      ? "/service"
+      : kind === "payments"
+        ? "/payments"
+        : kind === "documents"
+          ? "/documents"
+          : ""
+  const href = `/portal/cases/${reference}${suffix}`
+  return PORTAL_PATH.test(href) ? href : null
+}
+
 export function customerMessageLinkLabel(href: string): string {
   try {
-    const path = new URL(href).pathname
+    const path = href.startsWith("https://") ? new URL(href).pathname : href
     if (ACTION_PATH.test(path)) return "Open this secure action"
     if (path.endsWith("/payments")) return "Open payments for this case"
     if (path.endsWith("/documents")) return "Open documents for this case"
     if (path.endsWith("/service")) return "Open service and permissions"
+    if (path.endsWith("/quotation")) return "Open this quotation"
     if (PORTAL_PATH.test(path)) return "Open this case"
   } catch {
     return "Open link"
@@ -156,7 +206,10 @@ export function customerMessageLinkLabel(href: string): string {
   return "Open link"
 }
 
-export function messageTextParts(value: string): MessageTextPart[] {
+export function messageTextParts(
+  value: string,
+  options: { linkSecureActions?: boolean } = {},
+): MessageTextPart[] {
   const parts: MessageTextPart[] = []
   const pattern = new RegExp(URL_TOKEN.source, "gi")
   let cursor = 0
@@ -164,6 +217,7 @@ export function messageTextParts(value: string): MessageTextPart[] {
     const index = match.index ?? 0
     const href = approvedCustomerMessageUrl(match[0])
     if (!href) continue
+    if (options.linkSecureActions === false && isSecureActionHref(href)) continue
     if (index > cursor) parts.push({ type: "text", value: value.slice(cursor, index) })
     parts.push({ type: "link", href, label: customerMessageLinkLabel(href) })
     cursor = index + match[0].length
@@ -269,34 +323,95 @@ export function messageActionButtonLabel(href: string, status: MessageActionStat
   return status && status !== "pending" ? "View details" : customerMessageLinkLabel(href)
 }
 
+export type PortalMessageActionOptions = {
+  actionStatus?: MessageActionStatus | null
+  caseReference?: string | null
+  subject?: string | null
+}
+
+function actionIsPending(status: MessageActionStatus | null | undefined): boolean {
+  return !status || status === "pending"
+}
+
+/**
+ * Pending actions keep the approved secure-action URL from the stored email.
+ * Completed, declined, expired or cancelled quotation, agreement and permission
+ * actions use the authenticated case page. Retired /action tokens are never
+ * reused as the portal CTA.
+ */
+export function portalMessageAction(
+  body: string,
+  options: PortalMessageActionOptions = {},
+): { href: string; label: string } | null {
+  const approved = firstApprovedUrl(body)
+  if (actionIsPending(options.actionStatus)) {
+    return approved
+      ? { href: approved, label: messageActionButtonLabel(approved, options.actionStatus) }
+      : null
+  }
+  const reference = caseReferenceOf(options.caseReference)
+  const kind = messageActionKind(options.subject, body)
+  if (reference) {
+    const href = portalDetailsPath(reference, kind)
+    if (href) return { href, label: "View details" }
+  }
+  if (approved && !isSecureActionHref(approved)) {
+    return { href: approved, label: "View details" }
+  }
+  return null
+}
+
+function stripPresentedActionUrls(value: string, actionHref: string | null, retireSecureActions: boolean): string {
+  const pattern = new RegExp(URL_TOKEN.source, "gi")
+  let changed = false
+  const next = value.replace(pattern, match => {
+    const href = approvedCustomerMessageUrl(match)
+    if (!href) return match
+    if (actionHref && sameCustomerPath(href, actionHref)) {
+      changed = true
+      return ""
+    }
+    if (retireSecureActions && isSecureActionHref(href)) {
+      changed = true
+      return ""
+    }
+    return match
+  })
+  if (!changed) return value
+  return next.replace(/[ \t]{2,}/g, " ").replace(/ ?\n ?/g, "\n").trim()
+}
+
 /**
  * Portal reading copy: keep the original body immutable, strip branding and
  * footer repetition, and surface one approved action as a button.
  * Untrusted URLs stay plain text. Completion comes from the linked action
- * status, not from a closed conversation label.
+ * status, not from a closed conversation label. Obsolete /action URLs are
+ * not shown as buttons in the reading copy.
  */
 export function presentPortalMessage(
   body: string,
-  options: { actionStatus?: MessageActionStatus | null } = {},
+  options: PortalMessageActionOptions = {},
 ): PresentedPortalMessage {
   const original = body
-  const href = firstApprovedUrl(body)
-  const action = href
-    ? {
-      href,
-      label: messageActionButtonLabel(href, options.actionStatus),
-    }
-    : null
-  const kept = messageParagraphs(body).filter(paragraph => {
+  const action = portalMessageAction(body, options)
+  const retireSecureActions = !actionIsPending(options.actionStatus)
+  const kept = messageParagraphs(body).flatMap(paragraph => {
     const trimmed = paragraph.trim()
-    if (isFooterOrBrandLine(trimmed)) return false
-    if (action && approvedCustomerMessageUrl(trimmed) === action.href) return false
-    return true
+    if (isFooterOrBrandLine(trimmed)) return []
+    const approved = approvedCustomerMessageUrl(trimmed)
+    if (action && approved && sameCustomerPath(approved, action.href)) return []
+    if (approved && retireSecureActions && isSecureActionHref(approved)) return []
+    if (action && trimmed === action.href) return []
+    const cleaned = stripPresentedActionUrls(paragraph, action?.href ?? null, retireSecureActions)
+    if (!cleaned.trim()) return []
+    const cleanedApproved = approvedCustomerMessageUrl(cleaned.trim())
+    if (action && cleanedApproved && sameCustomerPath(cleanedApproved, action.href)) return []
+    return [cleaned]
   })
   const reading = kept.join("\n\n").trim()
-  const showOriginal = reading !== original.trim() && reading.length > 0
+  const showOriginal = original.trim().length > 0 && reading !== original.trim()
   return {
-    reading: reading || original,
+    reading,
     original,
     action,
     showOriginal,

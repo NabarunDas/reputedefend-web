@@ -29,7 +29,7 @@ export type CustomerEmailBlock =
   | { type: "list"; title?: string; items: string[] }
   | { type: "summary"; title?: string; rows: { label: string; value: string; emphasize?: boolean }[] }
   | { type: "figures"; items: CustomerEmailFigure[] }
-  | { type: "preformatted"; title?: string; text: string }
+  | { type: "preformatted"; title?: string; text: string; emphasis?: "otp" }
   | { type: "button"; label: string; url: string; fullWidth?: boolean; trust?: "customer" | "confirmation" }
 
 export type CustomerEmailBrandColors = {
@@ -235,6 +235,13 @@ function blockHtml(block: CustomerEmailBlock, colors: CustomerEmailBrandColors):
   if (block.type === "preformatted") {
     if (!safeText(block.text)) return null
     if (block.title && !safeText(block.title)) return null
+    if (block.emphasis === "otp") {
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 20px 0;border-collapse:collapse;background-color:${paper};border:1px solid ${mist};">
+  <tr><td align="center" style="padding:20px 18px;text-align:center;">
+    <p class="email-otp" style="margin:0;font-family:Consolas,'Courier New',monospace;font-size:32px;line-height:1.2;font-weight:700;letter-spacing:0.18em;color:${forest};text-align:center;">${escapeHtml(block.text)}</p>
+  </td></tr>
+</table>`
+    }
     const title = block.title
       ? `<h2 style="margin:0 0 12px 0;font-family:${FONT};font-size:16px;line-height:1.4;font-weight:700;color:${forest};">${escapeHtml(block.title.trim())}</h2>`
       : ""
@@ -389,6 +396,7 @@ export function renderCustomerEmail(content: CustomerEmailContent): { html: stri
   .email-container{width:100%!important;}
   .email-pad{padding-left:20px!important;padding-right:20px!important;}
   .email-figure{display:block!important;width:100%!important;padding-left:0!important;padding-right:0!important;}
+  .email-otp{font-size:28px!important;letter-spacing:0.12em!important;}
 }
 </style>
 </head>

@@ -163,5 +163,7 @@ describe("operations jobs page", () => {
     expect(screen.getByText(/DEV mail dispatch/)).toBeTruthy()
     expect(screen.getByText(/DEV payment events/)).toBeTruthy()
     expect(screen.getByText(/Last success never/)).toBeTruthy()
+    expect(screen.getByText(/GitHub Actions on the default branch/)).toBeTruthy()
+    expect(screen.getByText(/Do not widen the late threshold/)).toBeTruthy()
   })
 })

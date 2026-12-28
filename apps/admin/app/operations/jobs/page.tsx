@@ -52,7 +52,7 @@ export default async function JobsPage() {
           Last success {worker.lastSuccessAt ? ukDate(worker.lastSuccessAt) : "never"}.
         </li>)}
       </ul>}
-      <p className="muted">The general job worker is intentionally disabled outside production. A missing or late admin-jobs heartbeat on a development database is not a failed development worker. Payment-event processing and mail dispatch are separate workers, and this page does not start either of them.</p>
+      <p className="muted">The general job worker is intentionally disabled outside production. A missing or late admin-jobs heartbeat on a development database is not a failed development worker. Payment-event processing and mail dispatch are separate workers, and this page does not start either of them. The DEV payment-events idle wake is GitHub Actions on the default branch (`*/5`), not pg_cron. A late payment-events heartbeat with healthy mail is a missed or delayed GitHub run, a closed worker gate, or a stale develop preview origin — not a customer charge. Do not widen the late threshold to hide that signal.</p>
       <p>Expected worker cadence: {workerCadenceLabel(heartbeat.expectedIntervalSeconds)}</p>
       {isDailyHobbyCadence(heartbeat.expectedIntervalSeconds) && <p className="muted">The current scheduler is configured for daily Hobby-compatible execution. Time-sensitive background work requires a more frequent production scheduler before customer communications, payments or monitoring are enabled.</p>}
       <p className="muted">

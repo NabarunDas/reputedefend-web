@@ -40,7 +40,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             initialProduct={decision.requestedProduct}
             initialEntitled={decision.telloyaEntitled}
           />
-          <main id="main-content" className="customer-main">{children}</main>
+          <main id="main-content" className="customer-main" tabIndex={-1}>{children}</main>
           <CustomerFooter
             initialPathname={pathname}
             initialProduct={decision.requestedProduct}

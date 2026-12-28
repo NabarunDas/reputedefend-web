@@ -31,6 +31,7 @@ describe("customer portal accessibility invariants", () => {
     expect(layout).toContain('lang="en-GB"')
     expect(layout).toContain('className="skip-link" href="#main-content"')
     expect(layout).toContain('id="main-content"')
+    expect(layout).toContain("tabIndex={-1}")
     const nav = readFileSync(new URL("app/portal/portal-nav.tsx", customerRoot), "utf8")
     expect(nav).toContain('aria-label="Customer portal"')
     expect(nav).toContain('aria-current": "page"')

@@ -98,8 +98,9 @@ Issue #672 Gate A source safeguards live under `lib/isolation/` and in the
 DEV workers, payment lanes, Retell lane, evidence/inbound storage, Auth
 config and migration-history validator. The environment resource matrix,
 credential-scope findings and outstanding hosted checks are in
-`docs/admin/environment-resource-matrix.md`. Gate A hosted observation and
-Gate B remain `ACTION_REQUIRED`. This repository does not execute Production
+`docs/admin/environment-resource-matrix.md`. Partial hosted results are in
+`docs/admin/environment-isolation-verification.md`. Gate A hosted observation
+and Gate B remain `ACTION_REQUIRED`. This repository does not execute Production
 SQL, change hosted configuration, rotate credentials or activate live
 services.
 

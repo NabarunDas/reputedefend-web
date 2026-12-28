@@ -64,6 +64,7 @@ decision is unresolved; `DEFERRED` postponed to a named later step.
 | `email.inbound-disabled` | Email — inbound | READY_DISABLED | Inbound mail ingestion is off at cutover, and the existing Google Workspace mailbox on profilerelaunch.com is untouched. |
 | `email.inbound-activation` | Email — inbound | DEFERRED | Inbound activation uses a dedicated subdomain and never changes the MX records of the root domain. |
 | `stripe.code-readiness` | Stripe | READY_DISABLED | The payment code is complete and correct, independently of whether Stripe is ever switched on. |
+| `stripe.payment-scheduler` | Stripe | DEFERRED | Production payment reconciliation uses a dedicated scheduler with separate credentials, a configurable 300-second default cadence, and its own activation latch. The repository prepares that configuration for Batch 2 and does not install or activate it in Production. DEV is verified first on a 1800-second default cadence. |
 | `stripe.live-key-structurally-refused` | Stripe | READY_DISABLED | A live Stripe key cannot move money unless Production, stripe_live, the activation flag, an explicit Production database lane, the Production Supabase project, the Production evidence bucket and a webhook secret all agree, and Preview can never initialise that key. |
 | `stripe.account-and-webhook` | Stripe | ACTION_REQUIRED | A Stripe account exists with the webhook registered against the production Admin domain, before any provider mode is set. |
 | `stripe.commercial-decisions` | Stripe | BLOCKED | Tax treatment, VAT registration and the legal terms shown at the point of payment are decided before any money moves. |
@@ -76,9 +77,9 @@ decision is unresolved; `DEFERRED` postponed to a named later step.
 | `privacy.export-and-holds` | Privacy | READY | A subject access export works and a legal hold blocks deletion in the database, not only in the interface. |
 
 Sixteen items are `READY`, eight are `READY_DISABLED`, seven are
-`ACTION_REQUIRED`, two are `BLOCKED` and three are `DEFERRED` — the Step 22B
-recovery rehearsal plus the two mail activations, each deferred to its own
-phase.
+`ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED` — the Step 22B
+recovery rehearsal, the two mail activations, and Production payment-scheduler
+Batch 2, each deferred to its own phase.
 
 Each item also carries evidence, the code action, the external action, whether
 it blocks Admin production access, which capability activations it gates, how
@@ -149,7 +150,11 @@ capability gate is expected to be missing.
 | `DEV_STRIPE_ONE_SHOT_ENABLED` | admin | FEATURE_GATE | non-secret | ABSENT | The DEV Stripe one-shot endpoint refuses every request. The production worker stays unchanged. |
 | `DEV_PAYMENT_EVENT_WORKER_ENABLED` | admin | FEATURE_GATE | non-secret | ABSENT | The DEV payment event route refuses every request before it reads the queue. The production worker stays unchanged. |
 | `DEV_PAYMENT_EVENT_WORKER_SECRET` | admin | PROVIDER_SECRET | secret | ABSENT | The DEV payment event route refuses every request. The production cron route does not read this secret. |
-| `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS` | admin | NON_SECRET_CONFIGURATION | non-secret | ABSENT | The DEV payment heartbeat expects a run every 300 seconds. The production worker cadence is unchanged. |
+| `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS` | admin | NON_SECRET_CONFIGURATION | non-secret | ABSENT | The DEV payment heartbeat expects a run every 1800 seconds. The Production payment scheduler stays uninstalled. |
+| `PAYMENT_EVENT_WORKER_ENABLED` | admin | FEATURE_GATE | non-secret | ABSENT | The Production payment event route refuses every request before it reads the queue. The scheduler is not installed and is not activated. |
+| `PAYMENT_EVENT_WORKER_SECRET` | admin | PROVIDER_SECRET | secret | ABSENT | The Production payment event route refuses every request. The DEV payment route does not read this secret. |
+| `PAYMENT_EVENT_WORKER_CADENCE_SECONDS` | admin | NON_SECRET_CONFIGURATION | non-secret | ABSENT | The Production payment heartbeat would expect a run every 300 seconds after Batch 2. The scheduler is not installed and is not activated. |
+| `PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED` | admin | FEATURE_GATE | non-secret | ABSENT | The Production payment event route reports the scheduler uninstalled and does not process the queue. |
 | `DEV_MAIL_DISPATCH_WORKER_ENABLED` | admin | FEATURE_GATE | non-secret | ABSENT | The develop mail route refuses every request before it reads the queue. Queued email stays queued. The production worker stays unchanged. |
 | `DEV_MAIL_DISPATCH_WORKER_SECRET` | admin | PROVIDER_SECRET | secret | ABSENT | The develop mail route refuses every request. The production cron route does not read this secret. |
 | `DEV_MAIL_DISPATCH_WORKER_CADENCE_SECONDS` | admin | NON_SECRET_CONFIGURATION | non-secret | ABSENT | The develop mail heartbeat expects a run every 300 seconds. The production worker cadence is unchanged. |

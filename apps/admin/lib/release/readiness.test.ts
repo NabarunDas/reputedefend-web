@@ -337,9 +337,9 @@ describe("the cutover document matches the model", () => {
 
   it("reports the status counts the model actually holds", () => {
     const counts = statusCounts()
-    expect(counts).toEqual({ READY: 16, READY_DISABLED: 8, ACTION_REQUIRED: 7, BLOCKED: 2, DEFERRED: 3 })
+    expect(counts).toEqual({ READY: 16, READY_DISABLED: 8, ACTION_REQUIRED: 7, BLOCKED: 2, DEFERRED: 4 })
     expect(doc).toContain(
-      "Sixteen items are `READY`, eight are `READY_DISABLED`, seven are\n`ACTION_REQUIRED`, two are `BLOCKED` and three are `DEFERRED`",
+      "Sixteen items are `READY`, eight are `READY_DISABLED`, seven are\n`ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED`",
     )
     expect(item("email.dev-mail-schedule")?.status).toBe("READY")
     expect(item("email.dev-mail-schedule")?.requirement).toBe(CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT)

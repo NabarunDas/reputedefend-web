@@ -546,6 +546,25 @@ export const readinessModel: readonly ReadinessItem[] = [
       "If the provider reads anything other than Disabled, check payments and payment_events for rows before changing the configuration. " + stopAndReclose,
   },
   {
+    id: "stripe.payment-scheduler",
+    area: "Stripe",
+    requirement:
+      "Production payment reconciliation uses a dedicated scheduler with separate credentials, a configurable 300-second default cadence, and its own activation latch. The repository prepares that configuration for Batch 2 and does not install or activate it in Production. DEV is verified first on a 1800-second default cadence.",
+    status: "DEFERRED",
+    evidence:
+      "apps/admin/lib/jobs/payment-schedule.ts shares cadence parsing and heartbeat lateness for DEV and Production. apps/admin/lib/jobs/payment-events.ts keeps PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED false. apps/admin/vercel.json has no crons. Signed settlement webhooks still drain immediately through handleStripeWebhook and the DEV worker.",
+    codeAction:
+      "Do not add a Production GitHub or Vercel payment cron, do not set PAYMENT_EVENT_WORKER_ENABLED, and do not flip PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED in this change.",
+    externalAction:
+      "Batch 2, in Vercel Production: set the dedicated payment-worker secret and cadence, then install the idle schedule only after DEV cadence and heartbeat behaviour are accepted.",
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: ["stripe_payments"],
+    verification:
+      "Confirm PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED is false, the Production payment route returns disabled/uninstalled, and DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS defaults to 1800 with late_after at twice the cadence.",
+    stopCondition:
+      "If a Production payment schedule is present in vercel.json or a GitHub workflow other than the DEV worker, remove it. Do not process Production payment events from this change. Immediate webhook processing must stay intact.",
+  },
+  {
     id: "stripe.live-key-structurally-refused",
     area: "Stripe",
     requirement:

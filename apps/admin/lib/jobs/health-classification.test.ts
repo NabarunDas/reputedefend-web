@@ -10,6 +10,13 @@ describe("worker health classification", () => {
       lastError: "scheduler closed",
       viewingEnvironment: "preview",
     })).toBe("Intentionally disabled")
+    expect(reportedWorkerHealth({
+      workerName: "payment-events",
+      environment: "preview",
+      status: "LATE",
+      lastError: "scheduler closed",
+      viewingEnvironment: "preview",
+    })).toBe("Intentionally disabled")
   })
 
   it("keeps a late DEV payment worker distinct from a healthy mail dispatcher", () => {

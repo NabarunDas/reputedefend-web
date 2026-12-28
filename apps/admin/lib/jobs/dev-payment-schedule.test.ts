@@ -26,7 +26,7 @@ describe("DEV payment schedule target", () => {
 
   it("keeps the GitHub schedule on the same develop Admin origin", () => {
     const workflow = readFileSync(new URL("../../../../.github/workflows/dev-payment-event-worker.yml", import.meta.url), "utf8")
-    expect(workflow).toContain('cron: "*/5 * * * *"')
+    expect(workflow).toContain('cron: "*/30 * * * *"')
     expect(workflow).toContain("github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'")
     expect(workflow).toContain("https://profilerelaunch-admin-git-develop-[a-z0-9-]+\\.vercel\\.app")
     expect(workflow).toContain("x-vercel-protection-bypass")
@@ -38,7 +38,9 @@ describe("DEV payment schedule target", () => {
     expect(DEV_PAYMENT_IDLE_HEARTBEAT).toEqual({
       scheduler: "github_actions",
       workflow: "dev-payment-event-worker.yml",
-      cadenceSeconds: 300,
+      cadenceSeconds: 1800,
+      cron: "*/30 * * * *",
+      routePath: "/api/internal/jobs/dev-payment-events",
       defaultBranchOnly: true,
       idleDatabaseWake: false,
       webhookWake: "settlement_events_only",

@@ -409,7 +409,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Supabase Auth can deliver a one-time code to admin@profilerelaunch.com. This is the only email path Admin sign-in depends on, and it is not the transactional mail path.",
     status: "ACTION_REQUIRED",
     evidence:
-      "Sign-in calls Supabase Auth with SUPABASE_PUBLISHABLE_KEY; delivery is performed by the Supabase project's own mail configuration. It is unrelated to RESEND_API_KEY, COMMUNICATIONS_SEND_ENABLED and the job worker, none of which take part in sign-in.",
+      "Sign-in calls Supabase Auth with SUPABASE_PUBLISHABLE_KEY; delivery is performed by the Supabase project's own mail configuration. It is unrelated to RESEND_API_KEY, COMMUNICATIONS_SEND_ENABLED and the job worker, none of which take part in sign-in. Independent observation 2026-12-28: Production Auth Site URL is still http://localhost:3000 with no Redirect URLs. Proposed unapplied allowlist is https://admin.profilerelaunch.com (site) plus that origin and https://customer.profilerelaunch.com/** as redirects. Do not apply from this batch.",
     codeAction: null,
     externalAction:
       "In Supabase: confirm Auth email delivery is configured for the production project, with a sender the Admin mailbox will accept, and confirm the rate limit permits the expected sign-in frequency.",
@@ -589,7 +589,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "A Stripe account exists with the webhook registered against the production Admin domain, before any provider mode is set.",
     status: "ACTION_REQUIRED",
     evidence:
-      "stripeWebhookSecret() requires at least 16 characters and lib/payments/webhook.test.ts proves an unsigned or replayed event is rejected, so the code is ready for a registration that does not yet exist. Whether the account and the endpoint exist can only be seen in the Stripe dashboard.",
+      "stripeWebhookSecret() requires at least 16 characters and lib/payments/webhook.test.ts proves an unsigned or replayed event is rejected, so the code is ready for a registration that does not yet exist. Independent observation 2026-12-28: sandbox acct_1UGQgBBq7gpSHBmB has a test endpoint on https://dev-hooks.profilerelaunch.com/api/webhooks/stripe; live acct_1UGQfzBfWVcp5azv is still Activate Payments onboarding with no live webhook inventory. Owner deferred live onboarding until final production preparation. Production Admin webhook remains 503 disabled. No secret values recorded.",
     codeAction: null,
     externalAction:
       "In Stripe: create or confirm the account, register the webhook endpoint against the production Admin domain, and select the event types the handlers actually consume. This PR registers nothing and creates no Stripe object.",
@@ -807,7 +807,7 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Independent review observes the hosted Vercel, Supabase, AWS, Stripe, Resend and Retell accounts and confirms the source pins, including negative cross-environment access tests that do not mutate Production.",
     status: "ACTION_REQUIRED",
     evidence:
-      "Partial hosted observation is recorded in docs/admin/environment-isolation-verification.md (2026-12-28). Operator CloudShell dumps confirmed AWS evidence isolation: public-access block, AES256, Production versioning, Preview vs Production OIDC trust, bucket policies, CORS, IAM cases/* least-privilege on the matching bucket only, a separate private AES256 backup bucket, and one ACTIVE GuardDuty malware plan per evidence bucket. Vercel variable names, Stripe dashboard endpoints, Resend, Retell and Production Supabase remain unobserved. OUTSTANDING_INFRA_VERIFICATION lists the remaining checks. Issue #672 Gate A forbids marking this passed from code inspection alone. This change performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation.",
+      "Partial hosted observation is recorded in docs/admin/environment-isolation-verification.md (2026-12-28). Independent review plus operator CloudShell dumps confirmed AWS evidence isolation as PASS with residuals (not a live STS/object test), develop Preview SUPABASE_URL on canonical DEV, sandbox Stripe on dev-hooks, Production Cron not installed, and Production Auth Site URL still http://localhost:3000. Stripe live onboarding is an explicit unresolved release blocker. Retell, Resend key-to-environment identity and Production credential ownership remain outstanding. OUTSTANDING_INFRA_VERIFICATION lists the remaining checks. Issue #672 Gate A forbids marking this passed from code inspection alone. This change performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation.",
     codeAction:
       "Keep source fail-closed. Do not mark this item READY until an independent reviewer records the hosted observations.",
     externalAction:

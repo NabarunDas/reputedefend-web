@@ -38,19 +38,20 @@ The tables below are checked against `lib/isolation/resources.ts`.
 ## Hosted verification (2026-12-28)
 
 Read-only results are in `docs/admin/environment-isolation-verification.md`.
-Batch 2C is **not complete**. Canonical DEV payment idle wake is 30 minutes and
-the Production Stripe webhook is disabled. AWS evidence isolation is
-hosted-confirmed (PASS with residuals). Vercel variable names, Stripe
-accounts, Resend, Retell and Production Supabase remain outstanding.
+Batch 2C is **not complete**. Independent observation of 28 December 2026
+records develop Preview `SUPABASE_URL` on canonical DEV, sandbox Stripe on
+`dev-hooks`, Production Cron not installed, and Production Auth Site URL still
+`http://localhost:3000`. Stripe live onboarding is deferred. Retell remains
+unobserved. AWS evidence isolation is PASS with residuals triaged in Gate B.
 
 ## Outstanding infrastructure verification
 
 Do not mark `isolation.infra-verification` READY from this repository.
-Operator CloudShell dumps 2026-12-28 observed evidence-bucket public-access
-block, AES256, Production versioning, Preview vs Production OIDC trust,
-bucket policies, CORS, IAM `cases/*` least-privilege, a separate private
-AES256 backup bucket, and one ACTIVE GuardDuty malware plan per evidence
-bucket.
+Independent review accepts operator CloudShell AWS configuration evidence as
+PASS with residuals (not a live STS/object cross-access test). Vercel names,
+Stripe sandbox vs live accounts, Resend domain, Production Auth/Cron and
+advisors were observed on 2026-12-28. Stripe live onboarding, Retell, Resend
+key identity and Production credential ownership remain.
 
 - Vercel Production vs Preview variable presence (names only) for all four apps, including that Production Retell, Stripe live, and Resend secrets are absent from develop Preview
 - Supabase Auth URLs, service-role key ownership, and advisors on ProfileRelaunch-prod versus profilerelaunch-clean-dev

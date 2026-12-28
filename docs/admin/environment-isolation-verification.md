@@ -13,20 +13,23 @@ No secret values, API keys, or Vault contents are recorded here.
 
 ## Verdict
 
-Batch 2C is **not complete**. AWS evidence isolation is hosted-confirmed
-(PASS with residuals). Vercel variable-name review, Stripe account/webhook
-inventory, Resend, Retell and Production Supabase remain outstanding.
+Batch 2C is **not complete**. Independent hosted observation of 28 December
+2026 (PR #674 comment) plus operator CloudShell AWS dumps are recorded
+below. Stripe live onboarding is an explicit unresolved release blocker.
+Retell/telephony, Production Auth URL cutover, Resend key-to-environment
+identity and Production credential ownership remain outstanding.
+`isolation.infra-verification` stays `ACTION_REQUIRED`.
 
 | ID | Component | Result | Why |
 | --- | --- | --- | --- |
-| vercel.apps | Vercel apps and hosts | PARTIAL | Production ProfileRelaunch hosts respond. Preview is SSO-protected. Variable names were not readable. `telloya.com` has no DNS from this environment. |
-| supabase.projects | Supabase projects | PARTIAL | Canonical DEV observed and isolated from Production credentials. Production project, Auth URLs and advisors were not readable. |
-| aws.evidence | Evidence S3 / IAM / OIDC | PASS | Public-access, AES256, Production versioning, OIDC trust, bucket policies, CORS, IAM documents and GuardDuty plans observed. Each role and each malware plan is scoped to its own evidence bucket. Backup bucket is separate, private and AES256. Residuals: DEV versioning unset; CORS `AllowedHeaders: *`; Production IAM GetObject is not scan-gated (matches source); DEV GuardDuty has no object-prefix filter. |
+| vercel.apps | Vercel apps and hosts | PARTIAL | All four develop Preview projects point `SUPABASE_URL` at canonical DEV. Stripe/AWS variable names are environment-scoped. `dev-hooks.profilerelaunch.com` is Admin develop. Telloya custom production domain is pending. Values were not inspected. |
+| supabase.projects | Supabase projects | PARTIAL | Production is a separate org/project (`cxwwekdzkkjjbiyofrov`). Production Cron is not installed. Production Auth Site URL is still `http://localhost:3000` with no Redirect URLs (pre-cutover gap; not changed). Advisors: 0 errors / 0 warnings. |
+| aws.evidence | Evidence S3 / IAM / OIDC | PASS | Independent review accepts operator CloudShell configuration evidence as PASS with residuals, not a live STS/object cross-access test. Residuals triaged in Gate B: scan-gating parity, DEV versioning, CORS `AllowedHeaders: *`. |
 | aws.inbound-mail | Inbound mail storage | PASS | Source still returns null in every environment until a pinned inbound identity exists. No hosted inbound bucket was enabled. |
-| stripe | Stripe keys, webhooks, cadence | PARTIAL | Production webhook is disabled (`503 {"status":"disabled"}`). DEV idle wake is 30 minutes on canonical DEV. Stripe account IDs, endpoint lists and signing secrets were not readable. |
-| resend | Email | BLOCKED | Sending domains, webhooks and Preview vs Production `RESEND_API_KEY` values require Vercel/Resend access. |
-| retell | Retell / telephony | BLOCKED | Workspaces, agents, numbers and webhook signing keys were not readable. |
-| workers.webhooks | Workers and webhooks | PARTIAL | No Production `vercel.json` crons. GitHub DEV payment workflow is `workflow_dispatch` and disabled. Production pg_cron was not readable. |
+| stripe | Stripe keys, webhooks, cadence | PARTIAL | Separate sandbox `acct_1UGQgBBq7gpSHBmB` with test endpoint on `dev-hooks.profilerelaunch.com`. Live `acct_1UGQfzBfWVcp5azv` is still Activate Payments onboarding. Owner deferred live credential/webhook setup. Production webhook route remains 503 disabled. |
+| resend | Email | PARTIAL | Sending domain `profilerelaunch.com` verified. Receiving disabled. DEV delivery webhook on `dev-hooks`. Independently named DEV keys exist. Key-to-environment identity and Production outbound webhook are not verified. |
+| retell | Retell / telephony | BLOCKED | Workspaces, agents, numbers and webhook signing-key segregation were not observed. |
+| workers.webhooks | Workers and webhooks | PARTIAL | Production Cron is not installed (matches uninstalled payment scheduler). DEV cadence 1800s. GitHub DEV payment workflow remains `workflow_dispatch` and disabled. |
 | functionality | Shared product, env-specific config | PASS | One codebase. Hosted cadence and fail-closed gates match the documented intentional differences. Live Production activation stays off. |
 
 ## What this environment could and could not use
@@ -45,12 +48,15 @@ inventory, Resend, Retell and Production Supabase remain outstanding.
   `aws` commands in CloudShell as account `337909767363` and pasted the
   JSON (no secret keys) into this record.
 - No Vercel, Stripe, Resend or Retell tokens were present.
+- Independent hosted observation of 28 December 2026 (PR #674 comment) used
+  signed-in dashboards only. No production writes, credentials or tokens were
+  copied. AWS CloudShell dumps are accepted as configuration evidence.
 
 ## vercel.apps
 
-**PARTIAL**
+**PARTIAL** (independent observation 2026-12-28)
 
-Observed:
+Observed from this environment:
 
 - GitHub deployment environments exist for Preview and Production of
   `reputedefend-web`, `profilerelaunch-admin` and `profilerelaunch-customer`.
@@ -64,17 +70,21 @@ Observed:
   browsers to Vercel SSO. That is deployment protection, not an open Preview.
 - `apps/admin/vercel.json` and `apps/customer/vercel.json` have no `crons`.
 
-Not observed / blocked:
+Independent dashboard observation (names only; values not inspected):
 
-- Vercel Production vs Preview variable **names** on all four apps, including
-  absence of Production Retell, Stripe live and Resend secrets on develop
-  Preview.
-- `telloya.com` and `www.telloya.com` have no DNS from this environment.
-  `https://telloya-marketing.vercel.app/` returned 404. Confirm the Telloya
-  Production hostname in Vercel.
+- All four develop Preview projects have branch-scoped `SUPABASE_URL` pointing
+  at canonical DEV `zxrpyhqjlkkyjphctiam`.
+- Admin and Customer develop `PAYMENTS_PROVIDER_MODE=stripe_test`. Stripe
+  key/webhook variable **names** are develop Preview-scoped. No Production
+  Stripe key/webhook variable names were observed on those projects.
+- Admin and Customer DEV and Production AWS variable names are separately
+  scoped. Do not infer credential identity from names alone.
+- `dev-hooks.profilerelaunch.com` is verified and pinned to Admin develop.
+- `admin.profilerelaunch.com` is verified Production (no branch).
+- Telloya marketing has only `telloya-marketing.vercel.app` attached in the
+  observed Vercel inventory. Custom production domain is pending.
 
-Manual access required: Vercel team `clientcove`, all four projects, Preview
-and Production environment variable lists (names only).
+Do not infer that Preview secrets equal Production secrets from names.
 
 ## supabase.projects
 
@@ -116,22 +126,36 @@ Negative tests:
 
 - Production project metadata and SQL are refused from this credential.
 
-Not observed / blocked:
+Independent dashboard observation of Production `cxwwekdzkkjjbiyofrov`
+(separate organisation, `PRODUCTION` branch; no configuration updates):
 
-- Production Auth site URLs, service-role key ownership, and advisors on
-  `ProfileRelaunch-prod`.
-- Develop Preview `SUPABASE_URL` hostname in Vercel.
+- Auth URL Configuration: Site URL `http://localhost:3000`, Redirect URLs
+  empty. This is a pre-cutover gap. Proposed allowlist (not applied):
+  Site URL `https://admin.profilerelaunch.com`; Redirect URLs
+  `https://admin.profilerelaunch.com/**` and
+  `https://customer.profilerelaunch.com/**`. Do not add `localhost` or
+  Preview `*.vercel.app` hosts to the Production project. DEV Auth stays on
+  `zxrpyhqjlkkyjphctiam`.
+- Cron integration / Jobs: “Cron is not installed”. Consistent with
+  `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED=false` and uninstalled Production
+  payment scheduler. Install only during a separately approved cutover.
+- Security Advisor: 0 errors, 0 warnings, 142 informational suggestions.
+  Visible initial category includes RLS enabled with no policy on
+  `admin_private` tables. Review findings and grants in Gate B; do not add
+  client-facing policies automatically.
+- Health Advisor: 0 errors, 0 warnings.
 
 Residual (not an isolation leak; belongs with Gate B): canonical DEV Auth
 advisor `auth_leaked_password_protection` is disabled.
 
-Manual access required: Production Supabase org/project, Auth URL settings,
-and a Vercel variable-name review.
+Still outstanding: Production service-role key ownership (values not copied).
 
 ## aws.evidence
 
-**PASS** with residuals (hosted dump 2026-12-28 via operator CloudShell; no
-secret keys)
+**PASS** with residuals (operator CloudShell configuration evidence, accepted
+by independent review on 2026-12-28). Not a live STS or object cross-access
+test. Scan-gating parity, DEV versioning and CORS `AllowedHeaders: *` are
+triaged in Gate B.
 
 Observer identity was account root `arn:aws:iam::337909767363:root`. That is
 the person running CloudShell, not an application role.
@@ -255,7 +279,7 @@ Source (already on `develop` via #673):
 - DEV payment worker refuses live keys, live activation, and any non-test
   secret.
 
-Hosted:
+Hosted from this environment:
 
 - `POST https://admin.profilerelaunch.com/api/webhooks/stripe` with a dummy
   JSON body and invalid `Stripe-Signature` returned **503**
@@ -267,28 +291,50 @@ Hosted:
   `idleScheduler: "uninstalled"`. The 5-minute Production schedule is prepared,
   not running.
 
-Not observed / blocked:
+Independent dashboard observation (no secrets, no activation):
 
-- Stripe sandbox vs live **account** IDs.
-- Webhook endpoint URLs and signing secrets in the Stripe dashboard.
-- Whether develop Preview has any live key or live webhook (needs Vercel names
-  plus Stripe dashboard).
+- Sandbox: ProfileRelaunch sandbox `acct_1UGQgBBq7gpSHBmB` has one enabled
+  test-mode endpoint `we_1UQqYeBq7gpSHBmBrkw0PLXq` at
+  `https://dev-hooks.profilerelaunch.com/api/webhooks/stripe` (query
+  parameters omitted).
+- Live: separate ProfileRelaunch account `acct_1UGQfzBfWVcp5azv` was observed
+  via dashboard account switch and routes to Activate Payments onboarding.
+  No live webhook inventory. No payment activation.
+- Owner agreed to defer live onboarding and credential/webhook configuration
+  until final production preparation. This remains an explicit unresolved
+  release blocker. DEV remains available.
 
-Manual access required: Stripe sandbox and live dashboards (account id,
-mode, endpoint list, destination URLs). Do not send live events.
+Do not send live events. Do not complete Stripe live onboarding from this
+batch.
 
 ## resend
 
-**BLOCKED** hosted. Source still refuses Production mail on Preview and keeps
-Production outgoing mail `READY_DISABLED`. Confirm sending domains and that
-Production `RESEND_API_KEY` is absent from develop Preview.
+**PARTIAL** (independent observation 2026-12-28)
+
+Source still refuses Production mail on Preview and keeps Production outgoing
+mail `READY_DISABLED`.
+
+Independent dashboard observation:
+
+- Sending domain `profilerelaunch.com` is verified.
+- Receiving is disabled.
+- Six named keys, including independently named DEV keys for ProfileRelaunch
+  and Telloya. No secret values recorded.
+- One enabled delivery webhook at
+  `dev-hooks.profilerelaunch.com/api/webhooks/resend` (query omitted).
+- Preview/Production environment variables are separately scoped where
+  configured.
+
+Still outstanding: actual key-to-environment identity and live
+outbound/Production webhook setup. No unsolicited mail was sent.
 
 ## retell
 
-**BLOCKED** hosted. Source `commercialProviderLane()` still requires a known
-Supabase URL, not `VERCEL_ENV` alone. Confirm separate workspaces, agents,
-numbers and webhook signing keys, and that Preview cannot sign Production
-webhooks.
+**BLOCKED** hosted. Independent observation did not cover Retell/telephony
+resource or signing-key segregation. Source `commercialProviderLane()` still
+requires a known Supabase URL, not `VERCEL_ENV` alone. Confirm separate
+workspaces, agents, numbers and webhook signing keys, and that Preview cannot
+sign Production webhooks.
 
 ## workers.webhooks
 
@@ -302,7 +348,8 @@ webhooks.
   `Staff sign-in is required.`
 - Canonical DEV has no Production-named pg_cron jobs.
 
-Not observed: Production database cron catalogue.
+Independent observation: Production Cron integration / Jobs says “Cron is
+not installed”. Consistent with disabled Production payment scheduling.
 
 ## Equivalent functionality
 
@@ -333,6 +380,7 @@ Non-destructive only:
 | Backup bucket is a distinct name with public-access block and AES256 | Observed |
 | GuardDuty plan `20d05a4512d2075e4513` protects only the DEV evidence bucket | Observed ACTIVE |
 | GuardDuty plan `14d088b56063c8d68c3c` protects only the Production evidence `cases/` prefix | Observed ACTIVE |
+| Sandbox Stripe endpoint is `dev-hooks.profilerelaunch.com`, not Production Admin | Observed; query omitted |
 
 Not performed (would need Vercel OIDC tokens, or would mutate):
 
@@ -348,18 +396,22 @@ change Vercel/Stripe/Resend/Retell settings here.
 DEV evidence versioning is unset. That is a DEV durability residual, not a
 cross-environment leak, and this pass does not enable it.
 
+AWS residuals (scan-gating parity, DEV versioning, CORS `AllowedHeaders: *`)
+and Production Auth advisor informational findings are triaged in Gate B.
+Do not enable Stripe live, Production Cron, or Auth URL cutover from this
+pass.
+
 Complete the remaining BLOCKED and PARTIAL rows above. Then, and only then,
 reconsider `isolation.infra-verification`. Gate B
 (`security.source-runtime-audit`) is a separate gate.
 
 ## Checks requiring manual access
 
-1. AWS CloudShell dumps for evidence isolation are complete. No further AWS
-   commands are required for Batch 2C.
-2. Vercel team `clientcove`: Preview vs Production variable names on all four
-   apps; Telloya Production hostname.
-3. Stripe sandbox and live dashboards: accounts, endpoints, livemode.
-4. Resend: domains and webhook endpoints.
-5. Retell: workspaces, agents, numbers, signing keys.
-6. Production Supabase: Auth URLs, advisors, pg_cron catalogue, service-role
-   ownership — without copying secret values.
+1. AWS CloudShell dumps are complete and accepted as configuration evidence.
+2. Stripe live onboarding, live webhook inventory and live credentials —
+   deferred by owner until final production preparation.
+3. Production Auth URL cutover (proposed allowlist above; not applied).
+4. Resend key-to-environment identity and Production outbound webhook.
+5. Retell workspaces, agents, numbers, signing keys.
+6. Production service-role key ownership — without copying secret values.
+7. Telloya custom production domain.

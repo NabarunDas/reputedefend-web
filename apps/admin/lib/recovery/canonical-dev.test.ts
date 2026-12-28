@@ -27,6 +27,8 @@ import {
   HISTORICAL_PRODUCTION_HEAD,
   hostedDevMailScheduleReady,
   LEGACY_DEV,
+  PRODUCTION_SPECIFIC_LEDGER_ENTRY,
+  VERIFIED_PRODUCTION,
   USAGE_SECONDS_METERING,
   RECOVERY_EMAIL_ORIGIN,
   MANAGED_QUOTE_OFFER_SNAPSHOT,
@@ -132,11 +134,19 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(HISTORICAL_PRODUCTION_HEAD.projectRef).toBe("cxwwekdzkkjjbiyofrov")
     expect(HISTORICAL_PRODUCTION_HEAD.version).toBe("20261014170000")
     expect(HISTORICAL_PRODUCTION_HEAD.name).toBe("evidence_content_sha256_v1")
-    expect(HISTORICAL_PRODUCTION_HEAD.independentlyQueriedThisReview).toBe(false)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Production was not independently queried on 2026-12-26")
-    expect(item("supabase.applied-head")?.verification).toContain("when Production is next independently queried")
+    expect(HISTORICAL_PRODUCTION_HEAD.independentlyQueriedThisReview).toBe(true)
+    expect(VERIFIED_PRODUCTION.recordedMigrationCount).toBe(42)
+    expect(VERIFIED_PRODUCTION.latestMigration).toEqual(PRODUCTION_SPECIFIC_LEDGER_ENTRY)
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Independently verified Production ProfileRelaunch-prod")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("42 migrations")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("20261017114946 get_help_legacy_country_match_prod_v1")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("This Batch 2B change does not apply Production migrations.")
+    expect(item("supabase.applied-head")?.verification).toContain("42 rows")
+    expect(item("supabase.applied-head")?.verification).toContain("20261017114946 get_help_legacy_country_match_prod_v1")
     expect(item("supabase.applied-head")?.stopCondition).toContain("authorised historical baseline 20261014170000")
+    expect(item("supabase.applied-head")?.stopCondition).toContain("20261017114946")
     expect(item("supabase.applied-head")?.evidence).toContain("provenance, not the active gate")
+    expect(item("supabase.applied-head")?.evidence).toContain("42 migrations")
   })
 })
 

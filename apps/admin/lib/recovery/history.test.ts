@@ -4,6 +4,7 @@ import {
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   HISTORICAL_PRODUCTION_HEAD,
   LEGACY_DEV,
+  PRODUCTION_SPECIFIC_LEDGER_ENTRY,
 } from "./canonical-dev"
 import { manifestFilenames, migrationChain } from "./manifest"
 import {
@@ -1009,6 +1010,81 @@ describe("canonical DEV infrastructure ledger recognition", () => {
       remote: withInfrastructure(healthyRemote),
     })
     expect(codes(result)).toContain("remote_not_in_repo")
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("recognises the Production-specific country-match row only on Production", () => {
+    const overlay: RemoteMigration = {
+      version: PRODUCTION_SPECIFIC_LEDGER_ENTRY.version,
+      name: PRODUCTION_SPECIFIC_LEDGER_ENTRY.name,
+    }
+    const withOverlay = [...healthyRemote, overlay]
+    const onProduction = validateMigrationHistory({
+      repoFilenames,
+      remote: withOverlay,
+      environment: PRODUCTION_HISTORY_ENVIRONMENT,
+    })
+    expect(onProduction.findings.some(finding =>
+      finding.code === "remote_not_in_repo" && finding.version === overlay.version
+    )).toBe(false)
+    expect(onProduction.findings.some(finding => finding.code === "production_apply_not_authorised")).toBe(true)
+    expect(onProduction.status).toBe("diverged")
+    expect(mayApplyMigrations(onProduction)).toBe(false)
+
+    const onDev = validateMigrationHistory({
+      repoFilenames,
+      remote: withOverlay,
+      environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
+    })
+    expect(onDev.findings.some(finding =>
+      finding.code === "remote_not_in_repo" && finding.version === overlay.version
+    )).toBe(true)
+
+    const replay = validateMigrationHistory({
+      repoFilenames,
+      remote: healthyRemote,
+      candidates: [`${overlay.version}_${overlay.name}.sql`],
+    })
+    expect(codes(replay)).toContain("replay_of_applied_migration")
+    expect(mayApplyMigrations(replay)).toBe(false)
+  })
+
+  it("keeps a 42-row Production transcription fail-closed on the DEV-chain validator", () => {
+    const productionRemote = migrationChain
+      .filter(entry => entry.version <= HISTORICAL_PRODUCTION_HEAD.version)
+      .map(entry => ({ version: entry.version, name: logicalName(entry.filename) }))
+    productionRemote.push({
+      version: PRODUCTION_SPECIFIC_LEDGER_ENTRY.version,
+      name: PRODUCTION_SPECIFIC_LEDGER_ENTRY.name,
+    })
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: productionRemote,
+      environment: PRODUCTION_HISTORY_ENVIRONMENT,
+    })
+    expect(result.status).toBe("diverged")
+    expect(codes(result)).toContain("applied_not_in_remote")
+    expect(codes(result)).toContain("production_apply_not_authorised")
+    expect(result.findings.some(finding =>
+      finding.code === "remote_not_in_repo" && finding.version === PRODUCTION_SPECIFIC_LEDGER_ENTRY.version
+    )).toBe(false)
+    expect(mayApplyMigrations(result)).toBe(false)
+  })
+
+  it("does not authorise a Production apply from a complete DEV ledger plus the overlay", () => {
+    const overlay: RemoteMigration = {
+      version: PRODUCTION_SPECIFIC_LEDGER_ENTRY.version,
+      name: PRODUCTION_SPECIFIC_LEDGER_ENTRY.name,
+    }
+    const result = validateMigrationHistory({
+      repoFilenames,
+      remote: [...healthyRemote, overlay],
+      environment: PRODUCTION_HISTORY_ENVIRONMENT,
+      candidates: ["20261017120000_paid_service_acceptance_prod_v1.sql"],
+    })
+    expect(result.environmentKind).toBe("production")
+    expect(result.status).toBe("diverged")
+    expect(codes(result)).toContain("production_apply_not_authorised")
     expect(mayApplyMigrations(result)).toBe(false)
   })
 })

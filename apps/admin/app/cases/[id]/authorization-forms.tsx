@@ -63,6 +63,7 @@ function CopyOnceLink({ url }: { url: string }) {
 
 function IssueActionForm({
   caseId, caseRef, businessName = "the named business", operation, extra, allowPermission = false,
+  allowDevIsolated = false,
 }: {
   caseId: string
   caseRef: string
@@ -70,6 +71,7 @@ function IssueActionForm({
   operation: "create_agreement_action" | "create_revocation_action" | "create_case_access_action"
   extra?: Record<string, string>
   allowPermission?: boolean
+  allowDevIsolated?: boolean
 }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [link, setLink] = useState<string | null>(null)
   const [kind, setKind] = useState<OperationalTemplateKind>("SERVICE_AGREEMENT")
@@ -78,7 +80,6 @@ function IssueActionForm({
   const [actionId, setActionId] = useState<string | null>(null)
   const commandKey = useRef<string | null>(null)
   const drafts = draftTemplates(kind)
-  const allowDevIsolated = isDesignatedManagedQaFixture(caseRef)
   const issuable = issuableTemplates(kind, allowDevIsolated)
   const selected = issuable.find(item => item.id === templateId) ?? issuable[0] ?? null
   const selectedRender = selected
@@ -186,6 +187,9 @@ function IssueActionForm({
           })}
           {selectedRender ? (
             <div className="notice">
+              {selected?.status === "DEV_ISOLATED_OPERATIVE" ? (
+                <p>DEV isolated fixture wording. This is not production terms, not Meadow wording, and not a live customer contract.</p>
+              ) : null}
               <p>The server issues this approved wording. Browser edits are not used.</p>
               <p>{selectedRender.title}</p>
               <p className="preserve-lines">{selectedRender.body}</p>
@@ -270,13 +274,15 @@ function GoogleAccessSection({ caseId, data }: { caseId: string; data: CaseAutho
 }
 
 export function AuthorizationPanel({
-  caseId, data, scope = "case", businessName,
+  caseId, data, scope = "case", businessName, allowDevIsolated,
 }: {
   caseId: string
   data: CaseAuthorization
   scope?: "case" | "activation"
   businessName?: string
+  allowDevIsolated?: boolean
 }) {
+  const isolatedTemplates = allowDevIsolated === true
   const ready = data.readiness
   const managed = data.track === "MANAGED"
   const googleFirst = managed && !ready.managerAccessVerified && ready.serviceAgreementAccepted && ready.caseManagementPermissionActive
@@ -325,7 +331,7 @@ export function AuthorizationPanel({
       </details>
       {row.status === "ACTIVE" && <>
         <details><summary>Issue a customer revocation action</summary>
-          <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_revocation_action" extra={{ authorizationId: row.id }} />
+          <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_revocation_action" extra={{ authorizationId: row.id }} allowDevIsolated={isolatedTemplates} />
         </details>
         <details><summary>Admin emergency revocation</summary>
           <CommandForm actionUrl={authEndpoint} endpoint="command" submitLabel="Revoke authorisation" submitClass="danger" payload={form => ({
@@ -340,13 +346,13 @@ export function AuthorizationPanel({
       </>}
     </article>)}
     <details><summary>{managed ? "Create service agreement or case-management permission action" : "Create service agreement action"}</summary>
-      <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_agreement_action" allowPermission={managed} />
+      <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_agreement_action" allowPermission={managed} allowDevIsolated={isolatedTemplates} />
     </details>
     {scope === "case" && <details><summary>Issue customer case-access link</summary>
       <p>The customer can view only an explicitly published approved pack after email OTP. This is not a long-lived login and does not allow uploads.</p>
       {data.actions.some(action => action.status === "OPEN" && action.kind === "CASE_ACCESS")
         ? <p className="muted">An open case-access action already exists. Revoke it below before issuing a new link.</p>
-        : <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_case_access_action" />}
+        : <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_case_access_action" allowDevIsolated={isolatedTemplates} />}
     </details>}
     {data.actions.filter(action => action.status === "OPEN").map(action => <details key={action.id}>
       <summary>Revoke open action {action.id.slice(0, 8)} · {humanizeRecordCode(action.kind)}</summary>

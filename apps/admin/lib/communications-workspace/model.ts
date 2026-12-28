@@ -198,15 +198,16 @@ function asFact(row: CaseCommunicationRow, facts: CaseFlowCommunicationFact[] = 
  * case history. Two messages drafted at the same instant, or a newest message
  * that says it was superseded, are not a current message.
  */
-function currentEvidenceMessage(rows: CaseCommunicationRow[]): { row: CaseCommunicationRow | null; ambiguous: boolean; superseded: boolean } {
-  return currentTemplateMessage(rows, "EVIDENCE_REQUEST")
-}
-
-function currentTemplateMessage(
+function currentEvidenceMessage(
   rows: CaseCommunicationRow[],
-  templateKey: string,
+  openRequestIds: Set<string>,
 ): { row: CaseCommunicationRow | null; ambiguous: boolean; superseded: boolean } {
-  return currentFromRows(rows.filter(row => row.templateKey === templateKey))
+  return currentFromRows(rows.filter(row =>
+    row.templateKey === "EVIDENCE_REQUEST"
+    && row.lifecycle !== "CANCELLED"
+    && !!row.evidenceRequestId
+    && openRequestIds.has(row.evidenceRequestId),
+  ))
 }
 
 function currentFromRows(
@@ -371,11 +372,16 @@ export function buildCommunicationsWorkspaceModel(input: {
   const customerActions = input.customerActions ?? []
   const authorization = authorizationWork(input.primaryAction, customerActions)
   const authorizationAction = authorizationTargetAction(customerActions, input.flowCommunications, input.primaryAction)
+  const openRequestIds = new Set(
+    input.evidenceRequests
+      .filter(request => request.state === "OPEN_NOT_STARTED" || request.state === "OPEN_IN_PROGRESS" || request.state === "OPEN_SATISFIED")
+      .map(request => request.id),
+  )
   const current = historyMissing || historyIncomplete || foreignCommunication || eventConflict
     ? { row: null, ambiguous: false, superseded: false }
     : authorization
       ? currentAuthorizationMessage(ownRows, input.flowCommunications, authorizationAction)
-      : currentEvidenceMessage(ownRows)
+      : currentEvidenceMessage(ownRows, openRequestIds)
   if (current.ambiguous) {
     notices.push(authorization
       ? "Communication records disagree: more than one agreement or permission message claims to be the current one."
@@ -391,7 +397,8 @@ export function buildCommunicationsWorkspaceModel(input: {
   const flowTwin = current.row ? input.flowCommunications.find(row => row.id === current.row!.id) ?? null : null
   const contactDisagrees = !!current.row && !!flowTwin && communicationContactState(flowTwin) !== contact
   if (!historyMissing && !historyIncomplete && !foreignCommunication && !eventConflict && !current.ambiguous && !current.superseded) {
-    if (!authorization && latestEvidenceRequestMessage(input.flowCommunications) && !current.row) {
+    const latestEvidence = latestEvidenceRequestMessage(input.flowCommunications)
+    if (!authorization && latestEvidence && !ownRows.some(row => row.id === latestEvidence.id)) {
       notices.push("Communication records disagree: CaseFlow has an evidence-request message that this case history does not contain.")
     } else if (authorization && authorizationAction && linkedAuthorizationMessage(input.flowCommunications, authorizationAction.id) && !current.row) {
       notices.push("Communication records disagree: CaseFlow has an agreement or permission message that this case history does not contain.")

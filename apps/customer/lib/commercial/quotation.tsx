@@ -5,10 +5,8 @@ import {
   CONDITIONAL_SUCCESS_FEE_LABEL,
   PAYABLE_TODAY_LABEL,
   PAYABLE_TODAY_ZERO,
-  SUCCESS_FEE_WHEN_DUE,
   managedQuotationSummaryTitle,
 } from "../../../../lib/commercial/success-fee-display"
-import { verifiedSuccessPhrase } from "@/lib/portal/verified-success"
 
 type SectionHeading = "h2" | "h3"
 
@@ -51,8 +49,6 @@ export function CustomerQuotation({
               <dd>{quotation.total}</dd>
             </div>
           </dl>
-          <p>{SUCCESS_FEE_WHEN_DUE}</p>
-          <p>Payable only after {verifiedSuccessPhrase(input.serviceCode)}. No automatic card charge. Google makes the final platform decision.</p>
         </div>
       ) : null}
       <div className="quotation-summary">

@@ -97,6 +97,14 @@ describe("CaseIntakeForm", () => {
     expect(recovery).toBeChecked()
   })
 
+  it("selects a help option when the associated card label is clicked", () => {
+    render(<CaseIntakeForm />)
+    fireEvent.click(screen.getByText("Review Protection"))
+    expect(screen.getByRole("radio", { name: /Review Protection/i })).toBeChecked()
+    fireEvent.click(screen.getByText("Business Profile Recovery"))
+    expect(screen.getByRole("radio", { name: /Business Profile Recovery/ })).toBeChecked()
+  })
+
   it("preselects Review Protection from ?service=review", () => {
     render(<CaseIntakeForm initialService={parseServiceParam("review")} />)
     expect(screen.getByRole("radio", { name: /Review Protection/i })).toBeChecked()

@@ -131,6 +131,10 @@
   max-width: 40rem;
 }
 
+.actionCard.wide {
+  max-width: 52rem;
+}
+
 .links {
   display: flex;
   flex-wrap: wrap;

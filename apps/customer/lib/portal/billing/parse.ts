@@ -69,6 +69,7 @@ export type QuotationDocumentDownload = PartyFields & {
   paymentModel: BillingModel
   issuedAt: string
   validUntil: string | null
+  commercialStatus: "Proposed" | "Accepted"
 }
 
 export type GuardDocumentDownload = PartyFields & {
@@ -270,8 +271,24 @@ export function parseQuotationDocument(value: unknown): QuotationDocumentDownloa
     || validUntil === undefined || !who) return null
   return {
     quoteRef, reference, orderRef, serviceName, currency: unit, taxBehaviour, taxAmountMinor, totalMinor,
-    standardAmountMinor, discountAmountMinor, quotedSubtotalMinor, paymentModel, issuedAt, validUntil, ...who,
+    standardAmountMinor, discountAmountMinor, quotedSubtotalMinor, paymentModel, issuedAt, validUntil,
+    commercialStatus: "Proposed",
+    ...who,
   }
+}
+
+export function markQuotationAccepted(quote: QuotationDocumentDownload): QuotationDocumentDownload {
+  return { ...quote, commercialStatus: "Accepted" }
+}
+
+export function applyQuotationCommercialStatus(
+  quote: QuotationDocumentDownload,
+  quoteStatus: string | null | undefined,
+  quoteReference?: string | null,
+): QuotationDocumentDownload {
+  if (quoteStatus !== "accepted") return quote
+  if (quoteReference && quoteReference !== quote.quoteRef) return quote
+  return markQuotationAccepted(quote)
 }
 
 const GUARD_KEYS = [

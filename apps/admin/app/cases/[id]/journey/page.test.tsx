@@ -65,6 +65,9 @@ vi.mock("@/lib/case-journey/email-confirmation-status", () => ({
 vi.mock("@/lib/case-journey/pack-notification", () => ({
   loadPackNotificationDispatch: async () => null,
 }))
+vi.mock("@/lib/dev-qa/operational-isolated-staff", () => ({
+  staffOperationalIsolatedAllowed: vi.fn(async () => false),
+}))
 
 import CaseJourneyPage, { metadata } from "./page"
 

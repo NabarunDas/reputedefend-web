@@ -147,11 +147,13 @@ describe("legacy country matching", () => {
     expect(proposalSql).not.toMatch(/GRANT EXECUTE ON FUNCTION public\._intake_country_key/)
     const filenames = readdirSync(migrationsDir)
     const historical = "20261017113702_get_help_legacy_country_match_dev_v1.sql"
+    const identity = "20261227160000_intake_preserve_customer_identity_v1.sql"
     expect(filenames).toContain(historical)
+    expect(filenames).toContain(identity)
     expect(filenames).not.toContain("proposed-intake-country-key-v1.sql")
     for (const filename of filenames) {
       const sql = readFileSync(new URL(filename, migrationsDir), "utf8")
-      if (filename === historical) expect(sql).toContain("_intake_country_key")
+      if (filename === historical || filename === identity) expect(sql).toContain("_intake_country_key")
       else expect(sql).not.toContain("_intake_country_key")
     }
   })

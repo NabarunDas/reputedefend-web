@@ -56,6 +56,7 @@ export function SendApprovedEvidenceEmail({
           operation: "queue",
           communicationId,
           version,
+          caseId,
         }, keys.current.queue)
         if (!result.ok) {
           // A conflict or failed response can mean the queue command committed.

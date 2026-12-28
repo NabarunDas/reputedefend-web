@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), newToken: vi.fn(() => "b".repeat(64)) }))
@@ -13,9 +14,13 @@ import { authorizationCommand } from "./command"
 import { sessionCookie } from "@/lib/auth/config"
 import { authorizationArgs, managerArgs } from "./validation"
 import { resetManagedJourneySimulations, simulatedAccessForCase, SIMULATED_STATUS } from "../dev-qa/managed-journey"
+import { DEV_QA_OPERATIONAL_IDENTITIES } from "../dev-qa/operational-isolated"
 
 const origin = "https://admin.profilerelaunch.com"
-const caseId = "55555555-5555-4555-8555-555555555555"
+const TEST_OPERATIONAL_RECIPIENT = "qa-operational-fixture@example.test"
+const qatestIds = DEV_QA_OPERATIONAL_IDENTITIES["RV-26-QATEST"]
+const zepmnbIds = DEV_QA_OPERATIONAL_IDENTITIES["RV-26-ZEPMNB"]
+const caseId = qatestIds.caseId
 const key = "33333333-3333-4333-8333-333333333333"
 const createBody = {
   operation: "create_agreement_action" as const, caseId, kind: "SERVICE_AGREEMENT",
@@ -31,19 +36,31 @@ const issuedBody = {
 }
 const fixtureAuth = {
   caseId, reference: "RV-26-QATEST",
-  customerId: "22222222-2222-4222-8222-222222222222",
-  businessId: "33333333-3333-4333-8333-333333333333",
-  locationId: "44444444-4444-4444-8444-444444444444",
+  customerId: qatestIds.customerId,
+  businessId: qatestIds.businessId,
+  locationId: qatestIds.locationId,
   track: "MANAGED", stage: "AUTHORIZATION_REQUIRED",
   emailMasked: "a***@example.com", membershipStatus: "verified",
   readiness: {}, readinessNote: "", agreements: [], authorizations: [], actions: [], managerAccess: null,
 }
 const fixtureDetail = { business: "North Harbour Clinic" }
+const fixtureCommunications = {
+  status: "success",
+  verifiedEmail: TEST_OPERATIONAL_RECIPIENT,
+  verifiedEmailSuppressed: false,
+}
+const fixtureLocation = { record: { name: "High Street" as string | null } }
 
-function mockIssueRpcs(result: Record<string, unknown>) {
+function mockIssueRpcs(result: Record<string, unknown>, auth = fixtureAuth, extras: {
+  communications?: typeof fixtureCommunications
+  detail?: typeof fixtureDetail
+  location?: typeof fixtureLocation
+} = {}) {
   mocks.rpc.mockImplementation(async (name: string) => {
-    if (name === "admin_case_authorization_v1") return fixtureAuth
-    if (name === "admin_case_detail_v1") return fixtureDetail
+    if (name === "admin_case_authorization_v1") return auth
+    if (name === "admin_case_communications_v1") return extras.communications ?? fixtureCommunications
+    if (name === "admin_case_detail_v1") return extras.detail ?? fixtureDetail
+    if (name === "admin_record_detail_v1") return extras.location ?? fixtureLocation
     if (name === "admin_authorization_command_v1") return result
     if (name === "admin_draft_authorization_request_v1") {
       return { status: "success", id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", version: 1 }
@@ -70,6 +87,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
+  vi.stubEnv("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL", TEST_OPERATIONAL_RECIPIENT)
   mocks.rpc.mockReset()
   mocks.newToken.mockClear()
 })
@@ -335,6 +353,114 @@ describe("authorization commands", () => {
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
   })
 
+  it("refuses labelled DEV isolated templates on a non-designated canonical DEV Review case", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") return { ...fixtureAuth, reference: "RV-26-ABCDEF" }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
+  })
+
+  it("issues a labelled DEV isolated template on RV-26-ZEPMNB with the server-loaded identity", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mockIssueRpcs({
+      status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", replay: false, expiresAt: createBody.expiresAt,
+    }, {
+      ...fixtureAuth,
+      caseId: zepmnbIds.caseId,
+      reference: "RV-26-ZEPMNB",
+      customerId: zepmnbIds.customerId,
+      businessId: zepmnbIds.businessId,
+      locationId: zepmnbIds.locationId,
+      emailMasked: "a***@example.com",
+    }, {
+      detail: { business: "Harbour QA Two — DEV Fictional" },
+      location: { record: { name: null } },
+    })
+    const response = await authorizationCommand(req({ ...issuedBody, caseId: zepmnbIds.caseId }))
+    expect(response.status).toBe(200)
+    const payload = mocks.rpc.mock.calls.find(call => call[0] === "admin_authorization_command_v1")?.[1] as {
+      p_data: { bodyText: string }
+    }
+    expect(payload.p_data.bodyText).toContain("Issued operational template: oa-managed-service-agreement-v1-dev-isolated")
+    expect(payload.p_data.bodyText).toContain("DEV-only fictional agreement")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("admin_case_communications_v1")
+    expect(JSON.stringify(mocks.rpc.mock.calls.find(call => call[0] === "admin_authorization_command_v1"))).not.toContain(TEST_OPERATIONAL_RECIPIENT)
+  })
+
+  it("refuses isolated templates when hosted IDs are valid UUIDs but not the designated fixture", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mockIssueRpcs({ status: "success" }, {
+      ...fixtureAuth,
+      customerId: "22222222-2222-4222-8222-222222222222",
+      businessId: "33333333-3333-4333-8333-333333333333",
+      locationId: "44444444-4444-4444-8444-444444444444",
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_authorization_command_v1")
+  })
+
+  it("refuses isolated templates when DEV_QA_OPERATIONAL_RECIPIENT_EMAIL is missing", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    vi.stubEnv("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL", "")
+    mockIssueRpcs({ status: "success" })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_authorization_command_v1")
+  })
+
+  it("refuses a verified non-Meadow recipient that is not the approved controlled QA mailbox", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mockIssueRpcs({ status: "success" }, fixtureAuth, {
+      communications: { status: "success", verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false },
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_authorization_command_v1")
+  })
+
+  it("refuses DEV isolated templates when the loaded fixture recipient is not verified", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return { ...fixtureAuth, membershipStatus: "unverified" }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await authorizationCommand(req(issuedBody))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+  })
+
+  it("refuses DEV isolated templates on Meadow and outside canonical DEV", async () => {
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") return { ...fixtureAuth, reference: "RV-26-KVCR8E" }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const meadow = await authorizationCommand(req(issuedBody))
+    expect(meadow.status).toBe(403)
+    expect(await meadow.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    mocks.rpc.mockReset()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") return { ...fixtureAuth, reference: "RV-26-ABCDEF" }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+    const unknown = await authorizationCommand(req(issuedBody))
+    expect(unknown.status).toBe(403)
+    expect(await unknown.json()).toMatchObject({ message: expect.stringMatching(/not an approved operative version/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_case_authorization_v1"])
+  })
+
   it("ignores arbitrary client wording and issues the selected template on the designated fixture", async () => {
     vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     mockIssueRpcs({ status: "success", id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", replay: false, expiresAt: createBody.expiresAt })
@@ -351,5 +477,11 @@ describe("authorization commands", () => {
     expect(payload.p_data.title).toContain("DEV isolated fixture")
     expect(payload.p_data.bodyText).toContain("Issued operational template:")
     expect(payload.p_data.bodyText).not.toContain("Attacker body")
+  })
+
+  it("does not treat masked email as isolated-template authority", () => {
+    const source = readFileSync(new URL("./command.ts", import.meta.url), "utf8")
+    expect(source).not.toContain("emailMasked")
+    expect(source).toContain("loadOperationalIsolatedDecision")
   })
 })

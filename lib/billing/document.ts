@@ -23,7 +23,7 @@ import { formatMoney } from "../money"
 
 export type BillingKind = "quotation" | "invoice" | "receipt" | "credit_note"
 export type RecordedTax = "INCLUSIVE" | "EXCLUSIVE" | "NOT_APPLICABLE" | "UNCONFIRMED"
-export type BillingStatus = "Proposed" | "Payment due" | "Paid" | "Credited"
+export type BillingStatus = "Proposed" | "Accepted" | "Payment due" | "Paid" | "Credited"
 
 export type BillingParty = {
   name: string
@@ -101,6 +101,8 @@ export type BillingDocumentInput = {
   testLane?: boolean
   /** Managed quotations only. Guided and other products keep amount-due totals. */
   paymentModel?: "UPFRONT" | "SUCCESS_FEE" | "RECURRING_MONTHLY" | null
+  /** Offered quotations stay Proposed. Accepted quotations are not receipts. */
+  commercialStatus?: "Proposed" | "Accepted"
 }
 
 const TEST_TRANSACTION_NOTE = "DEV / TEST TRANSACTION. This is not a production document."
@@ -191,8 +193,8 @@ function titleFor(kind: BillingKind, seller: SellerFacts): BillingDocument["titl
   return "Receipt"
 }
 
-function statusFor(kind: BillingKind): BillingStatus {
-  if (kind === "quotation") return "Proposed"
+function statusFor(kind: BillingKind, commercialStatus?: "Proposed" | "Accepted"): BillingStatus {
+  if (kind === "quotation") return commercialStatus === "Accepted" ? "Accepted" : "Proposed"
   if (kind === "invoice") return "Payment due"
   if (kind === "credit_note") return "Credited"
   return "Paid"
@@ -210,10 +212,12 @@ function notesFor(
   seller: SellerFacts,
   testTransaction: boolean,
   successFeeQuotation: boolean,
+  commercialStatus?: "Proposed" | "Accepted",
 ): string[] {
   const notes: string[] = []
   if (testTransaction) notes.push(TEST_TRANSACTION_NOTE)
-  if (kind === "quotation" && successFeeQuotation) notes.push(SUCCESS_FEE_WHEN_DUE)
+  if (kind === "quotation" && commercialStatus === "Accepted") notes.push("Accepted quotation. This is not a receipt.")
+  else if (kind === "quotation" && successFeeQuotation) notes.push(SUCCESS_FEE_WHEN_DUE)
   else if (kind === "quotation") notes.push("Proposed service and agreed total.")
   if (kind === "invoice") notes.push("Payment has not been received.")
   if (kind === "receipt") notes.push("Amount received.")
@@ -319,7 +323,7 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
     reference: input.reference,
     issuedOn: input.issuedOn,
     issuedOnLabel: billingDateLabel(input.issuedOn),
-    status: statusFor(input.kind),
+    status: statusFor(input.kind, input.commercialStatus),
     seller: {
       name: seller.legalName,
       lines: sellerLines,
@@ -341,6 +345,7 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
       seller,
       input.testLane === true,
       input.kind === "quotation" && isSuccessFeePaymentModel(input.paymentModel),
+      input.commercialStatus,
     ),
     brandMark: input.brandMark === "telloya" ? "telloya" : "profilerelaunch",
     testTransaction: input.testLane === true ? true : undefined,

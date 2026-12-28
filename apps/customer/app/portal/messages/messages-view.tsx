@@ -8,6 +8,7 @@ import {
   groupCustomerMessages,
   isMessagesReturnHref,
   messageCountLabel,
+  messageListItems,
   messageParagraphs,
   messageTextParts,
   messageTitle,
@@ -33,9 +34,19 @@ function MessageText({ text }: { text: string }) {
 function MessageBody({ body }: { body: string }) {
   return (
     <div className="message-body message-reading">
-      {messageParagraphs(body).map((paragraph, paragraphIndex) => (
-        <p key={paragraphIndex} className="preserve-lines"><MessageText text={paragraph} /></p>
-      ))}
+      {messageParagraphs(body).map((paragraph, paragraphIndex) => {
+        const items = messageListItems(paragraph)
+        if (items) {
+          return (
+            <ul key={paragraphIndex} className="message-list">
+              {items.map((item, itemIndex) => (
+                <li key={itemIndex}><MessageText text={item} /></li>
+              ))}
+            </ul>
+          )
+        }
+        return <p key={paragraphIndex} className="preserve-lines"><MessageText text={paragraph} /></p>
+      })}
     </div>
   )
 }

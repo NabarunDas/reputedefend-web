@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from "react"
-import { readFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
@@ -128,6 +128,9 @@ describe("rendered customer quotation", () => {
     expect(printCss).toContain(".quotation-record")
     expect(printCss).toContain("break-after: avoid")
     expect(document.querySelector(".quotation-price")?.textContent).toBe("£99.00")
+    const actionCss = readFileSync(join(process.cwd(), "app/portal/payments/transaction.module.css"), "utf8")
+    expect(actionCss).toContain(".actionCard.wide")
+    expect(actionCss).toMatch(/\.actionCard\.wide \{[\s\S]*max-width: 52rem/)
   })
 
   it("shows Payable today and a conditional success fee on a Managed Review quotation", () => {
@@ -162,9 +165,23 @@ describe("rendered customer quotation", () => {
     expect(screen.getByText("£0.00")).toBeTruthy()
     expect(screen.getByText("Conditional success fee")).toBeTruthy()
     expect(screen.getByText("£149.00")).toBeTruthy()
-    expect(screen.getByText("Payable only following the verified successful outcome defined in your agreement.")).toBeTruthy()
+    expect(screen.queryByText("Payable only following the verified successful outcome defined in your agreement.")).toBeNull()
+    expect(screen.getByText(preservedPaymentTiming.SUCCESS_FEE)).toBeTruthy()
     expect(document.querySelector(".quotation-price")).toBeNull()
     expect(document.body.textContent).not.toContain("Amount due")
     expect(document.body.textContent).not.toContain("Quoted amount")
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    writeFileSync(`${OUT}/quotation-managed-390.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quotation-managed — 390px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:390px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    writeFileSync(`${OUT}/quotation-managed-1440.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>quotation-managed — 1440px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
   })
 })

@@ -2199,6 +2199,7 @@ main.customer-main > section .document-list a {
 .account-facts div { display: grid; gap: 0.25rem; }
 .account-facts dt { font-weight: 600; }
 .account-facts dd { margin: 0; }
+.account-facts .status-badge { margin: 0; }
 .messages-page a,
 .messages-page button,
 .messages-page p,

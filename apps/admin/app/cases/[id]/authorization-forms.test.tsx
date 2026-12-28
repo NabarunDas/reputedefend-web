@@ -142,6 +142,25 @@ describe("authorization panel", () => {
     expect(screen.getByText(/Owner review draft/)).toBeTruthy()
     expect(screen.queryByText("Select a draft for owner review")).toBeNull()
   })
+  it("offers labelled DEV isolated templates on a Harbour QA case when the server allows them", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-ZEPMNB",
+    }} allowDevIsolated />)
+    expect(screen.getAllByText(/DEV isolated/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No approved operative template is selectable/)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/Meadow Test Clinic/)
+    expect(document.body.textContent).not.toContain("harbour@example.com")
+  })
+
+  it("does not offer isolated templates from the case reference alone", () => {
+    render(<AuthorizationPanel caseId={data.caseId} data={{
+      ...data,
+      reference: "RV-26-QATEST",
+    }} />)
+    expect(screen.queryByText(/DEV isolated/)).toBeNull()
+  })
+
   it("does not offer simulated Google access on the preserved Meadow case", () => {
     render(<AuthorizationPanel caseId={data.caseId} data={{
       ...data,
@@ -153,14 +172,14 @@ describe("authorization panel", () => {
   })
 
   it("writes authorization panel HTML at the review viewports", () => {
-    const OUT = "/opt/cursor/artifacts/profilerelaunch-recovery-previews"
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
     const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
     mkdirSync(OUT, { recursive: true })
     const view = render(<AuthorizationPanel caseId={data.caseId} data={{
       ...data,
       reference: "RV-26-QATEST",
       readiness: { ...data.readiness, serviceAgreementAccepted: true, caseManagementPermissionActive: true },
-    }} />)
+    }} allowDevIsolated />)
     const body = view.container.innerHTML
     expect(body).toContain("DEV isolated")
     expect(body).toContain("Owner review draft")

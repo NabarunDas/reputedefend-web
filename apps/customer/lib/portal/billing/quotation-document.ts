@@ -7,6 +7,7 @@ import { portalAvailable, portalSessionCookieName } from "@/lib/portal/config"
 import { BillingDocumentError } from "../../../../../lib/billing/document"
 import { documentFromQuotation } from "./present"
 import { parseQuotationDocument } from "./parse"
+import { withQuotationAcceptance } from "./load"
 import { billingPdfResponse } from "./pdf-response"
 
 const UNAVAILABLE = "This quotation is no longer available."
@@ -37,7 +38,8 @@ export async function portalQuotationDocument(request: NextRequest) {
     if (resolved == null) return textReply("Sign in again to download this quotation.", 401)
     const quote = parseQuotationDocument(resolved)
     if (quote === "not_found" || !quote) return textReply(UNAVAILABLE, 404)
-    return billingPdfResponse(documentFromQuotation(quote), `quotation-${quote.quoteRef}.pdf`)
+    const accepted = await withQuotationAcceptance(token, quote)
+    return billingPdfResponse(documentFromQuotation(accepted), `quotation-${accepted.quoteRef}.pdf`)
   } catch (error) {
     if (error instanceof BillingDocumentError) return textReply(UNAVAILABLE, 404)
     return textReply(RETRY, 503)

@@ -44,6 +44,7 @@ import type { PreparedPackCase } from "@/lib/packs/model"
 import { getPreparedPackCase } from "@/lib/packs/queries"
 import { getMembership, recordDetail } from "@/lib/records/queries"
 import { requireStaff } from "@/lib/require-staff"
+import { staffOperationalIsolatedAllowed } from "@/lib/dev-qa/operational-isolated-staff"
 import { CaseJourneyView } from "./view"
 
 export const metadata = { title: "Case workflow" }
@@ -202,6 +203,14 @@ export default async function CaseJourneyPage({
       precedingComplete: journey.steps.filter(step => step.id !== "CLOSURE").every(step => step.state === "COMPLETED" || step.state === "NOT_APPLICABLE"),
     })
     : null
+  const allowDevIsolated = activation?.authorization
+    ? await staffOperationalIsolatedAllowed(activation.authorization, {
+      businessName: detail.business,
+      locationName: location.record.name,
+      recipientEmail: communications?.verifiedEmail,
+      recipientSuppressed: communications?.verifiedEmailSuppressed,
+    })
+    : false
   return <section className="page">
     <CaseSectionNav caseId={detail.id} current="journey" />
     <CaseJourneyView
@@ -232,6 +241,7 @@ export default async function CaseJourneyPage({
     locationId={detail.locationId}
     membership={membership}
     emailRecovery={quoteEmailRecovery}
+    allowDevIsolated={allowDevIsolated}
     />
   </section>
 }

@@ -175,6 +175,7 @@ export function quotationDocument(input: {
   validUntil?: string | null
   paymentModel?: "UPFRONT" | "SUCCESS_FEE" | "RECURRING_MONTHLY" | null
   testLane?: boolean
+  commercialStatus?: "Proposed" | "Accepted"
 }): BillingDocument {
   const basis = input.paymentModel === "SUCCESS_FEE"
     ? "Success fee, payable only after the agreed outcome"
@@ -208,6 +209,7 @@ export function quotationDocument(input: {
     ],
     testLane: input.testLane,
     paymentModel: input.paymentModel,
+    commercialStatus: input.commercialStatus,
   })
 }
 

@@ -178,6 +178,23 @@ export function approvedOperativeTemplate(
   return template
 }
 
+export function isDevIsolatedTemplateRequest(id: string, version: string, kind: string): boolean {
+  const template = templateById(id)
+  return !!template
+    && template.status === "DEV_ISOLATED_OPERATIVE"
+    && template.version === version
+    && template.kind === kind
+}
+
+export function isIsolatedOperationalWording(value: string): boolean {
+  return /DEV isolated fixture|DEV-only fictional agreement|DEV-only fictional permission/i.test(value)
+}
+
+export function agreementUsesIsolatedOperationalWording(agreement: { title?: string; body?: string } | null | undefined): boolean {
+  if (!agreement) return false
+  return isIsolatedOperationalWording(`${agreement.title ?? ""}\n${agreement.body ?? ""}`)
+}
+
 export function issuableTemplate(
   id: string,
   version: string,

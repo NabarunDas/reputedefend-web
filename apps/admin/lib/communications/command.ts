@@ -13,6 +13,8 @@ import {
   authorizationRequestKindFromAgreement,
   draftAuthorizationRequest,
 } from "./authorization-request-draft"
+import { agreementUsesIsolatedOperationalWording } from "../authorization/operational-templates"
+import { loadIsolatedDispatchDecision, loadOperationalIsolatedDecision } from "../dev-qa/operational-isolated"
 import type { CaseAuthorization } from "../authorization/model"
 import type { CaseDetail } from "../cases/model"
 
@@ -96,6 +98,17 @@ export async function communicationsCommand(request: NextRequest) {
         : null
       const kind = authorizationRequestKindFromAgreement(version?.kind || "")
       if (!action || action.status !== "OPEN" || !kind) return reply("That communication cannot be changed that way.", 403)
+      if (agreementUsesIsolatedOperationalWording(version)) {
+        const isolatedDecision = await loadOperationalIsolatedDecision({
+          rpc: backend(),
+          tokenHash: tokenHash(token),
+          caseId: bodyRecord.caseId,
+          authorization: loaded,
+        })
+        if (!isolatedDecision.allowed) {
+          return reply("That authorization request cannot be drafted for this recipient.", 403)
+        }
+      }
       const detail = await backend().rpc<CaseDetail | { missing: true } | null>("admin_case_detail_v1", {
         p_token: tokenHash(token),
         p_id: bodyRecord.caseId,
@@ -212,6 +225,24 @@ export async function communicationsCommand(request: NextRequest) {
     if (operation === "queue") {
       if (!communicationsSendEnabled()) return reply(sendDisabledReason(), 403)
       if (!config.customerOrigin) return reply("The customer site origin is not configured.", 503)
+      const communicationId = payload.communicationId
+      if (typeof communicationId !== "string" || !isUuid(communicationId)) {
+        return reply("That communication cannot be queued until its records can be confirmed.", 403)
+      }
+      const isolated = await loadIsolatedDispatchDecision({
+        rpc: backend(),
+        tokenHash: tokenHash(token),
+        communicationId,
+        caseId: typeof payload.caseId === "string" && isUuid(payload.caseId) ? payload.caseId : null,
+      })
+      if (!isolated.allowed) {
+        return reply(
+          isolated.outcome === "isolated"
+            ? "That authorization request cannot be dispatched to this recipient."
+            : "That communication cannot be queued until its records can be confirmed.",
+          403,
+        )
+      }
       payload.sendEnabled = true
       payload.customerOrigin = config.customerOrigin
     }

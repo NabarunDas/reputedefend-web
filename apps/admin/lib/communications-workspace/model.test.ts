@@ -179,6 +179,40 @@ describe("communications workspace model", () => {
     expect(JSON.stringify(prepared.evidenceRequests)).not.toMatch(/Evidence request ID|Case ID/)
   })
 
+  it("does not treat a fulfilled evidence request as the current request", () => {
+    const fulfilled = row({
+      lifecycle: "QUEUED",
+      deliveryStatus: "DELIVERED",
+      deliveredAt: "2026-10-02T12:00:00.000Z",
+    })
+    const closed = model({
+      rows: [fulfilled],
+      primary: action("ADVANCE_TO_ASSESSMENT"),
+      requests: [{ id: REQUEST, title: "Photo ID", state: "FULFILLED" }],
+    })
+    expect(closed.currentCommunicationId).toBeNull()
+    expect(closed.situation).toBe("Message not prepared")
+    expect(closed.commands.draftEvidenceRequest).toBe(false)
+    expect(closed.commands.queueEvidenceRequest).toBe(false)
+    expect(closed.notices.join(" ")).not.toMatch(/records disagree/)
+    const open = row({
+      id: OTHER,
+      evidenceRequestId: "77777777-7777-4777-8777-777777777777",
+      draftedAt: "2026-10-01T10:00:00.000Z",
+      lifecycle: "DRAFT",
+    })
+    const mixed = model({
+      rows: [fulfilled, open],
+      primary: action("REVIEW_EVIDENCE_REQUEST_MESSAGE"),
+      requests: [
+        { id: REQUEST, title: "Photo ID", state: "FULFILLED" },
+        { id: "77777777-7777-4777-8777-777777777777", title: "Shop licence", state: "OPEN_NOT_STARTED" },
+      ],
+    })
+    expect(mixed.currentCommunicationId).toBe(OTHER)
+    expect(mixed.situation).toBe("Draft waiting for review")
+  })
+
   it("treats a queued message as waiting and does not offer another send", () => {
     const queued = model({
       rows: [row({ lifecycle: "QUEUED", queuedAt: "2026-10-01T13:00:00.000Z" })],

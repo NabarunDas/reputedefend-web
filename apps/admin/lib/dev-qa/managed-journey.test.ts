@@ -4,10 +4,13 @@ import {
   clientCaseRefMatchesTarget,
   currentManagedJourneyEnvironment,
   DEV_QA_MANAGED_FIXTURES,
+  DEV_QA_OPERATIONAL_FIXTURES,
+  isDesignatedOperationalQaFixture,
   isPreservedMeadowCase,
   isSimulatedEvidence,
   managedJourneySimulationGate,
   MEADOW_PRESERVED_CASE,
+  operationalDevIsolatedGate,
   projectRefFromSupabaseUrl,
   recordCaseScopedSimulation,
   resetManagedJourneySimulations,
@@ -82,6 +85,21 @@ describe("DEV QA Managed journey gate", () => {
     expect(simulatedAccessForCase(otherCase)).toBeNull()
     expect(SIMULATED_STATUS).toBe("SIMULATED_NOT_VERIFIED")
     expect(SIMULATED_STATUS).not.toBe("VERIFIED")
+  })
+
+  it("allows labelled DEV isolated operational templates only on designated fictional QA fixtures", () => {
+    expect(DEV_QA_OPERATIONAL_FIXTURES).toEqual(["RV-26-QATEST", "RV-26-ZEPMNB"])
+    expect(isDesignatedOperationalQaFixture("RV-26-QATEST")).toBe(true)
+    expect(isDesignatedOperationalQaFixture("RV-26-ZEPMNB")).toBe(true)
+    expect(operationalDevIsolatedGate(preview).allowed).toBe(true)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ZEPMNB" }).allowed).toBe(true)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ABCDEF" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: MEADOW_PRESERVED_CASE }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "PR-26-ABCDEF" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, vercelEnv: "production" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, projectRef: "rmzozuiamjcclvtgutgd" }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ABCDEF" }).reason).toMatch(/designated fictional QA fixtures/)
+    expect(managedJourneySimulationGate({ ...preview, caseRef: "RV-26-ZEPMNB" }).allowed).toBe(false)
   })
 
   it("labels simulated evidence and refuses credential language", () => {

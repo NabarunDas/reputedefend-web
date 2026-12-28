@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import React from "react"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
@@ -49,6 +51,54 @@ describe("account page", () => {
     expect(screen.queryByText("Phone")).toBeNull()
     expect(screen.queryByText("Phone verification")).toBeNull()
     expect(screen.getByText("Verified")).toBeTruthy()
+  })
+
+  it("uses the shared account page design for ProfileRelaunch and Telloya", () => {
+    const recovery = render(<AccountView account={account} />)
+    expect(recovery.container.querySelector(".account-page")).toBeTruthy()
+    expect(recovery.container.querySelector(".account-facts")).toBeTruthy()
+    expect(recovery.container.querySelector(".account-help")).toBeTruthy()
+    expect(recovery.container.querySelector(".status-badge")).toBeTruthy()
+    expect(recovery.container.innerHTML).not.toMatch(/transaction_module|styles_page|styles_profile/)
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    writeFileSync(`${OUT}/account-390.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>account — 390px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:390px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    writeFileSync(`${OUT}/account-1440.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>account — 1440px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    recovery.unmount()
+    render(<AccountView account={account} product="telloya" />)
+    expect(document.querySelector(".account-page")).toBeTruthy()
+    expect(document.querySelector(".account-facts")).toBeTruthy()
+  })
+
+  it("uses Telloya copy when the account is opened from the Telloya workspace", async () => {
+    render(<AccountView account={account} product="telloya" />)
+    expect(screen.getByText("Telloya")).toBeTruthy()
+    expect(screen.getByText("These are the contact details on your Telloya account.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.queryByText("These are the contact details on your ProfileRelaunch account.")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Contact ProfileRelaunch" })).toBeNull()
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    writeFileSync(`${OUT}/telloya-account-390.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>telloya-account — 390px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:390px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+    writeFileSync(`${OUT}/telloya-account-1440.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>telloya-account — 1440px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
   })
 
   it("shows a load failure without inventing an empty profile", async () => {

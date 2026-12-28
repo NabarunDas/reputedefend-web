@@ -66,8 +66,8 @@ export function ReviewCommunicationForm({ communicationId, version }: { communic
   return <SimpleCommandForm operation="review" communicationId={communicationId} version={version} label="Mark reviewed" busyLabel="Reviewing…" />
 }
 
-export function QueueCommunicationForm({ communicationId, version }: { communicationId: string; version: number }) {
-  return <SimpleCommandForm operation="queue" communicationId={communicationId} version={version} label="Queue for sending" busyLabel="Queuing…" confirm="Queue this reviewed communication. It will not send from this page." />
+export function QueueCommunicationForm({ communicationId, version, caseId }: { communicationId: string; version: number; caseId?: string }) {
+  return <SimpleCommandForm operation="queue" communicationId={communicationId} version={version} caseId={caseId} label="Queue for sending" busyLabel="Queuing…" confirm="Queue this reviewed communication. It will not send from this page." />
 }
 
 export function DevSendQueuedEmailForm({
@@ -149,11 +149,12 @@ export function ResendDraftForm({ communicationId, caseId }: { communicationId: 
 }
 
 function SimpleCommandForm({
-  operation, communicationId, version, label, busyLabel, confirm,
+  operation, communicationId, version, caseId, label, busyLabel, confirm,
 }: {
   operation: string
   communicationId: string
   version: number
+  caseId?: string
   label: string
   busyLabel: string
   confirm?: string
@@ -168,7 +169,7 @@ function SimpleCommandForm({
     setBusy(true)
     setMessage("")
     try {
-      const result = await post(operation, { communicationId, version }, commandKey.current)
+      const result = await post(operation, { communicationId, version, ...(caseId ? { caseId } : {}) }, commandKey.current)
       setMessage(result.message)
       if (result.ok) window.location.reload()
       else commandKey.current = null

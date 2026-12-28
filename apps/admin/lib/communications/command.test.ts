@@ -8,10 +8,30 @@ vi.mock("@/lib/auth/backend", async original => ({ ...await original<typeof impo
 import { communicationsCommand } from "./command"
 import { sessionCookie } from "@/lib/auth/config"
 import { deriveCommunicationActionId, prepareCommunicationAccessLink } from "./link"
+import { DEV_QA_OPERATIONAL_IDENTITIES } from "../dev-qa/operational-isolated"
 
 const origin = "https://admin.profilerelaunch.com"
 const key = "33333333-3333-4333-8333-333333333333"
 const caseId = "55555555-5555-4555-8555-555555555555"
+const TEST_OPERATIONAL_RECIPIENT = "qa-operational-fixture@example.test"
+const qatestIds = DEV_QA_OPERATIONAL_IDENTITIES["RV-26-QATEST"]
+const zepmnbIds = DEV_QA_OPERATIONAL_IDENTITIES["RV-26-ZEPMNB"]
+
+function stubDevelopMailLane() {
+  const branch = "https://profilerelaunch-admin-git-develop-clientcove.vercel.app"
+  vi.stubEnv("VERCEL_ENV", "preview")
+  vi.stubEnv("VERCEL_GIT_COMMIT_REF", "develop")
+  vi.stubEnv("VERCEL_BRANCH_URL", new URL(branch).hostname)
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+  vi.stubEnv("CUSTOMER_ORIGIN", "https://profilerelaunch-customer-git-develop-clientcove.vercel.app")
+  vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-dev-01")
+  vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "true")
+  vi.stubEnv("JOB_PROVIDER_MODE", "production")
+  vi.stubEnv("RESEND_API_KEY", "re_test_key")
+  vi.stubEnv("COMMUNICATIONS_FROM_EMAIL", "ops@example.com")
+  vi.stubEnv("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL", TEST_OPERATIONAL_RECIPIENT)
+  return branch
+}
 
 function req(body: unknown, headers: Record<string, string> = {}, url = origin) {
   return new NextRequest(`${url}/api/operations/communications`, {
@@ -282,6 +302,12 @@ describe("communications admin commands", () => {
     expect(source).not.toContain("runDevMailDispatchWorker")
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name.startsWith("dev_mail_dispatch_") || name === "communication_begin_provider_attempt_v1") return new Promise(() => {})
+      if (name === "admin_communication_list_v1") {
+        return { communications: [{ id: key, caseId, recipient: "ops@example.com" }] }
+      }
+      if (name === "admin_case_flow_facts_v1") {
+        return { cases: [{ caseId, communications: [{ id: key, customerActionId: null }] }] }
+      }
       return { status: "success" }
     })
     const pending = communicationsCommand(req({ operation: "queue", communicationId: key, version: 1 }))
@@ -291,8 +317,12 @@ describe("communications admin commands", () => {
     ])
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({ message: "The communication was queued for the durable email worker." })
-    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["admin_communication_command_v1"])
-    expect(mocks.rpc.mock.calls[0][1]).toEqual(expect.objectContaining({
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "admin_communication_list_v1",
+      "admin_case_flow_facts_v1",
+      "admin_communication_command_v1",
+    ])
+    expect(mocks.rpc.mock.calls[2][1]).toEqual(expect.objectContaining({
       p_operation: "queue",
       p_payload: expect.objectContaining({
         sendEnabled: true,
@@ -349,5 +379,208 @@ describe("communications admin commands", () => {
     expect(payload.p_payload.bodyHtml).not.toContain("#t=")
     expect(payload.p_payload.bodyHtml).not.toContain("/action/")
     expect(payload.p_payload.customerOrigin).toBe("https://customer.profilerelaunch.com")
+  })
+
+  it("refuses to draft an isolated authorization request for a verified non-QA recipient", async () => {
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
+    vi.stubEnv("DEV_QA_OPERATIONAL_RECIPIENT_EMAIL", TEST_OPERATIONAL_RECIPIENT)
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId: qatestIds.caseId,
+          reference: "RV-26-QATEST",
+          customerId: qatestIds.customerId,
+          businessId: qatestIds.businessId,
+          locationId: qatestIds.locationId,
+          track: "MANAGED",
+          membershipStatus: "verified",
+          actions: [{
+            id: actionId,
+            status: "OPEN",
+            agreementVersionId: versionId,
+            expiresAt: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+          }],
+          agreements: [{
+            id: versionId,
+            kind: "SERVICE_AGREEMENT",
+            title: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+            body: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+          }],
+        }
+      }
+      if (name === "admin_case_communications_v1") {
+        return { status: "success", verifiedEmail: "alex@example.com", verifiedEmailSuppressed: false }
+      }
+      if (name === "admin_case_detail_v1") return { business: "North Harbour Clinic" }
+      if (name === "admin_record_detail_v1") return { record: { name: "High Street" } }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "draft_authorization",
+      caseId: qatestIds.caseId,
+      actionId,
+    }))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/cannot be drafted for this recipient/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_draft_authorization_request_v1")
+  })
+
+  it("refuses to queue an isolated authorization request from the persisted action, not browser wording", async () => {
+    const communicationId = key
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const branch = stubDevelopMailLane()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_communication_list_v1") {
+        return {
+          communications: [{
+            id: communicationId,
+            caseId: qatestIds.caseId,
+            recipient: "alex@example.com",
+            subject: "Your service agreement is ready",
+            bodyText: "Please review the agreement in your portal.",
+          }],
+        }
+      }
+      if (name === "admin_case_flow_facts_v1") {
+        return {
+          cases: [{
+            caseId: qatestIds.caseId,
+            communications: [{ id: communicationId, customerActionId: actionId }],
+          }],
+        }
+      }
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId: qatestIds.caseId,
+          reference: "RV-26-QATEST",
+          customerId: qatestIds.customerId,
+          businessId: qatestIds.businessId,
+          locationId: qatestIds.locationId,
+          track: "MANAGED",
+          membershipStatus: "verified",
+          actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", status: "OPEN", agreementVersionId: versionId }],
+          agreements: [{
+            id: versionId,
+            kind: "SERVICE_AGREEMENT",
+            title: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+            body: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+          }],
+        }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId,
+      version: 1,
+      recipient: TEST_OPERATIONAL_RECIPIENT,
+      subject: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+      bodyText: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+    }, {}, branch))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/cannot be dispatched to this recipient/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_communication_command_v1")
+  })
+
+  it("queues a branded authorization request on ZEPMNB when the persisted fixture and recipient match", async () => {
+    const communicationId = key
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const versionId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+    const branch = stubDevelopMailLane()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_communication_list_v1") {
+        return {
+          communications: [{
+            id: communicationId,
+            caseId: zepmnbIds.caseId,
+            recipient: TEST_OPERATIONAL_RECIPIENT,
+            subject: "Your service agreement is ready",
+            bodyText: "Please review the agreement in your portal.",
+          }],
+        }
+      }
+      if (name === "admin_case_flow_facts_v1") {
+        return {
+          cases: [{
+            caseId: zepmnbIds.caseId,
+            communications: [{ id: communicationId, customerActionId: actionId }],
+          }],
+        }
+      }
+      if (name === "admin_case_authorization_v1") {
+        return {
+          caseId: zepmnbIds.caseId,
+          reference: "RV-26-ZEPMNB",
+          customerId: zepmnbIds.customerId,
+          businessId: zepmnbIds.businessId,
+          locationId: zepmnbIds.locationId,
+          track: "MANAGED",
+          membershipStatus: "verified",
+          actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", status: "OPEN", agreementVersionId: versionId }],
+          agreements: [{
+            id: versionId,
+            kind: "SERVICE_AGREEMENT",
+            title: "ProfileRelaunch operational service agreement (DEV isolated fixture)",
+            body: "This wording is a DEV-only fictional agreement for the designated isolated fixture.",
+          }],
+        }
+      }
+      if (name === "admin_case_communications_v1") {
+        return { status: "success", verifiedEmail: TEST_OPERATIONAL_RECIPIENT, verifiedEmailSuppressed: false }
+      }
+      if (name === "admin_case_detail_v1") return { business: "Harbour QA Two — DEV Fictional" }
+      if (name === "admin_record_detail_v1") return { record: { name: null } }
+      if (name === "admin_communication_command_v1") return { status: "success" }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId,
+      caseId: zepmnbIds.caseId,
+      version: 1,
+      subject: "Your service agreement is ready",
+      bodyText: "Please review the agreement in your portal.",
+    }, {}, branch))
+    expect(response.status).toBe(200)
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toContain("admin_communication_command_v1")
+    expect(JSON.stringify(mocks.rpc.mock.calls.find(call => call[0] === "admin_communication_command_v1"))).not.toContain(TEST_OPERATIONAL_RECIPIENT)
+  })
+
+  it("refuses to queue when the persisted communication cannot be confirmed", async () => {
+    const branch = stubDevelopMailLane()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_communication_list_v1") return { communications: [] }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId: key,
+      version: 1,
+    }, {}, branch))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/records can be confirmed/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_communication_command_v1")
+  })
+
+  it("refuses to queue when the requested case does not match the persisted communication", async () => {
+    const branch = stubDevelopMailLane()
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "admin_communication_list_v1") {
+        return { communications: [{ id: key, caseId: qatestIds.caseId, recipient: TEST_OPERATIONAL_RECIPIENT }] }
+      }
+      throw new Error(`unexpected rpc ${name}`)
+    })
+    const response = await communicationsCommand(req({
+      operation: "queue",
+      communicationId: key,
+      caseId: zepmnbIds.caseId,
+      version: 1,
+    }, {}, branch))
+    expect(response.status).toBe(403)
+    expect(await response.json()).toMatchObject({ message: expect.stringMatching(/records can be confirmed/) })
+    expect(mocks.rpc.mock.calls.map(call => call[0])).not.toContain("admin_communication_command_v1")
   })
 })

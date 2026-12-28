@@ -65,7 +65,7 @@ export default async function CommunicationsPage({ searchParams }: { searchParam
             <td>
               {row.events.length ? row.events.map(event => <p key={event.occurredAt + event.eventType} className="muted">{event.eventType}: {event.summary}</p>) : "—"}
               {row.lifecycle === "DRAFT" && <ReviewCommunicationForm communicationId={row.id} version={row.version} />}
-              {row.lifecycle === "REVIEWED" && sendEnabled && <QueueCommunicationForm communicationId={row.id} version={row.version} />}
+              {row.lifecycle === "REVIEWED" && sendEnabled && <QueueCommunicationForm communicationId={row.id} version={row.version} caseId={row.caseId ?? undefined} />}
               {row.lifecycle === "REVIEWED" && !sendEnabled && <p className="muted">Queueing is closed until live customer mail is enabled.</p>}
               {queuedEmailNeedsProcessing(row) && devMail && sendEnabled && <DevSendQueuedEmailForm communicationId={row.id} />}
               {(row.deliveryStatus === "BOUNCED" || row.deliveryStatus === "COMPLAINED" || row.deliveryStatus === "SUPPRESSED" || row.deliveryStatus === "FAILED") && row.caseId && (

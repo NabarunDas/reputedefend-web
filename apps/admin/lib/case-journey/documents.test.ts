@@ -77,6 +77,7 @@ describe("evidence suggestions", () => {
     expect(requirementText([{ title: "  ", detail: "" }])).toBeNull()
     expect(requirementTitle([{ title: "x".repeat(201) }])).toBeNull()
     expect(requirementText([{ title: "Notice", detail: "The Google email." }])).toBe("Notice — The Google email.")
+    expect(requirementTitle([{ title: "Shop licence", requestText: "Shop licence — The premises licence." }])).toBe("Shop licence — The premises licence.")
   })
 
   it("rejects a vague document name and keeps a specific one", () => {
@@ -137,6 +138,34 @@ describe("evidence suggestions", () => {
     })
     expect(ambiguous.history).toBe("ambiguous")
     expect(ambiguous.currentMessage).toBeNull()
+  })
+
+  it("does not treat a fulfilled evidence request as the current request", () => {
+    const fulfilled = { ...request("Shop licence", "FULFILLED"), fulfilledAt: "2026-02-03T00:00:00.000Z" }
+    const built = buildJourneyDocuments({
+      caseType: "PROFILE_RECOVERY",
+      issue: "Suspended",
+      businessName: "Mercer Bakery",
+      requests: [fulfilled],
+      history: history([{ ...message("2026-02-02T00:00:00.000Z"), lifecycle: "QUEUED", deliveryStatus: "DELIVERED", evidenceRequestId: fulfilled.id }]),
+      sendDisabledReason: sendDisabled,
+      drafting,
+    })
+    expect(built.currentMessage).toBeNull()
+    const open = request("Proof of operating location")
+    const mixed = buildJourneyDocuments({
+      caseType: "PROFILE_RECOVERY",
+      issue: "Suspended",
+      businessName: "Mercer Bakery",
+      requests: [fulfilled, { ...open, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }],
+      history: history([
+        { ...message("2026-02-03T00:00:00.000Z"), lifecycle: "QUEUED", deliveryStatus: "DELIVERED", evidenceRequestId: fulfilled.id },
+        { ...message("2026-02-01T00:00:00.000Z", "dddddddd-dddd-4ddd-8ddd-dddddddddddd"), evidenceRequestId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" },
+      ]),
+      sendDisabledReason: sendDisabled,
+      drafting,
+    })
+    expect(mixed.currentMessage?.id).toBe("dddddddd-dddd-4ddd-8ddd-dddddddddddd")
   })
 
   it("names the missing preview settings without treating them as a reason to send", () => {

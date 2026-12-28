@@ -4,7 +4,8 @@ import { backend, tokenHash, validToken } from "@/lib/backend"
 import { portalSessionCookieName } from "@/lib/portal/config"
 import type { BillingDocument } from "../../../../../lib/billing/document"
 import { documentFromGuard, documentFromInvoice, documentFromQuotation, documentFromReceipt } from "./present"
-import { parseGuardDocument, parseGuardDocuments, parseInvoiceDocument, parseQuotationDocument, type GuardDocumentSummary } from "./parse"
+import { applyQuotationCommercialStatus, parseGuardDocument, parseGuardDocuments, parseInvoiceDocument, parseQuotationDocument, type GuardDocumentSummary, type QuotationDocumentDownload } from "./parse"
+import { parseCaseService } from "../service/parse"
 import { parseReceiptDownload } from "../payments/parse"
 
 export type DocumentLoad =
@@ -72,7 +73,7 @@ export async function loadQuotationDocument(reference: string): Promise<Document
     const quote = parseQuotationDocument(row)
     if (quote === "not_found") return { status: "not_found" }
     if (!quote) return { status: "unavailable" }
-    return { status: "ready", document: documentFromQuotation(quote) }
+    return { status: "ready", document: documentFromQuotation(await withQuotationAcceptance(token, quote)) }
   } catch {
     return { status: "unavailable" }
   }
@@ -94,6 +95,23 @@ export async function loadGuardDocument(selector: string): Promise<DocumentLoad>
     return document ? { status: "ready", document } : { status: "not_found" }
   } catch {
     return { status: "unavailable" }
+  }
+}
+
+export async function withQuotationAcceptance(
+  token: string,
+  quote: QuotationDocumentDownload,
+): Promise<QuotationDocumentDownload> {
+  try {
+    const row = await backend().rpc<unknown>("customer_portal_case_service_v1", {
+      p_token_hash: tokenHash(token),
+      p_reference: quote.reference,
+    })
+    const service = parseCaseService(row)
+    if (!service || service === "not_found") return quote
+    return applyQuotationCommercialStatus(quote, service.quote?.status, service.quote?.reference)
+  } catch {
+    return quote
   }
 }
 

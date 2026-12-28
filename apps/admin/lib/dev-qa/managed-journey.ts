@@ -14,8 +14,10 @@ export const MEADOW_PRESERVED_CASE = "RV-26-KVCR8E"
 export const MEADOW_PRESERVED_QUOTE = "QT-26-CJURDT"
 export const MEADOW_PRESERVED_ORDER = "SO-26-EQ28YP"
 
-/** Isolated fictional fixtures. Not Meadow. Not live customer data. */
+/** Isolated fictional fixtures. Not Meadow. Not live customer data. Google simulation stays QATEST-only. */
 export const DEV_QA_MANAGED_FIXTURES = ["RV-26-QATEST"] as const
+/** Designated fictional QA fixtures that may receive labelled DEV isolated operational templates. */
+export const DEV_QA_OPERATIONAL_FIXTURES = ["RV-26-QATEST", "RV-26-ZEPMNB"] as const
 export const DEV_QA_TELLOYA_FIXTURE = "VC-26-QATEST"
 
 export const DEV_QA_FIXTURE_IDENTITY = {
@@ -72,8 +74,48 @@ export function isDesignatedManagedQaFixture(caseRef: string): boolean {
   return (DEV_QA_MANAGED_FIXTURES as readonly string[]).includes(caseRef.trim())
 }
 
+export function isDesignatedOperationalQaFixture(caseRef: string): boolean {
+  return (DEV_QA_OPERATIONAL_FIXTURES as readonly string[]).includes(caseRef.trim())
+}
+
 export function isPreservedMeadowCase(caseRef: string): boolean {
   return caseRef.trim() === MEADOW_PRESERVED_CASE
+}
+
+export function isReviewPublicRef(caseRef: string): boolean {
+  return PUBLIC_REF.test(caseRef.trim())
+}
+
+/**
+ * Canonical DEV may issue labelled, non-binding DEV isolated operational
+ * templates only on designated fictional QA fixtures. Google simulation stays
+ * QATEST-only. Production and Meadow stay closed. This is not owner-approved
+ * production wording.
+ */
+export function operationalDevIsolatedGate(input: ManagedJourneyEnvironment): ManagedJourneyGate {
+  const caseRef = input.caseRef.trim()
+  if (!isReviewPublicRef(caseRef)) {
+    return { allowed: false, reason: "The case reference is not a Review public reference." }
+  }
+  if (isPreservedMeadowCase(caseRef)) {
+    return { allowed: false, reason: "The Meadow DEV case is preserved and cannot receive DEV isolated operational templates." }
+  }
+  if (!isDesignatedOperationalQaFixture(caseRef)) {
+    return { allowed: false, reason: "DEV isolated operational templates are limited to designated fictional QA fixtures." }
+  }
+  const environment = managedJourneySimulationEnvironmentAllowed(input)
+  if (!environment.allowed) {
+    return {
+      allowed: false,
+      reason: environment.reason
+        .replace("Managed journey simulation is not available in production.", "DEV isolated operational templates are not available in production.")
+        .replace("simulation stays closed.", "DEV isolated operational templates stay closed."),
+    }
+  }
+  return {
+    allowed: true,
+    reason: `${SIMULATED_LABEL} DEV isolated operational templates may be issued on designated fictional QA fixtures ${DEV_QA_OPERATIONAL_FIXTURES.join(", ")}. They are not production terms and do not bind a live customer.`,
+  }
 }
 
 /**

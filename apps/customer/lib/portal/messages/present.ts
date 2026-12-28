@@ -63,7 +63,45 @@ export function messageTitle(subject: string): string {
 
 export function messageParagraphs(body: string): string[] {
   const blocks = body.split(/\n{2,}/).map(block => block.trim()).filter(block => block.length > 0)
-  return blocks.length > 0 ? blocks : [body]
+  if (blocks.length === 0) return [body]
+  const expanded: string[] = []
+  for (const block of blocks) {
+    const lines = block.split("\n")
+    const grouped: string[] = []
+    let bullets: string[] = []
+    let prose: string[] = []
+    const flushProse = () => {
+      if (prose.length > 0) {
+        grouped.push(prose.join("\n"))
+        prose = []
+      }
+    }
+    const flushBullets = () => {
+      if (bullets.length > 0) {
+        grouped.push(bullets.join("\n"))
+        bullets = []
+      }
+    }
+    for (const line of lines) {
+      if (/^[-•]\s+\S/.test(line.trim())) {
+        flushProse()
+        bullets.push(line.trim())
+      } else {
+        flushBullets()
+        prose.push(line)
+      }
+    }
+    flushProse()
+    flushBullets()
+    expanded.push(...(grouped.length > 0 ? grouped : [block]))
+  }
+  return expanded
+}
+
+export function messageListItems(block: string): string[] | null {
+  const lines = block.split("\n").map(line => line.trim()).filter(Boolean)
+  if (lines.length === 0 || !lines.every(line => /^[-•]\s+\S/.test(line))) return null
+  return lines.map(line => line.replace(/^[-•]\s+/, ""))
 }
 
 function approvedCustomerHost(hostname: string): boolean {
@@ -90,9 +128,9 @@ export function approvedCustomerMessageUrl(token: string): string | null {
 export function customerMessageLinkLabel(href: string): string {
   try {
     const path = new URL(href).pathname
-    if (ACTION_PATH.test(path)) return "Open this action"
-    if (path.endsWith("/payments")) return "Open payments"
-    if (path.endsWith("/documents")) return "Open documents"
+    if (ACTION_PATH.test(path)) return "Open this secure action"
+    if (path.endsWith("/payments")) return "Open payments for this case"
+    if (path.endsWith("/documents")) return "Open documents for this case"
     if (PORTAL_PATH.test(path)) return "Open this case"
   } catch {
     return "Open link"

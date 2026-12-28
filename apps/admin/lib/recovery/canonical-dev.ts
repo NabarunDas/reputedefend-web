@@ -73,19 +73,25 @@ export const CUSTOMER_PORTAL_GOOGLE_ACCESS = {
   filename: "20261227120000_customer_portal_google_access_v1.sql",
 } as const
 
-/** Source-only. Do not apply without owner approval. Do not apply to Production. */
+/** Applied once to canonical DEV. Do not replay. Do not apply to Production. */
 export const PROFILERELAUNCH_EXPERIENCE = {
   version: "20261227140000",
   filename: "20261227140000_profilerelaunch_experience_v1.sql",
 } as const
 
+/** Source-only. Do not apply without owner approval. Do not apply to Production. */
+export const INTAKE_PRESERVE_CUSTOMER_IDENTITY = {
+  version: "20261227160000",
+  filename: "20261227160000_intake_preserve_customer_identity_v1.sql",
+} as const
+
 export const CANONICAL_DEV_LEDGER = {
-  hostedEntryCount: 196,
-  repositoryCanonicalVersionCount: 196,
-  appliedCanonicalVersionCount: 195,
-  latestAppliedVersion: CUSTOMER_PORTAL_GOOGLE_ACCESS.version,
-  latestCanonicalVersion: CUSTOMER_PORTAL_GOOGLE_ACCESS.version,
-  latestRepositoryVersion: PROFILERELAUNCH_EXPERIENCE.version,
+  hostedEntryCount: 197,
+  repositoryCanonicalVersionCount: 197,
+  appliedCanonicalVersionCount: 196,
+  latestAppliedVersion: PROFILERELAUNCH_EXPERIENCE.version,
+  latestCanonicalVersion: PROFILERELAUNCH_EXPERIENCE.version,
+  latestRepositoryVersion: INTAKE_PRESERVE_CUSTOMER_IDENTITY.version,
   extraInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
   independentlyAppliedCanonicalVersions: [
     "20261224200000",
@@ -102,8 +108,9 @@ export const CANONICAL_DEV_LEDGER = {
     AUTHORIZATION_REQUEST_DRAFT.version,
     PACK_DRAFT_ACTIVATION_GATE.version,
     CUSTOMER_PORTAL_GOOGLE_ACCESS.version,
+    PROFILERELAUNCH_EXPERIENCE.version,
   ],
-  pendingVersions: [PROFILERELAUNCH_EXPERIENCE.version] as const,
+  pendingVersions: [INTAKE_PRESERVE_CUSTOMER_IDENTITY.version] as const,
 } as const
 
 /** Independently verified customer allowance remaining-seconds on canonical DEV after 20261226010000. */
@@ -154,7 +161,7 @@ export const HISTORICAL_PRODUCTION_HEAD = {
 } as const
 
 export const CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT =
-  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-27. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 196 versions and ends at 20261227140000. appliedMigrationHead is 20261227120000. pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql. Do not apply it without owner approval. Do not apply it to Production. Never replay 20261227120000. 20261226220000 and 20261226230000 are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not replay 20261226200000. Do not apply 20261226200000 to Production. The hosted canonical DEV ledger has 196 entries: 195 applied repository versions plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226180000. Do not apply 20261226180000 to Production. Production applied head remains the authorised historical baseline 20261014170000 evidence_content_sha256_v1; Production was not independently queried on 2026-12-26."
+  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-27. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 197 versions and ends at 20261227160000. appliedMigrationHead is 20261227140000. pendingMigrations() contains 20261227160000_intake_preserve_customer_identity_v1.sql. Do not apply it without owner approval. Do not apply it to Production. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not replay 20261226200000. Do not apply 20261226200000 to Production. The hosted canonical DEV ledger has 197 entries: 196 applied repository versions plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226180000. Do not apply 20261226180000 to Production. Production applied head remains the authorised historical baseline 20261014170000 evidence_content_sha256_v1; Production was not independently queried on 2026-12-26."
 
 export const CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT =
   "Automatic DEV customer-mail recovery is not a GitHub Actions schedule. The database function checks for eligible queued mail and returns without an HTTP call when the count is zero. Canonical DEV independently verified on 2026-12-25 has pg_cron and pg_net enabled, with active job dev-mail-dispatch-recovery on */5 * * * *. The last five recorded executions between 19:55 and 20:15 UTC on 25 December succeeded. Develop Preview records DEV_MAIL_DISPATCH_SCHEDULE_INSTALLED=true, COMMUNICATIONS_SEND_ENABLED=true and JOB_PROVIDER_MODE=production. Successful cron execution does not prove delivery of every queued email. Queued communications present at apply time remain held in admin_private.dev_mail_legacy_hold. Newly generated eligible DEV mail uses the same pipeline as Production without a per-session activation row. Payment confirmations stay on the DEV payment-event worker. Production mail is unchanged and remains separately disabled."

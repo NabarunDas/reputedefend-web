@@ -3,6 +3,7 @@ import type { CustomerMessageThread } from "./parse"
 import {
   groupCustomerMessages,
   messageCountLabel,
+  messageListItems,
   messageParagraphs,
   messageTextParts,
   messageTitle,
@@ -59,6 +60,15 @@ describe("message presentation", () => {
       "This is a second paragraph.\nStill the second.",
     ])
     expect(messageParagraphs("Hello <strong>there</strong>")).toEqual(["Hello <strong>there</strong>"])
+    expect(messageParagraphs("Hello\n\n- Shop licence\n- Suspension notice")).toEqual([
+      "Hello",
+      "- Shop licence\n- Suspension notice",
+    ])
+    expect(messageListItems("- Shop licence\n- Suspension notice")).toEqual([
+      "Shop licence",
+      "Suspension notice",
+    ])
+    expect(messageListItems("This is a second paragraph.\nStill the second.")).toBeNull()
   })
 
   it("links only an approved Production or DEV customer action or portal URL", () => {
@@ -93,8 +103,8 @@ describe("message presentation", () => {
     ].join("\n")
     const parts = messageTextParts(text)
     expect(parts.filter(part => part.type === "link")).toEqual([
-      { type: "link", href: action, label: "Open this action" },
-      { type: "link", href: devAction, label: "Open this action" },
+      { type: "link", href: action, label: "Open this secure action" },
+      { type: "link", href: devAction, label: "Open this secure action" },
     ])
     const plain = parts.filter(part => part.type === "text").map(part => part.type === "text" ? part.value : "").join("")
     expect(plain).toContain("<script>alert(1)</script>")
@@ -108,11 +118,11 @@ describe("message presentation", () => {
         type: "link",
         href,
         label: href.endsWith("/payments")
-          ? "Open payments"
+          ? "Open payments for this case"
           : href.endsWith("/documents")
-            ? "Open documents"
+            ? "Open documents for this case"
             : href.includes("/action/")
-              ? "Open this action"
+              ? "Open this secure action"
               : "Open this case",
       }])
     }

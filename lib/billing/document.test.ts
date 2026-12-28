@@ -248,6 +248,31 @@ describe("shared billing documents", () => {
     expect(text).toContain("Quotation details")
   })
 
+  it("marks an accepted quotation as Accepted rather than Proposed", () => {
+    const document = quotationDocument({
+      reference: "QT-26-OFFER1",
+      issuedOn: issued,
+      serviceName: "Guided Relaunch",
+      currency: "GBP",
+      taxBehaviour: "NOT_APPLICABLE",
+      taxAmountMinor: 0,
+      totalMinor: 9900,
+      standardAmountMinor: 9900,
+      discountAmountMinor: 0,
+      quotedSubtotalMinor: 9900,
+      billTo: billTo(),
+      caseReference: "PR-26-ABCDEF",
+      validUntil: "2026-11-26T00:00:00.000Z",
+      paymentModel: "UPFRONT",
+      commercialStatus: "Accepted",
+    })
+    expect(document.status).toBe("Accepted")
+    const text = pdfText(document)
+    expect(text).toContain("Accepted")
+    expect(text).toContain("Accepted quotation. This is not a receipt.")
+    expect(text).not.toContain("Proposed service and agreed total.")
+  })
+
   it("shows Payable today and a conditional success fee on Managed quotations", () => {
     const document = quotationDocument({
       reference: "QT-26-DXPSLB",

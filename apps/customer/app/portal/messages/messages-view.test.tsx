@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import PortalLayout from "../layout"
 import { MessagesUnavailable, MessagesView, MessageView } from "./messages-view"
+import { evidenceButtonLabel, evidenceButtonSentence } from "../../../../../lib/email/evidence-request"
 import { messagesReturnStorageKey } from "@/lib/portal/messages/present"
 import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
 
@@ -571,6 +572,77 @@ describe("messages page", () => {
 <style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:${width}px;margin:0 auto;padding:1.5rem}</style>
 </head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
     }
+  })
+
+  it("routes fulfilled, expired and cancelled evidence requests to the case documents page", async () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const body = [
+      "Documents requested\n- Shop licence\n- Suspension notice",
+      evidenceButtonSentence,
+      evidenceButtonLabel,
+      action,
+    ].join("\n\n")
+    const cases: Array<{ actionStatus: "complete" | "expired" | "cancelled"; notice: string }> = [
+      { actionStatus: "complete", notice: "This action is complete." },
+      { actionStatus: "expired", notice: "This action has expired." },
+      { actionStatus: "cancelled", notice: "This action was cancelled." },
+    ]
+    for (const item of cases) {
+      cleanup()
+      render(<MessageView portalContext={portalContext} thread={{
+        ...thread({
+          selector: `mm-${item.actionStatus.padEnd(64, "0")}`,
+          subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+          state: "Message from ProfileRelaunch",
+          caseReference: "RV-26-ZEPMNB",
+          actionStatus: item.actionStatus,
+        }),
+        complete: true,
+        entries: [{
+          role: "ProfileRelaunch",
+          at,
+          subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+          body,
+          delivery: "Delivered by email",
+          actionStatus: item.actionStatus,
+        }],
+      }} />)
+      expect(screen.getByText(item.notice)).toBeTruthy()
+      expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/documents")
+      expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
+      const reading = document.querySelector("article.message-entry > .message-body.message-reading")
+      expect(reading?.textContent).toContain("Shop licence")
+      expect(reading?.textContent).toContain("Suspension notice")
+      expect(reading?.textContent).not.toContain(evidenceButtonSentence)
+      expect(reading?.textContent).not.toContain(evidenceButtonLabel)
+      fireEvent.click(screen.getByText("Original email"))
+      expect(document.querySelector(".message-original")?.textContent).toContain(evidenceButtonSentence)
+      expect(document.querySelector(".message-original")?.textContent).toContain("Shop licence")
+    }
+    cleanup()
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        selector: `mm-${"ee".repeat(32)}`,
+        subject: "ProfileRelaunch — Documents needed · Case RV-26-QATEST",
+        state: "Message from ProfileRelaunch",
+        caseReference: "RV-26-QATEST",
+        actionStatus: "pending",
+      }),
+      complete: true,
+      entries: [{
+        role: "ProfileRelaunch",
+        at,
+        subject: "ProfileRelaunch — Documents needed · Case RV-26-QATEST",
+        body,
+        delivery: "Delivered by email",
+        actionStatus: "pending",
+      }],
+    }} />)
+    expect(screen.getByRole("link", { name: "Open this secure action" })).toHaveAttribute("href", action)
+    expect(screen.queryByRole("link", { name: "View details" })).toBeNull()
+    const pendingReading = document.querySelector("article.message-entry > .message-body.message-reading")
+    expect(pendingReading?.textContent).toContain(evidenceButtonSentence)
+    expect(pendingReading?.textContent).toContain("Shop licence")
   })
 
   it("keeps a pending quotation on the secure-action URL and does not share status across mixed entries", async () => {

@@ -159,13 +159,15 @@ describe("readiness model", () => {
   })
 
   it("agrees with the recovery manifest about the applied and repository heads", () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261228140000_customer_portal_evidence_message_status_v1.sql",
+    ])
     expect(appliedMigrationHead.version).toBe("20261228120000")
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261228120000_customer_portal_message_action_status_v1.sql")
-    expect(migrationHead.version).toBe("20261228120000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261228140000_customer_portal_evidence_message_status_v1.sql")
+    expect(migrationHead.version).toBe("20261228140000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(appliedMigrationHead.appliedToDev).toBe(true)
@@ -174,7 +176,7 @@ describe("readiness model", () => {
     expect(supabase?.requirement).toBe(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT)
     expect(supabase?.requirement).toContain(appliedMigrationHead.version)
     expect(supabase?.requirement).toContain(CANONICAL_DEV.projectRef)
-    expect(supabase?.requirement).toContain("pendingMigrations() is empty")
+    expect(supabase?.requirement).toContain("pendingMigrations() contains 20261228140000_customer_portal_evidence_message_status_v1.sql")
     expect(supabase?.requirement).not.toContain("pendingMigrations() contains 20261227160000")
     expect(supabase?.requirement).not.toContain("pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql and")
     expect(supabase?.requirement).toContain(DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)
@@ -207,7 +209,7 @@ describe("readiness model", () => {
     expect(supabase?.stopCondition).toContain("Do not replay DEV-applied 20261031160000")
     expect(supabase?.stopCondition).toContain("Production head differs from authorised historical baseline 20261014170000")
     expect(supabase?.verification).toContain("Compare current canonical DEV profilerelaunch-clean-dev")
-    expect(supabase?.verification).toContain("pendingMigrations() is empty")
+    expect(supabase?.verification).toContain("pendingMigrations() contains only 20261228140000_customer_portal_evidence_message_status_v1.sql")
     expect(supabase?.verification).toContain("authorised historical baseline 20261014170000")
     expect(supabase?.verification).not.toContain("Compare DEV head against canonical 20261110170000")
     expect(supabase?.stopCondition).toContain("If current canonical DEV head differs from 20261228120000")
@@ -233,11 +235,13 @@ describe("readiness model", () => {
   it("keeps supabase.applied-head requirement, verification, stopCondition, and manifest heads aligned", () => {
     const supabase = item("supabase.applied-head")
     expect(appliedMigrationHead.version).toBe("20261228120000")
-    expect(migrationHead.version).toBe("20261228120000")
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(migrationHead.version).toBe("20261228140000")
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261228140000_customer_portal_evidence_message_status_v1.sql",
+    ])
     expect(supabase?.requirement).toBe(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT)
     expect(supabase?.requirement).toContain(appliedMigrationHead.version)
-    expect(supabase?.requirement).toContain("pendingMigrations() is empty")
+    expect(supabase?.requirement).toContain("pendingMigrations() contains 20261228140000_customer_portal_evidence_message_status_v1.sql")
     expect(supabase?.requirement).not.toContain("pendingMigrations() contains 20261227160000")
     expect(supabase?.requirement).not.toContain("pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql and")
     expect(supabase?.verification).toContain(`hosted head against ${appliedMigrationHead.version}`)

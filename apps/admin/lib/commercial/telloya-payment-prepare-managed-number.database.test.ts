@@ -424,9 +424,11 @@ function invoiceFacts(options: {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-  expect(migrationHead.filename).toBe("20261228120000_customer_portal_message_action_status_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(true)
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261228140000_customer_portal_evidence_message_status_v1.sql",
+    ])
+  expect(migrationHead.filename).toBe("20261228140000_customer_portal_evidence_message_status_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(false)
   expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db)

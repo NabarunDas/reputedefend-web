@@ -458,10 +458,11 @@ describe("message presentation", () => {
 
   it("routes a fulfilled evidence request to the authenticated case documents page", () => {
     const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const documents = "Documents requested\n- Shop licence\n- Suspension notice"
     const body = [
       "Hello,",
       "We're reviewing your Google Business Profile enquiry. To help us understand the issue and advise you on the next steps, could you please provide the following information?",
-      "Documents requested\n- Shop licence\n- Suspension notice",
+      documents,
       evidenceButtonSentence,
       evidenceButtonLabel,
       action,
@@ -474,25 +475,63 @@ describe("message presentation", () => {
       subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
     })
     expect(pending.action).toEqual({ href: action, label: "Open this secure action" })
+    expect(pending.reading).toContain(evidenceButtonSentence)
+    expect(pending.reading).toContain("- Shop licence")
+    expect(pending.reading).toContain("- Suspension notice")
     const complete = presentPortalMessage(body, {
       actionStatus: "complete",
       caseReference: "RV-26-ZEPMNB",
       subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
     })
     expect(complete.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/documents", label: "View details" })
+    expect(complete.reading).toContain("- Shop licence")
+    expect(complete.reading).toContain("- Suspension notice")
+    expect(complete.reading).not.toContain(evidenceButtonSentence)
+    expect(complete.reading).not.toContain(evidenceButtonLabel)
     expect(complete.reading).not.toContain(action)
     expect(complete.original).toBe(body)
+    expect(complete.original).toContain(evidenceButtonSentence)
     expect(complete.original).toContain(action)
-    expect(presentPortalMessage(body, {
-      actionStatus: "expired",
-      caseReference: "RV-26-QATEST",
-      subject: "Documents needed · Case RV-26-QATEST",
-    }).action?.href).toBe("/portal/cases/RV-26-QATEST/documents")
-    expect(presentPortalMessage(body, {
-      actionStatus: "cancelled",
+    for (const actionStatus of ["expired", "cancelled"] as const) {
+      const presented = presentPortalMessage(body, {
+        actionStatus,
+        caseReference: actionStatus === "expired" ? "RV-26-QATEST" : "RV-26-ZEPMNB",
+        subject: actionStatus === "expired" ? "Documents needed · Case RV-26-QATEST" : "Documents needed",
+      })
+      expect(presented.action?.href).toBe(
+        actionStatus === "expired"
+          ? "/portal/cases/RV-26-QATEST/documents"
+          : "/portal/cases/RV-26-ZEPMNB/documents",
+      )
+      expect(presented.reading).toContain("- Shop licence")
+      expect(presented.reading).not.toContain(evidenceButtonSentence)
+      expect(presented.original).toBe(body)
+    }
+  })
+
+  it("keeps the evidence document list when a completed paragraph also has the retired upload sentence", () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const mixed = `Documents requested remain Shop licence and Suspension notice. ${evidenceButtonSentence}`
+    const body = [
+      "Hello,",
+      mixed,
+      evidenceButtonLabel,
+      action,
+    ].join("\n\n")
+    const complete = presentPortalMessage(body, {
+      actionStatus: "complete",
       caseReference: "RV-26-ZEPMNB",
-      subject: "Documents needed",
-    }).action?.href).toBe("/portal/cases/RV-26-ZEPMNB/documents")
+      subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+    })
+    expect(complete.reading).toContain("Documents requested remain Shop licence and Suspension notice.")
+    expect(complete.reading).not.toContain(evidenceButtonSentence)
+    expect(complete.original).toBe(body)
+    expect(complete.original).toContain(mixed)
+    expect(presentPortalMessage(body, {
+      actionStatus: "pending",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+    }).reading).toContain(mixed)
   })
 
   it("does not reuse a retired action URL when status is missing or the destination cannot be derived", () => {

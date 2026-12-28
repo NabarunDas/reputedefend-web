@@ -354,6 +354,7 @@ function isRetiredSecureLinkSentence(value: string): boolean {
   if (/\bopen (?:the |this )?secure (?:link|action)\b/i.test(trimmed)) return true
   if (/\bthrough the secure link\b/i.test(trimmed)) return true
   if (/\bthis secure link expires\b/i.test(trimmed)) return true
+  if (/\bplease use the secure button below to upload your documents\b/i.test(trimmed)) return true
   return false
 }
 

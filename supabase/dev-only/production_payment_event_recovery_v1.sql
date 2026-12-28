@@ -4,7 +4,8 @@
 --
 -- Source-only Batch 2 preparation. Same design as
 -- supabase/dev-only/dev_payment_event_recovery_v1.sql:
---   pg_cron → recovery function → net.http_get GET wake
+--   pg_cron → recovery function → extensions.http GET wake
+--   Payment does not use pg_net and does not revoke net.* tables.
 --   Vault credentials, never in cron.command
 --   configurable cadence in a singleton config row
 --   historical pending hold + active_from
@@ -54,7 +55,7 @@ REVOKE ALL ON TABLE admin_private.production_payment_event_emergency_pause
 
 CREATE TABLE admin_private.production_payment_event_http (
   id smallint PRIMARY KEY CHECK (id = 1),
-  request_id bigint NOT NULL,
+  status_code integer NOT NULL,
   requested_at timestamptz NOT NULL
 );
 ALTER TABLE admin_private.production_payment_event_http ENABLE ROW LEVEL SECURITY;
@@ -84,42 +85,45 @@ ALTER TABLE admin_private.production_payment_schedule_approval ENABLE ROW LEVEL 
 REVOKE ALL ON TABLE admin_private.production_payment_schedule_approval
   FROM PUBLIC, anon, authenticated, service_role;
 
-CREATE FUNCTION admin_private.production_payment_restrict_http_queue_v1()
-RETURNS jsonb
+CREATE OR REPLACE FUNCTION admin_private.payment_event_http_get_v1(
+  p_url text,
+  p_bearer text,
+  p_bypass text
+) RETURNS integer
 LANGUAGE plpgsql
+VOLATILE
 SECURITY DEFINER
 SET search_path = ''
-AS $$
+AS $fn$
+DECLARE
+  v_status integer;
+  v_response extensions.http_response;
 BEGIN
-  IF to_regclass('net.http_request_queue') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM PUBLIC';
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
-      EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM anon';
-    END IF;
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
-      EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM authenticated';
-    END IF;
+  IF p_url IS NULL OR p_url !~ '^https://' THEN
+    RETURN NULL;
   END IF;
-  IF to_regclass('net._http_response') IS NOT NULL THEN
-    EXECUTE 'REVOKE ALL ON TABLE net._http_response FROM PUBLIC';
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
-      EXECUTE 'REVOKE ALL ON TABLE net._http_response FROM anon';
-    END IF;
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
-      EXECUTE 'REVOKE ALL ON TABLE net._http_response FROM authenticated';
-    END IF;
-  END IF;
-  RETURN jsonb_build_object(
-    'status', 'success',
-    'httpRequestQueue', to_regclass('net.http_request_queue') IS NOT NULL,
-    'httpResponse', to_regclass('net._http_response') IS NOT NULL
+  PERFORM extensions.http_reset_curlopt();
+  PERFORM extensions.http_set_curlopt('CURLOPT_TIMEOUT_MS', '5000');
+  v_response := extensions.http(
+    ROW(
+      'GET',
+      p_url,
+      ARRAY[
+        extensions.http_header('Authorization', 'Bearer ' || p_bearer),
+        extensions.http_header('Content-Type', 'application/json'),
+        extensions.http_header('x-vercel-protection-bypass', p_bypass)
+      ],
+      NULL,
+      NULL
+    )::extensions.http_request
   );
+  v_status := v_response.status;
+  RETURN v_status;
 END;
-$$;
+$fn$;
 
-REVOKE ALL ON FUNCTION admin_private.production_payment_restrict_http_queue_v1()
+REVOKE ALL ON FUNCTION admin_private.payment_event_http_get_v1(text, text, text)
   FROM PUBLIC, anon, authenticated;
-SELECT admin_private.production_payment_restrict_http_queue_v1();
 
 CREATE OR REPLACE FUNCTION admin_private.payment_cron_expression_v1(p_seconds integer)
 RETURNS text
@@ -219,13 +223,7 @@ DECLARE
   v_url text;
   v_bearer text;
   v_bypass text;
-  v_http integer;
-  v_timed boolean;
-  v_error text;
-  v_found boolean;
-  v_stored bigint;
-  v_request bigint;
-  v_requested timestamptz;
+  v_status integer;
   v_credentials jsonb;
 BEGIN
   IF EXISTS (SELECT 1 FROM admin_private.production_payment_event_emergency_pause WHERE id = 1) THEN
@@ -236,6 +234,9 @@ BEGIN
     WHERE id = 1 AND active_from <= now()
   ) THEN
     RETURN jsonb_build_object('status', 'success', 'eligible', 0, 'wake', 'not_installed');
+  END IF;
+  IF NOT pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('payment-event-recovery', 0)) THEN
+    RETURN jsonb_build_object('status', 'pending', 'eligible', 0, 'wake', 'in_flight');
   END IF;
 
   SELECT count(*)::integer INTO n
@@ -249,11 +250,11 @@ BEGIN
     AND admin_private.production_payment_event_block_reason_v1(o.payload->>'eventId') IS NULL;
 
   IF NOT (
-      EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'pg_net')
+      EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'http')
       OR EXISTS (
         SELECT 1 FROM pg_catalog.pg_proc p
         JOIN pg_catalog.pg_namespace ns ON ns.oid = p.pronamespace
-        WHERE ns.nspname = 'net' AND p.proname = 'http_get'
+        WHERE ns.nspname = 'extensions' AND p.proname = 'http'
       )
     )
     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'vault')
@@ -267,55 +268,22 @@ BEGIN
   IF coalesce(v_credentials->>'ok', 'false') <> 'true' THEN
     RETURN jsonb_build_object('status', 'success', 'eligible', n, 'wake', 'not_configured', 'reason', v_credentials->>'reason');
   END IF;
-  SELECT h.request_id, h.requested_at INTO v_stored, v_requested
-  FROM admin_private.production_payment_event_http h
-  WHERE h.id = 1;
-  IF v_stored IS NOT NULL AND EXISTS (
-    SELECT 1 FROM pg_catalog.pg_class c
-    JOIN pg_catalog.pg_namespace ns ON ns.oid = c.relnamespace
-    WHERE ns.nspname = 'net' AND c.relname = '_http_response'
-  ) THEN
-    v_found := false;
-    EXECUTE 'SELECT status_code, timed_out, error_msg, true FROM net._http_response WHERE id = $1'
-      INTO v_http, v_timed, v_error, v_found USING v_stored;
-    IF v_found IS NOT TRUE THEN
-      IF v_requested > now() - interval '2 minutes' THEN
-        RETURN jsonb_build_object('status', 'pending', 'eligible', n, 'wake', 'in_flight', 'requestId', v_stored);
-      END IF;
-      DELETE FROM admin_private.production_payment_event_http WHERE id = 1;
-      RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'missing', 'requestId', v_stored);
-    END IF;
-    IF coalesce(v_timed, false) THEN
-      DELETE FROM admin_private.production_payment_event_http WHERE id = 1;
-      RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'timed_out', 'requestId', v_stored);
-    END IF;
-    IF v_error IS NOT NULL OR v_http IS NULL OR v_http >= 400 OR v_http IN (301, 302, 303, 307, 308) THEN
-      DELETE FROM admin_private.production_payment_event_http WHERE id = 1;
-      RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'blocked', 'httpStatus', v_http, 'requestId', v_stored);
-    END IF;
-    DELETE FROM admin_private.production_payment_event_http WHERE id = 1;
-  END IF;
   BEGIN
-    EXECUTE 'SELECT net.http_get(url := $1, headers := $2, timeout_milliseconds := $3)'
-      INTO v_request
-      USING v_url,
-        jsonb_build_object(
-          'Authorization', 'Bearer ' || v_bearer,
-          'Content-Type', 'application/json',
-          'x-vercel-protection-bypass', v_bypass
-        ),
-        5000;
+    v_status := admin_private.payment_event_http_get_v1(v_url, v_bearer, v_bypass);
   EXCEPTION WHEN OTHERS THEN
     RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'failed');
   END;
-  IF v_request IS NULL THEN
+  IF v_status IS NULL THEN
     RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'failed');
   END IF;
-  INSERT INTO admin_private.production_payment_event_http(id, request_id, requested_at)
-  VALUES (1, v_request, now())
+  INSERT INTO admin_private.production_payment_event_http(id, status_code, requested_at)
+  VALUES (1, v_status, now())
   ON CONFLICT (id) DO UPDATE
-    SET request_id = EXCLUDED.request_id, requested_at = EXCLUDED.requested_at;
-  RETURN jsonb_build_object('status', 'pending', 'eligible', n, 'wake', 'requested', 'requestId', v_request);
+    SET status_code = EXCLUDED.status_code, requested_at = EXCLUDED.requested_at;
+  IF v_status >= 400 OR v_status IN (301, 302, 303, 307, 308) THEN
+    RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'blocked', 'httpStatus', v_status);
+  END IF;
+  RETURN jsonb_build_object('status', 'success', 'eligible', n, 'wake', 'completed', 'httpStatus', v_status);
 EXCEPTION WHEN OTHERS THEN
   RETURN jsonb_build_object('status', 'blocked', 'eligible', n, 'wake', 'failed');
 END;

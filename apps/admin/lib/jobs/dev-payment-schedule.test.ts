@@ -48,6 +48,7 @@ describe("DEV payment schedule target", () => {
   it("documents pg_cron as the idle wake, matching mail's database heartbeat", () => {
     expect(DEV_PAYMENT_IDLE_HEARTBEAT).toEqual({
       scheduler: "pg_cron",
+      httpTransport: "extensions.http",
       workflow: "dev-payment-event-worker.yml",
       cadenceSeconds: 1800,
       cron: "*/30 * * * *",
@@ -62,6 +63,7 @@ describe("DEV payment schedule target", () => {
     })
     expect(DEV_PAYMENT_HEARTBEAT_FAILURE_CONDITIONS).toEqual([
       "pg_cron_uninstalled_or_job_missing",
+      "http_extension_uninstalled_or_non_2xx",
       "vault_credentials_missing_or_invalid",
       "preview_protection_intercepted_authenticated_request",
       "develop_preview_origin_stale",
@@ -108,13 +110,16 @@ describe("DEV payment pg_cron source-only SQL", () => {
     expect(recovery).toContain("dev_payment_event_url")
     expect(recovery).toContain("dev_payment_event_bearer")
     expect(recovery).toContain("dev_payment_event_bypass")
-    expect(recovery).toContain("net.http_get")
+    expect(recovery).toContain("extensions.http")
+    expect(recovery).toContain("extensions.http_set_curlopt")
+    expect(recovery).toContain("CURLOPT_TIMEOUT_MS")
+    expect(recovery).not.toContain("net.http_get")
     expect(recovery).not.toContain("net.http_post")
     expect(recovery).toContain("x-vercel-protection-bypass")
     expect(recovery).not.toMatch(/x-vercel-protection-bypass=/)
     expect(recovery).not.toMatch(/Bearer [A-Za-z0-9]/)
     expect(recovery).toContain("SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1")
-    expect(recovery).toContain("net._http_response WHERE id = $1")
+    expect(recovery).not.toContain("FROM net._http_response")
     expect(recovery).not.toContain("WHERE url")
     expect(recovery).toContain("'SELECT public.dev_payment_event_recovery_v1()'")
     expect(schedule).toContain("public.dev_payment_event_reschedule_v1()")
@@ -128,14 +133,15 @@ describe("DEV payment pg_cron source-only SQL", () => {
   it("HTTP-wakes on an empty eligible set after activation, unlike mail", () => {
     expect(recovery).toContain("wake', 'not_installed'")
     expect(recovery).toContain("wake', 'paused'")
-    expect(recovery).toContain("net.http_get")
+    expect(recovery).toContain("wake', 'completed'")
+    expect(recovery).toContain("extensions.http")
     expect(recovery).not.toContain("wake', 'not_needed'")
     const fn = recovery.indexOf("CREATE FUNCTION public.dev_payment_event_recovery_v1")
     const empty = recovery.indexOf("wake', 'not_installed'", fn)
-    const network = recovery.lastIndexOf("net.http_get")
+    const network = recovery.lastIndexOf("extensions.http")
     expect(fn).toBeGreaterThan(0)
     expect(empty).toBeGreaterThan(fn)
-    expect(network).toBeGreaterThan(empty)
+    expect(network).toBeGreaterThan(0)
   })
 
   it("protects historical pending test payments and preserves mail", () => {
@@ -160,18 +166,21 @@ describe("DEV payment pg_cron source-only SQL", () => {
     expect(preflight).not.toMatch(/Bearer [A-Za-z0-9]/)
   })
 
-  it("restricts HTTP queue tables and function execute grants", () => {
+  it("does not revoke pg_net tables and keeps payment HTTP on extensions.http", () => {
     expect(recovery).toContain("REVOKE ALL ON TABLE admin_private.dev_payment_event_http")
     expect(recovery).toContain("REVOKE ALL ON TABLE admin_private.dev_payment_legacy_hold")
-    expect(recovery).toContain("REVOKE ALL ON TABLE net.http_request_queue FROM PUBLIC")
-    expect(recovery).toContain("REVOKE ALL ON TABLE net.http_request_queue FROM anon")
-    expect(recovery).toContain("REVOKE ALL ON TABLE net.http_request_queue FROM authenticated")
-    expect(recovery).toContain("REVOKE ALL ON TABLE net._http_response FROM PUBLIC")
-    expect(recovery).toContain("REVOKE ALL ON TABLE net._http_response FROM anon")
-    expect(recovery).toContain("REVOKE ALL ON TABLE net._http_response FROM authenticated")
+    expect(recovery).not.toContain("REVOKE ALL ON TABLE net.http_request_queue")
+    expect(recovery).not.toContain("REVOKE ALL ON TABLE net._http_response")
+    expect(recovery).toContain("postgres cannot revoke")
+    expect(schedule).toContain("http extension is not installed")
+    expect(recovery).toContain("pg_try_advisory_xact_lock")
+    expect(recovery).toContain("status_code integer NOT NULL")
+    expect(recovery).not.toContain("request_id bigint")
     expect(recovery).toContain("GRANT EXECUTE ON FUNCTION public.dev_payment_event_recovery_v1() TO service_role")
     expect(recovery).not.toContain("GRANT EXECUTE ON FUNCTION public.dev_payment_event_recovery_v1()\n  TO anon")
     expect(recovery).toContain("profilerelaunch-admin-git-develop-")
+    const mail = readFileSync(new URL("../../../../supabase/migrations/20261029010000_dev_mail_shared_dispatch_v1.sql", import.meta.url), "utf8")
+    expect(mail).toContain("net.http_get")
   })
 
   it("holds commercial invoices, subscriptions, and queued payment confirmations", () => {
@@ -202,6 +211,8 @@ describe("DEV payment pg_cron source-only SQL", () => {
     expect(recovery).toContain("'cronActive'")
     expect(recovery).toContain("'supportedCadence'")
     expect(recovery).toContain("'heartbeat'")
+    expect(recovery).toContain("'httpFresh'")
+    expect(recovery).toContain("'lastHttpStatus'")
     expect(recovery).toContain("AND active IS TRUE")
     expect(recovery).toContain("v_heartbeat := 'fresh'")
     expect(recovery).toContain("v_heartbeat := 'stale'")
@@ -216,7 +227,8 @@ describe("Production payment scheduler preparation", () => {
     expect(productionRecovery).toContain("production_payment_event_bearer")
     expect(productionRecovery).toContain("livemode' = 'true'")
     expect(productionRecovery).toContain("https://admin.profilerelaunch.com/api/internal/jobs/payment-events")
-    expect(productionRecovery).toContain("net.http_get")
+    expect(productionRecovery).toContain("extensions.http")
+    expect(productionRecovery).not.toContain("net.http_get")
     expect(productionRecovery).not.toContain("dev_payment_event_bearer")
     expect(productionRecovery).not.toContain("dev_mail_dispatch_bearer")
     expect(productionRecovery).toContain("payment-event-recovery")
@@ -225,7 +237,7 @@ describe("Production payment scheduler preparation", () => {
     expect(productionSchedule).not.toContain("cron.schedule")
     expect(productionRecovery).toContain("production_payment_schedule_approval")
     expect(productionRecovery).toContain("'unapproved'")
-    expect(productionRecovery).toContain("REVOKE ALL ON TABLE net.http_request_queue FROM PUBLIC")
+    expect(productionRecovery).not.toContain("REVOKE ALL ON TABLE net.http_request_queue")
     expect(productionSchedule).toContain("production_payment_event_reschedule_v1() also refuses")
     expect(productionSchedule).not.toMatch(/INSERT INTO admin_private\.production_payment_schedule_approval/i)
     expect(productionRecovery).not.toMatch(/INSERT INTO admin_private\.production_payment_schedule_approval/i)

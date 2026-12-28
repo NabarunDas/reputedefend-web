@@ -32,6 +32,14 @@ SELECT
   to_regprocedure('public.dev_mail_dispatch_recovery_v1()') IS NOT NULL AS mail_recovery_preserved,
   EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'pg_cron') AS pg_cron_installed,
   EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'pg_net') AS pg_net_installed,
+  (
+    EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'http')
+    OR EXISTS (
+      SELECT 1 FROM pg_catalog.pg_proc p
+      JOIN pg_catalog.pg_namespace ns ON ns.oid = p.pronamespace
+      WHERE ns.nspname = 'extensions' AND p.proname = 'http'
+    )
+  ) AS http_extension_installed,
   EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = 'vault') AS vault_installed;
 
 -- Current payment activation. Read the current row. Do not change it.

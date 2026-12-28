@@ -549,10 +549,10 @@ export const readinessModel: readonly ReadinessItem[] = [
     id: "stripe.payment-scheduler",
     area: "Stripe",
     requirement:
-      "Production payment reconciliation uses a dedicated pg_cron/pg_net scheduler with separate Vault credentials, a configurable 300-second default cadence, and its own activation latch. The repository prepares that configuration for Batch 2 and does not install or activate it in Production. DEV is verified first on a 1800-second default cadence using the same design.",
+      "Production payment reconciliation uses a dedicated pg_cron scheduler with the http extension in schema extensions, separate Vault credentials, a configurable 300-second default cadence, and its own activation latch. The repository prepares that configuration for Batch 2 and does not install or activate it in Production. DEV is verified first on a 1800-second default cadence using the same design.",
     status: "DEFERRED",
     evidence:
-      "apps/admin/lib/jobs/payment-schedule.ts shares cadence parsing, cron mapping, and heartbeat lateness for DEV and Production. Idle wake is pg_cron, not GitHub Actions. supabase/dev-only holds source-only recovery and schedule SQL. Historical hold covers settlement, commercial invoice/subscription, and queued payment confirmations. Production reschedule requires an explicit approval row and PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED stays false. supabase/dev-only/production_payment_event_schedule.sql raises. apps/admin/vercel.json has no crons. Signed settlement webhooks still drain immediately through handleStripeWebhook and the DEV worker.",
+      "apps/admin/lib/jobs/payment-schedule.ts shares cadence parsing, cron mapping, and heartbeat lateness for DEV and Production. Idle wake is pg_cron plus extensions.http, not GitHub Actions and not pg_net. supabase/dev-only holds source-only recovery and schedule SQL. Historical hold covers settlement, commercial invoice/subscription, and queued payment confirmations. Production reschedule requires an explicit approval row and PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED stays false. supabase/dev-only/production_payment_event_schedule.sql raises. apps/admin/vercel.json has no crons. Signed settlement webhooks still drain immediately through handleStripeWebhook and the DEV worker.",
     codeAction:
       "Do not add a Production GitHub or Vercel payment cron, do not apply supabase/dev-only SQL, do not set PAYMENT_EVENT_WORKER_ENABLED, and do not flip PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED in this change.",
     externalAction:

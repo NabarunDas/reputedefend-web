@@ -341,15 +341,43 @@ function isFooterOrBrandLine(value: string): boolean {
   return false
 }
 
-/** Completed-message reading copy must not tell the customer to open a retired /action link. */
-function isRetiredSecureLinkInstruction(value: string): boolean {
-  const trimmed = value.trim()
+function isRetiredSecureLinkSentence(value: string): boolean {
+  const trimmed = value.trim().replace(/[.!?]+$/, "").trim()
   if (!trimmed) return false
-  if (BUTTON_LABELS.has(trimmed)) return true
+  if (BUTTON_LABELS.has(trimmed) || BUTTON_LABELS.has(value.trim())) return true
   if (/\bopen (?:the |this )?secure (?:link|action)\b/i.test(trimmed)) return true
   if (/\bthrough the secure link\b/i.test(trimmed)) return true
-  if (/^this secure link expires\b/i.test(trimmed)) return true
+  if (/\bthis secure link expires\b/i.test(trimmed)) return true
   return false
+}
+
+function splitSentences(value: string): string[] {
+  const sentences: string[] = []
+  let start = 0
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i]
+    if (ch !== "." && ch !== "!" && ch !== "?") continue
+    const prev = value[i - 1]
+    const next = value[i + 1]
+    if (prev && next && /\d/.test(prev) && /\d/.test(next)) continue
+    let end = i + 1
+    while (end < value.length && /[ \t]/.test(value[end])) end++
+    sentences.push(value.slice(start, end))
+    start = end
+    i = end - 1
+  }
+  if (start < value.length) sentences.push(value.slice(start))
+  return sentences
+}
+
+/** Drop obsolete secure-link sentences from completed reading copy; keep the rest of the paragraph. */
+function stripRetiredSecureLinkInstructions(value: string): string {
+  return value
+    .split("\n")
+    .map(line => splitSentences(line).filter(sentence => !isRetiredSecureLinkSentence(sentence)).join("").replace(/[ \t]{2,}/g, " ").trim())
+    .filter(Boolean)
+    .join("\n")
+    .trim()
 }
 
 export function messageActionNotice(status: MessageActionStatus | null | undefined): string | null {
@@ -442,9 +470,10 @@ export function presentPortalMessage(
     const approved = approvedCustomerMessageUrl(trimmed)
     if (action && approved && sameCustomerPath(approved, action.href)) return []
     if (approved && retireSecureActions && isSecureActionHref(approved)) return []
-    if (retireSecureActions && isRetiredSecureLinkInstruction(trimmed)) return []
     if (action && trimmed === action.href) return []
-    const cleaned = stripPresentedActionUrls(paragraph, action?.href ?? null, retireSecureActions)
+    const withoutRetired = retireSecureActions ? stripRetiredSecureLinkInstructions(trimmed) : trimmed
+    if (!withoutRetired) return []
+    const cleaned = stripPresentedActionUrls(withoutRetired, action?.href ?? null, retireSecureActions)
     if (!cleaned.trim()) return []
     const cleanedApproved = approvedCustomerMessageUrl(cleaned.trim())
     if (action && cleanedApproved && sameCustomerPath(cleanedApproved, action.href)) return []

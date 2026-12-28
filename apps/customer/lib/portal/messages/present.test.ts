@@ -413,6 +413,41 @@ describe("message presentation", () => {
     expect(pendingQuotation.reading).toContain("Open the secure link below to review your quotation.")
   })
 
+  it("keeps quotation details when a completed paragraph also has a retired secure-link sentence", () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const mixed = `Quotation number QT-26-ZEPM01. Valid until 12 January 2026. ${quotationFullTermsSentence}`
+    const payment = "Payment: The £59.00 fee is payable upfront through a separate payment step after you accept this quotation and the service agreement. Acceptance does not charge your card."
+    const body = [
+      "Hello,",
+      "Your Managed Review quotation is ready to review.",
+      "Open the secure link below to review your quotation.",
+      mixed,
+      quotationLinkExpirySentence,
+      payment,
+      action,
+    ].join("\n\n")
+    const complete = presentPortalMessage(body, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    })
+    expect(complete.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/quotation", label: "View details" })
+    expect(complete.reading).toContain("Quotation number QT-26-ZEPM01")
+    expect(complete.reading).toContain("Valid until 12 January 2026")
+    expect(complete.reading).toContain(payment)
+    expect(complete.reading).not.toContain(quotationFullTermsSentence)
+    expect(complete.reading).not.toContain("through the secure link")
+    expect(complete.reading).not.toContain(quotationLinkExpirySentence)
+    expect(complete.reading).not.toMatch(/open the secure link/i)
+    expect(complete.original).toBe(body)
+    expect(complete.original).toContain(mixed)
+    expect(presentPortalMessage(body, {
+      actionStatus: "pending",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Your quotation is ready — Case RV-26-ZEPMNB",
+    }).reading).toContain(mixed)
+  })
+
   it("does not reuse a retired action URL when status is missing or the destination cannot be derived", () => {
     const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
     const body = `A later case update.\n\n${action}`

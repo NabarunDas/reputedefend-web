@@ -540,7 +540,7 @@ describe("messages page", () => {
           "Open the secure link below to review your quotation.",
           "Open this secure action",
           action,
-          "Your full quotation and service agreement are available through the secure link.",
+          "Quotation number QT-26-ZEPM01. Valid until 12 January 2026. Your full quotation and service agreement are available through the secure link.",
         ].join("\n\n"),
         delivery: "Delivered by email",
         actionStatus: "complete",
@@ -551,8 +551,10 @@ describe("messages page", () => {
     expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
     const reading = document.querySelector("article.message-entry > .message-body.message-reading")
     expect(reading?.textContent).toContain("The quotation has already been accepted.")
+    expect(reading?.textContent).toContain("Quotation number QT-26-ZEPM01")
+    expect(reading?.textContent).toContain("Valid until 12 January 2026")
     expect(reading?.textContent).not.toContain("Open the secure link below to review your quotation.")
-    expect(reading?.textContent).not.toContain("Your full quotation and service agreement are available through the secure link.")
+    expect(reading?.textContent).not.toContain("through the secure link")
     expect(screen.queryByRole("link", { name: action })).toBeNull()
     fireEvent.click(screen.getByText("Original email"))
     expect(screen.getByText(action)).toBeTruthy()

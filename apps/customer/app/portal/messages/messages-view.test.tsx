@@ -573,6 +573,65 @@ describe("messages page", () => {
     }
   })
 
+  it("routes fulfilled, expired and cancelled evidence requests to the case documents page", async () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const body = [
+      "Please use the secure button below to upload your documents.",
+      "Upload your documents securely",
+      action,
+    ].join("\n\n")
+    const cases: Array<{ actionStatus: "complete" | "expired" | "cancelled"; notice: string }> = [
+      { actionStatus: "complete", notice: "This action is complete." },
+      { actionStatus: "expired", notice: "This action has expired." },
+      { actionStatus: "cancelled", notice: "This action was cancelled." },
+    ]
+    for (const item of cases) {
+      cleanup()
+      render(<MessageView portalContext={portalContext} thread={{
+        ...thread({
+          selector: `mm-${item.actionStatus.padEnd(64, "0")}`,
+          subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+          state: "Message from ProfileRelaunch",
+          caseReference: "RV-26-ZEPMNB",
+          actionStatus: item.actionStatus,
+        }),
+        complete: true,
+        entries: [{
+          role: "ProfileRelaunch",
+          at,
+          subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+          body,
+          delivery: "Delivered by email",
+          actionStatus: item.actionStatus,
+        }],
+      }} />)
+      expect(screen.getByText(item.notice)).toBeTruthy()
+      expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", "/portal/cases/RV-26-ZEPMNB/documents")
+      expect(screen.queryByRole("link", { name: "Open this secure action" })).toBeNull()
+    }
+    cleanup()
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        selector: `mm-${"ee".repeat(32)}`,
+        subject: "ProfileRelaunch — Documents needed · Case RV-26-QATEST",
+        state: "Message from ProfileRelaunch",
+        caseReference: "RV-26-QATEST",
+        actionStatus: "pending",
+      }),
+      complete: true,
+      entries: [{
+        role: "ProfileRelaunch",
+        at,
+        subject: "ProfileRelaunch — Documents needed · Case RV-26-QATEST",
+        body,
+        delivery: "Delivered by email",
+        actionStatus: "pending",
+      }],
+    }} />)
+    expect(screen.getByRole("link", { name: "Open this secure action" })).toHaveAttribute("href", action)
+    expect(screen.queryByRole("link", { name: "View details" })).toBeNull()
+  })
+
   it("keeps a pending quotation on the secure-action URL and does not share status across mixed entries", async () => {
     const pendingAction = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
     const laterAction = "https://customer.profilerelaunch.com/action/660e8400-e29b-41d4-a716-446655440000"

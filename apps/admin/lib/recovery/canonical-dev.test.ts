@@ -60,11 +60,13 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(migrationChain).toHaveLength(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount)
     expect(migrationChain.map(entry => entry.filename)).toEqual(repositoryFilenames)
     expect(migrationChain.filter(entry => entry.appliedToDev)).toHaveLength(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261228140000_customer_portal_evidence_message_status_v1.sql",
+    ])
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
       CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount + 1,
     )
@@ -83,7 +85,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(canonicalRemote).toHaveLength(199)
     expect(canonicalHistory.status).toBe("clean")
     expect(mayApplyMigrations(canonicalHistory)).toBe(true)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() contains 20261228140000_customer_portal_evidence_message_status_v1.sql")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227160000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql and")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("appliedMigrationHead is 20261228120000")
@@ -96,7 +98,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261226010000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     expect(USAGE_SECONDS_METERING.version).toBe("20261226010000")
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20261228140000"])
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(199)
     expect(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount).toBe(198)
     expect(CANONICAL_DEV_LEDGER.latestAppliedVersion).toBe("20261228120000")

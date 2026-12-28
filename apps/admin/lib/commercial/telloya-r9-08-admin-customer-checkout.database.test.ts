@@ -336,7 +336,9 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+      "20261228140000_customer_portal_evidence_message_status_v1.sql",
+    ])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

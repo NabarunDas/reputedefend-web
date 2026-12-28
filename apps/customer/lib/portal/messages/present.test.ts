@@ -7,6 +7,10 @@ import {
   permissionRequestButton,
 } from "../../../../../lib/email/authorization-request"
 import {
+  evidenceButtonLabel,
+  evidenceButtonSentence,
+} from "../../../../../lib/email/evidence-request"
+import {
   quotationButtonLabel,
   quotationFullTermsSentence,
   quotationLinkExpirySentence,
@@ -66,6 +70,10 @@ describe("message presentation", () => {
     expect(messageTitle("Supporting documents for your ProfileRelaunch enquiry — PR-26-GHNLB9"))
       .toBe("Supporting documents requested")
     expect(messageTitle("Supporting information for your enquiry — PR-1042"))
+      .toBe("Supporting documents requested")
+    expect(messageTitle("ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB"))
+      .toBe("Supporting documents requested")
+    expect(messageTitle("Documents needed · Case RV-26-QATEST"))
       .toBe("Supporting documents requested")
     expect(messageTitle("ProfileRelaunch — Your service agreement is ready · Case RV-26-QATEST"))
       .toBe("Your service agreement is ready")
@@ -446,6 +454,45 @@ describe("message presentation", () => {
       caseReference: "RV-26-ZEPMNB",
       subject: "Your quotation is ready — Case RV-26-ZEPMNB",
     }).reading).toContain(mixed)
+  })
+
+  it("routes a fulfilled evidence request to the authenticated case documents page", () => {
+    const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
+    const body = [
+      "Hello,",
+      "We're reviewing your Google Business Profile enquiry. To help us understand the issue and advise you on the next steps, could you please provide the following information?",
+      "Documents requested\n- Shop licence\n- Suspension notice",
+      evidenceButtonSentence,
+      evidenceButtonLabel,
+      action,
+    ].join("\n\n")
+    expect(messageActionKind("ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB", body)).toBe("documents")
+    expect(messageActionKind(null, body)).toBe("documents")
+    const pending = presentPortalMessage(body, {
+      actionStatus: "pending",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+    })
+    expect(pending.action).toEqual({ href: action, label: "Open this secure action" })
+    const complete = presentPortalMessage(body, {
+      actionStatus: "complete",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "ProfileRelaunch — Documents needed · Case RV-26-ZEPMNB",
+    })
+    expect(complete.action).toEqual({ href: "/portal/cases/RV-26-ZEPMNB/documents", label: "View details" })
+    expect(complete.reading).not.toContain(action)
+    expect(complete.original).toBe(body)
+    expect(complete.original).toContain(action)
+    expect(presentPortalMessage(body, {
+      actionStatus: "expired",
+      caseReference: "RV-26-QATEST",
+      subject: "Documents needed · Case RV-26-QATEST",
+    }).action?.href).toBe("/portal/cases/RV-26-QATEST/documents")
+    expect(presentPortalMessage(body, {
+      actionStatus: "cancelled",
+      caseReference: "RV-26-ZEPMNB",
+      subject: "Documents needed",
+    }).action?.href).toBe("/portal/cases/RV-26-ZEPMNB/documents")
   })
 
   it("does not reuse a retired action URL when status is missing or the destination cannot be derived", () => {

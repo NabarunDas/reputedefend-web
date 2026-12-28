@@ -14,6 +14,7 @@ const FRIENDLY_TITLES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:pay for your|payment requested)\b/i, "Your payment link"],
   [/^your\b.*\bquotation\b/i, "Your quotation is ready"],
   [/^supporting (?:documents|information)\b/i, "Supporting documents requested"],
+  [/^documents needed\b/i, "Supporting documents requested"],
   [/^your\b.*\bservice agreement\b/i, "Your service agreement is ready"],
   [/^your\b.*\bcase-management permission\b/i, "Your case-management permission is ready"],
 ]
@@ -43,6 +44,7 @@ const BUTTON_LABELS = new Set([
   "Open this case",
   "Open this quotation",
   "Open service and permissions",
+  "Upload your documents securely",
 ])
 const URL_TOKEN = /https:\/\/[^\s<>"'`]+/gi
 const PORTAL_CONTEXT = /^[a-f0-9]{32}$/
@@ -170,6 +172,7 @@ function kindFromKnownTitle(title: string): MessageActionKind | null {
   if (title === "Your quotation is ready") return "quotation"
   if (title === "Your service agreement is ready") return "service"
   if (title === "Your case-management permission is ready") return "service"
+  if (title === "Supporting documents requested") return "documents"
   return null
 }
 
@@ -181,6 +184,9 @@ function kindFromSpecificCopy(text: string): MessageActionKind | null {
   if (!text.trim()) return null
   if (/\bcase-management permission\b/i.test(text)) return "service"
   if (/\boperational service agreement\b/i.test(text)) return "service"
+  if (/\bdocuments needed\b/i.test(text) || /\bsupporting documents requested\b/i.test(text)) return "documents"
+  if (/\bupload your documents securely\b/i.test(text)) return "documents"
+  if (/\bplease use the secure button below to upload your documents\b/i.test(text)) return "documents"
   if (/\byour quotation is ready\b/i.test(text) || /\bquotation is ready to review\b/i.test(text)) return "quotation"
   if (/\breview your quotation\b/i.test(text) || /\breview and accept (?:this |the |your )?quotation\b/i.test(text)) return "quotation"
   if (/\bopen the secure link below to review your quotation\b/i.test(text)) return "quotation"

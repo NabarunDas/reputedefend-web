@@ -812,6 +812,130 @@ describe("customer portal linked message actions", () => {
     expect(JSON.stringify(detail)).not.toContain(completed)
     expect(JSON.stringify(detail)).not.toContain(pending)
   })
+
+  it("projects fulfilled evidence requests as complete while the COMMUNICATION_ACCESS action stays OPEN", async () => {
+    async function evidenceRequest(caseId = alexCase) {
+      const id = randomUUID()
+      await db.query(
+        `insert into public.evidence_requests(id, case_id, title, request_text, status, due_at, created_by)
+         values ($1,$2,'Shop licence','Upload the shop licence.','OPEN', now() + interval '14 days',$3)`,
+        [id, caseId, admin],
+      )
+      return id
+    }
+    async function settleEvidence(id: string, status: "FULFILLED" | "CANCELLED") {
+      if (status === "FULFILLED") {
+        await db.query(
+          "update public.evidence_requests set status = 'FULFILLED', fulfilled_at = now() where id = $1",
+          [id],
+        )
+      } else {
+        await db.query("update public.evidence_requests set status = 'CANCELLED' where id = $1", [id])
+      }
+    }
+    async function communicationAccess(input: {
+      requestId: string
+      status: "OPEN" | "COMPLETED" | "REVOKED"
+      expiresAt: string
+      customerId?: string
+      caseId?: string
+      email?: string
+    }) {
+      const id = randomUUID()
+      const customerId = input.customerId ?? alex
+      await db.query(
+        `insert into public.customer_actions(
+          id, customer_id, business_id, location_id, case_id, kind, evidence_request_id, link_key_version,
+          status, secret_hash, expected_email_snapshot, expires_at, created_by, revoked_at
+        ) values (
+          $1,$2,$3,$4,$5,'COMMUNICATION_ACCESS',$6,1,$7,$8,$11,$9,$10,
+          case when $7 = 'REVOKED' then now() else null end
+        )`,
+        [id, customerId, business, location, input.caseId ?? alexCase, input.requestId, input.status, hash(id), input.expiresAt, admin, input.email ?? "alex@example.com"],
+      )
+      return id
+    }
+
+    const pendingRequest = await evidenceRequest()
+    const fulfilledRequest = await evidenceRequest()
+    const expiredRequest = await evidenceRequest()
+    const cancelledRequest = await evidenceRequest()
+    const foreignRequest = await evidenceRequest(samCase)
+
+    const pendingAction = await communicationAccess({ requestId: pendingRequest, status: "OPEN", expiresAt: "2099-01-01T00:00:00Z" })
+    const fulfilledAction = await communicationAccess({ requestId: fulfilledRequest, status: "OPEN", expiresAt: "2099-01-01T00:00:00Z" })
+    const expiredAction = await communicationAccess({ requestId: expiredRequest, status: "OPEN", expiresAt: "2020-01-01T00:00:00Z" })
+    const cancelledAction = await communicationAccess({ requestId: cancelledRequest, status: "OPEN", expiresAt: "2099-01-01T00:00:00Z" })
+    const foreignAction = await communicationAccess({
+      requestId: foreignRequest, status: "OPEN", expiresAt: "2099-01-01T00:00:00Z",
+      customerId: sam, caseId: samCase, email: "sam@example.com",
+    })
+    await settleEvidence(fulfilledRequest, "FULFILLED")
+    await settleEvidence(cancelledRequest, "CANCELLED")
+    await settleEvidence(foreignRequest, "FULFILLED")
+
+    expect((await rows<{ status: string }>("select status from public.customer_actions where id = $1", [fulfilledAction]))[0].status).toBe("OPEN")
+
+    const pendingMessage = await outbound({
+      caseId: alexCase, customerId: alex, subject: "Documents needed",
+      body: "PENDING_EVIDENCE_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-28T12:00:00Z", providerMessageId: "msg_pending_evidence", customerActionId: pendingAction,
+    })
+    const fulfilledMessage = await outbound({
+      caseId: alexCase, customerId: alex, subject: "Documents needed",
+      body: "FULFILLED_EVIDENCE_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-29T12:00:00Z", providerMessageId: "msg_fulfilled_evidence", customerActionId: fulfilledAction,
+    })
+    const expiredMessage = await outbound({
+      caseId: alexCase, customerId: alex, subject: "Documents needed",
+      body: "EXPIRED_EVIDENCE_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-30T12:00:00Z", providerMessageId: "msg_expired_evidence", customerActionId: expiredAction,
+    })
+    const cancelledMessage = await outbound({
+      caseId: alexCase, customerId: alex, subject: "Documents needed",
+      body: "CANCELLED_EVIDENCE_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-10-01T12:00:00Z", providerMessageId: "msg_cancelled_evidence", customerActionId: cancelledAction,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, subject: "Documents needed",
+      body: "FOREIGN_EVIDENCE_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-10-02T12:00:00Z", providerMessageId: "msg_foreign_evidence", customerActionId: foreignAction,
+    })
+
+    const list = await rpc<MessagePage>("customer_portal_messages_v1", [alexSession, null, null])
+    const byPreview = (preview: string) => list.threads.find(item => item.preview === preview)
+    expect(byPreview("PENDING_EVIDENCE_BODY")?.actionStatus).toBe("pending")
+    expect(byPreview("FULFILLED_EVIDENCE_BODY")).toMatchObject({
+      selector: await selector("mm-", fulfilledMessage),
+      actionStatus: "complete",
+    })
+    expect(byPreview("EXPIRED_EVIDENCE_BODY")?.actionStatus).toBe("expired")
+    expect(byPreview("CANCELLED_EVIDENCE_BODY")?.actionStatus).toBe("cancelled")
+    expect(byPreview("FOREIGN_EVIDENCE_BODY")?.actionStatus).toBeUndefined()
+
+    const pendingDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mm-", pendingMessage)])
+    expect(pendingDetail.thread?.actionStatus).toBe("pending")
+    expect(pendingDetail.thread?.entries[0]).toMatchObject({ actionStatus: "pending", body: "PENDING_EVIDENCE_BODY" })
+    const fulfilledDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mm-", fulfilledMessage)])
+    expect(fulfilledDetail.thread?.actionStatus).toBe("complete")
+    expect(fulfilledDetail.thread?.entries[0]).toMatchObject({ actionStatus: "complete", body: "FULFILLED_EVIDENCE_BODY" })
+    const expiredDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mm-", expiredMessage)])
+    expect(expiredDetail.thread?.actionStatus).toBe("expired")
+    expect(expiredDetail.thread?.entries[0]).toMatchObject({ actionStatus: "expired", body: "EXPIRED_EVIDENCE_BODY" })
+    const cancelledDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mm-", cancelledMessage)])
+    expect(cancelledDetail.thread?.actionStatus).toBe("cancelled")
+    expect(cancelledDetail.thread?.entries[0]).toMatchObject({ actionStatus: "cancelled", body: "CANCELLED_EVIDENCE_BODY" })
+    leak(list)
+    leak(pendingDetail)
+    leak(fulfilledDetail)
+    leak(expiredDetail)
+    leak(cancelledDetail)
+    expect(JSON.stringify(list)).not.toContain(pendingAction)
+    expect(JSON.stringify(list)).not.toContain(fulfilledAction)
+    expect(JSON.stringify(list)).not.toContain(expiredAction)
+    expect(JSON.stringify(list)).not.toContain(cancelledAction)
+    expect((await rows<{ body_text: string }>("select body_text from public.communications where id = $1", [fulfilledMessage]))[0].body_text).toBe("FULFILLED_EVIDENCE_BODY")
+  })
 })
 
 describe("portal message privileges", () => {

@@ -1,6 +1,7 @@
 import "server-only"
 import { NextRequest, NextResponse } from "next/server"
 import { privateResponseHeaders } from "../access"
+import { productionDeploymentIdentityHolds } from "../../../../lib/isolation/resources"
 import type { EnvMap } from "./config"
 import {
   parsePaymentCadenceSeconds,
@@ -31,6 +32,10 @@ export function productionPaymentEventWorkerBlock(env: EnvMap = process.env): st
   const enabled = env.PAYMENT_EVENT_WORKER_ENABLED === "true"
   const secret = env.PAYMENT_EVENT_WORKER_SECRET
   if (env.VERCEL_ENV !== "production") return "wrong_environment"
+  if (!productionDeploymentIdentityHolds({
+    vercelEnv: env.VERCEL_ENV,
+    supabaseUrl: env.SUPABASE_URL,
+  })) return "wrong_project"
   if (!PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED || !installed) return "uninstalled"
   if (!enabled) return "disabled"
   if (!secret || secret.length < 32) return "missing_secret"

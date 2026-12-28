@@ -1,7 +1,6 @@
+import { DEV_EVIDENCE_BUCKET } from "../../../../lib/isolation/resources"
 import { isDevSupabaseUrl } from "../../../../lib/supabase/projects"
 import type { EnvMap } from "../jobs/config"
-
-const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
 const DEVELOP_ADMIN_BRANCH = /^profilerelaunch-admin-git-develop-([a-z0-9-]+)\.vercel\.app$/
 
 function branchTeam(host: string | undefined): string | null {

@@ -318,6 +318,7 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
 
   beforeAll(() => {
     vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     vi.spyOn(console, "info").mockImplementation(line => { logs.push(String(line)) })
   })
 
@@ -848,6 +849,7 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     await expect(unauthorisedResponse.json()).resolves.toEqual({ call_inbound: { reject: true } })
 
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     const productionKey = "synthetic_retell_production_key_lane"
     const productionBody = inboundWebhookCallBody({
       fromNumber: CALLER,
@@ -871,6 +873,7 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
     expect(production.status).toBe(200)
     await expect(production.json()).resolves.toEqual({ call_inbound: { reject: true } })
     vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
     expect(await psql("select count(*) from admin_private.commercial_usage_admissions")).toBe("0")
     expect(await psql("select count(*) from public.telloya_voice_leads where call_scope = 'customer_phone'")).toBe("0")
 

@@ -36,8 +36,9 @@ function customerOrigins(): string[] {
 }
 
 function supabaseMatchesVercelEnvironment(url: URL) {
+  if (isProdSupabaseHostname(url.hostname)) return process.env.VERCEL_ENV === "production"
   const environment = process.env.VERCEL_ENV
-  if (environment === "production") return isProdSupabaseHostname(url.hostname)
+  if (environment === "production") return false
   if (environment === "preview" || environment === "development") {
     return isDevSupabaseHostname(url.hostname)
   }

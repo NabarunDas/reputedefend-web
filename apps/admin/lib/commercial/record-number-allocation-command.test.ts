@@ -50,7 +50,7 @@ function req(payload: unknown = body, requestOrigin = origin) {
 beforeEach(() => {
   vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
   vi.stubEnv("ADMIN_ORIGIN", origin)
-  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   vi.stubEnv("ADMIN_COMMERCIAL_SETUP_QUEUE_ENABLED", "true")
@@ -126,6 +126,7 @@ describe("record number allocation command messages", () => {
 
   it("records production evidence only when the server lane is production", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     mocks.rpc.mockResolvedValue({ status: "success" })
     const response = await POST(req({ ...body, provider: { ...body.provider, environment: "production" } }))
     expect(response.status).toBe(200)

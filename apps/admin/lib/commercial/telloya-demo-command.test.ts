@@ -37,7 +37,7 @@ function req(payload: unknown, headers: Record<string, string> = {}) {
 beforeEach(() => {
   vi.stubEnv("ADMIN_AUTH_ENABLED", "true")
   vi.stubEnv("ADMIN_ORIGIN", origin)
-  vi.stubEnv("SUPABASE_URL", "https://example.supabase.co")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   vi.stubEnv("TELLOYA_ADMIN_JOURNEY_ENABLED", "true")
@@ -129,6 +129,7 @@ describe("Telloya demonstration command", () => {
 
   it("still saves a completed demonstration when sales-context bootstrap is closed", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
     mocks.rpc.mockResolvedValueOnce({ status: "recorded", version: 2 })
     const response = await POST(req(completedHandoff))
     expect(response.status).toBe(200)

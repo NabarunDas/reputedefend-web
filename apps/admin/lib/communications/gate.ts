@@ -1,3 +1,7 @@
+import {
+  identifiesProductionEvidenceBucket,
+  productionDeploymentIdentityHolds,
+} from "../../../../lib/isolation/resources"
 import { devAdminOutgoingMailLane, devPreviewMailConfigured } from "./dev-lane"
 import {
   parseWorkerCadenceSeconds,
@@ -25,6 +29,11 @@ export function communicationsSendEnabled(env: EnvMap = process.env): boolean {
   if (!env.RESEND_API_KEY || env.RESEND_API_KEY.length < 8) return false
   if (!configuredFromAddress(env.COMMUNICATIONS_FROM_EMAIL)) return false
   if (env.VERCEL_ENV === "production") {
+    if (!productionDeploymentIdentityHolds({
+      vercelEnv: env.VERCEL_ENV,
+      supabaseUrl: env.SUPABASE_URL,
+    })) return false
+    if (!identifiesProductionEvidenceBucket(env.AWS_EVIDENCE_BUCKET)) return false
     if (env.JOB_WORKER_ENABLED !== "true") return false
     if (resolveProviderMode(env) !== "production") return false
     if (parseWorkerCadenceSeconds(env) > MAX_LIVE_MAIL_CADENCE_SECONDS) return false

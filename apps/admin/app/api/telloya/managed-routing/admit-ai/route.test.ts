@@ -42,6 +42,7 @@ beforeEach(() => {
   vi.stubEnv("TELLOYA_MANAGED_ROUTING_INGEST_SECRET", secret)
   vi.stubEnv("TELLOYA_INBOUND_ADMISSION_ENABLED", "true")
   vi.stubEnv("VERCEL_ENV", "development")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
   mocks.rpc.mockReset()
 })
 afterEach(() => vi.unstubAllEnvs())

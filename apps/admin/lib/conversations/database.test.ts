@@ -160,7 +160,7 @@ async function runAttachmentJobs(
   files: Record<string, InboundAttachmentBytes> = {},
   store?: MemoryInboundStore,
 ) {
-  const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+  const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
   const provider = createIdempotentInboundAttachmentProvider(files)
   const objectStore = store ?? createMemoryInboundStore()
   await runJobWorker({
@@ -172,7 +172,7 @@ async function runAttachmentJobs(
 }
 
 async function runCustomAttachmentJob(provider: InboundAttachmentProvider) {
-  const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+  const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
   const store = createMemoryInboundStore()
   await runJobWorker({
     rpc: namedRpc(),
@@ -416,7 +416,7 @@ describe("incoming mail conversations SQL", () => {
         headers: [{ name: "Auto-Submitted", value: "no" }],
       },
     })
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
     await runJobWorker({
       rpc: namedRpc(),
       env,

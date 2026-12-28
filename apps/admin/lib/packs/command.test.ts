@@ -390,6 +390,7 @@ describe("prepared pack commands", () => {
 function enableOutgoingMail() {
   vi.stubEnv("VERCEL_ENV", "production")
   vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
+  vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-prod-euw2-337909767363")
   vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "true")
   vi.stubEnv("JOB_WORKER_ENABLED", "true")
   vi.stubEnv("JOB_PROVIDER_MODE", "production")

@@ -1,4 +1,11 @@
 import {
+  DEV_EVIDENCE_BUCKET,
+  PROD_EVIDENCE_BUCKET,
+  identifiesProductionEvidenceBucket,
+  identifiesProductionStripeSecret,
+  identifiesProductionSupabaseUrl,
+} from "../isolation/resources"
+import {
   DEV_SUPABASE_PROJECT_REF,
   PROD_SUPABASE_PROJECT_REF,
   isDevSupabaseHostname,
@@ -11,9 +18,7 @@ export type PaymentEnv = Record<string, string | undefined>
 /** The only value that arms Production live payments. A secret is not enough. */
 export const STRIPE_LIVE_ACTIVATION_VALUE = "enabled"
 
-export { DEV_SUPABASE_PROJECT_REF, PROD_SUPABASE_PROJECT_REF }
-export const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
-export const PROD_EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
+export { DEV_SUPABASE_PROJECT_REF, PROD_SUPABASE_PROJECT_REF, DEV_EVIDENCE_BUCKET, PROD_EVIDENCE_BUCKET }
 
 export type PaymentLane = "local" | "preview" | "production" | "unrecognised"
 
@@ -74,7 +79,12 @@ function hostname(value: string | undefined): string | null {
  */
 export function paymentDataLaneMatches(env: PaymentEnv = process.env): boolean {
   const lane = paymentLane(env)
-  if (lane === "local") return true
+  if (lane === "local") {
+    if (identifiesProductionSupabaseUrl(env.SUPABASE_URL)) return false
+    if (identifiesProductionEvidenceBucket(env.AWS_EVIDENCE_BUCKET)) return false
+    if (identifiesProductionStripeSecret(env.STRIPE_SECRET_KEY)) return false
+    return true
+  }
   if (lane === "unrecognised") return false
   const production = lane === "production"
   const host = hostname(env.SUPABASE_URL)

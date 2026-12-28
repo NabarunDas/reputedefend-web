@@ -66,6 +66,8 @@ describe("DEV mail dispatch gate", () => {
     expect(devMailDispatchWorkerBlock({
       ...preview,
       VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+      AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",
       JOB_WORKER_ENABLED: "true",
       CRON_SECRET: "c".repeat(32),
       JOB_WORKER_CADENCE_SECONDS: "300",
@@ -91,6 +93,8 @@ describe("DEV mail dispatch gate", () => {
     expect(vercel).not.toContain("crons")
     expect(productionEmailDispatcherAssessment({
       VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+      AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",
       JOB_WORKER_ENABLED: "true",
       CRON_SECRET: "c".repeat(32),
       JOB_WORKER_CADENCE_SECONDS: "300",
@@ -99,6 +103,16 @@ describe("DEV mail dispatch gate", () => {
       RESEND_API_KEY: "re_dev_placeholder",
       COMMUNICATIONS_FROM_EMAIL: "ops@example.com",
     }).ready).toBe(true)
+    expect(productionEmailDispatcherAssessment({
+      VERCEL_ENV: "production",
+      JOB_WORKER_ENABLED: "true",
+      CRON_SECRET: "c".repeat(32),
+      JOB_WORKER_CADENCE_SECONDS: "300",
+      JOB_PROVIDER_MODE: "production",
+      COMMUNICATIONS_SEND_ENABLED: "true",
+      RESEND_API_KEY: "re_dev_placeholder",
+      COMMUNICATIONS_FROM_EMAIL: "ops@example.com",
+    }).ready).toBe(false)
   })
 
   it("keeps automatic sending inactive until the separate main schedule is recorded", async () => {
@@ -111,6 +125,8 @@ describe("DEV mail dispatch gate", () => {
     expect(dispatcher).not.toContain("DEV_MAIL_ALLOWED_RECIPIENTS")
     expect(productionEmailDispatcherAssessment({
       VERCEL_ENV: "production",
+      SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
+      AWS_EVIDENCE_BUCKET: "profilerelaunch-evidence-prod-euw2-337909767363",
       JOB_WORKER_ENABLED: "true",
       CRON_SECRET: "c".repeat(32),
       JOB_WORKER_CADENCE_SECONDS: "300",

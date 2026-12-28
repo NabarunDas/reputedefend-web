@@ -53,10 +53,9 @@ export function cleanDevPreviewAuthEnabled(): boolean {
 
 function supabaseMatchesVercelEnvironment(url: URL) {
   if (process.env.NODE_ENV === "test" && url.hostname === "example.supabase.co") return true
+  if (isProdSupabaseHostname(url.hostname)) return process.env.VERCEL_ENV === "production"
   const environment = process.env.VERCEL_ENV
-  if (environment === "production") {
-    return isProdSupabaseHostname(url.hostname)
-  }
+  if (environment === "production") return false
   if (environment === "preview" || environment === "development") {
     return isDevSupabaseHostname(url.hostname)
   }

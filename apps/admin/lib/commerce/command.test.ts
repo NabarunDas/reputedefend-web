@@ -140,6 +140,8 @@ describe("commercial admin commands", () => {
   it("queues the rendered quotation without returning the bearer or a browser-supplied recipient", async () => {
     const linkSecret = "quotation-link-secret-for-tests-32b"
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
+    vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-prod-euw2-337909767363")
     vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "true")
     vi.stubEnv("JOB_WORKER_ENABLED", "true")
     vi.stubEnv("JOB_PROVIDER_MODE", "production")
@@ -201,6 +203,8 @@ describe("commercial admin commands", () => {
   it("refuses an accepted quotation without a reference exception, and never lets the browser choose the recipient", async () => {
     const linkSecret = "quotation-link-secret-for-tests-32b"
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
+    vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-prod-euw2-337909767363")
     vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "true")
     vi.stubEnv("JOB_WORKER_ENABLED", "true")
     vi.stubEnv("JOB_PROVIDER_MODE", "production")
@@ -284,6 +288,8 @@ describe("commercial admin commands", () => {
 
   it("describes rejected quotation email wording without saying the quotation changed", async () => {
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
+    vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-prod-euw2-337909767363")
     vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "true")
     vi.stubEnv("JOB_WORKER_ENABLED", "true")
     vi.stubEnv("JOB_PROVIDER_MODE", "production")
@@ -330,6 +336,8 @@ describe("commercial admin commands", () => {
   it("returns the existing quotation email when a second queue is refused", async () => {
     const communicationId = "66666666-6666-4666-8666-666666666666"
     vi.stubEnv("VERCEL_ENV", "production")
+    vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")
+    vi.stubEnv("AWS_EVIDENCE_BUCKET", "profilerelaunch-evidence-prod-euw2-337909767363")
     vi.stubEnv("COMMUNICATIONS_SEND_ENABLED", "true")
     vi.stubEnv("JOB_WORKER_ENABLED", "true")
     vi.stubEnv("JOB_PROVIDER_MODE", "production")

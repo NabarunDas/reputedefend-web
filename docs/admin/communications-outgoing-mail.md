@@ -32,6 +32,8 @@ The working marketing enquiry path is unchanged. Homepage/contact intake still p
 Queueing requires `communicationsSendEnabled()`:
 
 - `VERCEL_ENV=production`
+- Production `SUPABASE_URL` (`cxwwekdzkkjjbiyofrov`)
+- Production evidence bucket
 - `COMMUNICATIONS_SEND_ENABLED=true`
 - `JOB_WORKER_ENABLED=true`
 - `JOB_PROVIDER_MODE=production`

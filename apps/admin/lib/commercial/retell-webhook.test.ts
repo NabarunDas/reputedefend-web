@@ -56,6 +56,7 @@ beforeEach(() => {
   mocks.dispatch.mockResolvedValue("accepted")
   vi.spyOn(Date, "now").mockReturnValue(NOW_MS)
   vi.stubEnv("VERCEL_ENV", "preview")
+  vi.stubEnv("SUPABASE_URL", "https://zxrpyhqjlkkyjphctiam.supabase.co")
 })
 afterEach(() => {
   vi.restoreAllMocks()

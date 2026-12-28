@@ -250,7 +250,7 @@ describe("communications outgoing mail SQL", () => {
     const row = await reviewed()
     await rpc("admin_communication_command_v1", [token, key(), "queue", queueBody(row.id), row.version])
     const provider = createIdempotentMailProvider()
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
     await expect(runJobWorker({
       rpc: namedRpc(),
       env,
@@ -443,7 +443,7 @@ describe("communications outgoing mail SQL", () => {
         return { ok: false as const, retryable: true, acceptanceUnknown: true, error: "Email provider acceptance is unknown" }
       },
     }
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
     await runJobWorker({
       rpc: namedRpc(),
       env,
@@ -620,7 +620,7 @@ describe("communications outgoing mail SQL", () => {
     const row = await reviewed()
     await rpc("admin_communication_command_v1", [token, key(), "queue", queueBody(row.id), row.version])
     const provider = createIdempotentMailProvider()
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32), COMMUNICATIONS_LINK_SECRET: linkSecretValue }
     await expect(runJobWorker({
       rpc: namedRpc(),
       env,
@@ -674,7 +674,7 @@ describe("communications outgoing mail SQL", () => {
     await rpc("admin_communication_command_v1", [token, key(), "queue", queueBody(reviewedRow!.id), reviewedRow!.version])
     const provider = createIdempotentMailProvider()
     const envV1 = {
-      JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32),
+      JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32),
       COMMUNICATIONS_FROM_EMAIL: "sender-a@example.com",
       COMMUNICATIONS_LINK_SECRET: linkSecretValue,
       COMMUNICATIONS_LINK_KEY_VERSION: "1",
@@ -690,7 +690,7 @@ describe("communications outgoing mail SQL", () => {
     expect(original.from).toBe("ProfileRelaunch <sender-a@example.com>")
     expect(original.text).toContain("#t=")
     const envV2 = {
-      JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32),
+      JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32),
       COMMUNICATIONS_FROM_EMAIL: "sender-b@example.com",
       COMMUNICATIONS_LINK_SECRET: "rotated-link-secret-for-version-two-32b",
       COMMUNICATIONS_LINK_KEY_VERSION: "2",

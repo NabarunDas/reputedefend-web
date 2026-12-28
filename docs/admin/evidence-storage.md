@@ -49,8 +49,8 @@ Environment isolation is explicit:
 
 | Vercel environment | Supabase | Evidence S3 | OIDC role |
 | --- | --- | --- | --- |
-| Preview / Development | `profilerelaunch-dev` (`rmzozuiamjcclvtgutgd`) | `profilerelaunch-evidence-dev-01` | DEV Admin/Customer evidence role |
-| Production | `ProfileRelaunch-prod` (`cxwwekdzkkjjbiyofrov`) | `profilerelaunch-evidence-prod-euw2-337909767363` | `ProfileRelaunchProdAdminEvidence` / `ProfileRelaunchProdCustomerEvidence` |
+| Preview / Development | `profilerelaunch-dev` (`rmzozuiamjcclvtgutgd`) | `profilerelaunch-evidence-dev-01` | `ProfileRelaunchAdminEvidenceDevRole` / `ProfileRelaunchCustomerEvidenceReadPolicyRole` in account `337909767363` |
+| Production | `ProfileRelaunch-prod` (`cxwwekdzkkjjbiyofrov`) | `profilerelaunch-evidence-prod-euw2-337909767363` | `ProfileRelaunchProdAdminEvidence` / `ProfileRelaunchProdCustomerEvidence` in the same account |
 
 The application checks this mapping at runtime and fails closed on a cross-environment Supabase URL, evidence bucket or production role. Preview is therefore allowed to exercise the real DEV S3 upload/scan path without access to the production bucket. Local/test code may continue to use injected mocks.
 

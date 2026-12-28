@@ -28,7 +28,7 @@ describe("job worker handlers", () => {
     }
     const result = await runJobWorker({
       rpc,
-      env: { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) },
+      env: { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) },
     })
     expect(result.counts.deadLettered).toBe(1)
     expect(fail).toHaveBeenCalled()
@@ -46,7 +46,7 @@ describe("job worker handlers", () => {
         return {} as T
       },
     }
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
     await runJobWorker({ rpc, env })
     expect(calls).toContain("telloya_operational_reconcile_missing_analysis_v1")
     expect(calls).toContain("telloya_enquiry_list_pending_mail_v1")
@@ -96,7 +96,7 @@ describe("job worker handlers", () => {
         return {} as T
       },
     }
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
     await runJobWorker({ rpc, env })
     expect(calls).toContain("telloya_enquiry_list_pending_mail_v1")
     expect(calls).not.toContain("telloya_enquiry_mail_context_v1")
@@ -114,7 +114,7 @@ describe("job worker handlers", () => {
         return {} as T
       },
     }
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
     await runJobWorker({ rpc, env })
     expect(calls).not.toContain("guard_enqueue_daily_alerts_v1")
     calls.length = 0

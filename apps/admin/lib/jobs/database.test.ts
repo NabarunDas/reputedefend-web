@@ -234,7 +234,7 @@ describe("jobs outbox SQL", () => {
     expect(empty?.counts).toMatchObject({ pending: 0, running: 0, retry: 0, deadLetter: 0 })
 
     await enqueueProbe()
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32), VERCEL_DEPLOYMENT_ID: "dpl_probe" }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32), VERCEL_DEPLOYMENT_ID: "dpl_probe" }
     const result = await runJobWorker({ rpc: namedRpc(), env })
     expect(result).toEqual({ status: "success", counts: { promoted: 1, claimed: 1, succeeded: 1, retried: 0, deadLettered: 0 } })
     const health = await rpc("admin_job_health_v1", [token])
@@ -256,7 +256,7 @@ describe("jobs outbox SQL", () => {
   it("reuses the same idempotency key after a crash and does not duplicate the provider effect", async () => {
     await enqueueProbe()
     const provider = createIdempotentFakeProvider()
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
     await expect(runJobWorker({
       rpc: namedRpc(),
       env,
@@ -317,7 +317,7 @@ describe("jobs outbox SQL", () => {
     await enqueueProbe()
     await rpc("job_promote_outbox_v1", [20])
     await db.exec("update admin_private.jobs set max_attempts=2")
-    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", CRON_SECRET: "a".repeat(32) }
+    const env = { JOB_WORKER_ENABLED: "true", VERCEL_ENV: "production", SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co", CRON_SECRET: "a".repeat(32) }
     const handlers = {
       SYSTEM_HEALTH_PROBE: { jobType: "SYSTEM_HEALTH_PROBE" as const, execute: async () => ({ ok: true as const }) },
     }

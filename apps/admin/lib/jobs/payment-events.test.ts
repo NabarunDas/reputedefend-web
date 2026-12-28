@@ -12,6 +12,7 @@ import {
 const secret = "p".repeat(32)
 const production = {
   VERCEL_ENV: "production",
+  SUPABASE_URL: "https://cxwwekdzkkjjbiyofrov.supabase.co",
   PAYMENT_EVENT_WORKER_ENABLED: "true",
   PAYMENT_EVENT_WORKER_SECRET: secret,
   PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "300",
@@ -41,11 +42,25 @@ describe("Production payment event worker gate", () => {
       ...production,
       VERCEL_ENV: "preview",
     })).toBe("wrong_environment")
+    expect(productionPaymentEventWorkerBlock({
+      ...production,
+      SUPABASE_URL: undefined,
+    })).toBe("wrong_project")
+    expect(productionPaymentEventWorkerBlock({
+      ...production,
+      SUPABASE_URL: "https://zxrpyhqjlkkyjphctiam.supabase.co",
+    })).toBe("wrong_project")
   })
 
   it("does not let DEV payment flags or the generic job worker open Production reconciliation", () => {
     expect(productionPaymentEventWorkerBlock({
       VERCEL_ENV: "production",
+      DEV_PAYMENT_EVENT_WORKER_ENABLED: "true",
+      DEV_PAYMENT_EVENT_WORKER_SECRET: "d".repeat(32),
+      DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "1800",
+    })).toBe("wrong_project")
+    expect(productionPaymentEventWorkerBlock({
+      ...production,
       DEV_PAYMENT_EVENT_WORKER_ENABLED: "true",
       DEV_PAYMENT_EVENT_WORKER_SECRET: "d".repeat(32),
       DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS: "1800",

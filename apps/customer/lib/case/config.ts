@@ -1,19 +1,30 @@
 import "server-only"
 
+import {
+  DEV_EVIDENCE_BUCKET,
+  PROD_EVIDENCE_BUCKET,
+  identifiesProductionEvidenceBucket,
+  looksLikeProductionEvidenceRole,
+  matchesApprovedCustomerEvidenceRole,
+} from "../../../../lib/isolation/resources"
+
 export type CustomerEvidenceAwsConfig = { region: string; bucket: string; roleArn: string }
 
-export const DEV_EVIDENCE_BUCKET = "profilerelaunch-evidence-dev-01"
-export const PROD_EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
+export { DEV_EVIDENCE_BUCKET, PROD_EVIDENCE_BUCKET }
 
 function evidenceEnvironmentMatches(bucket: string, roleArn: string) {
   const environment = process.env.VERCEL_ENV
-  if (environment === "production") {
-    return bucket === PROD_EVIDENCE_BUCKET && roleArn.endsWith("/ProfileRelaunchProdCustomerEvidence")
+  const production = environment === "production"
+  if (identifiesProductionEvidenceBucket(bucket) || looksLikeProductionEvidenceRole(roleArn)) {
+    return production
+      && bucket === PROD_EVIDENCE_BUCKET
+      && matchesApprovedCustomerEvidenceRole(roleArn, true)
   }
+  if (production) return false
   if (environment === "preview" || environment === "development") {
-    return bucket === DEV_EVIDENCE_BUCKET && !roleArn.endsWith("/ProfileRelaunchProdCustomerEvidence")
+    return bucket === DEV_EVIDENCE_BUCKET && matchesApprovedCustomerEvidenceRole(roleArn, false)
   }
-  return true
+  return !identifiesProductionEvidenceBucket(bucket) && !looksLikeProductionEvidenceRole(roleArn)
 }
 
 export function customerEvidenceAwsConfig(): CustomerEvidenceAwsConfig | null {

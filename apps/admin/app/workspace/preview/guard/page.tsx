@@ -7,8 +7,8 @@ export default function SyntheticGuard() {
   return <section className="page">
     <PageHeader title="Guard" description="Monitoring at a glance." actions={<Link className="button-link" href="/guard/checks">Checks</Link>} />
     <div className="kpi-grid dashboard-kpis">
-      <Link className="kpi-card" href="#checks"><span className="kpi-label">Monitoring checks due</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Opens the checks list. The count stays on that list.</span></Link>
-      <Link className="kpi-card" href="#alerts"><span className="kpi-label">Open alerts</span><strong className="kpi-value">Open</strong><span className="kpi-hint">Opens the alert list. The count stays on that list.</span></Link>
+      <Link className="kpi-card" href="#checks"><span className="kpi-label">Monitoring checks due</span><strong className="kpi-value">Queue</strong><span className="kpi-hint">Opens the checks list. Due counts are listed there. This overview does not invent a total.</span></Link>
+      <Link className="kpi-card" href="#alerts"><span className="kpi-label">Open alerts</span><strong className="kpi-value">Queue</strong><span className="kpi-hint">Opens the alert list. Counts are listed there. This overview does not invent a total.</span></Link>
       <Link className="kpi-card" href="#onboarding"><span className="kpi-label">Onboarding requiring attention</span><strong className="kpi-value">1</strong><span className="kpi-hint">Opens the monitoring request</span></Link>
       <Link className="kpi-card" href="#coverage"><span className="kpi-label">Coverage exceptions</span><strong className="kpi-value">1</strong><span className="kpi-hint">Pending billing is not active protection</span></Link>
     </div>

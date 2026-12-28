@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { telloyaActiveFigure, telloyaAttentionFigure, telloyaSalesFigure, telloyaSetupFigure, telloyaSuspendedFigure } from "./telloya-dashboard"
+import { telloyaActiveFigure, telloyaActiveKpiLabel, telloyaAttentionFigure, telloyaSalesFigure, telloyaSetupFigure, telloyaSuspendedFigure } from "./telloya-dashboard"
 
 describe("Telloya overview figures", () => {
   it("does not turn an unread older page into zero sales", () => {
@@ -32,8 +32,20 @@ describe("Telloya overview figures", () => {
     expect(telloyaActiveFigure({ unavailable: false, count: 2 }).hint).toBe(
       "Active for DEV testing. This is not production live answering.",
     )
+    expect(telloyaActiveFigure({ unavailable: false, count: 0, lane: "production" }).hint).toBe(
+      "No Telloya service is marked active",
+    )
+    expect(telloyaActiveFigure({ unavailable: false, count: 2, lane: "production" }).hint).toBe(
+      "Authorised active services. Live answering stays off until that capability is enabled.",
+    )
     expect(telloyaSuspendedFigure({ unavailable: false, count: 1 }).hint).toBe("Suspended Telloya services")
     expect(telloyaSuspendedFigure({ unavailable: false, count: 0 }).hint).toBe("No suspended Telloya service")
+  })
+
+  it("labels the active KPI by provider lane", () => {
+    expect(telloyaActiveKpiLabel("dev")).toBe("Active for DEV testing")
+    expect(telloyaActiveKpiLabel(null)).toBe("Active for DEV testing")
+    expect(telloyaActiveKpiLabel("production")).toBe("Active services")
   })
 
   it("keeps an unread operations list off the attention count", () => {

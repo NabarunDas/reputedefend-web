@@ -39,7 +39,7 @@ describe("Telephone connection help", () => {
     const guide = screen.getByRole("link", { name: "Open the O2 guide" })
     expect(guide.getAttribute("href")).toMatch(/\/call-forwarding\/o2$/)
     expect(guide).toHaveAttribute("target", "_blank")
-    expect(screen.getAllByRole("link", { name: "Contact Telloya support" })[0]).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getAllByRole("link", { name: "Contact Telloya support" })[0]).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
     expect(screen.queryByText("+441632960441")).toBeNull()
     expect(screen.getByText(/Do not change your telephone settings/)).toBeTruthy()
@@ -201,7 +201,7 @@ describe("Telephone connection help", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "This connection needs help from Telloya." })).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(screen.getAllByText(/does not offer managed telephony/).length).toBeGreaterThan(0)
     expect(screen.queryByRole("button", { name: "I've configured call forwarding" })).toBeNull()
     expect(screen.getByRole("option", { name: "Dock" })).toBeTruthy()

@@ -16,7 +16,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
     rows?: Array<{ id: string; caseId?: string | null; reference?: string | null; title: string; summary?: string; status: string; dueAt?: string; resolution?: string; recordVersion?: number }>
   }
   return <section className="page">
-    <Link className="back-link" href="/settings">Back to settings</Link>
+    <Link className="back-link" href="/administration">Back to administration</Link>
     <PageHeader title="Complaints" description="Complaints are independent work items. Closing a case does not delete a complaint. There is no invented complaint SLA and no automatic refund or payment change." />
     <section className="panel">
       <form className="filters" method="get">

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
+import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import {
   CALL_HANDLING_OPTIONS,
@@ -80,8 +80,17 @@ function Field({
   hint?: string
   badge?: string
   example?: string
-  children: React.ReactNode
+  children: ReactNode
 }) {
+  const describedBy = [hint ? `${id}-hint` : null, example ? `${id}-example` : null].filter(Boolean).join(" ")
+  const control = isValidElement(children)
+    ? cloneElement(children as ReactElement<{ "aria-describedby"?: string }>, {
+        "aria-describedby": [
+          (children as ReactElement<{ "aria-describedby"?: string }>).props["aria-describedby"],
+          describedBy || undefined,
+        ].filter(Boolean).join(" ") || undefined,
+      })
+    : children
   return (
     <div className="setup-q-field">
       <div className="setup-q-field-heading">
@@ -89,7 +98,7 @@ function Field({
         {badge ? <span className="setup-q-badge">{badge}</span> : null}
       </div>
       {hint ? <p className="setup-q-hint" id={`${id}-hint`}>{hint}</p> : null}
-      {children}
+      {control}
       {example ? <p className="setup-q-example" id={`${id}-example`}>Example: {example}</p> : null}
     </div>
   )

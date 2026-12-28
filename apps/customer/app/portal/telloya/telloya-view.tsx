@@ -11,6 +11,7 @@ import type {
   TelloyaUsageView,
 } from "@/lib/portal/telloya/types"
 import { withProductContext } from "@/lib/portal/product-context"
+import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import { PortalLink } from "@/components/portal-link"
 import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
@@ -1084,7 +1085,9 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
 
         <p className="telloya-shared-links">
           <PortalLink href="/portal/onboarding/setup">Setup and connection history</PortalLink>
-          <PortalLink href={withProductContext("/portal/messages", "telloya")}>Request changes</PortalLink>
+          {telloyaContactHref
+            ? <a href={telloyaContactHref}>Email us about changes</a>
+            : <PortalLink href={withProductContext("/portal/messages", "telloya")}>View messages</PortalLink>}
           <PortalLink href={withProductContext(data.billingHref, "telloya")}>Billing and receipts</PortalLink>
           <PortalLink href={withProductContext(data.supportHref, "telloya")}>Contact support</PortalLink>
           <PortalLink href={withProductContext("/portal/account", "telloya")}>Account</PortalLink>

@@ -7,6 +7,7 @@ import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/por
 import { markTestSummaryViewed } from "./mark-summary-viewed"
 import { PortalLink } from "@/components/portal-link"
 import { withProductContext } from "@/lib/portal/product-context"
+import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import { CallForwardingHelpCard } from "@/app/portal/telloya/call-forwarding-help-card"
 import { providerConnectionAssistance, resolveCallForwardingGuide } from "@/lib/portal/telloya/call-forwarding-help"
 
@@ -520,7 +521,9 @@ export function ConnectionForm({
           <section className="ty-card">
             <h2>Need help connecting?</h2>
             <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding. If you cannot forward your calls, message Telloya from this portal rather than sending another sales enquiry.</p>
-            <p><PortalLink href={supportHref}>Contact Telloya support</PortalLink></p>
+            <p>{telloyaContactHref
+              ? <a href={telloyaContactHref}>Contact Telloya support</a>
+              : <PortalLink href={supportHref}>View messages</PortalLink>}</p>
           </section>
         </>
       )}

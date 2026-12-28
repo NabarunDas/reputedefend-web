@@ -157,7 +157,7 @@ describe("assembled portal accessibility", () => {
     }))
     oneHeading("Account")
     expect(screen.getByText("These are the contact details on your Telloya account.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View messages" })).toBeTruthy()
     expect(document.querySelector("[tabindex='1'], [tabindex='2']")).toBeNull()
   })
 

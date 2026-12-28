@@ -5,6 +5,8 @@
  * Live receptionists are not derived from allocated numbers.
  */
 
+import type { CommercialProviderLane } from "./provider-lane"
+
 export type DashboardFigure = { value: string; hint: string }
 
 export function telloyaSalesFigure(input: { telloyaOnPage: number; pageFull: boolean }): DashboardFigure {
@@ -23,12 +25,31 @@ export function telloyaSetupFigure(input: { enabled: boolean; unavailable: boole
   return { value: String(input.count), hint: "Paid Telloya subscriptions in setup" }
 }
 
-/** Distinct subscriptions with a LIVE Telloya provision. Allocation is not this count. LIVE is authorised DEV testing, not production live answering. */
-export function telloyaActiveFigure(input?: { unavailable: boolean; count: number }): DashboardFigure {
+/** Distinct subscriptions with a LIVE Telloya provision. Allocation is not this count. LIVE on the DEV lane is authorised testing, not production live answering. */
+export function telloyaActiveFigure(input?: {
+  unavailable: boolean
+  count: number
+  lane?: CommercialProviderLane | null
+}): DashboardFigure {
   if (!input) return { value: "Unavailable", hint: "Managed services could not be read" }
   if (input.unavailable) return { value: "Unavailable", hint: "Managed services could not be read" }
-  if (input.count === 0) return { value: "0", hint: "No Telloya service is active for DEV testing" }
-  return { value: String(input.count), hint: "Active for DEV testing. This is not production live answering." }
+  const production = input.lane === "production"
+  if (input.count === 0) {
+    return {
+      value: "0",
+      hint: production ? "No Telloya service is marked active" : "No Telloya service is active for DEV testing",
+    }
+  }
+  return {
+    value: String(input.count),
+    hint: production
+      ? "Authorised active services. Live answering stays off until that capability is enabled."
+      : "Active for DEV testing. This is not production live answering.",
+  }
+}
+
+export function telloyaActiveKpiLabel(lane?: CommercialProviderLane | null): string {
+  return lane === "production" ? "Active services" : "Active for DEV testing"
 }
 
 /** Distinct subscriptions with only SUSPENDED Telloya provisions. */

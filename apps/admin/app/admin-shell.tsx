@@ -155,7 +155,7 @@ function AdminShellFrame({ children, environment = null }: { children: ReactNode
       <div className="header-actions" inert={backgroundInert}>
         <form action="/search" method="get" role="search" className="header-search">
           <label className="sr-only" htmlFor="global-search">Search records</label>
-          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Search" autoComplete="off" />
+          <input id="global-search" name="q" minLength={2} maxLength={100} placeholder="Cases, clients, businesses" autoComplete="off" />
           <button type="submit" aria-label="Search">
             <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="6" /><path d="M16 16l4 4" /></svg>
           </button>
@@ -190,7 +190,7 @@ function AdminShellFrame({ children, environment = null }: { children: ReactNode
         </button>
       </div>
       <AdminNav pathname={pathname} onNavigate={() => closeMenu(false)} />
-      <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>Help</Link>
+      <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>Administration</Link>
     </aside>
     <main id="main-content" className="admin-main" tabIndex={-1} inert={backgroundInert}>{children}</main>
   </div>

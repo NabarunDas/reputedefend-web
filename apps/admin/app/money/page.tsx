@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/records/model"
 import { formatGbp, paymentModelLabel, serviceLabel } from "@/lib/commerce/model"
 import { loadGuard } from "@/lib/guard/queries"
 import { billingStateLabel } from "@/lib/guard/model"
+import { paymentsEnabled } from "../../../../lib/payments/config"
 import { loadMoney } from "@/lib/payments/queries"
 import { loadCommercialBillingExceptions } from "@/lib/payments/commercial-exceptions"
 import { CommercialExceptionsPanel } from "./commercial-exceptions"
@@ -30,19 +31,21 @@ function MoneyOrderActions({
   row,
   outcomes,
   verified,
+  paymentsOn,
 }: {
   row: MoneyOrder
   outcomes: Map<string, SuccessFeeCaseOutcome> | null
   verified: Awaited<ReturnType<typeof loadSuccessVerification>>
+  paymentsOn: boolean
 }) {
   const approval = successFeeApprovalOffer(row, outcomes, verified?.ready.has(row.orderId) === true)
   return <>
-    {row.paymentModel === "UPFRONT" && row.obligationState !== "PAID" && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_guided_payment_action" label="Issue upfront payment action" />}
-    {row.paymentModel === "SUCCESS_FEE" && row.obligationState === "AUTHENTICATION_REQUIRED" && row.obligationId && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_recovery_action" label="Issue recovery action" obligationId={row.obligationId} />}
+    {paymentsOn && row.paymentModel === "UPFRONT" && row.obligationState !== "PAID" && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_guided_payment_action" label="Issue upfront payment action" />}
+    {paymentsOn && row.paymentModel === "SUCCESS_FEE" && row.obligationState === "AUTHENTICATION_REQUIRED" && row.obligationId && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_recovery_action" label="Issue recovery action" obligationId={row.obligationId} />}
     {approval.kind === "approve" && <ApproveSuccessFeeForm serviceOrderId={row.orderId} version={row.version} evidence={row.acceptedEvidence} />}
     {approval.kind === "explain" && <Notice tone="blocked">{approval.message}</Notice>}
-    {row.paymentModel === "UPFRONT" && openInvoice(row) && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_invoice_fallback" label="Issue TEST-MODE hosted invoice fallback" obligationId={row.obligationId} />}
-    {row.paymentModel === "SUCCESS_FEE" && openInvoice(row) && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_invoice_fallback" label="Issue success-fee invoice" obligationId={row.obligationId} />}
+    {paymentsOn && row.paymentModel === "UPFRONT" && openInvoice(row) && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_invoice_fallback" label="Issue TEST-MODE hosted invoice fallback" obligationId={row.obligationId} />}
+    {paymentsOn && row.paymentModel === "SUCCESS_FEE" && openInvoice(row) && <IssuePaymentActionForm serviceOrderId={row.orderId} version={row.version} operation="issue_invoice_fallback" label="Issue success-fee invoice" obligationId={row.obligationId} />}
     {row.invoiceStatus === "ISSUED" && <p>An invoice has been issued. That does not mark the obligation paid. Payment is confirmed only when the provider reports it.</p>}
     {row.receiptId && <p>Receipt recorded.</p>}
   </>
@@ -54,8 +57,10 @@ export default async function MoneyPage() {
     loadSuccessFeeCaseOutcomes(money.orders),
     loadSuccessVerification(money.orders.map(row => row.orderId)),
   ])
+  const paymentsOn = paymentsEnabled()
   return <section className="page">
     <PageHeader title="Money" description="Payment obligations, success-fee invoices and Guard subscriptions. A Managed success fee is not collected in advance and a saved card is not required. This page cannot mark a payment paid, mark a refund, force a success, change an amount, or override paid-through." />
+    {!paymentsOn ? <Notice tone="blocked">Payment issue is switched off. Issue actions stay closed until the payments capability is enabled. Success-fee approval is a recorded decision, not a charge.</Notice> : null}
     <section className="panel">
       <h2 id="service-orders">Service orders</h2>
       {!money.orders.length ? <EmptyState>No accepted service orders.</EmptyState> : <div className="table-scroll" role="region" aria-label="Money" tabIndex={0}>
@@ -71,7 +76,7 @@ export default async function MoneyPage() {
             <td>{paymentModelLabel(row.paymentModel)}</td>
             <td><Badge tone={row.obligationState === "PAID" ? "success" : row.obligationState === "AUTHENTICATION_REQUIRED" ? "warning" : "neutral"}>{obligationLabel(row.obligationState)}</Badge></td>
             <td>{row.paymentModel === "SUCCESS_FEE" ? (row.setupReady ? "Optional method saved" : "Not required") : row.setupReady ? "Payment method saved" : row.consentId ? "Consent recorded" : "Not set up"}</td>
-            <td><MoneyOrderActions row={row} outcomes={successFeeOutcomes} verified={verified} /></td>
+            <td><MoneyOrderActions row={row} outcomes={successFeeOutcomes} verified={verified} paymentsOn={paymentsOn} /></td>
           </tr>)}</tbody>
         </table>
       </div>}

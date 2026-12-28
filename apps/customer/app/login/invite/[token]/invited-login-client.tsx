@@ -171,7 +171,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
       <InvitationSteps current="code" />
       <p className="eyebrow">CUSTOMER PORTAL</p>
       <h1>You&apos;re signed in</h1>
-      <p className="auth-done" role="status">Opening your customer space.</p>
+      <p className="auth-done" role="status">Opening your customer portal.</p>
     </section>
   }
 

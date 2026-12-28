@@ -84,7 +84,7 @@ describe("account page", () => {
   it("uses Telloya copy when the account is opened from the Telloya workspace", async () => {
     render(<AccountView account={account} product="telloya" />)
     expect(screen.getByText("These are the contact details on your Telloya account.")).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "View messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.queryByText("These are the contact details on your ProfileRelaunch account.")).toBeNull()
     expect(screen.queryByRole("link", { name: "Contact ProfileRelaunch" })).toBeNull()
     const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"

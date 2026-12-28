@@ -11,8 +11,8 @@ export default async function LoginPage({
 }) {
   if (!portalAvailable()) {
     return <section>
-      <h1>Secure action</h1>
-      <p>This secure action is unavailable or has expired. Contact ProfileRelaunch if you need a new link.</p>
+      <h1>Customer portal unavailable</h1>
+      <p>The customer portal is not available right now. Contact ProfileRelaunch if you need access.</p>
     </section>
   }
   const query = searchParams ? await searchParams : {}

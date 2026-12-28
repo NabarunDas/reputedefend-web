@@ -827,4 +827,10 @@ describe("Telloya enquiry text entry", () => {
     expect(screen.getAllByText(/Dedicated business number/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/interest only/).length).toBeGreaterThan(0)
   })
+
+  it("includes Managed Business Number fields in the retry fingerprint", () => {
+    const source = readFileSync(resolve(process.cwd(), "components/telloya-enquiry-form.tsx"), "utf8")
+    expect(source).toContain("connectionPreference: payload.connectionPreference")
+    expect(source).toContain("forwardingSupport: payload.forwardingSupport")
+  })
 })

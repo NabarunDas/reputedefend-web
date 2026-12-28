@@ -135,7 +135,7 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
             <Link href={navigationContent.cta.href} className="button-primary site-nav-primary-cta">{navigationContent.cta.label}</Link>
           </div>
           <Link href={navigationContent.cta.href} className="site-nav-compact-cta" aria-label={navigationContent.cta.label}>
-            Demo
+            Request demo
           </Link>
           <button
             ref={mobileMenuButtonRef}

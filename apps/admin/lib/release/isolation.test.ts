@@ -269,6 +269,13 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     expect(rootPackage.overrides?.["cross-spawn"]).toBeUndefined()
     expect(rootPackage.overrides?.["cross-spawn@7"]).toBe("7.1.2")
   })
+
+  it("keeps Gate C UX review unpassed and documented", () => {
+    expect(item("ux.journey-audit")?.status).toBe("ACTION_REQUIRED")
+    expect(item("ux.journey-audit")?.requirement).toContain("Gate C")
+    expect(item("ux.journey-audit")?.evidence).toContain("Code inspection alone is not Gate C sign-off")
+    expect(readFileSync(fileURLToPath(new URL("../../../../docs/admin/gate-c-ux-audit.md", import.meta.url)), "utf8")).toContain("ACTION_REQUIRED")
+  })
 })
 
 describe("environment resource matrix document", () => {

@@ -553,6 +553,8 @@ export function TelloyaEnquiryForm({
       receptionistQuestions: payload.receptionistQuestions,
       requestIntent: payload.requestIntent,
       privacyAccepted: payload.privacyAccepted,
+      connectionPreference: payload.connectionPreference,
+      forwardingSupport: payload.forwardingSupport,
     })
 
     // Generate new submission key only if payload changed, otherwise reuse for retry

@@ -14,7 +14,7 @@ export function AccountUnavailable({ product = null }: { product?: PortalProduct
         <p>Refresh the page and try again. If the problem continues, contact {telloya ? "Telloya" : "ProfileRelaunch"}.</p>
         <SupportLinks
           email={legalIdentity.contactEmail}
-          contactHref={telloya ? "/portal/messages?product=telloya" : `${brandSiteUrl}/contact`}
+          contactHref={telloya ? (legalIdentity.contactEmail ? `mailto:${legalIdentity.contactEmail}` : "/portal/telloya") : `${brandSiteUrl}/contact`}
           backHref={telloya ? "/portal/telloya" : "/portal"}
           backLabel={telloya ? "Back to Telloya" : "Back to dashboard"}
         />
@@ -78,7 +78,7 @@ export function AccountView({
         <p>
           <a className="portal-button" href={`mailto:${legalIdentity.contactEmail}`}>{legalIdentity.contactEmail}</a>
           {telloya
-            ? <a className="portal-button secondary" href="/portal/messages?product=telloya">Contact Telloya support</a>
+            ? <a className="portal-button secondary" href="/portal/messages?product=telloya">View messages</a>
             : null}
         </p>
       </section>

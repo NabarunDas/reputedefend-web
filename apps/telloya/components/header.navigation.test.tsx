@@ -46,7 +46,7 @@ describe("Telloya navigation", () => {
     expect(navigationContent.cta).toEqual({ label: "Request a personalised demo", href: "/enquire?intent=personalised-demo" })
 
     const compactEnquire = container.querySelector(".site-nav-compact-cta")
-    expect(compactEnquire).toHaveTextContent("Demo")
+    expect(compactEnquire).toHaveTextContent("Request demo")
     expect(compactEnquire).toHaveAccessibleName("Request a personalised demo")
     expect(compactEnquire).toHaveAttribute("href", "/enquire?intent=personalised-demo")
   })

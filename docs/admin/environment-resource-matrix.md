@@ -39,19 +39,17 @@ The tables below are checked against `lib/isolation/resources.ts`.
 
 Read-only results are in `docs/admin/environment-isolation-verification.md`.
 Batch 2C is **not complete**. Canonical DEV payment idle wake is 30 minutes and
-the Production Stripe webhook is disabled. Evidence bucket public-access,
-encryption, Production OIDC trust, bucket policies and CORS were observed from
-operator CloudShell dumps. CORS origins do not cross environments. Vercel
-variable names, Stripe accounts, Resend, Retell, Production Supabase, IAM
-permission documents and backup isolation remain outstanding.
+the Production Stripe webhook is disabled. AWS evidence isolation is
+hosted-confirmed (PASS with residuals). Vercel variable names, Stripe
+accounts, Resend, Retell and Production Supabase remain outstanding.
 
 ## Outstanding infrastructure verification
 
 Do not mark `isolation.infra-verification` READY from this repository.
 Operator CloudShell dumps 2026-12-28 observed evidence-bucket public-access
 block, AES256, Production versioning, Preview vs Production OIDC trust,
-bucket policies and CORS. IAM permission documents and backup isolation
-remain.
+bucket policies, CORS, IAM `cases/*` least-privilege, and a separate private
+AES256 backup bucket. GuardDuty plan-to-bucket mapping remains.
 
 - Vercel Production vs Preview variable presence (names only) for all four apps, including that Production Retell, Stripe live, and Resend secrets are absent from develop Preview
 - Supabase Auth URLs, service-role key ownership, and advisors on ProfileRelaunch-prod versus profilerelaunch-clean-dev

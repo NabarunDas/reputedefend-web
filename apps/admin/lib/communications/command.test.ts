@@ -461,7 +461,7 @@ describe("communications admin commands", () => {
           locationId: qatestIds.locationId,
           track: "MANAGED",
           membershipStatus: "verified",
-          actions: [{ id: actionId, status: "OPEN", agreementVersionId: versionId }],
+          actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", status: "OPEN", agreementVersionId: versionId }],
           agreements: [{
             id: versionId,
             kind: "SERVICE_AGREEMENT",
@@ -519,7 +519,7 @@ describe("communications admin commands", () => {
           locationId: zepmnbIds.locationId,
           track: "MANAGED",
           membershipStatus: "verified",
-          actions: [{ id: actionId, status: "OPEN", agreementVersionId: versionId }],
+          actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", status: "OPEN", agreementVersionId: versionId }],
           agreements: [{
             id: versionId,
             kind: "SERVICE_AGREEMENT",

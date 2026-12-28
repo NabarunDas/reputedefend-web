@@ -290,6 +290,8 @@ export async function loadOperationalIsolatedDecision(input: {
 
 /** `admin_communication_list_v1` and `admin_case_flow_facts_v1` both cap communications at 50. */
 export const DISPATCH_LOOKUP_WINDOW = 50
+/** `admin_case_authorization_v1` returns at most 20 customer actions. */
+export const AUTHORIZATION_ACTION_LOOKUP_WINDOW = 20
 
 export type IsolatedDispatchOutcome = "ordinary" | "isolated" | "unresolved"
 
@@ -411,23 +413,37 @@ export async function loadIsolatedDispatchDecision(input: {
     return unresolvedDispatch("The linked authorization record is incomplete.")
   }
   const action = loaded.actions.find(item => item.id === linked.actionId)
-  if (!action) return ordinaryDispatch
-  if (!action.agreementVersionId) return ordinaryDispatch
-  const version = loaded.agreements.find(item => item.id === action.agreementVersionId)
-  if (!version) {
-    return unresolvedDispatch("The linked agreement version is missing.")
+  if (!action) {
+    return unresolvedDispatch(
+      loaded.actions.length >= AUTHORIZATION_ACTION_LOOKUP_WINDOW
+        ? "The linked customer action was not in the 20-action lookup window."
+        : "The linked customer action could not be confirmed.",
+    )
   }
-  if (!agreementUsesIsolatedOperationalWording(version)) return ordinaryDispatch
-  if (!isApprovedControlledQaRecipient(persisted.recipient)) {
-    return isolatedDispatch({
-      allowed: false,
-      reason: "The loaded recipient is not the approved controlled QA mailbox.",
-    })
+  if (action.kind === "AGREEMENT_ACCEPTANCE") {
+    if (!action.agreementVersionId) {
+      return unresolvedDispatch("The AGREEMENT_ACCEPTANCE action is missing its agreement version.")
+    }
+    const version = loaded.agreements.find(item => item.id === action.agreementVersionId)
+    if (!version) {
+      return unresolvedDispatch("The linked agreement version is missing.")
+    }
+    if (!agreementUsesIsolatedOperationalWording(version)) return ordinaryDispatch
+    if (!isApprovedControlledQaRecipient(persisted.recipient)) {
+      return isolatedDispatch({
+        allowed: false,
+        reason: "The loaded recipient is not the approved controlled QA mailbox.",
+      })
+    }
+    return isolatedDispatch(await loadOperationalIsolatedDecision({
+      rpc: input.rpc,
+      tokenHash: input.tokenHash,
+      caseId: persisted.caseId,
+      authorization: loaded,
+    }))
   }
-  return isolatedDispatch(await loadOperationalIsolatedDecision({
-    rpc: input.rpc,
-    tokenHash: input.tokenHash,
-    caseId: persisted.caseId,
-    authorization: loaded,
-  }))
+  if (typeof action.kind !== "string" || action.kind.trim() === "") {
+    return unresolvedDispatch("The linked customer action could not be confirmed.")
+  }
+  return ordinaryDispatch
 }

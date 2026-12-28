@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { CANONICAL_DEV } from "../recovery/canonical-dev"
 import {
   DEV_QA_OPERATIONAL_IDENTITIES,
+  AUTHORIZATION_ACTION_LOOKUP_WINDOW,
   DISPATCH_LOOKUP_WINDOW,
   isApprovedControlledQaRecipient,
   loadIsolatedDispatchDecision,
@@ -296,7 +297,7 @@ describe("operational isolated eligibility", () => {
           locationId: qatestIds.locationId,
           track: "MANAGED",
           membershipStatus: "verified",
-          actions: [{ id: actionId, status: "OPEN", agreementVersionId: versionId }],
+          actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", status: "OPEN", agreementVersionId: versionId }],
           agreements: [{
             id: versionId,
             kind: "SERVICE_AGREEMENT",
@@ -348,7 +349,7 @@ describe("operational isolated eligibility", () => {
             return {
               caseId: qatestIds.caseId,
               reference: "RV-26-QATEST",
-              actions: [{ id: actionId, agreementVersionId: versionId }],
+              actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", agreementVersionId: versionId }],
               agreements: [{ id: versionId, kind: "SERVICE_AGREEMENT", title: "Managed recovery service agreement", body: "Owner-approved wording." }],
             }
           }
@@ -475,7 +476,7 @@ describe("operational isolated eligibility", () => {
             return {
               caseId: qatestIds.caseId,
               reference: "RV-26-QATEST",
-              actions: [{ id: actionId, agreementVersionId: versionId }],
+              actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", agreementVersionId: versionId }],
               agreements: [],
             }
           }
@@ -515,6 +516,114 @@ describe("operational isolated eligibility", () => {
     })
     expect(denied).toMatchObject({ outcome: "unresolved", allowed: false })
     expect(denied.reason).toMatch(/authorization record is missing/)
+  })
+
+  it("rejects dispatch when the linked customer action is outside the 20-action lookup window", async () => {
+    const communicationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const window = Array.from({ length: AUTHORIZATION_ACTION_LOOKUP_WINDOW }, (_, index) => ({
+      id: `ffffffff-ffff-4fff-8fff-${String(index).padStart(12, "0")}`,
+      kind: "COMMUNICATION_ACCESS",
+    }))
+    const denied = await loadIsolatedDispatchDecision({
+      rpc: {
+        rpc: async (name: string) => {
+          if (name === "admin_communication_list_v1") {
+            return { communications: [{ id: communicationId, caseId: qatestIds.caseId, recipient: TEST_OPERATIONAL_RECIPIENT }] }
+          }
+          if (name === "admin_case_flow_facts_v1") {
+            return {
+              cases: [{
+                caseId: qatestIds.caseId,
+                communications: [{ id: communicationId, customerActionId: actionId }],
+              }],
+            }
+          }
+          if (name === "admin_case_authorization_v1") {
+            return {
+              caseId: qatestIds.caseId,
+              reference: "RV-26-QATEST",
+              actions: window,
+              agreements: [],
+            }
+          }
+          throw new Error(`unexpected rpc ${name}`)
+        },
+      } as { rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> },
+      tokenHash: "hash-test",
+      communicationId,
+    })
+    expect(denied).toMatchObject({ outcome: "unresolved", allowed: false })
+    expect(denied.reason).toMatch(/20-action lookup window/)
+  })
+
+  it("rejects dispatch when an AGREEMENT_ACCEPTANCE action has no agreement version ID", async () => {
+    const communicationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const denied = await loadIsolatedDispatchDecision({
+      rpc: {
+        rpc: async (name: string) => {
+          if (name === "admin_communication_list_v1") {
+            return { communications: [{ id: communicationId, caseId: qatestIds.caseId, recipient: TEST_OPERATIONAL_RECIPIENT }] }
+          }
+          if (name === "admin_case_flow_facts_v1") {
+            return {
+              cases: [{
+                caseId: qatestIds.caseId,
+                communications: [{ id: communicationId, customerActionId: actionId }],
+              }],
+            }
+          }
+          if (name === "admin_case_authorization_v1") {
+            return {
+              caseId: qatestIds.caseId,
+              reference: "RV-26-QATEST",
+              actions: [{ id: actionId, kind: "AGREEMENT_ACCEPTANCE", agreementVersionId: null }],
+              agreements: [],
+            }
+          }
+          throw new Error(`unexpected rpc ${name}`)
+        },
+      } as { rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> },
+      tokenHash: "hash-test",
+      communicationId,
+    })
+    expect(denied).toMatchObject({ outcome: "unresolved", allowed: false })
+    expect(denied.reason).toMatch(/missing its agreement version/)
+  })
+
+  it("treats a confirmed non-agreement action as ordinary dispatch", async () => {
+    const communicationId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+    const actionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+    const ordinary = await loadIsolatedDispatchDecision({
+      rpc: {
+        rpc: async (name: string) => {
+          if (name === "admin_communication_list_v1") {
+            return { communications: [{ id: communicationId, caseId: qatestIds.caseId, recipient: "alex@example.com" }] }
+          }
+          if (name === "admin_case_flow_facts_v1") {
+            return {
+              cases: [{
+                caseId: qatestIds.caseId,
+                communications: [{ id: communicationId, customerActionId: actionId }],
+              }],
+            }
+          }
+          if (name === "admin_case_authorization_v1") {
+            return {
+              caseId: qatestIds.caseId,
+              reference: "RV-26-QATEST",
+              actions: [{ id: actionId, kind: "COMMUNICATION_ACCESS", agreementVersionId: null }],
+              agreements: [],
+            }
+          }
+          throw new Error(`unexpected rpc ${name}`)
+        },
+      } as { rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> },
+      tokenHash: "hash-test",
+      communicationId,
+    })
+    expect(ordinary).toMatchObject({ outcome: "ordinary", allowed: true })
   })
 
   it("rejects dispatch when the requested case filter does not match the persisted communication", async () => {

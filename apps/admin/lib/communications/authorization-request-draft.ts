@@ -29,6 +29,7 @@ export function renderIssuedAuthorizationRequest(input: {
   locationName?: string | null
   origin: string
   expiresAt: string
+  isolated?: boolean
 }): { subject: string; html: string; text: string; portalUrl: string } | null {
   const replyTo = confirmedReplyMailbox()
   const expiresLabel = authorizationExpiresLabel(input.expiresAt)
@@ -42,6 +43,7 @@ export function renderIssuedAuthorizationRequest(input: {
     portalUrl,
     replyTo,
     expiresLabel,
+    isolated: input.isolated === true,
   })
   if (!rendered) return null
   return { ...rendered, portalUrl }
@@ -59,6 +61,7 @@ export async function draftAuthorizationRequest(input: {
   locationName?: string | null
   origin: string
   expiresAt: string
+  isolated?: boolean
 }): Promise<DraftAuthorizationResult | null> {
   const rendered = renderIssuedAuthorizationRequest({
     kind: input.kind,
@@ -67,6 +70,7 @@ export async function draftAuthorizationRequest(input: {
     locationName: input.locationName,
     origin: input.origin,
     expiresAt: input.expiresAt,
+    isolated: input.isolated === true,
   })
   if (!rendered) return null
   return input.rpc.rpc<DraftAuthorizationResult>("admin_draft_authorization_request_v1", {

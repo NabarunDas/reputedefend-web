@@ -42,7 +42,7 @@ describe("cases page", () => {
   it("renders the heading, the active filter, and a case card without raw fields", async () => {
     render(await PortalLayout({ children: <CasesView view="active" page={page([row()])} />}))
     expect(screen.getByRole("heading", { level: 1, name: "Cases" })).toBeTruthy()
-    expect(screen.getByText("See your active and previous ProfileRelaunch cases.")).toBeTruthy()
+    expect(screen.getByText("Active and previous cases.")).toBeTruthy()
     const filters = screen.getByRole("navigation", { name: "Case filters" })
     expect(filters.querySelector("[aria-current='page']")).toHaveTextContent("Active")
     expect(screen.getByRole("link", { name: "Previous" })).toHaveAttribute("href", "/portal/cases?view=previous")

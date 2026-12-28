@@ -47,6 +47,27 @@ describe("shared customer email", () => {
     expect(text.match(new RegExp(upload, "g"))).toHaveLength(1)
     expect(text).toContain("Case reference: PR-1042")
     expect(text).toContain(brandSiteUrl)
+    expect(html).not.toContain("DEV isolated test email")
+  })
+
+  it("shows an isolated DEV notice in HTML and text when the brand sets one", () => {
+    const rendered = renderCustomerEmail({
+      title: "Your service agreement",
+      caseRef: "RV-26-QATEST",
+      brand: {
+        name: brandName,
+        tagline: "Restore visibility. Protect your reputation.",
+        siteUrl: brandSiteUrl,
+        isolatedNotice: "DEV isolated test email. This is not a production customer communication and is not production terms.",
+      },
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })
+    expect(rendered?.html).toContain("DEV isolated test email")
+    expect(rendered?.text.startsWith("DEV isolated test email")).toBe(true)
+    expect(renderCustomerEmail({
+      title: "Your service agreement",
+      blocks: [{ type: "paragraph", text: "Hello," }],
+    })?.html).not.toContain("DEV isolated test email")
   })
 
   it("escapes customer text and refuses an untrusted button address", () => {

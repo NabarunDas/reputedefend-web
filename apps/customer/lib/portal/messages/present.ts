@@ -3,7 +3,7 @@
  * The stored subject is not rewritten. Full subjects stay on the message page.
  */
 
-import { isMessageSelector, type CustomerMessageThread } from "./parse"
+import { isMessageSelector, type CustomerMessageThread, type MessageActionStatus } from "./parse"
 
 const CASE_REF = /^(PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/
 const TRAILING_REF = /\s+[—–·-]\s+(?:(?:Case|Quotation number|Service order|Receipt number)\s+)?(?:(?:PR|RV|QT|SO|RC)-[0-9]{2}-[A-HJ-NP-Z2-9]{6})\b/g
@@ -14,6 +14,8 @@ const FRIENDLY_TITLES: ReadonlyArray<readonly [RegExp, string]> = [
   [/^(?:pay for your|payment requested)\b/i, "Your payment link"],
   [/^your\b.*\bquotation\b/i, "Your quotation is ready"],
   [/^supporting (?:documents|information)\b/i, "Supporting documents requested"],
+  [/^your\b.*\bservice agreement\b/i, "Your service agreement is ready"],
+  [/^your\b.*\bcase-management permission\b/i, "Your case-management permission is ready"],
 ]
 
 /**
@@ -25,7 +27,22 @@ const APPROVED_CUSTOMER_HOSTS = new Set([
   "profilerelaunch-customer-git-develop-clientcove.vercel.app",
 ])
 const ACTION_PATH = /^\/action\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
-const PORTAL_PATH = /^\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}(?:\/payments|\/documents)?$/
+const PORTAL_PATH = /^\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}(?:\/payments|\/documents|\/service)?$/
+const FOOTER_LINES = new Set([
+  "For your security, please never share passwords, verification codes or sign-in credentials.",
+  "Restore visibility. Protect your reputation.",
+  "https://profilerelaunch.com",
+  "ProfileRelaunch",
+])
+const BUTTON_LABELS = new Set([
+  "Review service agreement",
+  "Review case-management permission",
+  "Open this secure action",
+  "Open payments for this case",
+  "Open documents for this case",
+  "Open this case",
+  "Open service and permissions",
+])
 const URL_TOKEN = /https:\/\/[^\s<>"'`]+/gi
 const PORTAL_CONTEXT = /^[a-f0-9]{32}$/
 
@@ -131,6 +148,7 @@ export function customerMessageLinkLabel(href: string): string {
     if (ACTION_PATH.test(path)) return "Open this secure action"
     if (path.endsWith("/payments")) return "Open payments for this case"
     if (path.endsWith("/documents")) return "Open documents for this case"
+    if (path.endsWith("/service")) return "Open service and permissions"
     if (PORTAL_PATH.test(path)) return "Open this case"
   } catch {
     return "Open link"
@@ -210,6 +228,79 @@ export function messagesReturnHref(search: string, groupId: string): string | nu
 
 export function isMessagesReturnHref(value: string): boolean {
   return RETURN_HREF.test(value)
+}
+
+export type PresentedPortalMessage = {
+  reading: string
+  original: string
+  action: { href: string; label: string } | null
+  showOriginal: boolean
+}
+
+function firstApprovedUrl(body: string): string | null {
+  const pattern = new RegExp(URL_TOKEN.source, "gi")
+  for (const match of body.matchAll(pattern)) {
+    const href = approvedCustomerMessageUrl(match[0])
+    if (href) return href
+  }
+  return null
+}
+
+function isFooterOrBrandLine(value: string): boolean {
+  const trimmed = value.trim()
+  if (FOOTER_LINES.has(trimmed)) return true
+  if (BUTTON_LABELS.has(trimmed)) return true
+  if (/^https:\/\/(?:www\.)?profilerelaunch\.com\/?$/i.test(trimmed)) return true
+  if (/^Company number\b/i.test(trimmed)) return true
+  if (/^Registered office:/i.test(trimmed)) return true
+  if (/^Trading as ProfileRelaunch\b/i.test(trimmed)) return true
+  return false
+}
+
+export function messageActionNotice(status: MessageActionStatus | null | undefined): string | null {
+  if (status === "complete") return "This action is complete."
+  if (status === "declined") return "You declined this action."
+  if (status === "expired") return "This action has expired."
+  if (status === "cancelled") return "This action was cancelled."
+  return null
+}
+
+export function messageActionButtonLabel(href: string, status: MessageActionStatus | null | undefined): string {
+  return status && status !== "pending" ? "View details" : customerMessageLinkLabel(href)
+}
+
+/**
+ * Portal reading copy: keep the original body immutable, strip branding and
+ * footer repetition, and surface one approved action as a button.
+ * Untrusted URLs stay plain text. Completion comes from the linked action
+ * status, not from a closed conversation label.
+ */
+export function presentPortalMessage(
+  body: string,
+  options: { actionStatus?: MessageActionStatus | null } = {},
+): PresentedPortalMessage {
+  const original = body
+  const href = firstApprovedUrl(body)
+  const action = href
+    ? {
+      href,
+      label: messageActionButtonLabel(href, options.actionStatus),
+    }
+    : null
+  const kept = messageParagraphs(body).filter(paragraph => {
+    const trimmed = paragraph.trim()
+    if (isFooterOrBrandLine(trimmed)) return false
+    if (action && approvedCustomerMessageUrl(trimmed) === action.href) return false
+    return true
+  })
+  const reading = kept.join("\n\n").trim()
+  const showOriginal = reading !== original.trim() && reading.length > 0
+  return {
+    reading: reading || original,
+    original,
+    action,
+    showOriginal,
+  }
 }
 
 /** Storage for one message under one portal session. A direct link or another account does not match. */

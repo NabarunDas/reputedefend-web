@@ -56,7 +56,24 @@ export function ActivationPanel({
       {panel.paymentRequest && offerPaymentRequestSend(email) && <PaymentRequestForm serviceOrderId={panel.paymentRequest.serviceOrderId} version={panel.paymentRequest.version} />}
     </>}
     {panel.track === "MANAGED" && <p>Email status: no upfront payment email is sent for a Managed success fee.</p>}
-    {panel.authorization && <AuthorizationPanel caseId={caseId} data={panel.authorization} scope="activation" businessName={businessName} allowDevIsolated={allowDevIsolated} />}
+    {panel.authorization && <AuthorizationPanel
+      caseId={caseId}
+      data={panel.authorization}
+      scope="activation"
+      businessName={businessName}
+      allowDevIsolated={allowDevIsolated}
+      nowIso={new Date().toISOString()}
+      recommendedKind={next?.id === "ISSUE_CASE_PERMISSION"
+        ? "CASE_MANAGEMENT_PERMISSION"
+        : next?.id === "ISSUE_SERVICE_AGREEMENT"
+          ? "SERVICE_AGREEMENT"
+          : undefined}
+      waitingKind={next?.id === "WAIT_FOR_CASE_PERMISSION"
+        ? "CASE_MANAGEMENT_PERMISSION"
+        : next?.id === "WAIT_FOR_SERVICE_AGREEMENT"
+          ? "SERVICE_AGREEMENT"
+          : undefined}
+    />}
     <p>Saving a link or recording manager access does not prepare a pack, submit anything to Google, or change the commercial agreement.</p>
   </div>
 }

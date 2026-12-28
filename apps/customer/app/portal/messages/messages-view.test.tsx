@@ -31,6 +31,7 @@ function thread(overrides: Partial<CustomerMessageThread> = {}): CustomerMessage
     activityAt: at,
     state: "Open conversation",
     preview: "Plain update for you.",
+    actionStatus: null,
     ...overrides,
   }
 }
@@ -265,8 +266,8 @@ describe("messages page", () => {
     }} />)
     expect(screen.getByRole("heading", { level: 1, name: "Payment received" })).toBeTruthy()
     expect(screen.getByText(stored)).toBeTruthy()
-    expect(screen.getByText(/We recorded your payment of £99\.00/)).toBeTruthy()
-    expect(screen.getByText("This message is the full stored text.")).toBeTruthy()
+    expect(screen.getAllByText(/We recorded your payment of £99\.00/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText("This message is the full stored text.").length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: "Open payments for this case" })).toHaveAttribute("href", payments)
     expect(screen.getByText("Delivered by email")).toBeTruthy()
     expect(screen.getByText("4 Sept 2026, 13:00")).toBeTruthy()
@@ -380,6 +381,171 @@ describe("messages page", () => {
 <title>customer-message-list — 1440px</title><style>${css}</style>
 <style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:1440px;margin:0 auto;padding:1.5rem}</style>
 </head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+  })
+
+  it("shows a secure service action button and keeps the original email expandable", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service"
+    const body = [
+      "Please review and accept the case-management permission for this case.",
+      "Review case-management permission",
+      service,
+      "For your security, please never share passwords, verification codes or sign-in credentials.",
+    ].join("\n\n")
+    render(<MessageView portalContext={portalContext} thread={messageThread(body)} />)
+    expect(screen.getByRole("link", { name: "Open service and permissions" })).toHaveAttribute("href", service)
+    expect(screen.getByText("Original email")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: service })).toBeNull()
+    expect(document.body.innerHTML).not.toContain("dangerouslySetInnerHTML")
+  })
+
+  it("shows completion status and View details from the linked completed action, not a closed conversation", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    const body = [
+      "Please review and accept the case-management permission for this case.",
+      service,
+    ].join("\n\n")
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        selector: `mm-${"ef".repeat(32)}`,
+        subject: "ProfileRelaunch — Your case-management permission is ready · Case RV-26-ZEPMNB",
+        state: "Message from ProfileRelaunch",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: "complete",
+      }),
+      complete: true,
+      entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email", actionStatus: "complete" }],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
+    expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+    expect(screen.getByText("Original email")).toBeTruthy()
+    const OUT = "/opt/cursor/artifacts/profilerelaunch-consolidated"
+    mkdirSync(OUT, { recursive: true })
+    const css = readFileSync(join(process.cwd(), "app/globals.css"), "utf8")
+    writeFileSync(`${OUT}/customer-message-complete-390.html`, `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>customer-message-complete — 390px</title><style>${css}</style>
+<style>html,body{margin:0;background:#f7f8f3}.preview-frame{width:390px;margin:0 auto;padding:1.5rem}</style>
+</head><body><div class="preview-frame">${document.body.innerHTML}</div></body></html>`)
+  })
+
+  it("does not treat a closed conversation as a completed action", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        state: "Previous conversation",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: null,
+      }),
+      complete: true,
+      entries: [{
+        role: "ProfileRelaunch",
+        at,
+        subject: null,
+        body: `Please review this note.\n\n${service}`,
+        delivery: "Delivered by email",
+      }],
+    }} />)
+    expect(screen.getByText("Previous conversation")).toBeTruthy()
+    expect(screen.queryByText("This action is complete.")).toBeNull()
+    expect(screen.getByRole("link", { name: "Open service and permissions" })).toHaveAttribute("href", service)
+    expect(screen.queryByRole("link", { name: "View details" })).toBeNull()
+  })
+
+  it("keeps pending, declined, expired and cancelled linked actions accurate", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    const body = `Please review and accept the service agreement for this case.\n\n${service}`
+    const cases: Array<{ actionStatus: "pending" | "declined" | "expired" | "cancelled"; notice: string | null; label: string }> = [
+      { actionStatus: "pending", notice: null, label: "Open service and permissions" },
+      { actionStatus: "declined", notice: "You declined this action.", label: "View details" },
+      { actionStatus: "expired", notice: "This action has expired.", label: "View details" },
+      { actionStatus: "cancelled", notice: "This action was cancelled.", label: "View details" },
+    ]
+    for (const item of cases) {
+      cleanup()
+      render(<MessageView portalContext={portalContext} thread={{
+        ...thread({
+          selector: `mm-${item.actionStatus.padEnd(64, "0")}`,
+          subject: "ProfileRelaunch — Your service agreement is ready · Case RV-26-ZEPMNB",
+          state: "Message from ProfileRelaunch",
+          caseReference: "RV-26-ZEPMNB",
+          actionStatus: item.actionStatus,
+        }),
+        complete: true,
+        entries: [{ role: "ProfileRelaunch", at, subject: null, body, delivery: "Delivered by email", actionStatus: item.actionStatus }],
+      }} />)
+      expect(screen.getByRole("link", { name: item.label })).toHaveAttribute("href", service)
+      if (item.notice) expect(screen.getByText(item.notice)).toBeTruthy()
+      else expect(screen.queryByText("This action is complete.")).toBeNull()
+    }
+  })
+
+  it("shows complete View details for a Harbour QA Two agreement message that is not a conversation", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        selector: `mm-${"aa".repeat(32)}`,
+        subject: "ProfileRelaunch — Your service agreement is ready · Case RV-26-ZEPMNB",
+        state: "Message from ProfileRelaunch",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: "complete",
+      }),
+      complete: true,
+      entries: [{
+        role: "ProfileRelaunch",
+        at,
+        subject: null,
+        body: `Please review and accept the service agreement for this case.\n\n${service}`,
+        delivery: "Delivered by email",
+        actionStatus: "complete",
+      }],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View details" })).toHaveAttribute("href", service)
+    expect(screen.queryByRole("link", { name: "Open service and permissions" })).toBeNull()
+  })
+
+  it("keeps a completed request on its own entry when a later unrelated update follows", async () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    const laterService = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZEPMNB/service"
+    render(<MessageView portalContext={portalContext} thread={{
+      ...thread({
+        state: "Open conversation",
+        caseReference: "RV-26-ZEPMNB",
+        actionStatus: "pending",
+      }),
+      complete: true,
+      entries: [
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-04T12:00:00Z",
+          subject: null,
+          body: `Please review and accept the service agreement for this case.\n\n${service}`,
+          delivery: "Delivered by email",
+          actionStatus: "complete",
+        },
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-05T12:00:00Z",
+          subject: null,
+          body: `Please review and accept the case-management permission for this case.\n\n${laterService}`,
+          delivery: "Delivered by email",
+          actionStatus: "pending",
+        },
+        {
+          role: "ProfileRelaunch",
+          at: "2026-09-06T12:00:00Z",
+          subject: null,
+          body: "A later case update with no linked action.",
+          delivery: "Delivered by email",
+        },
+      ],
+    }} />)
+    expect(screen.getByText("This action is complete.")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: "View details" })).toHaveLength(1)
+    expect(screen.getByRole("link", { name: "Open service and permissions" })).toHaveAttribute("href", laterService)
+    expect(screen.queryByText("A later case update with no linked action.")).toBeTruthy()
+    expect(screen.getAllByRole("link", { name: /Open service and permissions|View details/ })).toHaveLength(2)
   })
 
   it("keeps a short message fully visible, including markup-like text", async () => {

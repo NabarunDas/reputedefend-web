@@ -263,11 +263,17 @@ function nextActionButton(id: string, caseId: string): { button: string; href: s
       href,
     }
   }
-  if (id === "ISSUE_SERVICE_AGREEMENT" || id === "WAIT_FOR_SERVICE_AGREEMENT") {
-    return { button: "Open service agreement", href: "#agreements-permissions" }
+  if (id === "ISSUE_SERVICE_AGREEMENT") {
+    return { button: "Open service agreement", href: "#issue-service-agreement" }
   }
-  if (id === "ISSUE_CASE_PERMISSION" || id === "WAIT_FOR_CASE_PERMISSION") {
-    return { button: "Open case-management permission", href: "#agreements-permissions" }
+  if (id === "WAIT_FOR_SERVICE_AGREEMENT") {
+    return { button: "Open service agreement", href: "#waiting-service-agreement" }
+  }
+  if (id === "ISSUE_CASE_PERMISSION") {
+    return { button: "Open case-management permission", href: "#issue-case-permission" }
+  }
+  if (id === "WAIT_FOR_CASE_PERMISSION") {
+    return { button: "Open case-management permission", href: "#waiting-case-permission" }
   }
   return { button: "Open authorisation", href: "#agreements-permissions" }
 }

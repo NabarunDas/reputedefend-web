@@ -38,6 +38,26 @@ describe("authorization request email", () => {
     expect(rendered?.text).not.toContain("Meadow Test Clinic")
     expect(rendered?.text).not.toMatch(/send us your (password|OTP|recovery code)/i)
     expect(rendered?.html).toContain("What you need to do")
+    expect(rendered?.html.match(/For your security/g)).toHaveLength(1)
+    expect(rendered?.text.match(/For your security/g)).toHaveLength(1)
+    expect(rendered?.text).not.toContain("DEV isolated test email")
+    expect(rendered?.html).not.toContain("DEV isolated test email")
+  })
+
+  it("marks isolated DEV mail without changing the production template", () => {
+    const isolated = renderAuthorizationRequest({
+      kind: "SERVICE_AGREEMENT",
+      caseRef: "RV-26-QATEST",
+      businessName: "North Harbour Clinic",
+      portalUrl,
+      replyTo: "support@profilerelaunch.com",
+      expiresLabel: "28 December 2026",
+      isolated: true,
+    })
+    expect(isolated?.text).toContain("DEV isolated test email")
+    expect(isolated?.html).toContain("DEV isolated test email")
+    expect(isolated?.html).toContain("not production terms")
+    expect(isolated?.subject).toBe("ProfileRelaunch — Your service agreement is ready · Case RV-26-QATEST")
   })
 
   it("renders a permission request that does not claim Google access", () => {

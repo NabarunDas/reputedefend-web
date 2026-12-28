@@ -151,9 +151,8 @@ export function PermissionsView({
   return (
     <div className="portal-dashboard">
       <PageHeading
-        context="Recovery & Review Support"
         title="Permissions"
-        lede="Quotation acceptance is not case-management permission, Google Manager access, or service activation."
+        lede="Accept what you need to. Quotation acceptance is not case-management permission or Google access."
       />
       {shown.length === 0 ? (
         <p className="state-panel">There are no active cases that need a permission from you.</p>
@@ -164,11 +163,12 @@ export function PermissionsView({
               <article className="case-summary permission-card">
                 <h2>{card.item.businessName}</h2>
                 <p className="case-ref">{card.item.reference}{card.item.serviceLabel ? ` · ${card.item.serviceLabel}` : ""}</p>
+                <p className="permission-next">
+                  {card.owner === "You"
+                    ? `You need to: ${card.outstanding}`
+                    : `ProfileRelaunch will act next. ${card.outstanding}`}
+                </p>
                 <dl className="permission-facts">
-                  <div>
-                    <dt>Permission type</dt>
-                    <dd>{card.item.serviceLabel ?? card.item.caseTypeLabel}</dd>
-                  </div>
                   <div>
                     <dt>Service agreement</dt>
                     <dd className={statusClass(card.agreement)}>
@@ -191,21 +191,12 @@ export function PermissionsView({
                       </dd>
                     </div>
                   ) : null}
-                  <div>
-                    <dt>Outstanding action</dt>
-                    <dd>{card.outstanding}</dd>
-                  </div>
-                  <div>
-                    <dt>Action owner</dt>
-                    <dd>{card.owner}</dd>
-                  </div>
-                  <div>
-                    <dt>Started</dt>
-                    <dd>{card.startedLabel}</dd>
-                  </div>
                 </dl>
                 {card.google !== "not_applicable" && card.google !== "verified" && card.owner !== "You" ? (
-                  <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access. {card.google === "unknown" ? "Current Google access has not been confirmed from a case record." : null}</p>
+                  <details className="permission-note">
+                    <summary>Google access</summary>
+                    <p>Google Manager access is arranged by ProfileRelaunch. We never ask for a Google password, one-time code or recovery code. Accepting a permission does not grant Google access. {card.google === "unknown" ? "Current Google access has not been confirmed from a case record." : null}</p>
+                  </details>
                 ) : null}
                 {card.historicalActivation ? (
                   <p>Earlier service activation on this case is recorded progress. It is not current Google Manager access.</p>
@@ -215,8 +206,8 @@ export function PermissionsView({
                     <a className="ty-primary" href={card.href}>{card.actionLabel}</a>
                   </p>
                 ) : (
-                  <p>
-                    <a href={card.href}>Open service and permissions for {card.item.reference}</a>
+                  <p className="attention-action">
+                    <a className="portal-button" href={card.href}>View details</a>
                   </p>
                 )}
               </article>

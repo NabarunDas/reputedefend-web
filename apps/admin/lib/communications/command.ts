@@ -98,7 +98,8 @@ export async function communicationsCommand(request: NextRequest) {
         : null
       const kind = authorizationRequestKindFromAgreement(version?.kind || "")
       if (!action || action.status !== "OPEN" || !kind) return reply("That communication cannot be changed that way.", 403)
-      if (agreementUsesIsolatedOperationalWording(version)) {
+      const isolated = agreementUsesIsolatedOperationalWording(version)
+      if (isolated) {
         const isolatedDecision = await loadOperationalIsolatedDecision({
           rpc: backend(),
           tokenHash: tokenHash(token),
@@ -127,6 +128,7 @@ export async function communicationsCommand(request: NextRequest) {
         businessName: detail.business,
         origin: config.customerOrigin,
         expiresAt: action.expiresAt,
+        isolated,
       })
       if (drafted?.status === "success" && drafted.id) {
         return reply(messages.draft_authorization, 200, { id: drafted.id, version: drafted.version, replay: drafted.replay === true })

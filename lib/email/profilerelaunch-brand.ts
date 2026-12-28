@@ -23,10 +23,14 @@ const EMAIL_LOGO_HEIGHT = Math.round((EMAIL_LOGO_WIDTH * logoSize.height) / logo
 
 export const profilerelaunchEmailLogoUrl = `${brandSiteUrl}${brandAssets.horizontal.light}`
 
+export const PROFILERELAUNCH_ISOLATED_EMAIL_NOTICE =
+  "DEV isolated test email. This is not a production customer communication and is not production terms."
+
 export type ProfileRelaunchCustomerEmailBrandOptions = {
   referenceLabel?: string
   htmlComment?: string | null
   extraLegalLines?: string[]
+  isolatedNotice?: string | null
 }
 
 export function profilerelaunchCustomerEmailBrand(
@@ -58,6 +62,7 @@ export function profilerelaunchCustomerEmailBrand(
       ...(options.extraLegalLines ?? []),
     ],
     htmlComment: options.htmlComment ?? null,
+    isolatedNotice: options.isolatedNotice ?? null,
   }
 }
 

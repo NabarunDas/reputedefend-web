@@ -19,14 +19,23 @@ export const DELIVERY_LABELS = [
   "Accepted by the email provider. Delivery is not confirmed.",
 ] as const
 
+export const MESSAGE_ACTION_STATUSES = [
+  "pending",
+  "complete",
+  "declined",
+  "expired",
+  "cancelled",
+] as const
+
 export type MessageState = (typeof MESSAGE_STATES)[number]
 export type MessageRole = (typeof MESSAGE_ROLES)[number]
 export type DeliveryLabel = (typeof DELIVERY_LABELS)[number]
+export type MessageActionStatus = (typeof MESSAGE_ACTION_STATUSES)[number]
 
 const THREAD_REQUIRED = ["selector", "subject", "activityAt", "state", "preview"] as const
-const THREAD_OPTIONAL = ["caseReference", "businessName", "locationName"] as const
+const THREAD_OPTIONAL = ["caseReference", "businessName", "locationName", "actionStatus"] as const
 const ENTRY_REQUIRED = ["role", "at", "body"] as const
-const ENTRY_OPTIONAL = ["subject", "delivery"] as const
+const ENTRY_OPTIONAL = ["subject", "delivery", "actionStatus"] as const
 
 export type CustomerMessageEntry = {
   role: MessageRole
@@ -34,6 +43,7 @@ export type CustomerMessageEntry = {
   subject: string | null
   body: string
   delivery: DeliveryLabel | null
+  actionStatus?: MessageActionStatus | null
 }
 
 export type CustomerMessageThread = {
@@ -45,6 +55,7 @@ export type CustomerMessageThread = {
   activityAt: string
   state: MessageState
   preview: string
+  actionStatus: MessageActionStatus | null
 }
 
 export type CustomerMessagePage = {
@@ -107,9 +118,14 @@ function parseThread(value: unknown): CustomerMessageThread | null {
   const caseReference = optionalText(row, "caseReference", 40)
   const businessName = optionalText(row, "businessName", 200)
   const locationName = optionalText(row, "locationName", 200)
+  let actionStatus: MessageActionStatus | null = null
+  if ("actionStatus" in row) {
+    actionStatus = oneOf(row.actionStatus, MESSAGE_ACTION_STATUSES)
+    if (!actionStatus) return null
+  }
   if (!selector || !isMessageSelector(selector) || !subject || !activityAt || !state || !preview) return null
   if (caseReference === undefined || businessName === undefined || locationName === undefined) return null
-  return { selector, subject, caseReference, businessName, locationName, activityAt, state, preview }
+  return { selector, subject, caseReference, businessName, locationName, activityAt, state, preview, actionStatus }
 }
 
 function parseEntry(value: unknown): CustomerMessageEntry | null {
@@ -125,7 +141,12 @@ function parseEntry(value: unknown): CustomerMessageEntry | null {
     delivery = oneOf(row.delivery, DELIVERY_LABELS)
     if (!delivery) return null
   }
-  return { role, at, subject, body, delivery }
+  let actionStatus: MessageActionStatus | null = null
+  if ("actionStatus" in row) {
+    actionStatus = oneOf(row.actionStatus, MESSAGE_ACTION_STATUSES)
+    if (!actionStatus) return null
+  }
+  return { role, at, subject, body, delivery, actionStatus }
 }
 
 export function parseMessagePage(value: unknown): CustomerMessagePage | null {
@@ -172,6 +193,7 @@ export function parseMessageDetail(value: unknown): { found: true; thread: Custo
     ...("caseReference" in thread ? { caseReference: thread.caseReference } : {}),
     ...("businessName" in thread ? { businessName: thread.businessName } : {}),
     ...("locationName" in thread ? { locationName: thread.locationName } : {}),
+    ...("actionStatus" in thread ? { actionStatus: thread.actionStatus } : {}),
   })
   if (!base) return null
   const entries: CustomerMessageEntry[] = []

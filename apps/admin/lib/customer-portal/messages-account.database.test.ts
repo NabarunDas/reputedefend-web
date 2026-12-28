@@ -32,8 +32,9 @@ type Thread = {
   activityAt: string
   state: string
   preview: string
+  actionStatus?: string
 }
-type Entry = { role: string; at: string; subject?: string; body: string; delivery?: string }
+type Entry = { role: string; at: string; subject?: string; body: string; delivery?: string; actionStatus?: string }
 type MessagePage = { threads: Thread[]; complete: boolean; nextCursor?: { activityAt: string; selector: string } }
 type MessageDetail = { found: boolean; thread?: Thread & { entries: Entry[]; complete: boolean } }
 type Account = { name: string; email: string; phone?: string; emailVerified: boolean; phoneVerified: boolean }
@@ -112,17 +113,19 @@ async function outbound(input: {
   at?: string | null
   providerMessageId?: string | null
   rfc?: string | null
+  customerActionId?: string | null
 }) {
   const id = randomUUID()
   await db.query(
     `insert into public.communications(
       id, case_id, customer_id, conversation_id, communication_type, direction, recipient, subject, status,
       lifecycle, delivery_status, template_key, template_version, body_text, body_html, content_locked,
-      sender_address, queued_at, provider_accepted_at, delivered_at, provider, provider_message_id, rfc_message_id
+      sender_address, queued_at, provider_accepted_at, delivered_at, provider, provider_message_id, rfc_message_id,
+      customer_action_id
     ) values (
       $1,$2,$3,$4,'CASE_UPDATE','OUTBOUND','alex@example.com',$5,'SENT',
       $6,$7,'CASE_UPDATE',1,$8,$9,$10,
-      'hidden-sender@profilerelaunch.test',$11,$12,$13,$14,$15,$16
+      'hidden-sender@profilerelaunch.test',$11,$12,$13,$14,$15,$16,$17
     )`,
     [
       id, input.caseId, input.customerId, input.conversationId ?? null, input.subject,
@@ -133,6 +136,7 @@ async function outbound(input: {
       input.providerMessageId ? "resend" : null,
       input.providerMessageId ?? null,
       input.rfc ?? null,
+      input.customerActionId ?? null,
     ],
   )
   return id
@@ -376,6 +380,8 @@ describe("customer portal messages", () => {
       locationName: "High Street",
     })
     expect(alexView.threads[2].state).toBe("Previous conversation")
+    expect(alexView.threads[0].actionStatus).toBeUndefined()
+    expect(alexView.threads[2].actionStatus).toBeUndefined()
     expect(samView.threads).toHaveLength(1)
     expect(samView.threads[0].preview).toBe("SAM_ONLY_BODY")
     expect(samView.threads[0].businessName).toBe("Harbour Bakery")
@@ -630,6 +636,184 @@ describe("customer portal account", () => {
   })
 })
 
+describe("customer portal linked message actions", () => {
+  async function agreementVersion(kind: string, title: string, versionNumber: number, customerId = alex, caseId = alexCase) {
+    const id = randomUUID()
+    await db.query(
+      `insert into public.agreement_versions(
+        id, case_id, customer_id, business_id, location_id, agreement_kind, version_number, title, body_text, scope_text, content_hash, created_by
+      ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'This permission covers only the named case.',$10,$11)`,
+      [id, caseId, customerId, business, location, kind, versionNumber, title, `${title} body that the customer must be able to read in full.`, hash(`${title}:${versionNumber}`), admin],
+    )
+    return id
+  }
+
+  async function linkedAction(input: {
+    status: "OPEN" | "COMPLETED" | "DECLINED" | "REVOKED"
+    agreementVersionId: string
+    expiresAt: string
+    customerId?: string
+    caseId?: string
+    email?: string
+  }) {
+    const id = randomUUID()
+    const customerId = input.customerId ?? alex
+    await db.query(
+      `insert into public.customer_actions(
+        id, customer_id, business_id, location_id, case_id, kind, agreement_version_id, status, secret_hash,
+        expected_email_snapshot, expires_at, created_by, completed_at, revoked_at
+      ) values (
+        $1,$2,$3,$4,$5,'AGREEMENT_ACCEPTANCE',$6,$7,$8,$11,$9,$10,
+        case when $7 in ('COMPLETED','DECLINED') then now() else null end,
+        case when $7 = 'REVOKED' then now() else null end
+      )`,
+      [id, customerId, business, location, input.caseId ?? alexCase, input.agreementVersionId, input.status, hash(id), input.expiresAt, admin, input.email ?? "alex@example.com"],
+    )
+    return id
+  }
+
+  it("projects linked action status without using conversation labels or leaking identifiers", async () => {
+    const agreement = await agreementVersion("SERVICE_AGREEMENT", "Harbour QA Two service agreement", 1)
+    const permission = await agreementVersion("CASE_MANAGEMENT_PERMISSION", "Harbour QA Two case-management permission", 1)
+    const pendingVersion = await agreementVersion("SERVICE_AGREEMENT", "Pending service agreement", 2)
+    const declinedVersion = await agreementVersion("SERVICE_AGREEMENT", "Declined service agreement", 3)
+    const expiredVersion = await agreementVersion("SERVICE_AGREEMENT", "Expired service agreement", 4)
+    const cancelledVersion = await agreementVersion("SERVICE_AGREEMENT", "Cancelled service agreement", 5)
+    const closedPendingVersion = await agreementVersion("SERVICE_AGREEMENT", "Closed pending service agreement", 6)
+    const foreignVersion = await agreementVersion("SERVICE_AGREEMENT", "Foreign customer service agreement", 1, sam, samCase)
+
+    const completedAgreement = await linkedAction({ status: "COMPLETED", agreementVersionId: agreement, expiresAt: "2099-01-01T00:00:00Z" })
+    const completedPermission = await linkedAction({ status: "COMPLETED", agreementVersionId: permission, expiresAt: "2099-01-01T00:00:00Z" })
+    const pending = await linkedAction({ status: "OPEN", agreementVersionId: pendingVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const declined = await linkedAction({ status: "DECLINED", agreementVersionId: declinedVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const expired = await linkedAction({ status: "OPEN", agreementVersionId: expiredVersion, expiresAt: "2020-01-01T00:00:00Z" })
+    const cancelled = await linkedAction({ status: "REVOKED", agreementVersionId: cancelledVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const closedPending = await linkedAction({ status: "OPEN", agreementVersionId: closedPendingVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const foreign = await linkedAction({
+      status: "COMPLETED",
+      agreementVersionId: foreignVersion,
+      expiresAt: "2099-01-01T00:00:00Z",
+      customerId: sam,
+      caseId: samCase,
+      email: "sam@example.com",
+    })
+
+    const agreementMessage = await outbound({
+      caseId: alexCase, customerId: alex, subject: "Your service agreement is ready",
+      body: "HARBOUR_AGREEMENT_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-20T12:00:00Z", providerMessageId: "msg_harbour_agreement", customerActionId: completedAgreement,
+    })
+    const permissionMessage = await outbound({
+      caseId: alexCase, customerId: alex, subject: "Your case-management permission is ready",
+      body: "HARBOUR_PERMISSION_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-21T12:00:00Z", providerMessageId: "msg_harbour_permission", customerActionId: completedPermission,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, subject: "Pending agreement",
+      body: "PENDING_ACTION_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-22T12:00:00Z", providerMessageId: "msg_pending_action", customerActionId: pending,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, subject: "Declined agreement",
+      body: "DECLINED_ACTION_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-23T12:00:00Z", providerMessageId: "msg_declined_action", customerActionId: declined,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, subject: "Expired agreement",
+      body: "EXPIRED_ACTION_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-24T12:00:00Z", providerMessageId: "msg_expired_action", customerActionId: expired,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, subject: "Cancelled agreement",
+      body: "CANCELLED_ACTION_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-25T12:00:00Z", providerMessageId: "msg_cancelled_action", customerActionId: cancelled,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, subject: "Foreign completed action",
+      body: "FOREIGN_ACTION_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-26T12:00:00Z", providerMessageId: "msg_foreign_action", customerActionId: foreign,
+    })
+    const pendingClosed = await conversation("CLOSED", alexCase, alex, "Closed pending conversation")
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: pendingClosed, subject: "Closed pending conversation",
+      body: "CLOSED_PENDING_BODY", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-19T12:00:00Z", providerMessageId: "msg_closed_pending", customerActionId: closedPending,
+    })
+
+    const list = await rpc<MessagePage>("customer_portal_messages_v1", [alexSession, null, null])
+    const byPreview = (preview: string) => list.threads.find(item => item.preview === preview)
+    expect(byPreview("HARBOUR_AGREEMENT_BODY")).toMatchObject({
+      selector: await selector("mm-", agreementMessage),
+      state: "Message from ProfileRelaunch",
+      actionStatus: "complete",
+    })
+    expect(byPreview("HARBOUR_PERMISSION_BODY")).toMatchObject({
+      selector: await selector("mm-", permissionMessage),
+      state: "Message from ProfileRelaunch",
+      actionStatus: "complete",
+    })
+    expect(byPreview("PENDING_ACTION_BODY")?.actionStatus).toBe("pending")
+    expect(byPreview("DECLINED_ACTION_BODY")?.actionStatus).toBe("declined")
+    expect(byPreview("EXPIRED_ACTION_BODY")?.actionStatus).toBe("expired")
+    expect(byPreview("CANCELLED_ACTION_BODY")?.actionStatus).toBe("cancelled")
+    expect(byPreview("FOREIGN_ACTION_BODY")?.actionStatus).toBeUndefined()
+    expect(byPreview("CLOSED_PENDING_BODY")).toMatchObject({
+      state: "Previous conversation",
+      actionStatus: "pending",
+    })
+    expect(byPreview("CLOSED_THREAD_BODY")?.actionStatus).toBeUndefined()
+    expect(byPreview("CLOSED_THREAD_BODY")?.state).toBe("Previous conversation")
+
+    const agreementDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mm-", agreementMessage)])
+    expect(agreementDetail.thread?.actionStatus).toBe("complete")
+    expect(agreementDetail.thread?.state).toBe("Message from ProfileRelaunch")
+    expect(agreementDetail.thread?.entries[0]).toMatchObject({ actionStatus: "complete", body: "HARBOUR_AGREEMENT_BODY" })
+    const closedPendingDetail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mc-", pendingClosed)])
+    expect(closedPendingDetail.thread?.state).toBe("Previous conversation")
+    expect(closedPendingDetail.thread?.actionStatus).toBe("pending")
+    leak(list)
+    leak(agreementDetail)
+    leak(closedPendingDetail)
+    expect(JSON.stringify(list)).not.toContain(completedAgreement)
+    expect(JSON.stringify(list)).not.toContain(completedPermission)
+  })
+
+  it("does not apply a completed action to a later unrelated conversation update", async () => {
+    const completedVersion = await agreementVersion("SERVICE_AGREEMENT", "Completed then later update agreement", 7)
+    const pendingVersion = await agreementVersion("CASE_MANAGEMENT_PERMISSION", "Later pending permission", 2)
+    const completed = await linkedAction({ status: "COMPLETED", agreementVersionId: completedVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const pending = await linkedAction({ status: "OPEN", agreementVersionId: pendingVersion, expiresAt: "2099-01-01T00:00:00Z" })
+    const mixed = await conversation("OPEN", alexCase, alex, "Completed request then later update")
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: mixed, subject: "Service agreement",
+      body: "COMPLETED_THEN_LATER_AGREEMENT", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-27T10:00:00Z", providerMessageId: "msg_completed_then_later", customerActionId: completed,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: mixed, subject: "Case-management permission",
+      body: "LATER_PENDING_PERMISSION", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-27T11:00:00Z", providerMessageId: "msg_later_pending_permission", customerActionId: pending,
+    })
+    await outbound({
+      caseId: alexCase, customerId: alex, conversationId: mixed, subject: "Case update",
+      body: "UNRELATED_LATER_UPDATE", lifecycle: "QUEUED", delivery: "DELIVERED", locked: true,
+      at: "2026-09-27T12:00:00Z", providerMessageId: "msg_unrelated_later_update",
+    })
+
+    const detail = await rpc<MessageDetail>("customer_portal_message_v1", [alexSession, await selector("mc-", mixed)])
+    expect(detail.thread?.entries).toEqual([
+      expect.objectContaining({ body: "COMPLETED_THEN_LATER_AGREEMENT", actionStatus: "complete" }),
+      expect.objectContaining({ body: "LATER_PENDING_PERMISSION", actionStatus: "pending" }),
+      expect.objectContaining({ body: "UNRELATED_LATER_UPDATE" }),
+    ])
+    expect(detail.thread?.entries[2]?.actionStatus).toBeUndefined()
+    expect(detail.thread?.actionStatus).toBe("pending")
+    leak(detail)
+    expect(JSON.stringify(detail)).not.toContain(completed)
+    expect(JSON.stringify(detail)).not.toContain(pending)
+  })
+})
+
 describe("portal message privileges", () => {
   const publicFns = [
     "public.customer_portal_messages_v1(text,timestamp with time zone,text)",
@@ -642,6 +826,7 @@ describe("portal message privileges", () => {
     "admin_private.customer_portal_inbound_visible_v1(public.conversation_messages,uuid)",
     "admin_private.customer_portal_message_threads_v1(uuid)",
     "admin_private.customer_portal_message_entries_v1(uuid,uuid,uuid)",
+    "admin_private.customer_portal_linked_action_status_v1(uuid,uuid)",
   ]
 
   async function canExecute(role: string, signature: string) {

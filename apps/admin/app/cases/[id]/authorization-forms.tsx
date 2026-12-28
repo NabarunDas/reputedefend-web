@@ -45,6 +45,8 @@ function humanizeRecordCode(value: string): string {
     AGREEMENT_ACCEPTANCE: "Agreement acceptance",
     AUTHORIZATION_REVOCATION: "Authorisation revocation",
     OPEN: "Open",
+    COMPLETED: "Completed",
+    DECLINED: "Declined",
     CONSUMED: "Used",
     EXPIRED: "Expired",
   }
@@ -61,9 +63,16 @@ function CopyOnceLink({ url }: { url: string }) {
   </p>
 }
 
+function recommendedKindFromHash(): OperationalTemplateKind {
+  if (typeof window === "undefined") return "SERVICE_AGREEMENT"
+  return window.location.hash === "#issue-case-permission"
+    ? "CASE_MANAGEMENT_PERMISSION"
+    : "SERVICE_AGREEMENT"
+}
+
 function IssueActionForm({
   caseId, caseRef, businessName = "the named business", operation, extra, allowPermission = false,
-  allowDevIsolated = false,
+  allowDevIsolated = false, recommendedKind,
 }: {
   caseId: string
   caseRef: string
@@ -72,9 +81,14 @@ function IssueActionForm({
   extra?: Record<string, string>
   allowPermission?: boolean
   allowDevIsolated?: boolean
+  recommendedKind?: OperationalTemplateKind
 }) {
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [link, setLink] = useState<string | null>(null)
-  const [kind, setKind] = useState<OperationalTemplateKind>("SERVICE_AGREEMENT")
+  const [kind, setKind] = useState<OperationalTemplateKind>(() => (
+    recommendedKind === "CASE_MANAGEMENT_PERMISSION" || recommendedKind === "SERVICE_AGREEMENT"
+      ? recommendedKind
+      : recommendedKindFromHash()
+  ))
   const [templateId, setTemplateId] = useState("")
   const [issuedKind, setIssuedKind] = useState<string | null>(null)
   const [actionId, setActionId] = useState<string | null>(null)
@@ -151,7 +165,10 @@ function IssueActionForm({
       <fieldset disabled={busy || !!link}>
         {operation === "create_agreement_action" && <>
           <p className="notice-danger">{AGREEMENT_WORDING_NOTICE}</p>
-          <p className="muted">{NO_OPERATIVE_TEMPLATE_NOTICE}</p>
+          {issuable.length === 0 ? <p className="muted">{NO_OPERATIVE_TEMPLATE_NOTICE}</p> : null}
+          {allowDevIsolated && issuable.some(item => item.status === "DEV_ISOLATED_OPERATIVE") ? (
+            <p className="notice">DEV isolated fixture wording is available. It is not production terms.</p>
+          ) : null}
           <label>Agreement kind
             <select name="kind" required value={kind} onChange={event => {
               const next = event.target.value as OperationalTemplateKind
@@ -200,7 +217,9 @@ function IssueActionForm({
         <label>Link expiry<input name="expiresAt" type="datetime-local" required defaultValue={defaultExpiryIso().slice(0, 16)} /></label>
         <p className="muted">Internal security control. Maximum 7 days. Default 48 hours. This is not a customer service promise.</p>
         <button type="submit" disabled={operation === "create_agreement_action" && !selected}>
-          {busy ? "Saving…" : operation === "create_agreement_action" ? "Create customer action" : operation === "create_case_access_action" ? "Issue customer case-access link" : "Issue revocation action"}
+          {busy ? "Saving…" : operation === "create_agreement_action"
+            ? (kind === "CASE_MANAGEMENT_PERMISSION" ? "Create case-management permission" : "Create service agreement")
+            : operation === "create_case_access_action" ? "Issue customer case-access link" : "Issue revocation action"}
         </button>
       </fieldset>
       <p role="status">{message}</p>
@@ -273,19 +292,81 @@ function GoogleAccessSection({ caseId, data }: { caseId: string; data: CaseAutho
   </>
 }
 
+function issuedWaitingAction(data: CaseAuthorization, kind: OperationalTemplateKind) {
+  const versionIds = new Set(data.agreements.filter(row => row.kind === kind).map(row => row.id))
+  const matches = data.actions.filter(action =>
+    action.kind === "AGREEMENT_ACCEPTANCE"
+    && action.agreementVersionId
+    && versionIds.has(action.agreementVersionId),
+  )
+  return matches.find(action => action.status === "OPEN") ?? matches[0] ?? null
+}
+
+function waitingActionState(action: CaseAuthorization["actions"][number], nowIso: string | undefined): "pending" | "expired" | "declined" | "cancelled" | "complete" {
+  if (action.status === "COMPLETED") return "complete"
+  if (action.status === "DECLINED") return "declined"
+  if (action.status === "REVOKED") return "cancelled"
+  if (action.status === "OPEN" && nowIso && Date.parse(action.expiresAt) <= Date.parse(nowIso)) return "expired"
+  return "pending"
+}
+
+function WaitingIssuedAction({
+  id, kind, action, nowIso,
+}: {
+  id: string
+  kind: OperationalTemplateKind
+  action: CaseAuthorization["actions"][number] | null
+  nowIso?: string
+}) {
+  const label = kind === "CASE_MANAGEMENT_PERMISSION" ? "case-management permission" : "service agreement"
+  const state = action ? waitingActionState(action, nowIso) : null
+  return (
+    <article id={id} className="evidence-document">
+      <h4>Waiting for customer acceptance</h4>
+      {action && state === "pending" ? (
+        <p>A {label} action has already been issued. The customer has not accepted it yet.</p>
+      ) : null}
+      {action && state === "expired" ? (
+        <p>This issued {label} action has expired. Revoke it below before creating a replacement.</p>
+      ) : null}
+      {action && state === "declined" ? <p>The customer declined this {label} action.</p> : null}
+      {action && state === "cancelled" ? <p>This issued {label} action was cancelled.</p> : null}
+      {action && state === "complete" ? <p>This {label} action is complete.</p> : null}
+      {!action ? (
+        <p>An issued {label} action is expected. The creation form stays closed so a duplicate is not issued by default.</p>
+      ) : (
+        <p>
+          Status: {humanizeRecordCode(state === "expired" ? "EXPIRED" : action.status)}
+          {" · Expires "}
+          {ukDate(action.expiresAt)}
+        </p>
+      )}
+    </article>
+  )
+}
+
 export function AuthorizationPanel({
-  caseId, data, scope = "case", businessName, allowDevIsolated,
+  caseId, data, scope = "case", businessName, allowDevIsolated, recommendedKind, waitingKind, nowIso,
 }: {
   caseId: string
   data: CaseAuthorization
   scope?: "case" | "activation"
   businessName?: string
   allowDevIsolated?: boolean
+  recommendedKind?: OperationalTemplateKind
+  waitingKind?: OperationalTemplateKind
+  nowIso?: string
 }) {
   const isolatedTemplates = allowDevIsolated === true
   const ready = data.readiness
   const managed = data.track === "MANAGED"
   const googleFirst = managed && !ready.managerAccessVerified && ready.serviceAgreementAccepted && ready.caseManagementPermissionActive
+  const waitingAction = waitingKind ? issuedWaitingAction(data, waitingKind) : null
+  const waitingAnchor = waitingKind === "CASE_MANAGEMENT_PERMISSION"
+    ? "waiting-case-permission"
+    : waitingKind === "SERVICE_AGREEMENT"
+      ? "waiting-service-agreement"
+      : null
   return <section className="panel" id="agreements-permissions">
     <h3>Agreements & permissions</h3>
     <p>{AUTHORIZATION_READINESS_NOTE}</p>
@@ -345,8 +426,14 @@ export function AuthorizationPanel({
         </details>
       </>}
     </article>)}
-    <details><summary>{managed ? "Create service agreement or case-management permission action" : "Create service agreement action"}</summary>
-      <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_agreement_action" allowPermission={managed} allowDevIsolated={isolatedTemplates} />
+    <span id="issue-service-agreement" />
+    <span id="issue-case-permission" />
+    {waitingKind && waitingAnchor ? (
+      <WaitingIssuedAction id={waitingAnchor} kind={waitingKind} action={waitingAction} nowIso={nowIso} />
+    ) : null}
+    <details open={Boolean(recommendedKind) && !waitingKind}>
+      <summary>{managed ? "Create service agreement or case-management permission action" : "Create service agreement action"}</summary>
+      <IssueActionForm caseId={caseId} caseRef={data.reference} businessName={businessName} operation="create_agreement_action" allowPermission={managed} allowDevIsolated={isolatedTemplates} recommendedKind={recommendedKind} />
     </details>
     {scope === "case" && <details><summary>Issue customer case-access link</summary>
       <p>The customer can view only an explicitly published approved pack after email OTP. This is not a long-lived login and does not allow uploads.</p>

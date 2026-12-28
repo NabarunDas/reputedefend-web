@@ -10,6 +10,8 @@ import {
   messagesArePartial,
   messagesReturnHref,
   messagesReturnStorageKey,
+  messageActionNotice,
+  presentPortalMessage,
 } from "./present"
 
 const at = "2026-09-04T12:00:00Z"
@@ -25,6 +27,7 @@ function thread(overrides: Partial<CustomerMessageThread> = {}): CustomerMessage
     activityAt: at,
     state: "Open conversation",
     preview: "Plain update for you.",
+    actionStatus: null,
     ...overrides,
   }
 }
@@ -51,6 +54,10 @@ describe("message presentation", () => {
       .toBe("Supporting documents requested")
     expect(messageTitle("Supporting information for your enquiry — PR-1042"))
       .toBe("Supporting documents requested")
+    expect(messageTitle("ProfileRelaunch — Your service agreement is ready · Case RV-26-QATEST"))
+      .toBe("Your service agreement is ready")
+    expect(messageTitle("ProfileRelaunch — Your case-management permission is ready · Case RV-26-QATEST"))
+      .toBe("Your case-management permission is ready")
     expect(messageTitle(`Subject${"A".repeat(80)}`)).toBe(`Subject${"A".repeat(80)}`)
   })
 
@@ -75,6 +82,7 @@ describe("message presentation", () => {
     const action = "https://customer.profilerelaunch.com/action/550e8400-e29b-41d4-a716-446655440000"
     const payments = "https://customer.profilerelaunch.com/portal/cases/PR-26-ABCDEF/payments"
     const documents = "https://customer.profilerelaunch.com/portal/cases/PR-26-ABCDEF/documents"
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service"
     const casePage = "https://customer.profilerelaunch.com/portal/cases/RV-26-ZYXWVU"
     const devAction = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/action/550e8400-e29b-41d4-a716-446655440000"
     const devPayments = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/PR-26-ABCDEF/payments"
@@ -112,8 +120,9 @@ describe("message presentation", () => {
     expect(plain).toContain(lookalike)
     expect(plain).toContain(attacker)
     const devDocuments = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/RV-26-ZYXWVU/documents"
+    const devService = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/RV-26-QATEST/service"
     const devCase = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app/portal/cases/PR-26-ABCDEF"
-    for (const href of [payments, documents, casePage, devPayments, devDocuments, devCase]) {
+    for (const href of [payments, documents, service, casePage, devPayments, devDocuments, devService, devCase]) {
       expect(messageTextParts(href)).toEqual([{
         type: "link",
         href,
@@ -121,9 +130,11 @@ describe("message presentation", () => {
           ? "Open payments for this case"
           : href.endsWith("/documents")
             ? "Open documents for this case"
-            : href.includes("/action/")
-              ? "Open this secure action"
-              : "Open this case",
+            : href.endsWith("/service")
+              ? "Open service and permissions"
+              : href.includes("/action/")
+                ? "Open this secure action"
+                : "Open this case",
       }])
     }
     for (const href of [subdomain, otherHost, featurePreview, attacker, attackerPayments, attackerDocuments, nearTeam, devSuffix, userinfo, atHost, malformed, http, "javascript:alert(1)", "https://", "https://customer.profilerelaunch.com/login"]) {
@@ -192,5 +203,37 @@ describe("message presentation", () => {
     expect(messagesReturnHref("?token=secret", group)).toBeNull()
     expect(messagesReturnHref("", "case-PR-26-ABCDEF/../account")).toBeNull()
     expect(messagesReturnHref("", "other-messages")).toBe("/portal/messages#other-messages")
+  })
+
+  it("turns an approved /service URL into a portal action and keeps the original email", () => {
+    const service = "https://customer.profilerelaunch.com/portal/cases/RV-26-QATEST/service"
+    const body = [
+      "Please review and accept the case-management permission for this case.",
+      "Review case-management permission",
+      service,
+      "For your security, please never share passwords, verification codes or sign-in credentials.",
+      "https://profilerelaunch.com",
+    ].join("\n\n")
+    const presented = presentPortalMessage(body)
+    expect(presented.action).toEqual({ href: service, label: "Open service and permissions" })
+    expect(presented.reading).toContain("Please review and accept")
+    expect(presented.reading).not.toContain(service)
+    expect(presented.reading).not.toContain("For your security")
+    expect(presented.showOriginal).toBe(true)
+    expect(presented.original).toBe(body)
+    expect(presentPortalMessage(body, { actionStatus: "complete" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "pending" }).action?.label).toBe("Open service and permissions")
+    expect(presentPortalMessage(body, { actionStatus: "declined" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "expired" }).action?.label).toBe("View details")
+    expect(presentPortalMessage(body, { actionStatus: "cancelled" }).action?.label).toBe("View details")
+    const hostile = "Visit https://evil.example/portal/cases/RV-26-QATEST/service"
+    expect(presentPortalMessage(hostile).action).toBeNull()
+    expect(presentPortalMessage(hostile).reading).toContain("https://evil.example")
+    expect(messageActionNotice("complete")).toBe("This action is complete.")
+    expect(messageActionNotice("declined")).toBe("You declined this action.")
+    expect(messageActionNotice("expired")).toBe("This action has expired.")
+    expect(messageActionNotice("cancelled")).toBe("This action was cancelled.")
+    expect(messageActionNotice("pending")).toBeNull()
+    expect(messageActionNotice(null)).toBeNull()
   })
 })

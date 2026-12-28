@@ -20,7 +20,7 @@ import {
   simulationTargetMatchesFixture,
   type SimulationTarget,
 } from "../dev-qa/managed-journey"
-import { meadowWordingForbidden, unapprovedDraftWording, issuableTemplate, isDevIsolatedTemplateRequest, renderOperationalTemplate } from "./operational-templates"
+import { meadowWordingForbidden, unapprovedDraftWording, issuableTemplate, isDevIsolatedTemplateRequest, renderOperationalTemplate, agreementUsesIsolatedOperationalWording } from "./operational-templates"
 import { loadOperationalIsolatedDecision } from "../dev-qa/operational-isolated"
 import { draftAuthorizationRequest, authorizationRequestKindFromAgreement } from "../communications/authorization-request-draft"
 import type { CaseDetail } from "../cases/model"
@@ -178,6 +178,9 @@ export async function authorizationCommand(request: NextRequest) {
         p_before: null,
       })
       if (kind && loadedCase && !("missing" in loadedCase) && detail && !("missing" in detail)) {
+        const issuedVersion = result.agreementVersionId
+          ? loadedCase.agreements.find(item => item.id === result.agreementVersionId)
+          : null
         const drafted = await draftAuthorizationRequest({
           rpc: backend(),
           tokenHash: tokenHash(token),
@@ -189,6 +192,7 @@ export async function authorizationCommand(request: NextRequest) {
           businessName: detail.business,
           origin: customerOrigin!,
           expiresAt: result.expiresAt,
+          isolated: agreementUsesIsolatedOperationalWording(issuedVersion),
         })
         if (drafted?.status === "success" && drafted.id) extra.communicationId = drafted.id
       }

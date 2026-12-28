@@ -4,7 +4,7 @@ This procedure is for a reviewed, isolated dual-product fixture on canonical hos
 
 Preserve Meadow `RV-26-KVCR8E` / `QT-26-CJURDT` / `SO-26-EQ28YP`. Do not reset, replace, duplicate, or modify those records.
 
-Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam`) has independently been verified at ledger head `20261227140000` (197 entries: 196 canonical + 1 DEV-only). Only `20261227160000` is pending. Never replay `20261227140000`. Do not replay applied migrations.
+Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam`) has independently been verified at ledger head `20261227160000` (198 entries: 197 canonical + 1 DEV-only). Source-only pending file is `20261228120000`. Do not apply it without owner approval. Never replay `20261227160000`. Do not replay applied migrations.
 
 ## Designated identity
 

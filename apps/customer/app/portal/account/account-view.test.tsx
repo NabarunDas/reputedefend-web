@@ -42,6 +42,8 @@ describe("account page", () => {
     expect(buttons.length).toBeGreaterThan(0)
     for (const button of buttons) expect(button.tagName).toBe("BUTTON")
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("aria-current", "page")
+    expect(screen.getByText(/Sign-in uses a one-time code, not a password/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/does not change your password/)
     expect(document.querySelector("input, textarea, select")).toBeNull()
     expect(document.body.textContent).not.toMatch(/customer id|auth user|record version|portal actor|verification row/i)
   })
@@ -81,7 +83,6 @@ describe("account page", () => {
 
   it("uses Telloya copy when the account is opened from the Telloya workspace", async () => {
     render(<AccountView account={account} product="telloya" />)
-    expect(screen.getByText("Telloya")).toBeTruthy()
     expect(screen.getByText("These are the contact details on your Telloya account.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.queryByText("These are the contact details on your ProfileRelaunch account.")).toBeNull()

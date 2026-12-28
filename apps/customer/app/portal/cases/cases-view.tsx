@@ -35,9 +35,8 @@ export function CasesView({ view, page }: { view: CasesView; page: CustomerCaseP
   return (
     <div className="portal-dashboard cases-page">
       <PageHeading
-        context="Recovery & Review Support"
         title="Cases"
-        lede="See your active and previous ProfileRelaunch cases."
+        lede="Active and previous cases."
       />
       <nav aria-label="Case filters">
         <ul className="case-filters">

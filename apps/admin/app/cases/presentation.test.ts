@@ -108,8 +108,18 @@ describe("actionPanelTarget", () => {
   it("sends agreement issuance to the agreements panel on DEV Preview", () => {
     stubLane(DEV)
     const target = actionPanelTarget(action("ISSUE_SERVICE_AGREEMENT"), CASE_ID)
-    expect(target?.href).toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#agreements-permissions`)
+    expect(target?.href).toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#issue-service-agreement`)
     expect(target?.label).toBe("Issue service agreement")
+  })
+
+  it("sends waiting-for-acceptance to the issued action, not the creation form", () => {
+    stubLane(DEV)
+    expect(actionPanelTarget(action("WAIT_FOR_SERVICE_AGREEMENT"), CASE_ID)?.href)
+      .toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#waiting-service-agreement`)
+    expect(actionPanelTarget(action("WAIT_FOR_CASE_PERMISSION"), CASE_ID)?.href)
+      .toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#waiting-case-permission`)
+    expect(actionPanelTarget(action("ISSUE_CASE_PERMISSION"), CASE_ID)?.href)
+      .toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#issue-case-permission`)
   })
 
   it("sends agreement issuance to the cockpit authorisation section in Production", () => {

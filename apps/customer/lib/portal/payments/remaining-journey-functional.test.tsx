@@ -47,7 +47,7 @@ afterEach(() => cleanup())
 describe("remaining-journey customer billing transitions", () => {
   it("shows no collectible payment after pending or unsuccessful remaining-journey states", () => {
     render(<PaymentsView focused cases={[item()]} />)
-    expect(screen.getByText("Payment due: No")).toBeTruthy()
+    expect(screen.getByText("No payment due")).toBeTruthy()
     expect(screen.getByText(/Payable today £0\.00/)).toBeTruthy()
     expect(screen.queryByText("Outstanding")).toBeNull()
     expect(screen.queryByRole("button", { name: /Pay|checkout|invoice/i })).toBeNull()
@@ -85,7 +85,7 @@ describe("remaining-journey customer billing transitions", () => {
         }],
       })],
     })]} />)
-    expect(screen.getByText("Status: Invoice issued")).toBeTruthy()
+    expect(screen.getByText("Invoice issued")).toBeTruthy()
     expect(document.querySelector(".payments-outstanding")?.textContent).toBe("£149.00")
     expect(document.body.textContent).toMatch(/currently an outstanding balance/)
     expect(document.body.textContent).not.toMatch(/Payable today £0\.00/)

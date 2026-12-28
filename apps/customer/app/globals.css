@@ -1845,6 +1845,9 @@ main.customer-main > section .document-list a {
 .permission-facts div { display: grid; gap: 0.1rem; }
 .permission-facts dt { color: var(--muted); font-size: 0.9rem; }
 .permission-facts dd { margin: 0; }
+.permission-next { margin: 0 0 0.6rem; font-weight: 600; }
+.permission-note { margin: 0.5rem 0; color: var(--muted); }
+.permission-note p { margin: 0.4rem 0 0; }
 .permission-status.is-complete { color: #086846; font-weight: 600; }
 .permission-status.is-current { color: #9a3412; font-weight: 600; }
 .permission-status.is-pending { color: #b45309; }
@@ -2047,6 +2050,14 @@ main.customer-main > section .document-list a {
 .payments-order h4,
 .payments-order p { margin: 0; }
 .payments-case-context h2 { font-size: 1.15rem; }
+.payments-summary {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0.75rem 0 0;
+}
+.payments-summary div { display: grid; gap: 0.1rem; }
+.payments-summary dt { color: var(--muted); font-size: 0.9rem; }
+.payments-summary dd { margin: 0; }
 .payments-case-context p,
 .payments-support,
 .payments-order-ref,
@@ -2645,6 +2656,8 @@ button.message-group-toggle .message-group-meta {
 .message-row time { white-space: nowrap; }
 
 .message-body p { margin: 0 0 0.85rem; }
+.message-original { margin: 1rem 0 0; max-width: 42rem; }
+.message-original summary { cursor: pointer; font-weight: 700; }
 
 .message-reading {
   max-width: 42rem;

@@ -129,9 +129,9 @@ export function CaseUpdateDraftForm({
   }
   return <form onSubmit={submit}>
     <p className="muted">This drafts a case update. It is not the case’s next action, and it has not been sent.</p>
-    <label>Fact<textarea name="fact" required minLength={10} maxLength={400} rows={2} defaultValue={defaults?.fact} /></label>
-    <label>Effect<textarea name="effect" required minLength={10} maxLength={400} rows={2} defaultValue={defaults?.effect} /></label>
-    <label>Next step<textarea name="nextStep" required minLength={10} maxLength={400} rows={2} defaultValue={defaults?.nextStep} /></label>
+    <label>Fact<textarea name="fact" required minLength={10} maxLength={400} rows={4} defaultValue={defaults?.fact} /></label>
+    <label>Effect<textarea name="effect" required minLength={10} maxLength={400} rows={4} defaultValue={defaults?.effect} /></label>
+    <label>Next step<textarea name="nextStep" required minLength={10} maxLength={400} rows={4} defaultValue={defaults?.nextStep} /></label>
     <button type="submit" disabled={busy}>{busy ? "Drafting…" : submitLabel}</button>
     {message && <p role="status">{message}</p>}
   </form>

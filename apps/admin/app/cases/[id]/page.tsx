@@ -149,7 +149,7 @@ export default async function CasePage({ params, searchParams }: { params: Promi
           {c.transitions.length ? <TransitionForm key={c.version} c={c} /> : <p>Use the submission or closure action to continue.</p>}
         </details>
       </section>}
-      {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} businessName={c.business} allowDevIsolated={await staffOperationalIsolatedAllowed(authz, { businessName: c.business })} /></div>}
+      {!closed && <div id="case-authorisation"><AuthorizationPanel caseId={c.id} data={authz} businessName={c.business} allowDevIsolated={await staffOperationalIsolatedAllowed(authz, { businessName: c.business })} nowIso={new Date().toISOString()} /></div>}
       {remainingJourneyGate(currentManagedJourneyEnvironment(c.reference)).allowed && (
         <RemainingJourneyPanel
           caseId={c.id}

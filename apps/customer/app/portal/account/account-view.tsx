@@ -35,7 +35,6 @@ export function AccountView({
     <div className="account-page">
       <header>
         <PageHeading
-          context={telloya ? "Telloya" : "ProfileRelaunch"}
           title="Account"
           lede={telloya
             ? "These are the contact details on your Telloya account."
@@ -70,7 +69,7 @@ export function AccountView({
       </header>
       <section aria-labelledby="account-security-heading">
         <h2 id="account-security-heading">Security</h2>
-        <p>Signing out ends this browser session. This page does not change your password, email or phone.</p>
+        <p>Signing out ends this browser session. This page does not change your email or phone. Sign-in uses a one-time code, not a password.</p>
         <p>Use the sign-out control when you are finished on a shared device.</p>
       </section>
       <section className="account-help" aria-labelledby="account-help-heading">
@@ -80,7 +79,7 @@ export function AccountView({
           <a className="portal-button" href={`mailto:${legalIdentity.contactEmail}`}>{legalIdentity.contactEmail}</a>
           {telloya
             ? <a className="portal-button secondary" href="/portal/messages?product=telloya">Contact Telloya support</a>
-            : <a className="portal-button secondary" href={`${brandSiteUrl}/contact`}>Contact ProfileRelaunch</a>}
+            : null}
         </p>
       </section>
       <SignOutButton />

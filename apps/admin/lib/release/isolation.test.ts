@@ -254,6 +254,12 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     expect(verificationDoc).toContain("Unable to locate credentials")
     expect(item("security.source-runtime-audit")?.status).toBe("ACTION_REQUIRED")
     expect(item("security.source-runtime-audit")?.requirement).toContain("Gate B")
+    expect(item("security.source-runtime-audit")?.evidence).toContain("code inspection alone")
+    expect(item("security.source-runtime-audit")?.evidence).toContain("gate-b-security-audit.md")
+    expect(readFileSync(
+      fileURLToPath(new URL("../../../../docs/admin/gate-b-security-audit.md", import.meta.url)),
+      "utf8",
+    )).toMatch(/Gate B is \*\*not complete\*\*/)
   })
 })
 

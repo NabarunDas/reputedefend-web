@@ -828,9 +828,9 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Gate B of issue #672 — source, dependency, runtime and infrastructure security review — is completed by independent review with pass/fail evidence. Code inspection alone does not pass the gate.",
     status: "ACTION_REQUIRED",
     evidence:
-      "This Batch 2C change implements Gate A isolation safeguards and records Gate B as outstanding. It does not inventory Node/Next/React support dates, run production SAST against live infrastructure, or accept residual risk. Issue #672 states both gates need owner sign-off before production database changes or activation.",
+      "Partial Gate B inventory is recorded in docs/admin/gate-b-security-audit.md (2026-12-28). Production npm audit --omit=dev is clean after pinning cross-spawn 7.1.2 and semver 7.8.6. CI runs that audit at --audit-level=high. Dependabot is added for weekly npm and GitHub Actions. Hosted Auth Site URL, Stripe live onboarding, Retell, restore rehearsal and AWS residuals remain open. Issue #672 states both gates need owner sign-off. Code inspection alone does not pass the gate; code inspection alone is not Gate B sign-off. This change performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation.",
     codeAction:
-      "Do not treat this item as READY from this PR. A later source-only batch may add dependency inventories; live scans stay on isolated DEV or disposable rehearsal environments.",
+      "Keep this item ACTION_REQUIRED. Source pins and CI audit are not independent hosted sign-off. Live scans stay on isolated DEV or disposable rehearsal environments.",
     externalAction:
       "Independent reviewer: inventory supported runtimes, scan first-party code, lockfiles, CI and IaC, review auth/RLS/webhooks, and record findings with owners and deadlines. Use non-destructive checks on live infrastructure. No live charges, unsolicited mail/calls, or credential output.",
     requiredBeforeAdminProductionAccess: false,

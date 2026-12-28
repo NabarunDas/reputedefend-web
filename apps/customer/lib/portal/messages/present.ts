@@ -166,15 +166,45 @@ function caseReferenceOf(value: string | null | undefined): string | null {
 
 export type MessageActionKind = "quotation" | "service" | "payments" | "documents"
 
-export function messageActionKind(subject: string | null | undefined, body: string): MessageActionKind | null {
-  const title = subject ? messageTitle(subject) : ""
-  const haystack = `${title}\n${subject ?? ""}\n${body}`
-  if (/\bquotation\b/i.test(haystack)) return "quotation"
-  if (/\bservice agreement\b/i.test(haystack) || /\bcase-management permission\b/i.test(haystack)) return "service"
+function kindFromKnownTitle(title: string): MessageActionKind | null {
+  if (title === "Your quotation is ready") return "quotation"
+  if (title === "Your service agreement is ready") return "service"
+  if (title === "Your case-management permission is ready") return "service"
+  return null
+}
+
+/**
+ * Specific action language only. Do not match a bare "quotation" — operational
+ * agreement and permission emails mention the paid-service quotation in passing.
+ */
+function kindFromSpecificCopy(text: string): MessageActionKind | null {
+  if (!text.trim()) return null
+  if (/\bcase-management permission\b/i.test(text)) return "service"
+  if (/\boperational service agreement\b/i.test(text)) return "service"
+  if (/\byour quotation is ready\b/i.test(text) || /\bquotation is ready to review\b/i.test(text)) return "quotation"
+  if (/\breview your quotation\b/i.test(text) || /\breview and accept (?:this |the |your )?quotation\b/i.test(text)) return "quotation"
+  if (/\bopen the secure link below to review your quotation\b/i.test(text)) return "quotation"
+  if (/\bquotation has already been accepted\b/i.test(text) || /\baccept this quotation\b/i.test(text)) return "quotation"
+  if (/\bplease review and accept the (?:operational )?service agreement\b/i.test(text)) return "service"
+  if (/\bservice agreement is ready\b/i.test(text)) return "service"
+  return null
+}
+
+function kindFromPortalPath(body: string): MessageActionKind | null {
+  if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/quotation(?:\s|$)/i.test(body)) return "quotation"
   if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/payments(?:\s|$)/i.test(body)) return "payments"
   if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/documents(?:\s|$)/i.test(body)) return "documents"
   if (/\/portal\/cases\/(?:PR|RV)-[0-9]{2}-[A-HJ-NP-Z2-9]{6}\/service(?:\s|$)/i.test(body)) return "service"
   return null
+}
+
+export function messageActionKind(subject: string | null | undefined, body: string): MessageActionKind | null {
+  const title = subject ? messageTitle(subject) : ""
+  return kindFromKnownTitle(title)
+    ?? kindFromSpecificCopy(title)
+    ?? kindFromSpecificCopy(subject ?? "")
+    ?? kindFromSpecificCopy(body)
+    ?? kindFromPortalPath(body)
 }
 
 function portalDetailsPath(reference: string, kind: MessageActionKind | null): string | null {
@@ -311,6 +341,17 @@ function isFooterOrBrandLine(value: string): boolean {
   return false
 }
 
+/** Completed-message reading copy must not tell the customer to open a retired /action link. */
+function isRetiredSecureLinkInstruction(value: string): boolean {
+  const trimmed = value.trim()
+  if (!trimmed) return false
+  if (BUTTON_LABELS.has(trimmed)) return true
+  if (/\bopen (?:the |this )?secure (?:link|action)\b/i.test(trimmed)) return true
+  if (/\bthrough the secure link\b/i.test(trimmed)) return true
+  if (/^this secure link expires\b/i.test(trimmed)) return true
+  return false
+}
+
 export function messageActionNotice(status: MessageActionStatus | null | undefined): string | null {
   if (status === "complete") return "This action is complete."
   if (status === "declined") return "You declined this action."
@@ -401,6 +442,7 @@ export function presentPortalMessage(
     const approved = approvedCustomerMessageUrl(trimmed)
     if (action && approved && sameCustomerPath(approved, action.href)) return []
     if (approved && retireSecureActions && isSecureActionHref(approved)) return []
+    if (retireSecureActions && isRetiredSecureLinkInstruction(trimmed)) return []
     if (action && trimmed === action.href) return []
     const cleaned = stripPresentedActionUrls(paragraph, action?.href ?? null, retireSecureActions)
     if (!cleaned.trim()) return []

@@ -38,17 +38,27 @@ test mode, `DEV_PAYMENT_EVENT_WORKER_ENABLED=true`, and
 records that the reviewed recovery job, hold snapshot, and activation row are
 in place. It does not open the worker by itself.
 
-Historical pending test-mode settlement events are snapshotted into
-`admin_private.dev_payment_legacy_hold` at install and are also blocked by
-`active_from`. Automatic idle recovery must not replay them. New settlement
-webhooks after activation still drain immediately.
+Historical pending test-mode settlement, commercial invoice, and subscription
+events are snapshotted into `admin_private.dev_payment_legacy_hold` at install
+and are also blocked by `active_from`. Queued `PAYMENT_CONFIRMATION` and
+`TELLOYA_PAYMENT_CONFIRMATION` communications are snapshotted into
+`admin_private.dev_payment_confirmation_legacy_hold`. Automatic idle recovery
+must not replay them. New events after activation still apply. Historical
+rows stay in place.
+
+GitHub Actions schedules run only from the default branch (`main`). Changing
+`develop` does not disable the existing GitHub scheduler. Disable that
+default-branch workflow before activating the Supabase scheduler.
 
 Production uses a separate enable flag, secret, cadence, Vault names, and
 `PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED`, plus the code latch
 `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED`. That latch is false.
-`supabase/dev-only/production_payment_event_schedule.sql` raises. Do not
-install a Production GitHub or Vercel cron, and do not set the Production
-enable flag, until Batch 2.
+`supabase/dev-only/production_payment_event_schedule.sql` raises.
+`public.production_payment_event_reschedule_v1()` returns `denied/unapproved`
+until an explicit `admin_private.production_payment_schedule_approval` row
+exists. This change does not insert that row. Do not install a Production
+GitHub or Vercel cron, and do not set the Production enable flag, until
+Batch 2.
 
 ## Vault and HTTP access
 
@@ -61,6 +71,9 @@ Dedicated Vault names, never reused from mail, and never stored in
 The wake is HTTP GET. Deployment protection stays enabled. A 302, 401,
 timeout, or missing response is a blocked wake, not settlement. The Admin
 proxy exposes the develop Preview GET only on the protected develop alias.
+`net.http_request_queue` and `net._http_response` are revoked from `PUBLIC`,
+`anon`, and `authenticated`. Mail and payment SECURITY DEFINER recovery keep
+owner access.
 
 ## Batch 2 (not this change)
 

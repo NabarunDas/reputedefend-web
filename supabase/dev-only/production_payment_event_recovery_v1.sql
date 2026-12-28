@@ -71,6 +71,56 @@ ALTER TABLE admin_private.production_payment_event_schedule_config ENABLE ROW LE
 REVOKE ALL ON TABLE admin_private.production_payment_event_schedule_config
   FROM PUBLIC, anon, authenticated, service_role;
 
+-- Explicit Production approval. This file never inserts a row. Absence
+-- blocks public.production_payment_event_reschedule_v1() from installing
+-- cron. A later reviewed change must insert this singleton after approval.
+CREATE TABLE admin_private.production_payment_schedule_approval (
+  id smallint PRIMARY KEY CHECK (id = 1),
+  approved_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  approved_by text NOT NULL CHECK (length(btrim(approved_by)) BETWEEN 1 AND 120),
+  note text NOT NULL CHECK (length(btrim(note)) BETWEEN 8 AND 200)
+);
+ALTER TABLE admin_private.production_payment_schedule_approval ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE admin_private.production_payment_schedule_approval
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION admin_private.production_payment_restrict_http_queue_v1()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF to_regclass('net.http_request_queue') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM PUBLIC';
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
+      EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM anon';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
+      EXECUTE 'REVOKE ALL ON TABLE net.http_request_queue FROM authenticated';
+    END IF;
+  END IF;
+  IF to_regclass('net._http_response') IS NOT NULL THEN
+    EXECUTE 'REVOKE ALL ON TABLE net._http_response FROM PUBLIC';
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'anon') THEN
+      EXECUTE 'REVOKE ALL ON TABLE net._http_response FROM anon';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'authenticated') THEN
+      EXECUTE 'REVOKE ALL ON TABLE net._http_response FROM authenticated';
+    END IF;
+  END IF;
+  RETURN jsonb_build_object(
+    'status', 'success',
+    'httpRequestQueue', to_regclass('net.http_request_queue') IS NOT NULL,
+    'httpResponse', to_regclass('net._http_response') IS NOT NULL
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION admin_private.production_payment_restrict_http_queue_v1()
+  FROM PUBLIC, anon, authenticated;
+SELECT admin_private.production_payment_restrict_http_queue_v1();
+
 CREATE OR REPLACE FUNCTION admin_private.payment_cron_expression_v1(p_seconds integer)
 RETURNS text
 LANGUAGE plpgsql
@@ -287,6 +337,11 @@ DECLARE
   v_jobs integer := 0;
   v_cron_ready boolean := false;
 BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM admin_private.production_payment_schedule_approval WHERE id = 1
+  ) THEN
+    RETURN jsonb_build_object('status', 'denied', 'reason', 'unapproved');
+  END IF;
   SELECT cadence_seconds INTO v_seconds
   FROM admin_private.production_payment_event_schedule_config
   WHERE id = 1;

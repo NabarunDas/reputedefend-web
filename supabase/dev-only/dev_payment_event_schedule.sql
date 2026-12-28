@@ -10,11 +10,17 @@
 --        dev_payment_event_bypass
 --
 -- This file:
---   - snapshots currently pending test-mode settlement events into
+--   - snapshots currently pending test-mode Stripe events (settlement,
+--     commercial invoice, and subscription) into
 --     admin_private.dev_payment_legacy_hold
+--   - snapshots queued payment confirmations into
+--     admin_private.dev_payment_confirmation_legacy_hold
 --   - inserts the singleton activation row
 --   - inserts the DEV default cadence of 1800 seconds
 --   - schedules cron job dev-payment-event-recovery from that cadence
+--
+-- Do not apply this file until the GitHub scheduler on the default
+-- branch (main) is disabled. Changing develop alone does not stop it.
 --
 -- This file does not:
 --   - contain Vault values, bearer tokens, or a bypass
@@ -80,8 +86,29 @@ BEGIN
     AND o.payload->>'livemode' = 'false'
     AND r.livemode IS FALSE
     AND r.processed IS FALSE
-    AND admin_private.dev_stripe_event_family_v1(r.event_type) = 'settlement'
+    AND (
+      admin_private.dev_stripe_event_family_v1(r.event_type) = 'settlement'
+      OR r.event_type IN (
+        'invoice.paid',
+        'invoice.payment_failed',
+        'invoice.payment_action_required',
+        'invoice.marked_uncollectible',
+        'invoice.voided',
+        'customer.subscription.updated',
+        'customer.subscription.deleted'
+      )
+    )
   ON CONFLICT (provider_event_id) DO NOTHING;
+
+  INSERT INTO admin_private.dev_payment_confirmation_legacy_hold (communication_id, reason)
+  SELECT c.id,
+         'Held at DEV payment idle-scheduler install. Queued payment confirmation.'
+  FROM public.communications c
+  WHERE c.template_key IN ('PAYMENT_CONFIRMATION', 'TELLOYA_PAYMENT_CONFIRMATION')
+    AND c.lifecycle = 'QUEUED'
+    AND c.delivery_status IS DISTINCT FROM 'PROVIDER_ACCEPTED'
+    AND c.delivery_status IS DISTINCT FROM 'DELIVERED'
+  ON CONFLICT (communication_id) DO NOTHING;
 
   INSERT INTO admin_private.dev_payment_event_schedule_config (id, cadence_seconds, note)
   VALUES (

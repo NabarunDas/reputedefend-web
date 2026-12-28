@@ -16,6 +16,9 @@
 -- Do not reuse DEV or mail credentials. Do not set
 -- PAYMENT_EVENT_WORKER_ENABLED or PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED
 -- from this change. PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED stays false.
+-- public.production_payment_event_reschedule_v1() also refuses until
+-- admin_private.production_payment_schedule_approval has an explicit row.
+-- This file never inserts that row.
 
 DO $refuse$
 BEGIN

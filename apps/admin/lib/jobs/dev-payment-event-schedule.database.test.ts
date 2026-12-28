@@ -14,6 +14,10 @@ const productionScheduleSql = readFileSync(new URL("../../../../supabase/dev-onl
 const dispatchUrl = "https://profilerelaunch-admin-git-develop-clientcove.vercel.app/api/internal/jobs/dev-payment-events"
 const historicalId = "evt_hist_held01"
 const freshId = "evt_fresh_ok01"
+const historicalInvoiceId = "evt_hist_invoice1"
+const freshInvoiceId = "evt_fresh_invoice1"
+const historicalConfirmationId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+const freshConfirmationId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
 
 type Json = Record<string, unknown> & {
   status?: string
@@ -45,9 +49,11 @@ async function count(sql: string, params: unknown[] = []) {
 beforeAll(async () => {
   await preparePlatform(db)
   await applyChain(db)
-  await db.exec(recoverySql)
   await db.exec(`
     CREATE SCHEMA IF NOT EXISTS net;
+    CREATE TABLE net.http_request_queue (
+      id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY
+    );
     CREATE TABLE net._http_response (
       id bigint PRIMARY KEY,
       status_code integer,
@@ -58,6 +64,8 @@ beforeAll(async () => {
       error_msg text,
       created timestamptz DEFAULT now()
     );
+    GRANT ALL ON TABLE net.http_request_queue TO PUBLIC, anon, authenticated;
+    GRANT ALL ON TABLE net._http_response TO PUBLIC, anon, authenticated;
     CREATE TABLE net._http_request (
       id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
       method text NOT NULL CHECK (method = 'GET'),
@@ -104,6 +112,7 @@ beforeAll(async () => {
       ('dev-mail-dispatch-recovery', '*/5 * * * *', 'SELECT public.dev_mail_dispatch_recovery_v1()'),
       ('dev-mail-pack-retry-recovery', '*/5 * * * *', 'SELECT public.dev_mail_pack_retry_recovery_v1()');
   `)
+  await db.exec(recoverySql)
   await db.query(
     `insert into vault.decrypted_secrets(name, decrypted_secret) values
       ('dev_payment_event_url', $1),
@@ -170,6 +179,72 @@ describe("DEV payment idle recovery", () => {
     })
   })
 
+  it("restricts pg_net queue tables from PUBLIC, anon, and authenticated without breaking mail recovery", async () => {
+    const privileges = await rows<{
+      table_name: string
+      anon_select: boolean
+      authenticated_select: boolean
+      owner_select: boolean
+    }>(`
+      select relname as table_name,
+        has_table_privilege('anon', n.oid, 'SELECT') as anon_select,
+        has_table_privilege('authenticated', n.oid, 'SELECT') as authenticated_select,
+        has_table_privilege(current_user, n.oid, 'SELECT') as owner_select
+      from pg_class n
+      join pg_namespace ns on ns.oid = n.relnamespace
+      where ns.nspname = 'net' and relname in ('http_request_queue', '_http_response')
+      order by relname
+    `)
+    expect(privileges).toEqual([
+      { table_name: "_http_response", anon_select: false, authenticated_select: false, owner_select: true },
+      { table_name: "http_request_queue", anon_select: false, authenticated_select: false, owner_select: true },
+    ])
+    await expect(rpc<Json>("dev_mail_dispatch_recovery_v1", [])).resolves.toMatchObject({ status: expect.stringMatching(/success|pending|blocked/) })
+  })
+
+  it("holds historical commercial invoices and still lists a fresh invoice", async () => {
+    expect(await rpc<Json>("payment_receive_stripe_event_v1", [historicalInvoiceId, "invoice.paid", "in_hist_1", false])).toMatchObject({
+      status: "success",
+    })
+    await db.exec(`
+      insert into admin_private.dev_payment_legacy_hold(provider_event_id, reason)
+      values ('${historicalInvoiceId}', 'Held commercial invoice at idle-scheduler install rehearsal.');
+    `)
+    expect(await rpc<Json>("commercial_payment_invoice_candidates_v1", [20])).toMatchObject({
+      status: "success",
+      events: [],
+    })
+    expect(await rpc<Json>("commercial_payment_invoice_claim_v1", [historicalInvoiceId, "price_held1", "cus_held1"])).toMatchObject({
+      status: "denied",
+      reason: "legacy_hold",
+    })
+
+    expect(await rpc<Json>("payment_receive_stripe_event_v1", [freshInvoiceId, "invoice.paid", "in_fresh_1", false])).toMatchObject({
+      status: "success",
+    })
+    const listed = await rpc<Json>("commercial_payment_invoice_candidates_v1", [20])
+    expect(listed.events?.map(event => event.eventId)).toEqual([freshInvoiceId])
+    expect(await rpc<Json>("commercial_payment_invoice_claim_v1", [freshInvoiceId, "price_fresh1", "cus_fresh1"])).toMatchObject({
+      status: "denied",
+      reason: "preparation",
+    })
+  })
+
+  it("holds historical queued payment confirmations and allows a fresh communication", async () => {
+    await db.exec(`
+      insert into admin_private.dev_payment_confirmation_legacy_hold(communication_id, reason)
+      values ('${historicalConfirmationId}', 'Held queued confirmation at idle-scheduler install rehearsal.');
+    `)
+    expect((await rows<{ value: string | null }>(
+      "select admin_private.dev_payment_confirmation_block_reason_v1($1) as value",
+      [historicalConfirmationId],
+    ))[0].value).toBe("legacy_hold")
+    expect((await rows<{ value: string | null }>(
+      "select admin_private.dev_payment_confirmation_block_reason_v1($1) as value",
+      [freshConfirmationId],
+    ))[0].value).toBe("before_activation")
+  })
+
   it("reschedules the payment cron from cadence_seconds without touching mail jobs", async () => {
     await db.exec(`
       insert into admin_private.dev_payment_event_schedule_config(id, cadence_seconds, note)
@@ -212,6 +287,39 @@ describe("DEV payment idle recovery", () => {
     expect(await count("select count(*)::int as n from cron.job where command like '%Bearer%'")).toBe(0)
   })
 
+  it("requires a supported cadence, an active cron job, and a fresh heartbeat after activation", async () => {
+    expect(await rpc<Json>("dev_payment_event_readiness_v1", [])).toMatchObject({
+      status: "success",
+      activation: true,
+      supportedCadence: true,
+      cronActive: true,
+      schedule: true,
+      heartbeat: "missing",
+      workerHealthy: false,
+      automatic: false,
+      cadenceSeconds: 300,
+      cron: "*/5 * * * *",
+    })
+    await db.exec(`
+      insert into admin_private.job_worker_heartbeats(
+        worker_name, environment, last_success_at, expected_interval_seconds, late_after_seconds
+      ) values ('dev-payment-events', 'preview', now(), 300, 600);
+    `)
+    expect(await rpc<Json>("dev_payment_event_readiness_v1", [])).toMatchObject({
+      heartbeat: "fresh",
+      workerHealthy: true,
+      cronActive: true,
+      automatic: true,
+    })
+    await db.exec(`update cron.job set active = false where jobname = 'dev-payment-event-recovery'`)
+    expect(await rpc<Json>("dev_payment_event_readiness_v1", [])).toMatchObject({
+      cronActive: false,
+      schedule: false,
+      automatic: false,
+    })
+    await db.exec(`update cron.job set active = true where jobname = 'dev-payment-event-recovery'`)
+  })
+
   it("pauses idle HTTP without blocking a later webhook-style claim of a new event", async () => {
     await db.exec(`
       insert into admin_private.dev_payment_event_emergency_pause(id, note)
@@ -231,6 +339,15 @@ describe("DEV payment idle recovery", () => {
     await db.exec(`
       insert into admin_private.production_payment_event_schedule_config(id, cadence_seconds, note)
       values (1, 300, 'Production default idle cadence is 300 seconds.');
+    `)
+    expect(await rpc<Json>("production_payment_event_reschedule_v1", [])).toMatchObject({
+      status: "denied",
+      reason: "unapproved",
+    })
+    expect(await count("select count(*)::int as n from cron.job where jobname = 'payment-event-recovery'")).toBe(0)
+    await db.exec(`
+      insert into admin_private.production_payment_schedule_approval(id, approved_by, note)
+      values (1, 'pglite-rehearsal', 'Local rehearsal of the approval latch. Not Production.');
     `)
     expect(await rpc<Json>("production_payment_event_reschedule_v1", [])).toMatchObject({
       status: "success",

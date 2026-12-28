@@ -27,6 +27,7 @@ SELECT
   to_regprocedure('public.dev_payment_event_readiness_v1()') IS NOT NULL AS payment_readiness_installed,
   to_regclass('admin_private.dev_payment_event_activation') IS NOT NULL AS payment_activation_table_present,
   to_regclass('admin_private.dev_payment_legacy_hold') IS NOT NULL AS payment_hold_table_present,
+  to_regclass('admin_private.dev_payment_confirmation_legacy_hold') IS NOT NULL AS payment_confirmation_hold_table_present,
   to_regclass('admin_private.dev_payment_event_schedule_config') IS NOT NULL AS payment_config_table_present,
   to_regprocedure('public.dev_mail_dispatch_recovery_v1()') IS NOT NULL AS mail_recovery_preserved,
   EXISTS (SELECT 1 FROM pg_catalog.pg_extension WHERE extname = 'pg_cron') AS pg_cron_installed,
@@ -47,7 +48,7 @@ ORDER BY id;
 SELECT count(*)::integer AS held_pending_events
 FROM admin_private.dev_payment_legacy_hold;
 
--- Unprocessed test-mode settlement receipts that would be snapshotted.
+-- Unprocessed test-mode receipts that would be snapshotted.
 SELECT count(*)::integer AS pending_settlement_receipts
 FROM admin_private.stripe_event_receipts r
 JOIN admin_private.job_outbox o
@@ -57,6 +58,34 @@ WHERE o.topic = 'PROCESS_STRIPE_EVENT'
   AND r.livemode IS FALSE
   AND r.processed IS FALSE
   AND admin_private.dev_stripe_event_family_v1(r.event_type) = 'settlement';
+
+SELECT count(*)::integer AS pending_commercial_receipts
+FROM admin_private.stripe_event_receipts r
+JOIN admin_private.job_outbox o
+  ON o.payload->>'eventId' = r.provider_event_id
+WHERE o.topic = 'PROCESS_STRIPE_EVENT'
+  AND o.payload->>'livemode' = 'false'
+  AND r.livemode IS FALSE
+  AND r.processed IS FALSE
+  AND r.event_type IN (
+    'invoice.paid',
+    'invoice.payment_failed',
+    'invoice.payment_action_required',
+    'invoice.marked_uncollectible',
+    'invoice.voided',
+    'customer.subscription.updated',
+    'customer.subscription.deleted'
+  );
+
+SELECT count(*)::integer AS held_queued_confirmations
+FROM admin_private.dev_payment_confirmation_legacy_hold;
+
+SELECT count(*)::integer AS pending_queued_confirmations
+FROM public.communications c
+WHERE c.template_key IN ('PAYMENT_CONFIRMATION', 'TELLOYA_PAYMENT_CONFIRMATION')
+  AND c.lifecycle = 'QUEUED'
+  AND c.delivery_status IS DISTINCT FROM 'PROVIDER_ACCEPTED'
+  AND c.delivery_status IS DISTINCT FROM 'DELIVERED';
 
 -- Credential names only. Run when vault_installed is true.
 -- Return the name column only.

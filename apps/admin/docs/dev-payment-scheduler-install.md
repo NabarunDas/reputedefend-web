@@ -23,6 +23,13 @@ After install, keep those two values aligned. To change the real schedule,
 update the config row, call `public.dev_payment_event_reschedule_v1()`, and
 match the Preview env.
 
+Supported scheduling intervals are whole minutes from 60 through 3600 seconds.
+`public.dev_payment_event_readiness_v1()` reports `supportedCadence`,
+`cronActive`, and `heartbeat` (`fresh` / `stale` / `missing`). After
+activation, `automatic` is true only when the cadence maps to a cron
+expression, the `dev-payment-event-recovery` job is active, and the worker
+heartbeat is fresh.
+
 ## Files
 
 1. `supabase/dev-only/dev_payment_event_recovery_v1.sql` — tables and functions.
@@ -40,14 +47,36 @@ Do not put any of those values in `cron.command`. The command is only
 
 ## DEV install (reviewed, later)
 
-1. Confirm GitHub workflow `dev-payment-event-worker.yml` has `workflow_dispatch` only.
-2. Enable `pg_cron` and `pg_net` on canonical DEV if they are not already enabled for mail.
-3. Store the three Vault secrets. Deployment protection stays on. The wake is GET.
-4. Apply `dev_payment_event_recovery_v1.sql`.
-5. Run `dev_payment_event_preflight.sql`. Confirm mail cron rows are unchanged and payment Vault names exist without selecting values.
-6. Apply `dev_payment_event_schedule.sql`. It snapshots currently pending test-mode settlement events into `admin_private.dev_payment_legacy_hold`, inserts `active_from = now()`, and schedules `dev-payment-event-recovery` at `*/30 * * * *`.
-7. Set `DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED=true` and `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS=1800` on the develop Admin Preview only.
-8. Confirm `public.dev_payment_event_readiness_v1()` reports schedule and credentials. An empty queue still returns `wake=requested`. Held event ids are not in `dev_payment_event_candidates_v1`. A new settlement webhook still applies immediately.
+GitHub Actions schedules run only from the repository default branch (`main`).
+Changing `develop` (or this PR branch) does not disable the existing GitHub
+scheduler still registered from `main`. The Supabase scheduler must not be
+activated while that GitHub cron is still live.
+
+1. Disable the existing GitHub scheduler on the default branch `main` first.
+   Land `dev-payment-event-worker.yml` with `workflow_dispatch` only (no
+   `on.schedule` / `cron`) onto `main`. Confirm the Actions schedule on the
+   default branch is gone. Do not apply `dev_payment_event_schedule.sql` until
+   that default-branch disable is done.
+2. Confirm this branch's workflow is `workflow_dispatch` only.
+3. Enable `pg_cron` and `pg_net` on canonical DEV if they are not already enabled for mail.
+4. Store the three Vault secrets. Deployment protection stays on. The wake is GET.
+5. Apply `dev_payment_event_recovery_v1.sql`. Confirm `net.http_request_queue`
+   and `net._http_response` are revoked from `PUBLIC`, `anon`, and
+   `authenticated`. Mail recovery must still be able to wake.
+6. Run `dev_payment_event_preflight.sql`. Confirm mail cron rows are unchanged and payment Vault names exist without selecting values.
+7. Apply `dev_payment_event_schedule.sql`. It snapshots currently pending
+   test-mode settlement, commercial invoice, and subscription events into
+   `admin_private.dev_payment_legacy_hold`, snapshots queued
+   `PAYMENT_CONFIRMATION` and `TELLOYA_PAYMENT_CONFIRMATION` communications
+   into `admin_private.dev_payment_confirmation_legacy_hold`, inserts
+   `active_from = now()`, and schedules `dev-payment-event-recovery` at
+   `*/30 * * * *`.
+8. Set `DEV_PAYMENT_EVENT_WORKER_SCHEDULE_INSTALLED=true` and `DEV_PAYMENT_EVENT_WORKER_CADENCE_SECONDS=1800` on the develop Admin Preview only.
+9. Confirm `public.dev_payment_event_readiness_v1()` reports a supported
+   cadence, `cronActive=true`, and a fresh heartbeat after the first wake.
+   An empty queue still returns `wake=requested`. Held settlement, invoice,
+   subscription, and confirmation ids are not claimed. A new settlement
+   webhook still applies immediately.
 
 Do not set `DEV_MAIL_DISPATCH_*`. Do not replay applied migrations.
 
@@ -58,6 +87,9 @@ The same design is prepared in:
 - `supabase/dev-only/production_payment_event_recovery_v1.sql`
 - `supabase/dev-only/production_payment_event_schedule.sql` (raises; refuses to install)
 
-`PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` stays false. Do not set Production
-payment env flags, do not write Production Vault, and do not schedule
+`PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` stays false.
+`public.production_payment_event_reschedule_v1()` returns `denied/unapproved`
+until `admin_private.production_payment_schedule_approval` has an explicit
+row. This change does not insert that row. Do not set Production payment env
+flags, do not write Production Vault, and do not schedule
 `payment-event-recovery`.

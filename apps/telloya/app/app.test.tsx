@@ -554,7 +554,11 @@ describe("Page Structure and Accessibility", () => {
     const EnquirePage = (await import("@/app/enquire/page")).default
     render(await EnquirePage({ searchParams: Promise.resolve({ plan: "growth" }) }))
     expect(screen.getByRole("heading", { name: /Enquire about Telloya/i })).toBeInTheDocument()
-    expect(screen.getByText(/No payment is needed to enquire/i)).toBeInTheDocument()
+    expect(screen.getByText(/Online enquiry submission is not open yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/No payment is taken from this page/i)).toBeInTheDocument()
+    expect(screen.getByText(/Email us at/i)).toBeInTheDocument()
+    expect(screen.getAllByText(/contact@profilerelaunch.com/i).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/No payment is needed to enquire/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/finalising pricing and packaging/i)).not.toBeInTheDocument()
     expect(screen.getByRole("status")).toHaveTextContent(/enquiry system before public launch/i)
     expect(screen.queryByRole("button", { name: /submit/i })).not.toBeInTheDocument()

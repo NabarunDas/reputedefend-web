@@ -144,4 +144,12 @@ describe("Telloya navigation", () => {
       ["custom", null, null],
     ])
   })
+
+  it("omits Customer Login when the portal destination is unpublished", () => {
+    const { container } = render(<Header accountHref={null} />)
+    expect(container.querySelector(".site-nav-account")).toBeNull()
+    expect(screen.queryByRole("link", { name: "Customer Login" })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }))
+    expect(within(container.querySelector("#mobile-menu") as HTMLElement).queryByRole("link", { name: "Customer Login" })).toBeNull()
+  })
 })

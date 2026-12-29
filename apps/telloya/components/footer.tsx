@@ -29,9 +29,10 @@ export function Footer({ deploymentEnvironment }: { deploymentEnvironment?: stri
             <div key={section.title} className="footer-section">
               <h3 className="footer-section-title">{section.title}</h3>
               {section.links.filter((link) => (
-                link.label !== "Business Number" || telloyaManagedBusinessNumberEnabled()
+                (link.label !== "Business Number" || telloyaManagedBusinessNumberEnabled())
+                && (link.label !== "Customer Login" || getCustomerPortalHref())
               )).map((link) => {
-                const href = link.label === "Customer Login" ? getCustomerPortalHref() : link.href
+                const href = link.label === "Customer Login" ? getCustomerPortalHref() ?? link.href : link.href
                 const isExternal = href.startsWith("http")
                 return isExternal ? (
                   <a

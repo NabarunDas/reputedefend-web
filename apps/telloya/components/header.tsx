@@ -8,7 +8,7 @@ import { brandHomeLabel } from "@/lib/brand"
 import { navigationContent } from "@/lib/content"
 import { getCustomerPortalHref } from "@/lib/customer-portal"
 
-export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?: string } = {}) {
+export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?: string | null } = {}) {
   const pathname = usePathname()
   const cinematic = true // Always use cinematic design across all routes
   const [scrolled, setScrolled] = useState(false)
@@ -131,7 +131,7 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
             ))}
           </ul>
           <div className="site-nav-cta">
-            <a href={accountHref} className="site-nav-account" rel="noopener noreferrer">{navigationContent.account.label}</a>
+            {accountHref ? <a href={accountHref} className="site-nav-account" rel="noopener noreferrer">{navigationContent.account.label}</a> : null}
             <Link href={navigationContent.cta.href} className="button-primary site-nav-primary-cta">{navigationContent.cta.label}</Link>
           </div>
           <Link href={navigationContent.cta.href} className="site-nav-compact-cta">
@@ -181,9 +181,11 @@ export function Header({ accountHref = getCustomerPortalHref() }: { accountHref?
             ))}
           </ul>
           <div className="mobile-menu-cta">
-            <a href={accountHref} className="mobile-menu-account" rel="noopener noreferrer" onClick={closeMenu}>
-              {navigationContent.account.label}
-            </a>
+            {accountHref ? (
+              <a href={accountHref} className="mobile-menu-account" rel="noopener noreferrer" onClick={closeMenu}>
+                {navigationContent.account.label}
+              </a>
+            ) : null}
             <Link href={navigationContent.cta.href} className="button-primary site-nav-primary-cta" onClick={closeMenu}>
               {navigationContent.cta.label}
             </Link>

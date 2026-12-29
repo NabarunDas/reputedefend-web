@@ -27,6 +27,11 @@ protected target remain Step 22B blockers.
 The in-memory PGlite Production candidate in
 `docs/admin/production-release-candidate.md` is not Step 22B.
 
+Execution-ready plan for owner approval (not executed; no paid resources
+created): `docs/admin/step-22b-execution-plan.md`. That plan recommends a
+**new empty eu-west-2 throwaway project**, not reactivation of
+`mguynvowyhupycznwbyd`.
+
 ## What this rehearsal must prove
 
 Approved launch objectives remain RPO ≤ 4 hours and core-service RTO ≤ 4
@@ -214,6 +219,7 @@ path is recorded so Step 22B evidence includes it; it is not armed.
 
 ## Related records
 
+- `docs/admin/step-22b-execution-plan.md` — 29 December 2026 execution plan for approval (new project, isolation, cost, cleanup)
 - `docs/admin/production-release-candidate.md` — ordered candidate, not an apply
 - `docs/admin/production-migration-reconciliation.md` — Batch 2B classification
 - `docs/admin/production-db-restore-rehearsal.md` — historical isolated restore utility

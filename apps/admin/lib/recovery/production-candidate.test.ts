@@ -211,6 +211,18 @@ describe("Production release candidate", () => {
     expect(runbook).toContain("mguynvowyhupycznwbyd")
     expect(runbook).toContain("approved or proven-safe Step 22B target")
     expect(runbook).toContain("Do not apply the Production release candidate")
+    expect(runbook).toContain("docs/admin/step-22b-execution-plan.md")
+  })
+
+  it("keeps the Step 22B execution plan unexecuted and refuses the inactive restore project", () => {
+    const plan = readFileSync(new URL("../../../../docs/admin/step-22b-execution-plan.md", import.meta.url), "utf8")
+    expect(plan).toContain("PREPARED FOR OWNER APPROVAL")
+    expect(plan).toContain("Not executed")
+    expect(plan).toContain("Do not reactivate")
+    expect(plan).toContain("mguynvowyhupycznwbyd")
+    expect(plan).toContain("ProfileRelaunch-Restore-22B")
+    expect(plan).toContain("inventory-only")
+    expect(plan).toContain("Do not create it in this preparation")
   })
 
   it("fails closed for hosted projects and does not accept a caller-supplied executor", () => {

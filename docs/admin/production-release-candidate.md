@@ -24,7 +24,7 @@ an approved Step 22B target.
 | Fact | Value |
 | --- | --- |
 | Develop SHA | `aa0466d5e9ae40321d80eeb2e68a91ad864de561` |
-| Candidate digest | `9bc9f0d7f4d17a97518261e321ce022e69e67d1aae6d93224ca64d4220e5ec86` |
+| Candidate digest | `df84d409e3dd61be3253e477d04fb4dfaba447a14a095a31969c8c14339432e2` |
 | Production project | ProfileRelaunch-prod `cxwwekdzkkjjbiyofrov` |
 | Verified Production ledger | 42 rows; latest overlay `20261017114946` `get_help_legacy_country_match_prod_v1`; previous canonical `20261014170000` |
 | Overlay SQL in the repository | No. Preserve it. Do not replay it. Do not copy it into `supabase/migrations`. |
@@ -37,9 +37,14 @@ an approved Step 22B target.
 | Authorised to apply on hosted Production | No |
 | Disposable rehearsal | Internally constructed in-memory PGlite: 41-row canonical prefix, overlay fixture, country-match probe, 148 apply steps, country-match probe again. Not Step 22B. |
 
-The digest hashes `reservedVersion:sourceVersion:action:sha256` for every
-apply step. Changing the ordered files, restatement versions, actions or
-source checksums changes it.
+The digest hashes
+`reservedVersion:sourceVersion:action:sourceSha256:renderedSqlSha256` for
+every apply step. Changing the ordered files, restatement versions,
+actions, source checksums or transformed SQL bytes changes it. Restated
+`20261113120000` rendered SHA-256
+`ee2afd50287556cf3ca3f490db4d6ebe19b4cec0250753347c19af81426b585d`.
+Restated `20261223180000` rendered SHA-256
+`dbf62ad980447c0958ea0b3b1471af58a51505fd91d2e509bf2f1704f5616bec`.
 
 ## Overlay and restatements
 
@@ -150,8 +155,11 @@ still `20261014170000` and omits the overlay.
    those types. The restatement no longer drops tables. A later split of
    test allowlist from production offer mail is optional cleanup, not a
    rehearsal blocker.
-5. Inactive restore project `mguynvowyhupycznwbyd` is not an approved
-   Step 22B target. Do not reactivate it from this package.
+5. Hosted restore remains disabled. Inactive restore project
+   `mguynvowyhupycznwbyd` is not an approved Step 22B target. Do not
+   re-enable it by matching its ref. Actual Production overlay identity
+   and non-empty data validation on a separately approved protected
+   rehearsal target remain release blockers.
 6. AWS `ApprovedMigrationHead` still records `20261014170000` (template
    default remains `20261004223358`). Operator change plan: after a
    current overlay backup, set the parameter to
@@ -161,7 +169,9 @@ still `20261014170000` and omits the overlay.
 
 ## Ordered apply path
 
-The following 148 steps are the candidate. Checksums are SHA-256 of the
+The following 148 steps are the candidate. Checksums below are SHA-256 of
+the source file. Restated steps also pin `renderedSqlSha256` of the exact
+SQL the rehearsal applies. Checksums are SHA-256 of the
 source file bytes.
 
 | Reserved ledger version | Source version | Action | SHA-256 |

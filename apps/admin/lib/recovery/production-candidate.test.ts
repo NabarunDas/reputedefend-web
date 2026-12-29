@@ -23,6 +23,7 @@ import {
   FORBIDDEN_CANDIDATE_PROJECT_REFS,
   PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA,
   PRODUCTION_CANDIDATE_COMPLETENESS,
+  PRODUCTION_RESTATED_SQL_SHA256,
   PRODUCTION_RECOVERED_RESTATEMENTS,
   UNAPPROVED_RESTORE_PROJECT_REF,
   candidateCounts,
@@ -45,6 +46,8 @@ describe("Production release candidate", () => {
     expect(VERIFIED_PRODUCTION.previousCanonicalMigration.version).toBe("20261014170000")
     expect(PRODUCTION_CANDIDATE_COMPLETENESS.overlayHostedByteIdentityVerified).toBe(false)
     expect(PRODUCTION_CANDIDATE_COMPLETENESS.hostedApplyAuthorised).toBe(false)
+    expect(PRODUCTION_CANDIDATE_COMPLETENESS.hostedRestoreTargetApproved).toBe(false)
+    expect(PRODUCTION_CANDIDATE_COMPLETENESS.protectedRehearsalNonEmptyDataValidated).toBe(false)
   })
 
   it("preserves the overlay and excludes DEV-only infrastructure", () => {
@@ -122,8 +125,16 @@ describe("Production release candidate", () => {
     expect(applyVersions.has("20261022172455")).toBe(true)
     expect(applyVersions.has("20261031120000")).toBe(false)
     expect(applyVersions.has("20261222210000")).toBe(false)
-    expect(candidateSql(productionCandidateApplySteps().find(step => step.sourceVersion === "20261113120000")!)).not.toMatch(/DROP TABLE IF EXISTS/)
-    expect(candidateSql(productionCandidateApplySteps().find(step => step.sourceVersion === "20261223180000")!).includes("commercial_test_number_releases")).toBe(false)
+    const offerMail = productionCandidateApplySteps().find(step => step.sourceVersion === "20261113120000")!
+    const receptionist = productionCandidateApplySteps().find(step => step.sourceVersion === "20261223180000")!
+    expect(candidateSql(offerMail)).not.toMatch(/DROP TABLE IF EXISTS/)
+    expect(candidateSql(receptionist).includes("commercial_test_number_releases")).toBe(false)
+    expect(createHash("sha256").update(candidateSql(offerMail), "utf8").digest("hex")).toBe(PRODUCTION_RESTATED_SQL_SHA256["20261113120000"])
+    expect(createHash("sha256").update(candidateSql(receptionist), "utf8").digest("hex")).toBe(PRODUCTION_RESTATED_SQL_SHA256["20261223180000"])
+    expect(offerMail.renderedSqlSha256).toBe(PRODUCTION_RESTATED_SQL_SHA256["20261113120000"])
+    expect(receptionist.renderedSqlSha256).toBe(PRODUCTION_RESTATED_SQL_SHA256["20261223180000"])
+    expect(offerMail.sha256).not.toBe(offerMail.renderedSqlSha256)
+    expect(receptionist.sha256).not.toBe(receptionist.renderedSqlSha256)
     expect(candidateSql(productionCandidateApplySteps().find(step => step.sourceVersion === "20261227160000")!)).toContain("public._intake_country_key")
     for (const step of productionCandidateApplySteps()) {
       expect(step.authorisedToApply).toBe(false)
@@ -187,7 +198,7 @@ describe("Production release candidate", () => {
   })
 
   it("pins a digest of the ordered apply path", () => {
-    expect(productionCandidateDigest()).toBe("9bc9f0d7f4d17a97518261e321ce022e69e67d1aae6d93224ca64d4220e5ec86")
+    expect(productionCandidateDigest()).toBe("df84d409e3dd61be3253e477d04fb4dfaba447a14a095a31969c8c14339432e2")
   })
 
   it("records the pinned candidate and unexecuted Step 22B runbook", () => {

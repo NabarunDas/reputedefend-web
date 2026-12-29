@@ -77,6 +77,8 @@ export const PRODUCTION_CANDIDATE_COMPLETENESS = {
   overlayHostedByteIdentityVerified: PRODUCTION_OVERLAY_STRUCTURAL_FIXTURE.hostedByteIdentityVerified,
   overlayStructuralFixturePinned: true,
   hostedApplyAuthorised: false,
+  hostedRestoreTargetApproved: false,
+  protectedRehearsalNonEmptyDataValidated: false,
   withheldReleaseDependencies: [
     {
       version: "20261031120000",
@@ -125,9 +127,16 @@ export type CandidateStep = {
   action: CandidateAction
   classification: ClassifiedCanonicalMigration["classification"] | "production_specific_preserved" | "excluded_dev_infrastructure"
   sha256: string | null
+  renderedSqlSha256: string | null
   authorisedToApply: false
   reason: string
 }
+
+/** SHA-256 of the exact SQL `candidateSql()` applies for restated steps. */
+export const PRODUCTION_RESTATED_SQL_SHA256 = {
+  "20261113120000": "ee2afd50287556cf3ca3f490db4d6ebe19b4cec0250753347c19af81426b585d",
+  "20261223180000": "dbf62ad980447c0958ea0b3b1471af58a51505fd91d2e509bf2f1704f5616bec",
+} as const
 
 function sha256Of(filename: string): string {
   return createHash("sha256").update(migrationSql(filename), "utf8").digest("hex")
@@ -153,6 +162,7 @@ function restatementStep(
     action: "restate_after_overlay",
     classification: source.classification,
     sha256,
+    renderedSqlSha256: sha256,
     authorisedToApply: false,
     reason: source.reason,
   }
@@ -167,12 +177,26 @@ function applyOriginalStep(source: ClassifiedCanonicalMigration, reason?: string
     action: "apply_original_sql",
     classification: source.classification,
     sha256: sha256Of(source.filename),
+    renderedSqlSha256: sha256Of(source.filename),
     authorisedToApply: false,
     reason: reason ?? source.reason,
   }
 }
 
+function renderedSqlFor(source: ClassifiedCanonicalMigration): string {
+  const sourceSql = migrationSql(source.filename)
+  if (source.version === "20261113120000") return offerMailAllowlistProductionSql(sourceSql)
+  if (source.version === "20261223180000") return receptionistReapprovalProductionSql(sourceSql)
+  throw new Error(`no restatement transform for ${source.version}`)
+}
+
 function applyRestatedStep(source: ClassifiedCanonicalMigration, reason: string): CandidateStep {
+  const sourceSha = sha256Of(source.filename)
+  const renderedSha = createHash("sha256").update(renderedSqlFor(source), "utf8").digest("hex")
+  const pinned = PRODUCTION_RESTATED_SQL_SHA256[source.version as keyof typeof PRODUCTION_RESTATED_SQL_SHA256]
+  if (!pinned || pinned !== renderedSha) {
+    throw new Error(`rendered SQL checksum mismatch for ${source.version}: expected ${pinned}, got ${renderedSha}`)
+  }
   return {
     sourceVersion: source.version,
     sourceFilename: source.filename,
@@ -180,7 +204,8 @@ function applyRestatedStep(source: ClassifiedCanonicalMigration, reason: string)
     reservedName: logicalName(source.filename),
     action: "apply_restated_sql",
     classification: source.classification,
-    sha256: sha256Of(source.filename),
+    sha256: sourceSha,
+    renderedSqlSha256: renderedSha,
     authorisedToApply: false,
     reason,
   }
@@ -197,6 +222,7 @@ function withholdStep(source: ClassifiedCanonicalMigration, reason: string): Can
       : "withhold",
     classification: source.classification,
     sha256: sha256Of(source.filename),
+    renderedSqlSha256: sha256Of(source.filename),
     authorisedToApply: false,
     reason,
   }
@@ -230,6 +256,7 @@ export function productionCandidateSteps(): CandidateStep[] {
     action: "preserve_overlay",
     classification: "production_specific_preserved",
     sha256: PRODUCTION_OVERLAY_STRUCTURAL_FIXTURE.sha256,
+    renderedSqlSha256: PRODUCTION_OVERLAY_STRUCTURAL_FIXTURE.sha256,
     authorisedToApply: false,
     reason: PRODUCTION_SPECIFIC_LEDGER_ENTRY.purpose,
   }
@@ -242,6 +269,7 @@ export function productionCandidateSteps(): CandidateStep[] {
     action: "exclude",
     classification: "excluded_dev_infrastructure",
     sha256: null,
+    renderedSqlSha256: null,
     authorisedToApply: false,
     reason: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.purpose,
   }
@@ -351,7 +379,7 @@ export function expectedCandidateRemote(): { version: string; name: string }[] {
 
 export function productionCandidateDigest(): string {
   const material = productionCandidateApplySteps()
-    .map(step => `${step.reservedVersion}:${step.sourceVersion}:${step.action}:${step.sha256}`)
+    .map(step => `${step.reservedVersion}:${step.sourceVersion}:${step.action}:${step.sha256}:${step.renderedSqlSha256}`)
     .join("\n")
   return createHash("sha256").update(material, "utf8").digest("hex")
 }
@@ -379,12 +407,19 @@ export function candidateSql(step: CandidateStep): string {
       throw new Error(`checksum mismatch for ${filename}: expected ${step.sha256}, got ${actual}`)
     }
   }
+  let rendered = source
   if (step.action === "apply_restated_sql") {
-    if (step.sourceVersion === "20261113120000") return offerMailAllowlistProductionSql(source)
-    if (step.sourceVersion === "20261223180000") return receptionistReapprovalProductionSql(source)
-    throw new Error(`no restatement transform for ${step.sourceVersion}`)
+    if (step.sourceVersion === "20261113120000") rendered = offerMailAllowlistProductionSql(source)
+    else if (step.sourceVersion === "20261223180000") rendered = receptionistReapprovalProductionSql(source)
+    else throw new Error(`no restatement transform for ${step.sourceVersion}`)
   }
-  return source
+  if (step.renderedSqlSha256) {
+    const actualRendered = createHash("sha256").update(rendered, "utf8").digest("hex")
+    if (actualRendered !== step.renderedSqlSha256) {
+      throw new Error(`rendered SQL checksum mismatch for ${filename}: expected ${step.renderedSqlSha256}, got ${actualRendered}`)
+    }
+  }
+  return rendered
 }
 
 export type CandidateRehearsalResult = {

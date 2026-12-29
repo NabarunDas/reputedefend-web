@@ -5,6 +5,10 @@ const workflow = readFileSync(
   new URL("../../../../.github/workflows/prod-db-backup.yml", import.meta.url),
   "utf8",
 )
+const classifier = readFileSync(
+  new URL("../../../../scripts/recovery/classify-production-ledger.py", import.meta.url),
+  "utf8",
+)
 const cloudFormation = readFileSync(
   new URL("../../../../infra/aws/prod-db-backup.yaml", import.meta.url),
   "utf8",
@@ -42,8 +46,11 @@ describe("production database backup policy", () => {
     expect(workflow).toContain("--schema supabase_migrations")
     expect(workflow).toContain("history_schema.sql")
     expect(workflow).toContain("history_data.sql")
-    expect(workflow).toContain("current_overlay_baseline")
-    expect(workflow).toContain("4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2")
+    expect(classifier).toContain("current_overlay_baseline")
+    expect(classifier).toContain("4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2")
+    expect(workflow).toContain("scripts/recovery/classify-production-ledger.py")
+    expect(workflow).toContain("copy backup-set/history_data.sql")
+    expect(workflow).toContain("steps.dump.outputs.migration_aligned == 'true'")
     expect(workflow).toContain("repository_head_aligned")
     expect(workflow).not.toContain('remote_head_version" == "$repo_head_version" ]]; then\n            migration_aligned=true')
   })

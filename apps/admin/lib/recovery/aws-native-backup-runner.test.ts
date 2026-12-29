@@ -11,6 +11,7 @@ import {
 
 const repoRoot = path.resolve(new URL("../../../..", import.meta.url).pathname)
 const runnerPath = path.join(repoRoot, "scripts/prod-db-backup-aws.sh")
+const helperPath = path.join(repoRoot, "scripts/recovery/classify-production-ledger.py")
 const verifierPath = path.join(repoRoot, "scripts/prod-db-backup-verify-source.sh")
 const lockPath = path.join(repoRoot, "infra/aws/backup-cli/package-lock.json")
 const packagePath = path.join(repoRoot, "infra/aws/backup-cli/package.json")
@@ -19,6 +20,7 @@ const awsDocPath = path.join(repoRoot, "docs/admin/aws-native-production-databas
 const backupDocPath = path.join(repoRoot, "docs/admin/production-database-backups.md")
 
 const runner = readFileSync(runnerPath)
+const helper = readFileSync(helperPath)
 const verifier = readFileSync(verifierPath, "utf8")
 const lockFile = readFileSync(lockPath)
 const stack = readFileSync(stackPath, "utf8")
@@ -64,9 +66,10 @@ function createOrigin() {
   const root = mkdtempSync(path.join(tmpdir(), "pr-backup-origin-"))
   const origin = path.join(root, "origin")
   mkdirSync(origin)
-  mkdirSync(path.join(origin, "scripts"), { recursive: true })
+  mkdirSync(path.join(origin, "scripts/recovery"), { recursive: true })
   mkdirSync(path.join(origin, "infra/aws/backup-cli"), { recursive: true })
   writeFileSync(path.join(origin, "scripts/prod-db-backup-aws.sh"), runner)
+  writeFileSync(path.join(origin, "scripts/recovery/classify-production-ledger.py"), helper)
   writeFileSync(path.join(origin, "infra/aws/backup-cli/package-lock.json"), lockFile)
   writeFileSync(path.join(origin, "infra/aws/backup-cli/package.json"), readFileSync(packagePath))
   git(origin, ["init", "--quiet"])
@@ -113,11 +116,12 @@ function createRunnerFixture() {
   const repo = path.join(root, "repo")
   const bin = path.join(root, "bin")
   const awsRoot = path.join(root, "aws")
-  mkdirSync(path.join(repo, "scripts"), { recursive: true })
+  mkdirSync(path.join(repo, "scripts/recovery"), { recursive: true })
   mkdirSync(path.join(repo, "infra/aws/backup-cli"), { recursive: true })
   mkdirSync(bin)
   mkdirSync(awsRoot)
   writeFileSync(path.join(repo, "scripts/prod-db-backup-aws.sh"), runner)
+  writeFileSync(path.join(repo, "scripts/recovery/classify-production-ledger.py"), helper)
   writeFileSync(path.join(repo, "infra/aws/backup-cli/package-lock.json"), lockFile)
   writeFileSync(path.join(repo, "infra/aws/backup-cli/package.json"), readFileSync(packagePath))
   git(repo, ["init", "--quiet"])
@@ -234,7 +238,18 @@ for arg in "$@"; do
   prev="$arg"
 done
 if [[ -n "$out" ]]; then
-  printf 'fixture dump\\n' > "$out"
+  if [[ "$out" == *history_data.sql ]]; then
+    {
+      echo "COPY supabase_migrations.schema_migrations (version, name) FROM stdin;"
+      printf '%s\\n' "\${FAKE_REMOTE_LEDGER:?}" | while IFS='|' read -r ver name rest; do
+        [[ -n "$ver" ]] || continue
+        printf '%s\\t%s\\n' "$ver" "$name"
+      done
+      printf '\\\\.\\n'
+    } > "$out"
+  else
+    printf 'fixture dump\\n' > "$out"
+  fi
 fi
 EOF
 chmod +x "$bindir/supabase"
@@ -395,6 +410,7 @@ describe("approved backup runner source", () => {
     expect(Buffer.from(encoded![1], "base64")).toEqual(readFileSync(verifierPath))
     expect(stack).toContain(`Default: "${runnerSha}"`)
     expect(stack).toContain(`Default: "${lockSha}"`)
+    expect(runner.toString("utf8")).toContain(createHash("sha256").update(helper).digest("hex"))
     expect(stack).toContain(`Default: "${APPROVED_HEAD}"`)
     expect(stack.indexOf("prod-db-backup-verify-source.sh")).toBeLessThan(
       stack.indexOf("cd repo && bash scripts/prod-db-backup-aws.sh"),
@@ -471,17 +487,14 @@ describe("production backup runner behaviour", () => {
     rmSync(created.root, { recursive: true, force: true })
   })
 
-  it("handles Docker pull chatter before the SQL migration head but refuses ambiguous output", () => {
-    const firstPull = fixture()
-    const chatter = ["Unable to find image 'postgres:17-alpine' locally",
-      "17-alpine: Pulling from library/postgres",
+  it("fails closed on unexpected stdout rows instead of grepping them away", () => {
+    const chatter = fixture()
+    const mixed = ["Unable to find image 'postgres:17-alpine' locally",
       "Status: Downloaded newer image for postgres:17-alpine", REMOTE_HEAD].join("\n")
-    const accepted = runRunner(firstPull, {}, { remoteHead: chatter, extraCliLine: "" })
-    expect(accepted.status).toBe(0)
-    assertNoSecret(accepted.output)
-    const marker = uploadedFiles(firstPull.root).find((file) => file.includes("/completed/"))
-    expect(marker).toBeTruthy()
-    expect(JSON.parse(readFileSync(marker!, "utf8")).database_migration_head).toBe(REMOTE_HEAD)
+    const discarded = runRunner(chatter, {}, { remoteHead: mixed, extraCliLine: "" })
+    expect(discarded.status).toBe(2)
+    expect(discarded.output).toMatch(/unexpected ledger line|unexpected shape/)
+    expect(uploadedFiles(chatter.root)).toEqual([])
 
     const ambiguous = fixture()
     const refused = runRunner(ambiguous, {}, { remoteHead: [REMOTE_HEAD, REMOTE_HEAD].join("\n"), extraCliLine: "" })
@@ -493,7 +506,7 @@ describe("production backup runner behaviour", () => {
     const absent = runRunner(noRow, {}, { remoteHead: "Status: Downloaded newer image", extraCliLine: "" })
     expect(absent.status).toBe(2)
     expect(uploadedFiles(noRow.root)).toEqual([])
-    for (const created of [firstPull, ambiguous, noRow]) rmSync(created.root, { recursive: true, force: true })
+    for (const created of [chatter, ambiguous, noRow]) rmSync(created.root, { recursive: true, force: true })
   })
 
   it("keeps secrets out of logs when the credential is missing, invalid, or rejected", () => {
@@ -580,9 +593,11 @@ describe("production backup runner behaviour", () => {
     )
     expect(drift.status).toBe(1)
     expect(drift.output).toContain("recovery policy check failed")
+    expect(drift.output).toContain("completed marker withheld")
     const marker = uploadedFiles(drifted.root).find((file) => file.includes("/completed/"))
-    expect(marker).toBeTruthy()
-    const manifest = JSON.parse(readFileSync(marker!, "utf8"))
+    expect(marker).toBeUndefined()
+    const manifestFile = uploadedFiles(drifted.root).find((file) => file.endsWith("/manifest.json") && !file.includes("/completed/"))
+    const manifest = JSON.parse(readFileSync(manifestFile!, "utf8"))
     expect(manifest.migration_aligned).toBe(false)
     expect(manifest.ledger_policy).toBe("rejected")
     expect(manifest.repo_migration_head).toBe(APPROVED_HEAD)
@@ -596,7 +611,9 @@ describe("production backup runner behaviour", () => {
     )
     expect(updated.status).toBe(1)
     const updatedMarker = uploadedFiles(parameterOnly.root).find((file) => file.includes("/completed/"))
-    const updatedManifest = JSON.parse(readFileSync(updatedMarker!, "utf8"))
+    expect(updatedMarker).toBeUndefined()
+    const updatedManifestFile = uploadedFiles(parameterOnly.root).find((file) => file.endsWith("/manifest.json") && !file.includes("/completed/"))
+    const updatedManifest = JSON.parse(readFileSync(updatedManifestFile!, "utf8"))
     expect(updatedManifest.migration_aligned).toBe(false)
     expect(updatedManifest.aws_parameter_aligned).toBe(true)
     expect(updatedManifest.ledger_policy).toBe("rejected")

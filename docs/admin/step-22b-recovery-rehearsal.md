@@ -16,12 +16,13 @@ DEV `rmzozuiamjcclvtgutgd` ACTIVE_HEALTHY, existing
 is outside this environment's MCP credential scope.
 
 Do not restore to canonical DEV, rollback DEV, or Production. The inactive
-restore project is **not** an approved or proven-safe Step 22B target. The
-historical workflow pin in
-`.github/workflows/prod-db-restore-rehearsal.yml` still names
-`mguynvowyhupycznwbyd`; that pin is not operator approval to reactivate it.
-Choose an independent empty restore project under a separately scoped
-approval, then update the pin before any restore command runs.
+restore project is **not** an approved or proven-safe Step 22B target.
+`.github/workflows/prod-db-restore-rehearsal.yml` and
+`scripts/recovery/restore-prod-backup-to-sandbox.sh` keep hosted restore
+disabled until a separately approved empty target is provisioned in
+source. Matching `mguynvowyhupycznwbyd` does not re-enable it. Actual
+Production overlay identity and non-empty data validation on that
+protected target remain Step 22B blockers.
 
 The in-memory PGlite Production candidate in
 `docs/admin/production-release-candidate.md` is not Step 22B.

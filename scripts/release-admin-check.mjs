@@ -35,6 +35,9 @@ const suites = [
   ["restore rehearsal policy", "lib/recovery/restore-rehearsal-policy.test.ts"],
   ["isolated restore runbook", "lib/recovery/restore-rehearsal.test.ts"],
   ["AWS-native backup runner", "lib/recovery/aws-native-backup-runner.test.ts"],
+  ["AWS-native backup policy", "lib/recovery/aws-native-backup-policy.test.ts"],
+  ["GitHub workflow syntax", "lib/recovery/github-workflow-syntax.test.ts"],
+  ["Production ledger classifier helper", "lib/recovery/classify-production-ledger.test.ts"],
 ]
 
 console.log("Admin release check — repository-safe only.")

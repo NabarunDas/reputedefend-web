@@ -16,10 +16,14 @@ REGION="eu-west-2"
 ACCOUNT="337909767363"
 BUCKET="profilerelaunch-prod-db-backups-euw2-20261005"
 SOURCE_REF="cxwwekdzkkjjbiyofrov"
-RESTORE_REF="mguynvowyhupycznwbyd"
-# Historical pin only. This project is INACTIVE and is not an approved Step 22B target.
-EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"
+INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"
+CANONICAL_DEV_PROJECT_REF="zxrpyhqjlkkyjphctiam"
+LEGACY_DEV_PROJECT_REF="rmzozuiamjcclvtgutgd"
+# Hosted restore stays disabled until an operator sets APPROVED_RESTORE_PROJECT_REF
+# to a separately approved empty throwaway. Do not re-enable the inactive project
+# by matching its ref.
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
+CLASSIFY_HELPER="$(cd "$(dirname "$0")" && pwd)/classify-production-ledger.py"
 ID="$1"
 BACKUP_DAY="$(printf '%s' "$ID" | cut -c1-4)/$(printf '%s' "$ID" | cut -c5-6)/$(printf '%s' "$ID" | cut -c7-8)"
 PREFIX="backups/$BACKUP_DAY/$ID"
@@ -31,6 +35,18 @@ for tool in aws jq tar sha256sum python3 psql; do
     exit 2
   }
 done
+
+APPROVED="${APPROVED_RESTORE_PROJECT_REF:-}"
+if [[ -z "$APPROVED" ]]; then
+  echo "STOP: Hosted restore is disabled until APPROVED_RESTORE_PROJECT_REF names a separately approved empty target. $INACTIVE_RESTORE_PROJECT_REF is not approved." >&2
+  exit 2
+fi
+if [[ "$APPROVED" == "$INACTIVE_RESTORE_PROJECT_REF" || "$APPROVED" == "$SOURCE_REF" || "$APPROVED" == "$CANONICAL_DEV_PROJECT_REF" || "$APPROVED" == "$LEGACY_DEV_PROJECT_REF" ]]; then
+  echo "STOP: Restore target is not an approved empty throwaway project" >&2
+  exit 2
+fi
+RESTORE_REF="$APPROVED"
+EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"
 
 TMP="$(mktemp -d)"
 LOG="$(mktemp "$HOME/sec01-restore-$ID-XXXXXX.log")"
@@ -110,7 +126,19 @@ for file in roles.sql schema.sql data.sql history_schema.sql history_data.sql; d
     exit 2
   }
 done
-echo "PASS: SHA-256, six archive members, manifest and source verified"
+python3 "$CLASSIFY_HELPER" copy "$TMP/history_data.sql" \
+  --require-policy current_overlay_baseline \
+  --require-digest "$APPROVED_PRODUCTION_LEDGER_DIGEST" >/dev/null || {
+  echo "STOP: Archive history_data.sql ledger is not the approved overlay baseline" >&2
+  exit 2
+}
+copy_digest="$(python3 "$CLASSIFY_HELPER" copy "$TMP/history_data.sql" | jq -r '.digest')"
+manifest_digest="$(jq -r '.ledger_digest' "$TMP/manifest.json")"
+if [[ "$copy_digest" != "$manifest_digest" ]]; then
+  echo "STOP: Archive history_data.sql ledger does not match the manifest digest" >&2
+  exit 2
+fi
+echo "PASS: SHA-256, six archive members, overlay ledger, manifest and source verified"
 
 echo "=== 4. Apply reviewed managed-role workaround in temporary copy ==="
 python3 - "$TMP/roles.sql" "$TMP/roles-restore.sql" <<'PY'
@@ -217,24 +245,17 @@ if [[ "$RESTORED_HEAD" != "$EXPECTED_HEAD" || "$RESTORED_HEAD" != "2026101711494
   echo "FAIL: Restored migration head differs from the approved overlay baseline" >&2
   exit 1
 fi
-RESTORED_DIGEST="$(
+RESTORED_LEDGER="$(
   psql -X -qAt -v ON_ERROR_STOP=1 -c "
     SELECT version || '|' || name
     FROM supabase_migrations.schema_migrations
     ORDER BY version;
-  " | python3 -c '
-import hashlib, sys
-rows = [line.strip() for line in sys.stdin if line.strip()]
-print(hashlib.sha256("\n".join(rows).encode()).hexdigest())
-print(len(rows))
-'
+  "
 )"
-RESTORED_ROW_COUNT="$(printf '%s\n' "$RESTORED_DIGEST" | awk 'NR==2{print}')"
-RESTORED_DIGEST="$(printf '%s\n' "$RESTORED_DIGEST" | awk 'NR==1{print}')"
-if [[ "$RESTORED_DIGEST" != "$APPROVED_PRODUCTION_LEDGER_DIGEST" || "$RESTORED_ROW_COUNT" != "42" ]]; then
+python3 "$CLASSIFY_HELPER" lines --require-policy current_overlay_baseline --require-digest "$APPROVED_PRODUCTION_LEDGER_DIGEST" <<<"$RESTORED_LEDGER" >/dev/null || {
   echo "FAIL: Restored ledger identity is not the approved 42-row overlay baseline" >&2
   exit 1
-fi
+}
 echo "PASS: Migration head and overlay ledger identity matched"
 psql -X -qAt -v ON_ERROR_STOP=1 -F ' | ' -c "
   SELECT 'Public tables', count(*)::text FROM pg_catalog.pg_tables

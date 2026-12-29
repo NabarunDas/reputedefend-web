@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
-import { MEADOW_PRESERVED_CASE, SIMULATED_STATUS } from "./managed-journey"
+import { DEV_QA_MANAGED_REVIEW_FIXTURE, MEADOW_PRESERVED_CASE, SIMULATED_STATUS } from "./managed-journey"
 import {
   MANAGED_REVIEW_CASE_TYPE,
+  MANAGED_REVIEW_PAYMENT_COMMANDS,
   MANAGED_REVIEW_SANDBOX_AMOUNT_MINOR,
+  MANAGED_REVIEW_SANDBOX_EVENT_TYPE,
   MANAGED_REVIEW_SUCCESS_OUTCOME,
   MANAGED_REVIEW_UNSUCCESSFUL_OUTCOME,
   managedReviewSimulationAllowed,
@@ -41,7 +43,9 @@ function walk(path: "successful" | "unsuccessful"): RemainingJourneyEvent[] {
 describe("Managed Review isolated simulation", () => {
   it("stays on designated DEV fixtures and never attests genuine Google access or removal", () => {
     expect(managedReviewSimulationAllowed(MEADOW_PRESERVED_CASE).allowed).toBe(false)
-    expect(managedReviewSimulationAllowed("RV-26-QATEST").allowed).toBe(true)
+    expect(managedReviewSimulationAllowed("RV-26-QATEST").allowed).toBe(false)
+    expect(managedReviewSimulationAllowed("RV-26-ZEPMNB").allowed).toBe(false)
+    expect(managedReviewSimulationAllowed(DEV_QA_MANAGED_REVIEW_FIXTURE).allowed).toBe(true)
     expect(managedReviewSimulationAllowed("RV-26-ABCDEF").allowed).toBe(false)
     expect(managedReviewSimulationGoogleAttestation()).toEqual({
       genuineGoogleSubmission: false,
@@ -60,7 +64,7 @@ describe("Managed Review isolated simulation", () => {
       vercelEnv: "production",
       nodeEnv: "production",
       supabaseUrl: "https://cxwwekdzkkjjbiyofrov.supabase.co",
-      caseRef: "RV-26-QATEST",
+      caseRef: DEV_QA_MANAGED_REVIEW_FIXTURE,
     }).allowed).toBe(false)
   })
 
@@ -77,13 +81,18 @@ describe("Managed Review isolated simulation", () => {
     expect(managedReviewSimulationPaymentMode("simulated_invoicing_and_payment")).toBe("stripe_sandbox")
     expect(managedReviewSimulationPaymentMode("customer_receipt")).toBe("stripe_sandbox")
     expect(managedReviewSimulationSandboxReconciliation("successful")).toEqual({
-      eventType: "invoice.paid",
+      eventType: MANAGED_REVIEW_SANDBOX_EVENT_TYPE,
       livemode: false,
       amountMinor: MANAGED_REVIEW_SANDBOX_AMOUNT_MINOR,
       receiptRecorded: true,
       collectibleLiveCharge: false,
       genuineGoogleRemoval: false,
     })
+    expect(MANAGED_REVIEW_PAYMENT_COMMANDS).toEqual([
+      "payment_prepare_invoice_v1",
+      "payment_record_invoice_v1",
+      "payment_apply_provider_event_v1",
+    ])
     expect(managedReviewSimulationBlocks("simulated_invoicing_and_payment")).toEqual(expect.arrayContaining([
       "Stripe sandbox or test-mode events only. Not a live charge.",
     ]))

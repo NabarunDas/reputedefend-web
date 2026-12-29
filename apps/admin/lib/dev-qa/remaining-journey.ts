@@ -1,16 +1,17 @@
 /**
  * Isolated DEV remaining-journey harness.
  *
- * This is a reading of designated-fixture facts. It does not submit to
- * Google, collect a payment, write location_manager_access, or touch Meadow
- * or production records. Simulated outcomes never become genuine activation.
+ * This is a reading of designated-fixture facts on RV-26-MRVWQ2 only. It
+ * does not submit to Google, collect a payment, write location_manager_access,
+ * or touch QATEST, Harbour QA Two, Meadow, or production records. Simulated
+ * outcomes never become genuine activation.
  */
 
 import {
-  DEV_QA_MANAGED_FIXTURES,
+  DEV_QA_MANAGED_REVIEW_FIXTURES,
   MANAGED_JOURNEY_REHEARSAL_STEPS,
   SIMULATED_LABEL,
-  isDesignatedManagedQaFixture,
+  isDesignatedManagedReviewFixture,
   isPreservedMeadowCase,
   managedJourneySimulationEnvironmentAllowed,
   type ManagedJourneyEnvironment,
@@ -62,10 +63,10 @@ export function remainingJourneyAllowed(caseRef: string): ManagedJourneyGate {
   if (isPreservedMeadowCase(caseRef)) {
     return { allowed: false, reason: "The Meadow DEV case is preserved and cannot enter the remaining-journey harness." }
   }
-  if (!isDesignatedManagedQaFixture(caseRef)) {
-    return { allowed: false, reason: "The remaining-journey harness is limited to designated fictional DEV fixtures." }
+  if (!isDesignatedManagedReviewFixture(caseRef)) {
+    return { allowed: false, reason: "The remaining-journey harness is limited to the designated isolated Managed Review fixture." }
   }
-  return { allowed: true, reason: `Isolated remaining-journey rehearsal is available on ${DEV_QA_MANAGED_FIXTURES.join(", ")}.` }
+  return { allowed: true, reason: `Isolated remaining-journey rehearsal is available on ${DEV_QA_MANAGED_REVIEW_FIXTURES.join(", ")}.` }
 }
 
 export function remainingJourneyGate(input: ManagedJourneyEnvironment): ManagedJourneyGate {

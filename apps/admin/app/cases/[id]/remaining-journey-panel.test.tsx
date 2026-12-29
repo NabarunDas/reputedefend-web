@@ -18,7 +18,7 @@ function event(step: RemainingJourneyEvent["step"]): RemainingJourneyEvent {
 
 describe("remaining journey panel", () => {
   it("labels the isolated harness and withholds outcomes until pending is recorded", () => {
-    render(<RemainingJourneyPanel caseId="55555555-5555-4555-8555-555555555555" caseRef="RV-26-QATEST" version={4} events={[]} />)
+    render(<RemainingJourneyPanel caseId="55555555-5555-4555-8555-555555555555" caseRef="RV-26-MRVWQ2" version={4} events={[]} />)
     expect(screen.getByRole("heading", { name: /SIMULATED \/ DEV QA ONLY — isolated remaining-journey harness/ })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Record Manager-access prerequisite" })).toBeTruthy()
     expect(screen.getByText(/does not write a VERIFIED location_manager_access/)).toBeTruthy()
@@ -32,7 +32,7 @@ describe("remaining journey panel", () => {
   it("shows both simulated outcomes after pending is recorded", () => {
     render(<RemainingJourneyPanel
       caseId="55555555-5555-4555-8555-555555555555"
-      caseRef="RV-26-QATEST"
+      caseRef="RV-26-MRVWQ2"
       version={4}
       events={[
         event("manager_access_prerequisite"),
@@ -51,7 +51,7 @@ describe("remaining journey panel", () => {
   it("offers Stripe sandbox payment after fee eligibility, not a live charge", () => {
     render(<RemainingJourneyPanel
       caseId="55555555-5555-4555-8555-555555555555"
-      caseRef="RV-26-QATEST"
+      caseRef="RV-26-MRVWQ2"
       version={4}
       events={[
         event("manager_access_prerequisite"),

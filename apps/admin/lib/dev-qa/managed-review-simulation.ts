@@ -10,10 +10,10 @@
 
 import { isQualifyingSuccessFeeOutcome } from "../payments/success-fee"
 import {
-  DEV_QA_MANAGED_FIXTURES,
+  DEV_QA_MANAGED_REVIEW_FIXTURES,
   SIMULATED_LABEL,
   SIMULATED_STATUS,
-  isDesignatedManagedQaFixture,
+  isDesignatedManagedReviewFixture,
   isPreservedMeadowCase,
   type ManagedJourneyGate,
 } from "./managed-journey"
@@ -31,6 +31,12 @@ export const MANAGED_REVIEW_CASE_TYPE = "REVIEW_PROTECTION" as const
 export const MANAGED_REVIEW_SUCCESS_OUTCOME = "REMOVED" as const
 export const MANAGED_REVIEW_UNSUCCESSFUL_OUTCOME = "NOT_REMOVED" as const
 export const MANAGED_REVIEW_SANDBOX_AMOUNT_MINOR = 14900
+export const MANAGED_REVIEW_SANDBOX_EVENT_TYPE = "invoice.paid" as const
+export const MANAGED_REVIEW_PAYMENT_COMMANDS = [
+  "payment_prepare_invoice_v1",
+  "payment_record_invoice_v1",
+  "payment_apply_provider_event_v1",
+] as const
 
 export const MANAGED_REVIEW_SIMULATION_STEPS = [
   "manager_access_prerequisite",
@@ -72,12 +78,12 @@ export function managedReviewSimulationAllowed(caseRef: string): ManagedJourneyG
   if (isPreservedMeadowCase(caseRef)) {
     return { allowed: false, reason: "The Meadow DEV case is preserved and cannot enter the Managed Review simulation." }
   }
-  if (!isDesignatedManagedQaFixture(caseRef)) {
-    return { allowed: false, reason: "Managed Review simulation is limited to designated fictional DEV fixtures." }
+  if (!isDesignatedManagedReviewFixture(caseRef)) {
+    return { allowed: false, reason: "Managed Review simulation is limited to the designated isolated Managed Review fixture." }
   }
   return {
     allowed: true,
-    reason: `${SIMULATED_LABEL} Managed Review rehearsal is available on ${DEV_QA_MANAGED_FIXTURES.join(", ")}. It does not submit to Google or collect a live charge.`,
+    reason: `${SIMULATED_LABEL} Managed Review rehearsal is available on ${DEV_QA_MANAGED_REVIEW_FIXTURES.join(", ")}. It does not submit to Google or collect a live charge.`,
   }
 }
 
@@ -158,7 +164,7 @@ export function managedReviewSimulationSandboxReconciliation(path: ManagedReview
 } | null {
   if (path !== "successful") return null
   return {
-    eventType: "invoice.paid",
+    eventType: MANAGED_REVIEW_SANDBOX_EVENT_TYPE,
     livemode: false,
     amountMinor: MANAGED_REVIEW_SANDBOX_AMOUNT_MINOR,
     receiptRecorded: true,

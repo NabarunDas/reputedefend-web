@@ -21,7 +21,7 @@ Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam
 
 Recipient: server-only environment variable `DEV_QA_OPERATIONAL_RECIPIENT_EMAIL`, configured at deploy time. The repository must not contain a placeholder or personal mailbox. Issuance and dispatch fail closed when the variable is missing. Production refuses isolated templates.
 
-A syntactically valid UUID that is not one of these hosted IDs is not enough. Do not rename or modify database records to satisfy the gate. Google simulation stays `RV-26-QATEST` only.
+A syntactically valid UUID that is not one of these hosted IDs is not enough. Do not rename or modify database records to satisfy the gate. Google simulation stays `RV-26-QATEST` only. The expanded Managed Review remaining-journey fixture is `RV-26-MRVWQ2` and is designated in `docs/admin/dev-qa-managed-review-fixture-02.md`. Do not reuse QATEST, Harbour QA Two, or Meadow for that rehearsal.
 
 The Recovery case, Telloya case, customer, business and location must all be dedicated to this fixture. Do not reuse Meadow identities or share the Meadow location.
 
@@ -64,5 +64,7 @@ npx vitest run apps/admin/lib/case-journey/managed-acceptance-walk.database.test
 That walk covers preparation, submission recording, outcome verification, success-fee eligibility, simulated test-mode payment, closure, two verification checks at least 48 hours apart, review reappearance, duplicate invoices, and unsuccessful payments. It does not weaken production authorisation or financial controls.
 
 The CaseFlow suite in `apps/admin/lib/dev-qa/managed-journey-rehearsal.test.ts` checks stored-fact denials only. It is not a hosted end-to-end substitute.
+
+The isolated remaining-journey Admin harness is no longer open on `RV-26-QATEST`. That preserves QATEST Google-simulation and dual-product history. Remaining-journey notes and the expanded Managed Review rehearsal use `RV-26-MRVWQ2`.
 
 Hosted fixture provisioning for `RV-26-QATEST` / `VC-26-QATEST` is not created by this change. Additive migrations `20261226220000_authorization_request_draft_v1.sql` and `20261226230000_pack_draft_activation_gate_v1.sql` are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not seed, reset, or modify Meadow.

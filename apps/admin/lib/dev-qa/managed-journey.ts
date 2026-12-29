@@ -18,6 +18,9 @@ export const MEADOW_PRESERVED_ORDER = "SO-26-EQ28YP"
 export const DEV_QA_MANAGED_FIXTURES = ["RV-26-QATEST"] as const
 /** Designated fictional QA fixtures that may receive labelled DEV isolated operational templates. */
 export const DEV_QA_OPERATIONAL_FIXTURES = ["RV-26-QATEST", "RV-26-ZEPMNB"] as const
+/** Isolated Managed Review remaining-journey rehearsal. Not Google simulation. Not operational templates. */
+export const DEV_QA_MANAGED_REVIEW_FIXTURE = "RV-26-MRVWQ2"
+export const DEV_QA_MANAGED_REVIEW_FIXTURES = [DEV_QA_MANAGED_REVIEW_FIXTURE] as const
 export const DEV_QA_TELLOYA_FIXTURE = "VC-26-QATEST"
 
 export const DEV_QA_FIXTURE_IDENTITY = {
@@ -26,6 +29,20 @@ export const DEV_QA_FIXTURE_IDENTITY = {
   businessName: "North Harbour Clinic",
   locationName: "High Street",
   track: "MANAGED",
+} as const
+
+/** Designated identity for the expanded Managed Review rehearsal. Hosted rows are not created by this designation. */
+export const DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY = {
+  reference: DEV_QA_MANAGED_REVIEW_FIXTURE,
+  caseId: "9d4e2a81-6c70-4b15-8e93-2f5a7c1d0b48",
+  customerId: "3b8f1c64-0a27-4d9e-91c5-6e4b8a2d7f10",
+  businessId: "5c7a9e32-1d84-4f06-82b9-0e6d4c8a3f71",
+  locationId: "6e1b4d90-2c58-4a17-93d0-8f7c5e2a1b64",
+  businessName: "Harbour Review Rehearsal — DEV Fictional",
+  locationName: "Quay Street",
+  track: "MANAGED",
+  caseType: "REVIEW_PROTECTION",
+  serviceCode: "MANAGED_REVIEW",
 } as const
 
 export const SIMULATED_LABEL = "SIMULATED / DEV QA ONLY"
@@ -72,6 +89,10 @@ const simulationsByCase = new Map<string, CaseScopedSimulation>()
 
 export function isDesignatedManagedQaFixture(caseRef: string): boolean {
   return (DEV_QA_MANAGED_FIXTURES as readonly string[]).includes(caseRef.trim())
+}
+
+export function isDesignatedManagedReviewFixture(caseRef: string): boolean {
+  return (DEV_QA_MANAGED_REVIEW_FIXTURES as readonly string[]).includes(caseRef.trim())
 }
 
 export function isDesignatedOperationalQaFixture(caseRef: string): boolean {

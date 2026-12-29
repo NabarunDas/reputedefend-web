@@ -336,6 +336,7 @@ describe("DEV Stripe one-shot settlement", () => {
     expect(await stripeEventIsGuardLinked(provider, "checkout.session.completed", "cs")).toBe(true)
     expect(await stripeEventIsGuardLinked(provider, "setup_intent.succeeded", "seti")).toBe(true)
     expect(await stripeEventIsGuardLinked(provider, "invoice.paid", "in")).toBe(true)
+    expect(await stripeEventIsGuardLinked(provider, "customer.subscription.created", "sub_rehearsal")).toBe(true)
     expect(await stripeEventIsGuardLinked({
       ...provider,
       retrieveRecurringInvoice: async () => ({ id: "in_plain", status: "paid", customerId: null, amountDueMinor: 100, amountPaidMinor: 100, currency: "gbp", hostedInvoiceUrl: null, metadata: {}, livemode: false, subscriptionId: null }),

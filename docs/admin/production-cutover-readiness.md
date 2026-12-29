@@ -277,7 +277,7 @@ and no verified purchasing establishments; its seller VAT status is NOT_VAT_REGI
 Guard or mail activation has occurred. PAY-ENV-01 is applied to DEV only,
 not Production. DEV has eight enabled payment-lane isolation triggers,
 but no configured live-payment lane row and no payment obligation/receipt/ledger rows.
-DEV has four signed Stripe sandbox event receipts queued and unprocessed. The Admin and Customer develop Preview deployments hold branch-scoped sandbox keys and webhook secrets. Production has no live-payment credentials or active payments.
+DEV has four signed Stripe sandbox event receipts queued and unprocessed. The Admin and Customer develop Preview deployments hold branch-scoped sandbox keys and webhook secrets. Production has no live-payment credentials or active payments. Independent 29 December 2026 read-only observation on canonical DEV (`zxrpyhqjlkkyjphctiam`): three unprocessed test-mode `customer.subscription.created` receipts remain queued (`evt_1UiIW8Bq7gpSHBmBZRUYL8mv`, `evt_1UpBJpBq7gpSHBmBMUFFYiaI`, `evt_1UqGmABq7gpSHBmBOrdBz0SB`). `admin_private.dev_stripe_event_family_v1` classifies them as `guard`. They are not settlement events and are not Managed Review success-fee receipts. Do not replay them. This change does not claim, promote, or apply those events.
 
 The SEC-08 migration did not mutate existing evidence rows. DEV has 4 uploaded
 evidence versions, 2 customer-visible and 0 trusted hashes, so historical

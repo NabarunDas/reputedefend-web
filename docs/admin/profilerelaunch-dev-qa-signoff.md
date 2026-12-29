@@ -33,7 +33,7 @@ Result on 28 December 2026: **PASS** (Managed walk 4 tests; remaining-journey an
 - simulated test-mode payment (`invoice.paid` with `livemode` omitted)
 - closure (`close` after settlement; refused while the fee is unpaid)
 
-No live Google submission. No collectible hosted payment. Google simulation stays `RV-26-QATEST` only. Signed-in browser acceptance is **NOT TESTED**.
+No live Google submission. No collectible hosted payment. Google simulation stays `RV-26-QATEST` only. The expanded remaining-journey Managed Review fixture is `RV-26-MRVWQ2`; QATEST, Harbour QA Two and Meadow history stay preserved. Signed-in browser acceptance is **NOT TESTED**.
 
 ## Out of scope
 

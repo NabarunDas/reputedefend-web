@@ -34,7 +34,7 @@ Parameters:
 
   ApprovedRunnerScriptSha256:
     Type: String
-    Default: "26ed6174e2e75de61c3136dd3ae9f100754609abc20007539b90e58b96b90d72"
+    Default: "7cb5fd5230935273048865b4193ce2a15d4f996fa625587b45b2b01fabe70302"
     AllowedPattern: "^[0-9a-f]{64}$"
     MinLength: 64
     MaxLength: 64
@@ -57,8 +57,11 @@ Parameters:
     Default: "20261004223358_data_api_default_privileges_hardening_v1"
     AllowedPattern: "^[0-9]{14}_[a-z0-9_]+$"
     Description: >
-      Migration id (filename without .sql) the live database head must match. Update this
-      when a reviewed migration is applied. It is independent of ApprovedRunnerCommit.
+      AWS parameter recorded as aws_parameter_aligned. Current restore eligibility is the
+      independently verified 42-row overlay ledger, not this value. Operator plan after a
+      current overlay backup: set to 20261017114946_get_help_legacy_country_match_prod_v1.
+      This template default is not deployed by the Production candidate package. It is
+      independent of ApprovedRunnerCommit.
 
   ScheduleExpression:
     Type: String

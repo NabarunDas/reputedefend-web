@@ -23,7 +23,7 @@ historical workflow pin in
 Choose an independent empty restore project under a separately scoped
 approval, then update the pin before any restore command runs.
 
-The PGlite Production candidate in
+The in-memory PGlite Production candidate in
 `docs/admin/production-release-candidate.md` is not Step 22B.
 
 ## What this rehearsal must prove
@@ -89,9 +89,14 @@ Operator-approved CloudShell or the manual workflow
    members: `roles.sql`, `schema.sql`, `data.sql`, `history_schema.sql`,
    `history_data.sql`, `manifest.json`.
 6. Read the manifest only: `source_project_ref` must be
-   `cxwwekdzkkjjbiyofrov`; `migration_aligned` true; recorded latest
-   `20261017114946`; row count 42; overlay name
-   `get_help_legacy_country_match_prod_v1`. Stop if the overlay is missing.
+   `cxwwekdzkkjjbiyofrov`; `ledger_policy` `current_overlay_baseline`;
+   `ledger_digest`
+   `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`;
+   `ledger_row_count` 42; `overlay_version` `20261017114946`;
+   `previous_canonical` `20261014170000`; `migration_aligned` true only
+   for that overlay identity. Repository HEAD is not the restore
+   identity. A historical 41-row canonical backup is a valid archive, not
+   a current Step 22B recovery point. Stop if the overlay is missing.
 7. Compute the RPO gap from Production write-freeze or backup start to now.
    Stop if the gap exceeds 4 hours without an accepted exception.
 8. Delete local copies on exit. Do not paste manifest internals that include

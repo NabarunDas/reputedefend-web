@@ -3,9 +3,14 @@
  * manifest. It never connects to hosted Supabase, never applies SQL to
  * Production or either DEV project, never inserts schema_migrations rows on
  * a hosted ledger, and never authorises a merge to main.
+ *
+ * The only executor is `rehearseProductionCandidate()`, which constructs an
+ * in-memory PGlite database internally. Callers cannot supply a project ref
+ * or a MigrationExecutor.
  */
 
 import { createHash } from "node:crypto"
+import { PGlite } from "@electric-sql/pglite"
 import {
   CANONICAL_DEV,
   DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
@@ -13,7 +18,7 @@ import {
   PRODUCTION_SPECIFIC_LEDGER_ENTRY,
   VERIFIED_PRODUCTION,
 } from "./canonical-dev"
-import { applyChain, applySql, migrationSql, preparePlatform, type MigrationExecutor } from "./harness"
+import { applyChain, applySql, migrationSql, preparePlatform } from "./harness"
 import { logicalName } from "./history"
 import type { MigrationEntry } from "./manifest"
 import {
@@ -23,19 +28,33 @@ import {
   missingFromProduction,
   PRODUCTION_DEV_ONLY_VERSIONS,
   PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS,
-  PRODUCTION_INTAKE_CONFLICT_VERSIONS,
   PRODUCTION_PINNED_CHECKSUMS,
   PRODUCTION_PREREQUISITE_RESTATEMENTS,
   PRODUCTION_PREFLIGHT,
   alreadyOnProduction,
   type ClassifiedCanonicalMigration,
 } from "./production-manifest"
+import {
+  assertCountryMatch,
+  COUNTRY_MATCH_PROBE_SQL,
+  overlayFixtureSql,
+  PRODUCTION_OVERLAY_STRUCTURAL_FIXTURE,
+  type CountryMatchProbe,
+} from "./production-overlay-fixture"
+import {
+  isReviewedRequiredDml,
+  PRODUCTION_CANDIDATE_REVIEWED_DML,
+} from "./production-candidate-dml"
+import {
+  offerMailAllowlistProductionSql,
+  receptionistReapprovalProductionSql,
+} from "./production-candidate-sql"
 
 /** develop SHA this candidate was prepared against. Not an apply authorisation. */
 export const PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA = "aa0466d5e9ae40321d80eeb2e68a91ad864de561"
 
-/** The only project ref this package will apply SQL against. */
-export const DISPOSABLE_REHEARSAL_PROJECT_REF = "pglite-production-baseline"
+/** Label only. Not an apply target callers can pass in. */
+export const DISPOSABLE_REHEARSAL_EXECUTOR = "pglite-in-memory"
 
 /** Existing inactive restore project. Not an approved Step 22B target. */
 export const UNAPPROVED_RESTORE_PROJECT_REF = "mguynvowyhupycznwbyd"
@@ -48,20 +67,31 @@ export const FORBIDDEN_CANDIDATE_PROJECT_REFS = [
 ] as const
 
 /**
+ * DEV outgoing-mail pack retry dispatcher. Depends on excluded
+ * `20261029010000` helpers. Production outgoing mail is READY_DISABLED, so
+ * this is not a Production launch object.
+ */
+export const PRODUCTION_CANDIDATE_DEV_DEPENDENT_VERSIONS = ["20261031120000"] as const
+
+export const PRODUCTION_CANDIDATE_COMPLETENESS = {
+  overlayHostedByteIdentityVerified: PRODUCTION_OVERLAY_STRUCTURAL_FIXTURE.hostedByteIdentityVerified,
+  overlayStructuralFixturePinned: true,
+  hostedApplyAuthorised: false,
+  withheldReleaseDependencies: [
+    {
+      version: "20261031120000",
+      functionality: "DEV outgoing-mail pack retry dispatcher",
+      dependsOn: ["20261029010000"],
+      productionStatus:
+        "READY_DISABLED — Production outgoing mail is not a launch object. Do not restatement-apply the DEV dispatcher.",
+    },
+  ],
+} as const
+
+/**
  * Recovered business-schema files whose original versions sit before the
  * preserved overlay. Restate after the four commercial restatements.
  */
-/**
- * Batch 2B classified these as production_applicable (additive, no DML) but
- * they install DEV mail dispatchers that call excluded 20261029010000 helpers
- * or create DEV-only job triggers. Withheld after SQL review. Not authorised
- * to apply on Production.
- */
-export const PRODUCTION_CANDIDATE_DEV_DEPENDENT_VERSIONS = [
-  "20261031120000",
-  "20261223180000",
-] as const
-
 export const PRODUCTION_RECOVERED_RESTATEMENTS = [
   {
     sourceVersion: "20261016175917",
@@ -82,6 +112,7 @@ export const PRODUCTION_RECOVERED_RESTATEMENTS = [
 export type CandidateAction =
   | "preserve_overlay"
   | "restate_after_overlay"
+  | "apply_restated_sql"
   | "apply_original_sql"
   | "withhold"
   | "exclude"
@@ -97,10 +128,6 @@ export type CandidateStep = {
   authorisedToApply: false
   reason: string
 }
-
-const RECOVERED_RESTATEMENT_BY_SOURCE = new Map(
-  PRODUCTION_RECOVERED_RESTATEMENTS.map(item => [item.sourceVersion, item]),
-)
 
 function sha256Of(filename: string): string {
   return createHash("sha256").update(migrationSql(filename), "utf8").digest("hex")
@@ -131,7 +158,7 @@ function restatementStep(
   }
 }
 
-function applyOriginalStep(source: ClassifiedCanonicalMigration): CandidateStep {
+function applyOriginalStep(source: ClassifiedCanonicalMigration, reason?: string): CandidateStep {
   return {
     sourceVersion: source.version,
     sourceFilename: source.filename,
@@ -141,7 +168,21 @@ function applyOriginalStep(source: ClassifiedCanonicalMigration): CandidateStep 
     classification: source.classification,
     sha256: sha256Of(source.filename),
     authorisedToApply: false,
-    reason: source.reason,
+    reason: reason ?? source.reason,
+  }
+}
+
+function applyRestatedStep(source: ClassifiedCanonicalMigration, reason: string): CandidateStep {
+  return {
+    sourceVersion: source.version,
+    sourceFilename: source.filename,
+    reservedVersion: source.version,
+    reservedName: logicalName(source.filename),
+    action: "apply_restated_sql",
+    classification: source.classification,
+    sha256: sha256Of(source.filename),
+    authorisedToApply: false,
+    reason,
   }
 }
 
@@ -167,16 +208,18 @@ function isCandidateDevDependent(version: string): boolean {
   )
 }
 
-function isReviewedRequiredDml(entry: ClassifiedCanonicalMigration): boolean {
-  return entry.classification === "manual_review"
-    && !PRODUCTION_INTAKE_CONFLICT_VERSIONS.includes(entry.version as typeof PRODUCTION_INTAKE_CONFLICT_VERSIONS[number])
-    && !isCandidateDevDependent(entry.version)
+function reviewedDmlStep(entry: ClassifiedCanonicalMigration): CandidateStep | null {
+  if (entry.classification !== "manual_review") return null
+  const digest = sha256Of(entry.filename)
+  if (!isReviewedRequiredDml(entry.version, digest)) return null
+  const pinned = PRODUCTION_CANDIDATE_REVIEWED_DML[entry.version as keyof typeof PRODUCTION_CANDIDATE_REVIEWED_DML]
+  return applyOriginalStep(entry, `Reviewed required DML (${pinned.rationale}) Still not authorised on hosted Production.`)
 }
 
 /**
- * Ordered Production apply plan. Overlay is preserved, not replayed.
- * Restatements keep the pinned source SQL under reserved versions after
- * `20261017114946`. Nothing here is authorised to apply on a hosted project.
+ * Ordered Production apply plan. Overlay is preserved, not replayed onto
+ * Production. The structural fixture is used only inside in-memory PGlite.
+ * Nothing here is authorised to apply on a hosted project.
  */
 export function productionCandidateSteps(): CandidateStep[] {
   const overlay: CandidateStep = {
@@ -186,7 +229,7 @@ export function productionCandidateSteps(): CandidateStep[] {
     reservedName: PRODUCTION_SPECIFIC_LEDGER_ENTRY.name,
     action: "preserve_overlay",
     classification: "production_specific_preserved",
-    sha256: null,
+    sha256: PRODUCTION_OVERLAY_STRUCTURAL_FIXTURE.sha256,
     authorisedToApply: false,
     reason: PRODUCTION_SPECIFIC_LEDGER_ENTRY.purpose,
   }
@@ -214,58 +257,80 @@ export function productionCandidateSteps(): CandidateStep[] {
     }),
   ]
 
-  const applyOriginal = classifiedCanonicalMigrations()
-    .filter(entry =>
-      (entry.classification === "recovered_business_schema" && entry.replacement === "apply_original_sql")
-      || (entry.classification === "production_applicable" && !isCandidateDevDependent(entry.version))
-      || isReviewedRequiredDml(entry),
-    )
-    .map(entry => {
-      const step = applyOriginalStep(entry)
-      if (entry.version === "20261113120000") {
-        return {
-          ...step,
-          reason: "Reviewed DROP TABLE IF EXISTS: those DEV test-mail tables are absent on Production, so the drops are a no-op. Remaining SQL creates empty RLS-protected allowlist tables that later Telloya offer-mail functions declare as types. Zero addresses are seeded. Still not authorised to apply on hosted Production.",
-        }
-      }
-      if (entry.classification !== "manual_review") return step
-      return {
-        ...step,
-        reason: "Reviewed required DML: catalogue or configuration, not a customer or DEV test row. Still not authorised to apply on hosted Production.",
-      }
-    })
+  const applyOriginal: CandidateStep[] = []
+  const withheld: CandidateStep[] = []
 
-  const withheld = classifiedCanonicalMigrations()
-    .filter(entry =>
-      entry.classification === "environment_specific"
-      || entry.classification === "dev_only"
-      || PRODUCTION_INTAKE_CONFLICT_VERSIONS.includes(entry.version as typeof PRODUCTION_INTAKE_CONFLICT_VERSIONS[number])
-      || isCandidateDevDependent(entry.version),
-    )
-    .map(entry => {
-      if (PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS.includes(entry.version as typeof PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS[number])) {
-        return withholdStep(entry, "DEV country-match. Production already has 20261017114946. Do not apply.")
-      }
-      if (PRODUCTION_DEV_ONLY_VERSIONS.includes(entry.version as typeof PRODUCTION_DEV_ONLY_VERSIONS[number])) {
-        return withholdStep(entry, "DEV-only worker, mail/payment claim, or test-number infrastructure.")
-      }
-      if (isCandidateDevDependent(entry.version)) {
-        return withholdStep(
-          entry,
-          entry.version === "20261223180000"
-            ? "Receptionist reapproval ALTERs excluded DEV test-number table commercial_test_number_releases. Needs a Production restatement that omits that table. Do not apply the original file."
-            : "DEV mail dispatcher. Depends on excluded 20261029010000 helpers or installs a DEV-only jobs trigger. Do not apply to Production.",
-        )
-      }
-      return withholdStep(entry, "CREATE OR REPLACE of public.create_case_intake_v1. A Production restatement must keep public._intake_country_key comparisons from the overlay.")
-    })
+  for (const entry of classifiedCanonicalMigrations()) {
+    if (entry.classification === "already_on_production") continue
+    if (PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS.includes(entry.version as typeof PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS[number])) {
+      withheld.push(withholdStep(entry, "DEV country-match. Production already has 20261017114946. Do not apply."))
+      continue
+    }
+    if (PRODUCTION_DEV_ONLY_VERSIONS.includes(entry.version as typeof PRODUCTION_DEV_ONLY_VERSIONS[number])) {
+      withheld.push(withholdStep(entry, "DEV-only worker, mail/payment claim, or test-number infrastructure."))
+      continue
+    }
+    if (isCandidateDevDependent(entry.version)) {
+      withheld.push(withholdStep(
+        entry,
+        "DEV mail dispatcher. Depends on excluded 20261029010000 helpers. Production outgoing mail is READY_DISABLED. Do not apply to Production.",
+      ))
+      continue
+    }
+    if (entry.version === "20261113120000") {
+      applyOriginal.push(applyRestatedStep(
+        entry,
+        "Non-destructive restatement: CREATE TABLE IF NOT EXISTS for empty RLS-protected offer-mail allowlist tables. DROP TABLE removed. Zero addresses are seeded. Still not authorised on hosted Production.",
+      ))
+      continue
+    }
+    if (entry.version === "20261223180000") {
+      applyOriginal.push(applyRestatedStep(
+        entry,
+        "Production restatement of receptionist reapproval. Omits admin_private.commercial_test_number_releases. Cycle SQL treats that relation as empty. Still not authorised on hosted Production.",
+      ))
+      continue
+    }
+    if (entry.version === "20261227160000") {
+      applyOriginal.push(applyOriginalStep(
+        entry,
+        "Intake replacement already compares public._intake_country_key. Applied after the overlay structural fixture so country-match is preserved. Still not authorised on hosted Production.",
+      ))
+      continue
+    }
+    const dml = reviewedDmlStep(entry)
+    if (dml) {
+      applyOriginal.push(dml)
+      continue
+    }
+    if (entry.classification === "manual_review") {
+      withheld.push(withholdStep(
+        entry,
+        "Unknown or unreviewed manual_review SQL. Withheld until an explicit version/checksum allowlist entry exists.",
+      ))
+      continue
+    }
+    if (
+      (entry.classification === "recovered_business_schema" && entry.replacement === "apply_original_sql")
+      || entry.classification === "production_applicable"
+    ) {
+      applyOriginal.push(applyOriginalStep(entry))
+      continue
+    }
+    if (entry.classification === "prerequisite_restatement" || entry.classification === "recovered_business_schema") {
+      continue
+    }
+    withheld.push(withholdStep(entry, `Unhandled classification ${entry.classification}. Fail closed.`))
+  }
 
   return [overlay, ...restatements, ...applyOriginal, ...withheld, excludedInfra]
 }
 
 export function productionCandidateApplySteps(): CandidateStep[] {
   return productionCandidateSteps().filter(step =>
-    step.action === "restate_after_overlay" || step.action === "apply_original_sql",
+    step.action === "restate_after_overlay"
+    || step.action === "apply_original_sql"
+    || step.action === "apply_restated_sql",
   )
 }
 
@@ -286,36 +351,13 @@ export function expectedCandidateRemote(): { version: string; name: string }[] {
 
 export function productionCandidateDigest(): string {
   const material = productionCandidateApplySteps()
-    .map(step => `${step.reservedVersion}:${step.sourceVersion}:${step.sha256}`)
+    .map(step => `${step.reservedVersion}:${step.sourceVersion}:${step.action}:${step.sha256}`)
     .join("\n")
   return createHash("sha256").update(material, "utf8").digest("hex")
 }
 
-export function assertDisposableRehearsalTarget(projectRef: string): void {
-  if (FORBIDDEN_CANDIDATE_PROJECT_REFS.includes(projectRef as typeof FORBIDDEN_CANDIDATE_PROJECT_REFS[number])) {
-    throw new Error(`refusing Production candidate SQL against hosted or unapproved project ${projectRef}`)
-  }
-  if (projectRef !== DISPOSABLE_REHEARSAL_PROJECT_REF) {
-    throw new Error(`refusing Production candidate SQL against unapproved rehearsal target ${projectRef}`)
-  }
-}
-
-/**
- * Hosted Production apply stays closed. Disposable PGlite rehearsal is the
- * only allowed executor, and only against DISPOSABLE_REHEARSAL_PROJECT_REF.
- */
-export function mayApplyProductionCandidate(target: { projectRef: string }): boolean {
-  if (PRODUCTION_PREFLIGHT.authorisedToApply) return false
-  if (mayApplyProductionMigrations({ status: "clean", compared: 0, findings: [] })) return false
-  return target.projectRef === DISPOSABLE_REHEARSAL_PROJECT_REF
-}
-
-export type CandidateRehearsalResult = {
-  baselineHead: string | null
-  applied: { version: string; filename: string; durationMs: number }[]
-  withheld: string[]
-  excluded: string[]
-  totalMs: number
+export function mayApplyProductionCandidate(): boolean {
+  return false
 }
 
 function sourceEntry(step: CandidateStep): MigrationEntry {
@@ -327,43 +369,108 @@ function sourceEntry(step: CandidateStep): MigrationEntry {
   return entry
 }
 
+export function candidateSql(step: CandidateStep): string {
+  const filename = step.sourceFilename
+  if (!filename) throw new Error(`candidate step ${step.sourceVersion} has no source file`)
+  const source = migrationSql(filename)
+  if (step.sha256) {
+    const actual = sha256Of(filename)
+    if (actual !== step.sha256) {
+      throw new Error(`checksum mismatch for ${filename}: expected ${step.sha256}, got ${actual}`)
+    }
+  }
+  if (step.action === "apply_restated_sql") {
+    if (step.sourceVersion === "20261113120000") return offerMailAllowlistProductionSql(source)
+    if (step.sourceVersion === "20261223180000") return receptionistReapprovalProductionSql(source)
+    throw new Error(`no restatement transform for ${step.sourceVersion}`)
+  }
+  return source
+}
+
+export type CandidateRehearsalResult = {
+  executor: typeof DISPOSABLE_REHEARSAL_EXECUTOR
+  baselineHead: string | null
+  overlayFixtureApplied: true
+  overlayHostedByteIdentityVerified: false
+  countryMatchBefore: CountryMatchProbe
+  countryMatchAfter: CountryMatchProbe
+  applied: { version: string; filename: string; action: CandidateAction; durationMs: number }[]
+  withheld: string[]
+  excluded: string[]
+  totalMs: number
+}
+
+async function probeCountryMatch(db: PGlite): Promise<CountryMatchProbe> {
+  const row = (await db.query<CountryMatchProbe>(COUNTRY_MATCH_PROBE_SQL)).rows[0]
+  if (!row) throw new Error("country-match probe returned no row")
+  return row
+}
+
 /**
- * Applies the candidate to an in-process database that already looks like the
- * Production canonical prefix. Refuses hosted project refs.
+ * Constructs a disposable in-memory PGlite database, rebuilds the Production
+ * canonical prefix, applies the published overlay structural fixture, then
+ * the ordered candidate. Refuses to accept a caller-supplied executor or
+ * project ref.
  */
-export async function applyProductionCandidate(
-  db: MigrationExecutor,
-  target: { projectRef: string },
-): Promise<CandidateRehearsalResult> {
-  assertDisposableRehearsalTarget(target.projectRef)
-  if (!mayApplyProductionCandidate(target)) {
+export async function rehearseProductionCandidate(): Promise<{
+  db: PGlite
+  result: CandidateRehearsalResult
+}> {
+  if (PRODUCTION_PREFLIGHT.authorisedToApply) {
     throw new Error("Production candidate apply is not authorised")
   }
+  if (mayApplyProductionMigrations({ status: "clean", compared: 0, findings: [] })) {
+    throw new Error("Production candidate apply is not authorised")
+  }
+  if (mayApplyProductionCandidate()) {
+    throw new Error("Production candidate apply is not authorised")
+  }
+  if (!PRODUCTION_CANDIDATE_COMPLETENESS.hostedApplyAuthorised) {
+    // Rehearsal is the only permitted path; hosted apply stays closed.
+  }
+
+  const db = new PGlite()
   const started = Date.now()
+  await preparePlatform(db)
   const baseline = await applyChain(db, { through: VERIFIED_PRODUCTION.previousCanonicalMigration.version })
+  await applySql(db, overlayFixtureSql(), "production overlay structural fixture")
+  const countryMatchBefore = await probeCountryMatch(db)
+  assertCountryMatch(countryMatchBefore, "before candidate")
+
   const applied: CandidateRehearsalResult["applied"] = []
   for (const step of productionCandidateApplySteps()) {
     const entry = sourceEntry(step)
-    if (step.sha256) {
-      const actual = sha256Of(entry.filename)
-      if (actual !== step.sha256) {
-        throw new Error(`checksum mismatch for ${entry.filename}: expected ${step.sha256}, got ${actual}`)
-      }
-    }
-    const durationMs = await applySql(db, migrationSql(entry.filename), `candidate ${step.reservedVersion} from ${entry.filename}`)
-    applied.push({ version: step.reservedVersion!, filename: entry.filename, durationMs })
+    const durationMs = await applySql(
+      db,
+      candidateSql(step),
+      `candidate ${step.reservedVersion} from ${entry.filename} (${step.action})`,
+    )
+    applied.push({
+      version: step.reservedVersion!,
+      filename: entry.filename,
+      action: step.action,
+      durationMs,
+    })
   }
-  return {
-    baselineHead: baseline.head,
-    applied,
-    withheld: productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion),
-    excluded: productionCandidateWithheldSteps().filter(step => step.action === "exclude").map(step => step.sourceVersion),
-    totalMs: Date.now() - started,
-  }
-}
 
-export async function prepareProductionBaselineRehearsal(db: MigrationExecutor): Promise<void> {
-  await preparePlatform(db)
+  const countryMatchAfter = await probeCountryMatch(db)
+  assertCountryMatch(countryMatchAfter, "after candidate")
+
+  return {
+    db,
+    result: {
+      executor: DISPOSABLE_REHEARSAL_EXECUTOR,
+      baselineHead: baseline.head,
+      overlayFixtureApplied: true,
+      overlayHostedByteIdentityVerified: false,
+      countryMatchBefore,
+      countryMatchAfter,
+      applied,
+      withheld: productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion),
+      excluded: productionCandidateWithheldSteps().filter(step => step.action === "exclude").map(step => step.sourceVersion),
+      totalMs: Date.now() - started,
+    },
+  }
 }
 
 export function candidateCounts() {
@@ -371,7 +478,7 @@ export function candidateCounts() {
   const apply = productionCandidateApplySteps()
   return {
     overlayPreserved: steps.filter(step => step.action === "preserve_overlay").length,
-    restated: apply.filter(step => step.action === "restate_after_overlay").length,
+    restated: apply.filter(step => step.action === "restate_after_overlay" || step.action === "apply_restated_sql").length,
     originalSql: apply.filter(step => step.action === "apply_original_sql").length,
     apply: apply.length,
     withheld: productionCandidateWithheldSteps().filter(step => step.action === "withhold").length,

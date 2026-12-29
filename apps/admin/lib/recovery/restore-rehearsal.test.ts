@@ -24,6 +24,8 @@ describe("SEC-01 isolated restore runbook", () => {
   it("pins the source and dedicated destination; does not use standard DEV", () => {
     expect(script).toContain('SOURCE_REF="cxwwekdzkkjjbiyofrov"')
     expect(script).toContain('RESTORE_REF="mguynvowyhupycznwbyd"')
+    expect(script).toContain('EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"')
+    expect(script).toContain('APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"')
     expect(script).not.toContain("rmzozuiamjcclvtgutgd")
     expect(script).toContain('PGUSER="postgres.$RESTORE_REF"')
     expect(script).toContain('PGSSLMODE="require"')
@@ -37,6 +39,8 @@ describe("SEC-01 isolated restore runbook", () => {
     )
     expect(script).toContain('diff -q "$TMP/expected-files" "$TMP/actual-files"')
     expect(script).toContain('.source_project_ref == $source')
+    expect(script).toContain('.ledger_policy == "current_overlay_baseline"')
+    expect(script).toContain('.ledger_digest == $digest')
     expect(script).toContain('.migration_aligned == true')
     expect(script).toContain('.previous_backup_gap_over_rpo == false')
     expect(script).toContain('cmp -s "$TMP/manifest.json" "$TMP/completed.json"')

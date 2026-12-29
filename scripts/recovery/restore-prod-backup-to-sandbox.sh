@@ -17,6 +17,9 @@ ACCOUNT="337909767363"
 BUCKET="profilerelaunch-prod-db-backups-euw2-20261005"
 SOURCE_REF="cxwwekdzkkjjbiyofrov"
 RESTORE_REF="mguynvowyhupycznwbyd"
+# Historical pin only. This project is INACTIVE and is not an approved Step 22B target.
+EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"
+APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
 ID="$1"
 BACKUP_DAY="$(printf '%s' "$ID" | cut -c1-4)/$(printf '%s' "$ID" | cut -c5-6)/$(printf '%s' "$ID" | cut -c7-8)"
 PREFIX="backups/$BACKUP_DAY/$ID"
@@ -70,16 +73,21 @@ cmp -s "$TMP/manifest.json" "$TMP/completed.json" || {
   echo "STOP: Completion marker differs from manifest" >&2
   exit 2
 }
-jq -e --arg id "$ID" --arg source "$SOURCE_REF" '
+jq -e --arg id "$ID" --arg source "$SOURCE_REF" --arg digest "$APPROVED_PRODUCTION_LEDGER_DIGEST" '
   .backup_format == "profilerelaunch-logical-v1" and
   .backup_id == $id and
   .source_project_ref == $source and
+  .ledger_policy == "current_overlay_baseline" and
+  .ledger_digest == $digest and
+  .ledger_row_count == 42 and
+  .overlay_version == "20261017114946" and
+  .previous_canonical == "20261014170000" and
   .migration_aligned == true and
   .previous_backup_gap_over_rpo == false and
   (.database_migration_head | type == "string" and
-    test("^[0-9]{14}[|][A-Za-z0-9_-]+$"))
+    test("^20261017114946[|]get_help_legacy_country_match_prod_v1$"))
 ' "$TMP/manifest.json" >/dev/null || {
-  echo "STOP: Unexpected manifest, migration drift or RPO gap" >&2
+  echo "STOP: Unexpected manifest, overlay ledger mismatch or RPO gap" >&2
   exit 2
 }
 EXPECTED_HEAD="$(jq -r '.database_migration_head' "$TMP/manifest.json")"
@@ -205,11 +213,29 @@ RESTORED_HEAD="$(psql -X -qAt -v ON_ERROR_STOP=1 -c "
   FROM supabase_migrations.schema_migrations
   ORDER BY version DESC LIMIT 1;
 ")"
-if [[ "$RESTORED_HEAD" != "$EXPECTED_HEAD" ]]; then
-  echo "FAIL: Restored migration head differs from manifest" >&2
+if [[ "$RESTORED_HEAD" != "$EXPECTED_HEAD" || "$RESTORED_HEAD" != "20261017114946|get_help_legacy_country_match_prod_v1" ]]; then
+  echo "FAIL: Restored migration head differs from the approved overlay baseline" >&2
   exit 1
 fi
-echo "PASS: Migration head matched"
+RESTORED_DIGEST="$(
+  psql -X -qAt -v ON_ERROR_STOP=1 -c "
+    SELECT version || '|' || name
+    FROM supabase_migrations.schema_migrations
+    ORDER BY version;
+  " | python3 -c '
+import hashlib, sys
+rows = [line.strip() for line in sys.stdin if line.strip()]
+print(hashlib.sha256("\n".join(rows).encode()).hexdigest())
+print(len(rows))
+'
+)"
+RESTORED_ROW_COUNT="$(printf '%s\n' "$RESTORED_DIGEST" | awk 'NR==2{print}')"
+RESTORED_DIGEST="$(printf '%s\n' "$RESTORED_DIGEST" | awk 'NR==1{print}')"
+if [[ "$RESTORED_DIGEST" != "$APPROVED_PRODUCTION_LEDGER_DIGEST" || "$RESTORED_ROW_COUNT" != "42" ]]; then
+  echo "FAIL: Restored ledger identity is not the approved 42-row overlay baseline" >&2
+  exit 1
+fi
+echo "PASS: Migration head and overlay ledger identity matched"
 psql -X -qAt -v ON_ERROR_STOP=1 -F ' | ' -c "
   SELECT 'Public tables', count(*)::text FROM pg_catalog.pg_tables
     WHERE schemaname='public'

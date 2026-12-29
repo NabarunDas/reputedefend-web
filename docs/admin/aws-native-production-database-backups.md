@@ -28,12 +28,24 @@ AWS CodeBuild  (NO_SOURCE, one concurrent build)
         +-- fetches exactly ApprovedRunnerCommit
         +-- checks the runner script and CLI lock checksums
         +-- reads the PROD Session Pooler URL from Secrets Manager
-        +-- compares the live migration version with ApprovedMigrationHead
+        +-- compares the live schema_migrations identity with the pinned
+            42-row overlay ledger; ApprovedMigrationHead is recorded only
+            as aws_parameter_aligned
         +-- installs Supabase CLI 2.119.0 from the checksummed lockfile
         +-- writes the same logical dump as before
         v
 Existing production DB backup S3 bucket
 ```
+
+Current restore identity (29 December 2026): `migration_aligned` is true
+only when the dumped `schema_migrations` identity matches the pinned
+42-row overlay baseline (`4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`,
+latest `20261017114946`). `ApprovedMigrationHead` is recorded as
+`aws_parameter_aligned` and is not current restore eligibility. Do not
+deploy a CloudFormation parameter change from the Production candidate
+package. After a current overlay backup, an operator may set
+`ApprovedMigrationHead` to
+`20261017114946_get_help_legacy_country_match_prod_v1`.
 
 A branch name is not an execution source. The build fails closed, and deletes the checkout,
 when the commit cannot be fetched or either checksum differs. There is no checkout of

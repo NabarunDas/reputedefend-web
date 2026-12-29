@@ -18,8 +18,12 @@ describe("production database restore rehearsal policy", () => {
   it("uses the independent S3 backup and verifies it before restore", () => {
     expect(workflow).toContain("aws-actions/configure-aws-credentials@v6.3.0")
     expect(workflow).toContain('sha256sum "$archive"')
-    expect(workflow).toContain('.migration_aligned == true')
+    expect(workflow).toContain('.ledger_policy == "current_overlay_baseline"')
+    expect(workflow).toContain('4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2')
+    expect(workflow).toContain('.overlay_version == "20261017114946"')
     expect(workflow).toContain('source_project_ref == $source')
+    expect(workflow).not.toContain("Restored migration head does not match repository head.")
+    expect(workflow).toContain("Restored migration head is not the approved Production overlay.")
   })
 
   it("refuses a non-empty target and uses transactional Supabase restore order", () => {

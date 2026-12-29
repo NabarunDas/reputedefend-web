@@ -245,9 +245,54 @@ remote_head_version="${remote_head%%|*}"
 remote_head_name="${remote_head#*|}"
 approved_version="${APPROVED_MIGRATION_HEAD%%_*}"
 
-migration_aligned=false
+# Current restore identity is the independently verified 42-row overlay
+# ledger, not repository HEAD and not the AWS ApprovedMigrationHead parameter.
+APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
+HISTORICAL_CANONICAL_LEDGER_DIGEST="0cda43e307616842bef9d2301fa2e9d893f3c2e55015ae27bbd2aa82ffff84d9"
+
+# shellcheck disable=SC1091
+source "$cred/pg.env"
+if ! remote_ledger="$(
+  run_redacted docker run --rm \
+    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE \
+    postgres:17-alpine \
+    psql -v ON_ERROR_STOP=1 -Atqc "select version || '|' || name from supabase_migrations.schema_migrations order by version"
+)"; then
+  echo "ERROR: Migration ledger query failed."
+  exit 2
+fi
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
+remote_ledger="$(printf '%s\n' "$remote_ledger" | tr -d '\r' | grep -E '^[0-9]{14}[|][A-Za-z0-9_-]+$' || true)"
+classified="$(
+  printf '%s\n' "$remote_ledger" | python3 -c '
+import hashlib, sys
+EXPECTED = "4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
+HISTORICAL = "0cda43e307616842bef9d2301fa2e9d893f3c2e55015ae27bbd2aa82ffff84d9"
+OVERLAY = "20261017114946|get_help_legacy_country_match_prod_v1"
+PREVIOUS = "20261014170000|evidence_content_sha256_v1"
+rows = [line.strip() for line in sys.stdin if line.strip()]
+digest = hashlib.sha256("\n".join(rows).encode()).hexdigest()
+count = len(rows)
+head = rows[-1] if rows else ""
+if digest == EXPECTED and count == 42 and head == OVERLAY:
+    policy, aligned = "current_overlay_baseline", "true"
+elif digest == HISTORICAL and count == 41 and head == PREVIOUS:
+    policy, aligned = "historical_canonical_head", "false"
+else:
+    policy, aligned = "rejected", "false"
+print(f"{digest}\t{count}\t{policy}\t{aligned}\t{head}")
+'
+)"
+IFS=$'\t' read -r ledger_digest ledger_row_count ledger_policy migration_aligned classified_head <<< "$classified"
+overlay_version=""
+previous_canonical=""
+if [[ "$ledger_policy" == "current_overlay_baseline" ]]; then
+  overlay_version="20261017114946"
+  previous_canonical="20261014170000"
+fi
+aws_parameter_aligned=false
 if [[ "$remote_head_version" == "$approved_version" ]]; then
-  migration_aligned=true
+  aws_parameter_aligned=true
 fi
 
 echo "Installing the checksum-pinned Supabase CLI ${CLI_VERSION}..."
@@ -293,6 +338,12 @@ jq -n \
   --arg repo_migration_head "$APPROVED_MIGRATION_HEAD" \
   --arg database_migration_head "$remote_head_version|$remote_head_name" \
   --argjson migration_aligned "$migration_aligned" \
+  --argjson aws_parameter_aligned "$aws_parameter_aligned" \
+  --arg ledger_digest "$ledger_digest" \
+  --arg ledger_policy "$ledger_policy" \
+  --argjson ledger_row_count "$ledger_row_count" \
+  --arg overlay_version "$overlay_version" \
+  --arg previous_canonical "$previous_canonical" \
   --argjson previous_gap "$previous_gap" \
   --argjson previous_backup_age_seconds "$age_seconds" \
   --arg runner_script_sha256 "$script_sha" \
@@ -310,6 +361,12 @@ jq -n \
     repo_migration_head: $repo_migration_head,
     database_migration_head: $database_migration_head,
     migration_aligned: $migration_aligned,
+    aws_parameter_aligned: $aws_parameter_aligned,
+    ledger_digest: $ledger_digest,
+    ledger_policy: $ledger_policy,
+    ledger_row_count: $ledger_row_count,
+    overlay_version: $overlay_version,
+    previous_canonical: $previous_canonical,
     previous_backup_gap_over_rpo: $previous_gap,
     previous_backup_age_seconds: $previous_backup_age_seconds,
     schedule_hours: 3,

@@ -29,8 +29,12 @@ const suites = [
   ["migration history validation", "lib/recovery/history.test.ts"],
   ["Production migration reconciliation", "lib/recovery/production-manifest.test.ts"],
   ["Production release candidate", "lib/recovery/production-candidate.test.ts"],
+  ["Production candidate SQL restatements", "lib/recovery/production-candidate-sql.test.ts"],
+  ["Production backup ledger policy", "lib/recovery/production-backup-ledger.test.ts"],
   ["Production candidate disposable rehearsal", "lib/recovery/production-candidate.database.test.ts"],
   ["restore rehearsal policy", "lib/recovery/restore-rehearsal-policy.test.ts"],
+  ["isolated restore runbook", "lib/recovery/restore-rehearsal.test.ts"],
+  ["AWS-native backup runner", "lib/recovery/aws-native-backup-runner.test.ts"],
 ]
 
 console.log("Admin release check — repository-safe only.")

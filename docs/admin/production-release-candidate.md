@@ -11,8 +11,9 @@ using the Batch 2B reconciliation in
 classification record: `PRODUCTION_PREFLIGHT.authorisedToApply` and
 `mayApplyProductionMigrations` stay false.
 
-The only executor that will run this SQL is an in-process PGlite database
-named `pglite-production-baseline`. Production
+The only executor that will run this SQL is `rehearseProductionCandidate()`,
+which constructs an in-memory PGlite database internally. Callers cannot
+supply a project ref or a `MigrationExecutor`. Production
 (`cxwwekdzkkjjbiyofrov`), canonical DEV (`zxrpyhqjlkkyjphctiam`), legacy
 DEV (`rmzozuiamjcclvtgutgd`) and the inactive restore project
 (`mguynvowyhupycznwbyd`) are refused. Do not treat that restore project as
@@ -23,21 +24,22 @@ an approved Step 22B target.
 | Fact | Value |
 | --- | --- |
 | Develop SHA | `aa0466d5e9ae40321d80eeb2e68a91ad864de561` |
-| Candidate digest | `2bf20f7838f9786e7ba658728c0b79fc105f0a7e3e8cf0e6eeb9db8dc3136b54` |
+| Candidate digest | `9bc9f0d7f4d17a97518261e321ce022e69e67d1aae6d93224ca64d4220e5ec86` |
 | Production project | ProfileRelaunch-prod `cxwwekdzkkjjbiyofrov` |
 | Verified Production ledger | 42 rows; latest overlay `20261017114946` `get_help_legacy_country_match_prod_v1`; previous canonical `20261014170000` |
 | Overlay SQL in the repository | No. Preserve it. Do not replay it. Do not copy it into `supabase/migrations`. |
+| Overlay rehearsal fixture | `docs/customer/proposed-intake-country-key-v1.sql` SHA-256 `49fb697ed300fcbb9360e29cd4e2eb93013f1db5e393cb368055a7ada44c69a5`. Hosted byte identity is **not** verified. |
 | DEV-only infrastructure `20261223232003` | Excluded |
-| Apply steps | 146 (6 restatements + 140 original SQL) |
-| Withheld | 3 |
+| Apply steps | 148 (6 overlay-blocked restatements + 2 SQL restatements + 140 original SQL) |
+| Withheld | 1 (`20261031120000` DEV pack retry dispatcher) |
 | Excluded (including overlay-adjacent DEV files and infrastructure) | 10 |
-| Expected resulting ledger if ever applied | 188 rows, ending at `20261228140000` `customer_portal_evidence_message_status_v1` |
+| Expected resulting ledger if ever applied | 190 rows, ending at `20261228140000` `customer_portal_evidence_message_status_v1` |
 | Authorised to apply on hosted Production | No |
-| Disposable rehearsal | PGlite rebuild of the 41-row canonical prefix, then the 146 apply steps. Not Step 22B. |
+| Disposable rehearsal | Internally constructed in-memory PGlite: 41-row canonical prefix, overlay fixture, country-match probe, 148 apply steps, country-match probe again. Not Step 22B. |
 
-The digest hashes `reservedVersion:sourceVersion:sha256` for every apply
-step. Changing the ordered files, restatement versions or source checksums
-changes it.
+The digest hashes `reservedVersion:sourceVersion:action:sha256` for every
+apply step. Changing the ordered files, restatement versions, actions or
+source checksums changes it.
 
 ## Overlay and restatements
 
@@ -74,38 +76,45 @@ Reviewed against the Batch 2B hazard list and a disposable apply:
 | Exclude DEV-only workers | `20261015230000`, `20261021132018`, `20261023221042`, `20261026180000`, `20261026190000`, `20261029000000`, `20261029010000`, `20261222210000` | Stripe one-shot, DEV mail/payment claims, DEV test-number release. |
 | Exclude DEV infrastructure ledger | `20261223232003` | `pg_cron` / `pg_net` provenance. Not a repository file. |
 | Restate after overlay | six files above | Original timestamps sit before `20261017114946`. |
-| Apply reviewed catalogue DML | Batch 2B `manual_review` except intake replacement | Later additive schema depends on those functions and catalogue rows. No customer or DEV test rows. |
-| Apply `20261113120000` after review | `20261113120000` | Top-level `DROP TABLE IF EXISTS` of Telloya offer-mail test tables that Production does not have (no-op), then empty RLS-protected allowlist tables. Later offer-mail functions declare those table types. Zero addresses are seeded. |
-| Withhold DEV pack dispatcher | `20261031120000` | Calls excluded `20261029010000` helpers and installs a DEV-only jobs trigger. |
-| Withhold receptionist reapproval | `20261223180000` | ALTERs excluded `admin_private.commercial_test_number_releases`. Needs a Production restatement that omits that table. |
-| Withhold intake replacement | `20261227160000` | `CREATE OR REPLACE` of `public.create_case_intake_v1` must keep `public._intake_country_key` from the overlay. |
+| Apply checksum-pinned catalogue DML | Explicit `PRODUCTION_CANDIDATE_REVIEWED_DML` allowlist | Unknown `manual_review` stays withheld. Each allowlisted file is pinned by version and SHA-256. Catalogue or configuration only; no customer or DEV test rows. |
+| Restate `20261113120000` | `20261113120000` | Non-destructive: `CREATE TABLE IF NOT EXISTS` for empty RLS-protected offer-mail allowlist tables. `DROP TABLE IF EXISTS` removed. Later offer-mail functions declare those table types. Zero addresses are seeded. An empty PGlite baseline is not evidence of hosted table absence. |
+| Restate receptionist reapproval | `20261223180000` | Omits `admin_private.commercial_test_number_releases` DDL and DML. Cycle SQL treats that relation as empty. Connection-test release tables stay. |
+| Apply intake replacement after overlay fixture | `20261227160000` | Already compares `public._intake_country_key`. Applied only after the overlay structural fixture. |
+| Withhold DEV pack dispatcher | `20261031120000` | Calls excluded `20261029010000` helpers. Production outgoing mail is `READY_DISABLED` and is not a launch object. |
 
 Country-match semantics stay with the overlay. The disposable rehearsal
-does not create `public._intake_country_key` and does not apply the DEV
-country-match file.
+applies the published structural fixture, then asserts `_intake_country_key`
+before and after the candidate. It does not apply the DEV country-match
+file. Hosted overlay byte identity remains unverified, so live-apply
+completeness stays blocked.
 
 ## Disposable rehearsal
 
-`applyProductionCandidate` rebuilds the Production canonical prefix through
-`20261014170000`, then executes the 146 apply steps with checksum checks.
-It refuses hosted project refs. The suite
+`rehearseProductionCandidate()` constructs `new PGlite()` with no
+`dataDir`, rebuilds the Production canonical prefix through
+`20261014170000`, applies the overlay structural fixture, then executes
+the 148 apply steps with checksum checks. It does not accept a
+`MigrationExecutor` or `projectRef`. The suite
 `apps/admin/lib/recovery/production-candidate.database.test.ts` asserts:
 
+- country-match (`UK` / `united kingdom` / `GB` → `gb`) before and after
 - restated catalogue objects exist (`paid_service_agreement_catalogue`,
   `seller_vat_position`, `case_assessments`)
-- `pg_cron` and `pg_net` are absent
-- `_intake_country_key` is absent
+- `pg_cron`, `pg_net` and `commercial_test_number_releases` are absent
+- `_intake_country_key` is present and used by `create_case_intake_v1`
 - every public table has RLS enabled
-- Production and both DEV refs are refused
+- `public.customers` and `public.cases` stay empty on the synthetic baseline
 
 That is not a hosted restore, not a Production apply, and not Step 22B.
 
 ## Expected resulting ledger (if ever applied)
 
 The first 42 rows stay the independently verified Production transcription,
-including the overlay. The next six are the reserved restatements. The
-remainder follow the original source versions from `20261017145801` through
-`20261228140000`, omitting withheld and excluded files.
+including the overlay. The next six are the reserved overlay-blocked
+restatements. The remainder follow the original source versions from
+`20261017145801` through `20261228140000`, including the restated
+offer-mail allowlist and receptionist files and the overlay-preserving
+intake replacement, omitting withheld and excluded files.
 
 | Position | Version | Name |
 | --- | --- | --- |
@@ -117,7 +126,7 @@ remainder follow the original source versions from `20261017145801` through
 | 46 | `20261017120300` | `payment_lane_isolation_prod_v1` |
 | 47 | `20261017120400` | `admin_journey_02_intake_review_screening_prod_v1` |
 | 48 | `20261017120500` | `admin_journey_03b_evidence_draft_wording_prod_v1` |
-| 188 | `20261228140000` | `customer_portal_evidence_message_status_v1` |
+| 190 | `20261228140000` | `customer_portal_evidence_message_status_v1` |
 
 A future hosted apply must take a new Production backup that itself records
 the 42-row overlay ledger before any of these statements run. See
@@ -128,26 +137,33 @@ still `20261014170000` and omits the overlay.
 
 1. Nothing here is authorised to apply on hosted Production or either DEV
    project.
-2. `20261223180000` still needs a Production restatement that omits DEV
-   test-number objects. Later files in this candidate applied on PGlite
-   without that restatement; that does not mean receptionist reapproval
-   schema is present.
-3. `20261031120000` remains DEV mail dispatch. Do not restatement-apply the
-   full `20261029010000` dispatcher onto Production to unblock it.
-4. `20261227160000` remains withheld until a restatement keeps overlay
-   country-match comparisons.
-5. `20261113120000` leaves DEV-named offer-mail test allowlist tables in the
-   Production-shaped schema because later functions declare those types. A
-   later restatement should split test allowlist from production offer mail.
-6. Overlay SQL is not in the repository and must not be copied in.
-7. Inactive restore project `mguynvowyhupycznwbyd` is not an approved
-   Step 22B target.
-8. Gates A, B and C stay `ACTION_REQUIRED`. Step 22B stays `DEFERRED`.
+2. Hosted overlay byte identity is not independently verified against
+   `docs/customer/proposed-intake-country-key-v1.sql`. That blocks
+   live-apply completeness. Do not guess overlay SQL. Do not copy it into
+   `supabase/migrations`. Do not replay `20261017114946` on Production.
+3. `20261031120000` remains the DEV outgoing-mail pack retry dispatcher.
+   It depends on excluded `20261029010000`. Production outgoing mail is
+   `READY_DISABLED` and is not a launch object. Do not restatement-apply
+   the DEV dispatcher onto Production to unblock it.
+4. `20261113120000` still leaves DEV-named offer-mail test allowlist
+   tables in the Production-shaped schema because later functions declare
+   those types. The restatement no longer drops tables. A later split of
+   test allowlist from production offer mail is optional cleanup, not a
+   rehearsal blocker.
+5. Inactive restore project `mguynvowyhupycznwbyd` is not an approved
+   Step 22B target. Do not reactivate it from this package.
+6. AWS `ApprovedMigrationHead` still records `20261014170000` (template
+   default remains `20261004223358`). Operator change plan: after a
+   current overlay backup, set the parameter to
+   `20261017114946_get_help_legacy_country_match_prod_v1`. This package
+   does not deploy that change.
+7. Gates A, B and C stay `ACTION_REQUIRED`. Step 22B stays `DEFERRED`.
 
 ## Ordered apply path
 
-The following 146 steps are the candidate. Checksums are SHA-256 of the
+The following 148 steps are the candidate. Checksums are SHA-256 of the
 source file bytes.
+
 | Reserved ledger version | Source version | Action | SHA-256 |
 | --- | --- | --- | --- |
 | `20261017120000` | `20261014234000` | `restate_after_overlay` | `ed84be1e49691de8bb9ef5b09a74f020ce0005ef2db11aac0aa56c240cb0f357` |
@@ -226,7 +242,7 @@ source file bytes.
 | `20261112180000` | `20261112180000` | `apply_original_sql` | `7fbd26ade4d1250ae4a8ea934e3e9bf7a0dc8171b971f62af1cfc118756acfcb` |
 | `20261112210000` | `20261112210000` | `apply_original_sql` | `e152df8d7204214965aec5c5fe64a2f37b8a63135005479bfcb219f737415f55` |
 | `20261112223000` | `20261112223000` | `apply_original_sql` | `f5ba88fb55086cdbc409e53aa4d305864b729ebcf8a0905637c4f62c3fa8e6ea` |
-| `20261113120000` | `20261113120000` | `apply_original_sql` | `107b3b7ec515626780ec3d4e8d90ed04b69f5628d67e966e667595b15838adc5` |
+| `20261113120000` | `20261113120000` | `apply_restated_sql` | `107b3b7ec515626780ec3d4e8d90ed04b69f5628d67e966e667595b15838adc5` |
 | `20261128120000` | `20261128120000` | `apply_original_sql` | `837bd2baa08fd17dc8ffe97f72e6d0d3d9c03f079752d97839a0a5ed37b982e4` |
 | `20261128130000` | `20261128130000` | `apply_original_sql` | `1c502e8537cc69fd7d29780aaa48fdd264e9dee34c9209f22ae866cb52397c29` |
 | `20261128140000` | `20261128140000` | `apply_original_sql` | `73036e714ca302e0051e9f665661b81bc12b5bdbc764d822a7af2164bfd4ec96` |
@@ -275,6 +291,7 @@ source file bytes.
 | `20261222180000` | `20261222180000` | `apply_original_sql` | `83c052268863d1511cc8a4d643d352060ee66da96852789e365c7dbbdb3286d3` |
 | `20261223120000` | `20261223120000` | `apply_original_sql` | `45b2d75697a735c4f24572326d038d5f98305a43fc3a15b6688b7468fd21f5a5` |
 | `20261223140000` | `20261223140000` | `apply_original_sql` | `49fd89f69bdf061febb753948dc9ebed94d34f041ffc5fcd8c356964359efb4b` |
+| `20261223180000` | `20261223180000` | `apply_restated_sql` | `c5fd93861d65315812f4f0ca3ef4acf1af2e635a04f8b2095ee0fb4fbb7b35e8` |
 | `20261223200000` | `20261223200000` | `apply_original_sql` | `3af68bc1bcf0ac5cdd87f8c35e67b610efc08c9b470080348fd7ac94364c67bd` |
 | `20261223210000` | `20261223210000` | `apply_original_sql` | `d4a2b568084eda15d064efceb3f9931ccac668c7075b739b428b67076ef28ffa` |
 | `20261224120000` | `20261224120000` | `apply_original_sql` | `4fd303fbb4126985cfb2f3702f80b684dff452e406ffcb9c180dc6cd93505f23` |
@@ -294,5 +311,6 @@ source file bytes.
 | `20261226230000` | `20261226230000` | `apply_original_sql` | `0200073049f6a4353ab1617182c1a0ec707c979f4721398c2bd0b1fdf3e94a20` |
 | `20261227120000` | `20261227120000` | `apply_original_sql` | `7d8169168a349e86e921869dd8dab2b5bbe8d19b812d680a622bede1fe68f093` |
 | `20261227140000` | `20261227140000` | `apply_original_sql` | `31b15d655df88ffb90059f583d80f65958e68e28522a69a081589eb5847f5a32` |
+| `20261227160000` | `20261227160000` | `apply_original_sql` | `bfe0be058a594f1269004125271a2f60470051007145c38de98dee3d2390ee8e` |
 | `20261228120000` | `20261228120000` | `apply_original_sql` | `b9c5fa7beea24d6f03b8522ab678b002acd111aca15bd69a3ff242a506f7c837` |
 | `20261228140000` | `20261228140000` | `apply_original_sql` | `45d78eac36caec17132a2692d352b9cd73ce2dd47e7251f986c9e69b7518dad8` |

@@ -4,6 +4,10 @@ import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { describe, expect, it } from "vitest"
+import {
+  PRODUCTION_BASELINE_LEDGER_DIGEST,
+  pinnedProductionBaselineLedger,
+} from "./production-backup-ledger"
 
 const repoRoot = path.resolve(new URL("../../../..", import.meta.url).pathname)
 const runnerPath = path.join(repoRoot, "scripts/prod-db-backup-aws.sh")
@@ -25,7 +29,10 @@ const FIXTURE_URL = "postgresql://fixture:fix%2Fsecret-do-not-log@127.0.0.1:5432
 const FIXTURE_SECRET = "fix/secret-do-not-log"
 const ENCODED_SECRET = "fix%2Fsecret-do-not-log"
 const APPROVED_HEAD = "20261004223358_data_api_default_privileges_hardening_v1"
-const REMOTE_HEAD = "20261004223358|data_api_default_privileges_hardening_v1"
+const REMOTE_HEAD = "20261017114946|get_help_legacy_country_match_prod_v1"
+const OVERLAY_LEDGER = pinnedProductionBaselineLedger()
+  .map(row => `${row.version}|${row.name}`)
+  .join("\n")
 
 function git(cwd: string, args: string[]) {
   const result = spawnSync(
@@ -183,7 +190,11 @@ if [[ "\${FAKE_DOCKER_FAIL_ONCE:-}" == "1" && ! -f "$FAKE_AWS_ROOT/db-connect-fa
   echo "connection timed out" >&2
   exit 1
 fi
-printf '%s\\n' "\${FAKE_REMOTE_HEAD}"
+if [[ "\$*" == *"order by version desc limit 1"* ]]; then
+  printf '%s\\n' "\${FAKE_REMOTE_HEAD}"
+else
+  printf '%s\\n' "\${FAKE_REMOTE_LEDGER:-\${FAKE_REMOTE_HEAD}}"
+fi
 `,
   )
   writeExecutable(
@@ -236,7 +247,7 @@ chmod +x "$bindir/supabase"
 function runRunner(
   fixture: ReturnType<typeof createRunnerFixture>,
   overrides: Record<string, string | undefined> = {},
-  options?: { remoteHead?: string; npmVersion?: string; skipBinary?: boolean; dockerFail?: boolean; dockerFailOnce?: boolean; extraCliLine?: string },
+  options?: { remoteHead?: string; remoteLedger?: string; npmVersion?: string; skipBinary?: boolean; dockerFail?: boolean; dockerFailOnce?: boolean; extraCliLine?: string },
 ): RunnerResult {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
@@ -255,6 +266,7 @@ function runRunner(
     FAKE_NPM_LOG: path.join(fixture.root, "npm.log"),
     FAKE_SUPABASE_LOG: path.join(fixture.root, "supabase.log"),
     FAKE_REMOTE_HEAD: options?.remoteHead ?? REMOTE_HEAD,
+    FAKE_REMOTE_LEDGER: options?.remoteLedger ?? OVERLAY_LEDGER,
     FAKE_NPM_VERSION: options?.npmVersion ?? "2.119.0",
     FAKE_NPM_SKIP_BIN: options?.skipBinary ? "1" : "",
     FAKE_DOCKER_FAIL: options?.dockerFail ? "1" : "",
@@ -434,6 +446,12 @@ describe("production backup runner behaviour", () => {
       repo_migration_head: APPROVED_HEAD,
       database_migration_head: REMOTE_HEAD,
       migration_aligned: true,
+      aws_parameter_aligned: false,
+      ledger_digest: PRODUCTION_BASELINE_LEDGER_DIGEST,
+      ledger_policy: "current_overlay_baseline",
+      ledger_row_count: 42,
+      overlay_version: "20261017114946",
+      previous_canonical: "20261014170000",
       previous_backup_gap_over_rpo: false,
       schedule_hours: 3,
       rpo_target_hours: 4,
@@ -529,7 +547,7 @@ describe("production backup runner behaviour", () => {
     expect(result.status).toBe(0)
     expect(result.output).toContain("connectivity precheck failed (attempt 1/3)")
     expect(result.output).toContain("Production database connection succeeded")
-    expect(readFileSync(path.join(created.root, "docker.log"), "utf8").trim().split("\n")).toHaveLength(2)
+    expect(readFileSync(path.join(created.root, "docker.log"), "utf8").trim().split("\n")).toHaveLength(3)
     expect(readFileSync(path.join(created.root, "sleep.log"), "utf8").trim()).toBe("15")
     expect(uploadedFiles(created.root).filter((file) => file.includes("/completed/"))).toHaveLength(1)
     assertNoSecret(result.output)
@@ -548,35 +566,42 @@ describe("production backup runner behaviour", () => {
     rmSync(created.root, { recursive: true, force: true })
   })
 
-  it("follows an explicit migration-head parameter and still uploads on drift", () => {
+  it("aligns current restore policy to the 42-row overlay ledger, not AWS ApprovedMigrationHead", () => {
     const drifted = fixture()
     mkdirSync(path.join(drifted.repo, "supabase/migrations"), { recursive: true })
     writeFileSync(
       path.join(drifted.repo, "supabase/migrations/20990101000000_later_change.sql"),
       "-- not the approved head\n",
     )
-    const drift = runRunner(drifted, {}, { remoteHead: "20990101000000|later_change", extraCliLine: "" })
+    const drift = runRunner(
+      drifted,
+      {},
+      { remoteHead: "20990101000000|later_change", remoteLedger: "20990101000000|later_change", extraCliLine: "" },
+    )
     expect(drift.status).toBe(1)
     expect(drift.output).toContain("recovery policy check failed")
     const marker = uploadedFiles(drifted.root).find((file) => file.includes("/completed/"))
     expect(marker).toBeTruthy()
     const manifest = JSON.parse(readFileSync(marker!, "utf8"))
     expect(manifest.migration_aligned).toBe(false)
+    expect(manifest.ledger_policy).toBe("rejected")
     expect(manifest.repo_migration_head).toBe(APPROVED_HEAD)
     expect(manifest.database_migration_head).toBe("20990101000000|later_change")
 
-    const released = fixture()
+    const parameterOnly = fixture()
     const updated = runRunner(
-      released,
+      parameterOnly,
       { APPROVED_MIGRATION_HEAD: "20990101000000_later_change" },
-      { remoteHead: "20990101000000|later_change", extraCliLine: "" },
+      { remoteHead: "20990101000000|later_change", remoteLedger: "20990101000000|later_change", extraCliLine: "" },
     )
-    expect(updated.status).toBe(0)
-    const updatedMarker = uploadedFiles(released.root).find((file) => file.includes("/completed/"))
-    expect(JSON.parse(readFileSync(updatedMarker!, "utf8")).migration_aligned).toBe(true)
-    expect(updated.output).toContain("Migration head aligned: true")
+    expect(updated.status).toBe(1)
+    const updatedMarker = uploadedFiles(parameterOnly.root).find((file) => file.includes("/completed/"))
+    const updatedManifest = JSON.parse(readFileSync(updatedMarker!, "utf8"))
+    expect(updatedManifest.migration_aligned).toBe(false)
+    expect(updatedManifest.aws_parameter_aligned).toBe(true)
+    expect(updatedManifest.ledger_policy).toBe("rejected")
     rmSync(drifted.root, { recursive: true, force: true })
-    rmSync(released.root, { recursive: true, force: true })
+    rmSync(parameterOnly.root, { recursive: true, force: true })
   })
 
   it("keeps 30-minute retry protection without causing a manual/scheduled RPO gap", () => {

@@ -798,8 +798,10 @@ restore, migration validation, rollback and data-handling steps. It does not
 execute them. Existing restore project `mguynvowyhupycznwbyd` is INACTIVE and
 is not an approved Step 22B target. Canonical DEV and rollback DEV must not
 be restore targets. The Production release candidate
-(`docs/admin/production-release-candidate.md`) is a disposable PGlite
-rehearsal, not Step 22B and not a hosted apply.
+(`docs/admin/production-release-candidate.md`) is an internally constructed
+in-memory PGlite rehearsal against the overlay-equivalent baseline, not
+Step 22B and not a hosted apply. Current restore eligibility is the
+42-row overlay ledger, not repository HEAD.
 
 Admin code readiness can complete with Step 22B outstanding, and it has. Final
 production sign-off cannot, and it has not been given. Noting that the

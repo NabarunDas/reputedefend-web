@@ -15,24 +15,27 @@ import {
   PRODUCTION_PINNED_CHECKSUMS,
   PRODUCTION_PREREQUISITE_RESTATEMENTS,
   alreadyOnProduction,
+  classifiedBy,
   expectedProductionRemote,
   mayApplyProductionMigrations,
 } from "./production-manifest"
 import {
-  DISPOSABLE_REHEARSAL_PROJECT_REF,
   FORBIDDEN_CANDIDATE_PROJECT_REFS,
   PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA,
+  PRODUCTION_CANDIDATE_COMPLETENESS,
   PRODUCTION_RECOVERED_RESTATEMENTS,
   UNAPPROVED_RESTORE_PROJECT_REF,
-  assertDisposableRehearsalTarget,
   candidateCounts,
+  candidateSql,
   expectedCandidateRemote,
   mayApplyProductionCandidate,
   productionCandidateApplySteps,
   productionCandidateDigest,
   productionCandidateSteps,
   productionCandidateWithheldSteps,
+  rehearseProductionCandidate,
 } from "./production-candidate"
+import { PRODUCTION_CANDIDATE_REVIEWED_DML as DML } from "./production-candidate-dml"
 
 describe("Production release candidate", () => {
   it("is pinned to the develop SHA this package was prepared against", () => {
@@ -40,6 +43,8 @@ describe("Production release candidate", () => {
     expect(VERIFIED_PRODUCTION.recordedMigrationCount).toBe(42)
     expect(VERIFIED_PRODUCTION.latestMigration.version).toBe("20261017114946")
     expect(VERIFIED_PRODUCTION.previousCanonicalMigration.version).toBe("20261014170000")
+    expect(PRODUCTION_CANDIDATE_COMPLETENESS.overlayHostedByteIdentityVerified).toBe(false)
+    expect(PRODUCTION_CANDIDATE_COMPLETENESS.hostedApplyAuthorised).toBe(false)
   })
 
   it("preserves the overlay and excludes DEV-only infrastructure", () => {
@@ -81,23 +86,51 @@ describe("Production release candidate", () => {
     }
   })
 
-  it("does not put intake replacement, DEV dispatch or DEV country-match on the apply path", () => {
+  it("checksum-pins reviewed DML and withholds unknown manual_review", () => {
+    for (const [version, entry] of Object.entries(DML)) {
+      const sql = migrationSql(entry.filename)
+      expect(createHash("sha256").update(sql, "utf8").digest("hex")).toBe(entry.sha256)
+      expect(productionCandidateApplySteps().some(step => step.sourceVersion === version && step.action === "apply_original_sql")).toBe(true)
+    }
+    const allowlisted = new Set(Object.keys(DML))
+    for (const entry of classifiedBy("manual_review")) {
+      const apply = productionCandidateApplySteps().find(step => step.sourceVersion === entry.version)
+      if (allowlisted.has(entry.version)) {
+        expect(apply?.action).toBe("apply_original_sql")
+        continue
+      }
+      if (entry.version === "20261113120000" || entry.version === "20261223180000") {
+        expect(apply?.action).toBe("apply_restated_sql")
+        continue
+      }
+      if (entry.version === "20261227160000") {
+        expect(apply?.action).toBe("apply_original_sql")
+        expect(apply?.reason).toContain("_intake_country_key")
+        continue
+      }
+      expect(apply).toBeUndefined()
+      expect(productionCandidateWithheldSteps().some(step => step.sourceVersion === entry.version)).toBe(true)
+    }
+  })
+
+  it("puts overlay-preserving intake and restated receptionist SQL on the apply path", () => {
     const applyVersions = new Set(productionCandidateApplySteps().map(step => step.sourceVersion))
     expect(applyVersions.has("20261113120000")).toBe(true)
-    expect(applyVersions.has("20261227160000")).toBe(false)
+    expect(applyVersions.has("20261227160000")).toBe(true)
+    expect(applyVersions.has("20261223180000")).toBe(true)
     expect(applyVersions.has("20261017113702")).toBe(false)
     expect(applyVersions.has("20261022172455")).toBe(true)
     expect(applyVersions.has("20261031120000")).toBe(false)
-    expect(applyVersions.has("20261223180000")).toBe(false)
     expect(applyVersions.has("20261222210000")).toBe(false)
+    expect(candidateSql(productionCandidateApplySteps().find(step => step.sourceVersion === "20261113120000")!)).not.toMatch(/DROP TABLE IF EXISTS/)
+    expect(candidateSql(productionCandidateApplySteps().find(step => step.sourceVersion === "20261223180000")!).includes("commercial_test_number_releases")).toBe(false)
+    expect(candidateSql(productionCandidateApplySteps().find(step => step.sourceVersion === "20261227160000")!)).toContain("public._intake_country_key")
     for (const step of productionCandidateApplySteps()) {
       expect(step.authorisedToApply).toBe(false)
-      expect(step.action === "restate_after_overlay" || step.action === "apply_original_sql").toBe(true)
     }
     const withheld = productionCandidateWithheldSteps()
     expect(withheld.find(step => step.sourceVersion === "20261031120000")?.action).toBe("withhold")
-    expect(withheld.find(step => step.sourceVersion === "20261223180000")?.reason).toContain("commercial_test_number_releases")
-    expect(withheld.find(step => step.sourceVersion === "20261227160000")?.reason).toContain("_intake_country_key")
+    expect(PRODUCTION_CANDIDATE_COMPLETENESS.withheldReleaseDependencies[0]?.version).toBe("20261031120000")
   })
 
   it("accounts for every missing canonical version exactly once", () => {
@@ -109,20 +142,18 @@ describe("Production release candidate", () => {
     const counts = candidateCounts()
     expect(counts).toEqual({
       overlayPreserved: 1,
-      restated: 6,
+      restated: 8,
       originalSql: 140,
-      apply: 146,
-      withheld: 3,
+      apply: 148,
+      withheld: 1,
       excluded: 10,
-      expectedLedgerRows: 188,
+      expectedLedgerRows: 190,
       missingFromProduction: 158,
       recoveredBusinessSchema: 4,
     })
     expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(158)
-    expect(productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion).sort()).toEqual([
+    expect(productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion)).toEqual([
       "20261031120000",
-      "20261223180000",
-      "20261227160000",
     ])
     expect(expectedProductionRemote()).toHaveLength(42)
     expect(alreadyOnProduction()).toHaveLength(41)
@@ -156,14 +187,14 @@ describe("Production release candidate", () => {
   })
 
   it("pins a digest of the ordered apply path", () => {
-    expect(productionCandidateDigest()).toBe("2bf20f7838f9786e7ba658728c0b79fc105f0a7e3e8cf0e6eeb9db8dc3136b54")
+    expect(productionCandidateDigest()).toBe("9bc9f0d7f4d17a97518261e321ce022e69e67d1aae6d93224ca64d4220e5ec86")
   })
 
   it("records the pinned candidate and unexecuted Step 22B runbook", () => {
     const candidateDoc = readFileSync(new URL("../../../../docs/admin/production-release-candidate.md", import.meta.url), "utf8")
     const runbook = readFileSync(new URL("../../../../docs/admin/step-22b-recovery-rehearsal.md", import.meta.url), "utf8")
     expect(candidateDoc).toContain(PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA)
-    expect(candidateDoc).toContain("2bf20f7838f9786e7ba658728c0b79fc105f0a7e3e8cf0e6eeb9db8dc3136b54")
+    expect(candidateDoc).toContain(productionCandidateDigest())
     expect(candidateDoc).toContain("Authorised to apply on hosted Production | No")
     expect(runbook).toContain("DEFERRED")
     expect(runbook).toContain("mguynvowyhupycznwbyd")
@@ -171,20 +202,21 @@ describe("Production release candidate", () => {
     expect(runbook).toContain("Do not apply the Production release candidate")
   })
 
-  it("fails closed for Production, both DEV projects, and the inactive restore project", () => {
+  it("fails closed for hosted projects and does not accept a caller-supplied executor", () => {
     expect(FORBIDDEN_CANDIDATE_PROJECT_REFS).toEqual([
       VERIFIED_PRODUCTION.projectRef,
       CANONICAL_DEV.projectRef,
       LEGACY_DEV.projectRef,
       UNAPPROVED_RESTORE_PROJECT_REF,
     ])
-    for (const projectRef of FORBIDDEN_CANDIDATE_PROJECT_REFS) {
-      expect(mayApplyProductionCandidate({ projectRef })).toBe(false)
-      expect(() => assertDisposableRehearsalTarget(projectRef)).toThrow(/refusing Production candidate SQL/)
-    }
-    expect(mayApplyProductionCandidate({ projectRef: "staging-unknown" })).toBe(false)
-    expect(() => assertDisposableRehearsalTarget("staging-unknown")).toThrow(/unapproved rehearsal target/)
-    expect(mayApplyProductionCandidate({ projectRef: DISPOSABLE_REHEARSAL_PROJECT_REF })).toBe(true)
+    expect(mayApplyProductionCandidate()).toBe(false)
     expect(mayApplyProductionMigrations({ status: "clean", compared: 42, findings: [] })).toBe(false)
+    expect(rehearseProductionCandidate.length).toBe(0)
+    const source = readFileSync(new URL("./production-candidate.ts", import.meta.url), "utf8")
+    expect(source).not.toMatch(/export async function applyProductionCandidate/)
+    expect(source).not.toMatch(/projectRef:/)
+    expect(source).not.toMatch(/SUPABASE_DB_URL|postgres:\/\//)
+    expect(source).toContain("new PGlite()")
+    expect(source).not.toContain("dataDir")
   })
 })

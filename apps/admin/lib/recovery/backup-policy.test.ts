@@ -42,6 +42,10 @@ describe("production database backup policy", () => {
     expect(workflow).toContain("--schema supabase_migrations")
     expect(workflow).toContain("history_schema.sql")
     expect(workflow).toContain("history_data.sql")
+    expect(workflow).toContain("current_overlay_baseline")
+    expect(workflow).toContain("4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2")
+    expect(workflow).toContain("repository_head_aligned")
+    expect(workflow).not.toContain('remote_head_version" == "$repo_head_version" ]]; then\n            migration_aligned=true')
   })
 
   it("keeps backups private, encrypted and short-lived without workflow delete rights", () => {

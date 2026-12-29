@@ -145,6 +145,9 @@ describe("readiness model", () => {
     expect(rehearsal?.status).toBe("DEFERRED")
     expect(rehearsal?.requiredBeforeAdminProductionAccess).toBe(false)
     expect(rehearsal?.stopCondition).toContain("Final production sign-off cannot")
+    expect(rehearsal?.evidence).toContain("step-22b-recovery-rehearsal.md")
+    expect(rehearsal?.evidence).toContain("has not been executed")
+    expect(rehearsal?.evidence).toContain("mguynvowyhupycznwbyd")
   })
 
   it("blocks Stripe and Guard activation on their unresolved decisions", () => {

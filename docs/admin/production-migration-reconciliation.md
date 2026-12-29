@@ -73,7 +73,7 @@ Reserved Production restatement versions (not repository files, not applied):
 | --- | --- | --- |
 | Ordering dependency | `20261014170000`, `20261017114946` | Preserve the overlay. Do not apply the original four prerequisite version numbers, and do not skip those files. Restate them after the overlay, then apply `20261019163645` before `20261024233701` / `20261030130000`. |
 | Migration conflict | `20261017113702`, `20261227160000` | Do not apply the DEV country-match file. A later `CREATE OR REPLACE` of `public.create_case_intake_v1` must keep `public._intake_country_key` comparisons already present on Production. |
-| Destructive operation | `20261113120000` | Top-level `DROP TABLE` of Telloya offer-mail test tables. Production does not have those DEV tables; the file still needs a reviewed restatement. |
+| Destructive operation | `20261113120000` | Top-level `DROP TABLE IF EXISTS` of Telloya offer-mail test tables. The Production candidate restates this file as `CREATE TABLE IF NOT EXISTS` and removes the drops. An empty rehearsal baseline is not evidence of hosted table absence. Still not authorised on hosted Production. |
 | Environment-specific data | `20261017114946` | The Production country-match statement does not rewrite stored `location.country` values. Do not run a DEV data backfill against Production. |
 
 ## Preflight (before any future apply)
@@ -128,6 +128,11 @@ These checks confirm Production is unchanged by this source-only change:
 
 A later apply would need a new checklist. This change does not write that
 checklist as an authorisation to apply.
+
+The 29 December 2026 Production release candidate derived from this
+manifest is `docs/admin/production-release-candidate.md`. It still does
+not authorise a hosted apply. Step 22B preparation is
+`docs/admin/step-22b-recovery-rehearsal.md` and remains unexecuted.
 
 ## Automation that stays disabled
 

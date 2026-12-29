@@ -26,6 +26,8 @@ function releaseArtifacts(): string[] {
   walk(join(repoRoot, "apps/admin/lib/release"), name => name.endsWith(".ts") && !name.endsWith(".test.ts"))
   walk(join(repoRoot, "docs/admin/operator-sql"), name => name.endsWith(".sql") || name.endsWith(".md"))
   files.push(join(repoRoot, "docs/admin/production-cutover-readiness.md"))
+  files.push(join(repoRoot, "docs/admin/production-release-candidate.md"))
+  files.push(join(repoRoot, "docs/admin/step-22b-recovery-rehearsal.md"))
   return files
 }
 
@@ -85,6 +87,8 @@ describe("release artifacts", () => {
     expect(paths).toContain("apps/admin/lib/release/readiness.ts")
     expect(paths).toContain("apps/admin/lib/release/environment.ts")
     expect(paths).toContain("docs/admin/production-cutover-readiness.md")
+    expect(paths).toContain("docs/admin/production-release-candidate.md")
+    expect(paths).toContain("docs/admin/step-22b-recovery-rehearsal.md")
     expect(paths.some(path => path.startsWith("docs/admin/operator-sql/"))).toBe(true)
   })
 

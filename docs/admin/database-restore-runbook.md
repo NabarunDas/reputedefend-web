@@ -5,8 +5,11 @@ Status: **PROCEDURE WRITTEN / NOT YET REHEARSED LIVE**
 This is the written procedure for recovering ProfileRelaunch. It has not been executed
 against a live Supabase project or a real AWS bucket. Step 22A produced the procedure and
 the local rehearsal evidence behind it; Step 22B executes it for real. See
-migration-recovery-rehearsal.md for the tooling and recovery-incident-communications.md
-for the internal messages.
+`docs/admin/step-22b-recovery-rehearsal.md` for the 29 December 2026 operational
+runbook (unexecuted), migration-recovery-rehearsal.md for the tooling and
+recovery-incident-communications.md for the internal messages. Existing restore
+project `mguynvowyhupycznwbyd` is INACTIVE and is not an approved Step 22B
+target.
 
 ## The one thing to understand first
 

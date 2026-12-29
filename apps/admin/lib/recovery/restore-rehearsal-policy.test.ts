@@ -7,19 +7,31 @@ const workflow = readFileSync(
 )
 
 describe("production database restore rehearsal policy", () => {
-  it("is manual-only and pins the approved throwaway project", () => {
+  it("is manual-only and keeps hosted restore disabled", () => {
     expect(workflow).toContain("workflow_dispatch:")
     expect(workflow).not.toContain("schedule:")
-    expect(workflow).toContain("EXPECTED_TARGET_PROJECT_REF: mguynvowyhupycznwbyd")
+    expect(workflow).toContain("EXPECTED_TARGET_PROJECT_REF: \"\"")
+    expect(workflow).toContain("INACTIVE_RESTORE_PROJECT_REF: mguynvowyhupycznwbyd")
     expect(workflow).toContain("PRODUCTION_PROJECT_REF: cxwwekdzkkjjbiyofrov")
+    expect(workflow).toContain("Hosted restore is disabled until a separately approved empty target")
+    expect(workflow).toContain("Inactive historical restore project is not an approved Step 22B target.")
     expect(workflow).toContain("Refusing to restore to the production Supabase project.")
   })
 
   it("uses the independent S3 backup and verifies it before restore", () => {
     expect(workflow).toContain("aws-actions/configure-aws-credentials@v6.3.0")
     expect(workflow).toContain('sha256sum "$archive"')
-    expect(workflow).toContain('.migration_aligned == true')
+    expect(workflow).toContain("completed/${BACKUP_ID}.json")
+    expect(workflow).toContain("restore-set/external-manifest.json")
+    expect(workflow).toContain("restore-set/completed.json")
+    expect(workflow).toContain("Archive member list mismatch")
+    expect(workflow).toContain("classify-production-ledger.py copy restore-set/archive/history_data.sql")
+    expect(workflow).toContain('.ledger_policy == "current_overlay_baseline"')
+    expect(workflow).toContain('4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2')
+    expect(workflow).toContain('.overlay_version == "20261017114946"')
     expect(workflow).toContain('source_project_ref == $source')
+    expect(workflow).not.toContain("Restored migration head does not match repository head.")
+    expect(workflow).toContain("Restored migration head is not the approved Production overlay.")
   })
 
   it("refuses a non-empty target and uses transactional Supabase restore order", () => {
@@ -29,6 +41,7 @@ describe("production database restore rehearsal policy", () => {
     expect(workflow).not.toContain("--file /restore/roles.sql")
     expect(workflow).toContain("Apply restore privilege baseline")
     expect(workflow).toContain("20261004223358_data_api_default_privileges_hardening_v1.sql")
+    expect(workflow).toContain('"$PWD/restore-set/archive:/restore:ro"')
     expect(workflow).toContain("--file /restore/schema.sql")
     expect(workflow).toContain('SET session_replication_role = replica')
     expect(workflow).toContain("--file /restore/data.sql")

@@ -27,6 +27,17 @@ const suites = [
   ["secret patterns in release artifacts", "lib/release/secrets.test.ts"],
   ["migration manifest and head", "lib/recovery/manifest.test.ts"],
   ["migration history validation", "lib/recovery/history.test.ts"],
+  ["Production migration reconciliation", "lib/recovery/production-manifest.test.ts"],
+  ["Production release candidate", "lib/recovery/production-candidate.test.ts"],
+  ["Production candidate SQL restatements", "lib/recovery/production-candidate-sql.test.ts"],
+  ["Production backup ledger policy", "lib/recovery/production-backup-ledger.test.ts"],
+  ["Production candidate disposable rehearsal", "lib/recovery/production-candidate.database.test.ts"],
+  ["restore rehearsal policy", "lib/recovery/restore-rehearsal-policy.test.ts"],
+  ["isolated restore runbook", "lib/recovery/restore-rehearsal.test.ts"],
+  ["AWS-native backup runner", "lib/recovery/aws-native-backup-runner.test.ts"],
+  ["AWS-native backup policy", "lib/recovery/aws-native-backup-policy.test.ts"],
+  ["GitHub workflow syntax", "lib/recovery/github-workflow-syntax.test.ts"],
+  ["Production ledger classifier helper", "lib/recovery/classify-production-ledger.test.ts"],
 ]
 
 console.log("Admin release check — repository-safe only.")

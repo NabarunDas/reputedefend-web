@@ -17,6 +17,9 @@ export DOCKER_CLI_HINTS=false
 : "${APPROVED_RUNNER_SCRIPT_SHA256:?Missing APPROVED_RUNNER_SCRIPT_SHA256}"
 : "${APPROVED_BACKUP_CLI_LOCK_SHA256:?Missing APPROVED_BACKUP_CLI_LOCK_SHA256}"
 
+CLASSIFY_HELPER="scripts/recovery/classify-production-ledger.py"
+CLASSIFY_HELPER_SHA256="257233fef18926b2700d663523f2154b27a0d33cab3958628a2d3ea01b5a5412"
+
 if [[ ! "$APPROVED_MIGRATION_HEAD" =~ ^[0-9]{14}_[a-z0-9_]+$ ]]; then
   echo "ERROR: APPROVED_MIGRATION_HEAD must be a version_name migration id."
   exit 2
@@ -51,6 +54,16 @@ fi
 lock_sha="$(sha256sum "$lock_path" | awk '{print $1}')"
 if [[ "$lock_sha" != "$APPROVED_BACKUP_CLI_LOCK_SHA256" ]]; then
   echo "ERROR: Backup CLI lockfile checksum does not match the approved checksum."
+  exit 2
+fi
+
+if [[ ! -f "$CLASSIFY_HELPER" ]]; then
+  echo "ERROR: Ledger classifier helper is missing."
+  exit 2
+fi
+helper_sha="$(sha256sum "$CLASSIFY_HELPER" | awk '{print $1}')"
+if [[ "$helper_sha" != "$CLASSIFY_HELPER_SHA256" ]]; then
+  echo "ERROR: Ledger classifier checksum does not match the approved checksum."
   exit 2
 fi
 
@@ -164,6 +177,26 @@ PY
   return "$status"
 }
 
+# SQL result on stdout only. Docker pull chatter stays on stderr so the
+# ledger parser can fail closed on unexpected rows instead of grepping them away.
+query_psql_stdout() {
+  local outfile="$1"
+  local sql="$2"
+  local errfile="$cred/psql.err"
+  set +e
+  docker run --rm \
+    -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE \
+    postgres:17-alpine \
+    psql -v ON_ERROR_STOP=1 -Atqc "$sql" >"$outfile" 2>"$errfile"
+  local status=$?
+  set -e
+  if [[ -s "$errfile" ]]; then
+    run_redacted /bin/cat "$errfile" >/dev/null
+  fi
+  rm -f "$errfile"
+  return "$status"
+}
+
 echo "Configuration shape validated."
 echo "Checking previous verified backup marker..."
 
@@ -211,12 +244,9 @@ source "$cred/pg.env"
 DB_CONNECT_MAX_ATTEMPTS=3
 db_connect_attempt=1
 while :; do
-  if remote_head="$(
-    run_redacted docker run --rm \
-      -e PGHOST -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE \
-      postgres:17-alpine \
-      psql -v ON_ERROR_STOP=1 -Atqc "select version || '|' || name from supabase_migrations.schema_migrations order by version desc limit 1"
-  )"; then
+  if query_psql_stdout "$cred/remote-head.txt" \
+    "select version || '|' || name from supabase_migrations.schema_migrations order by version desc limit 1"
+  then
     break
   fi
   if (( db_connect_attempt >= DB_CONNECT_MAX_ATTEMPTS )); then
@@ -231,23 +261,46 @@ while :; do
 done
 unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
 
-# Ignore Docker image-pull/status chatter on a fresh CodeBuild host.
-# The redacting wrapper combines stderr and stdout; accept one exact SQL
-# migration-head row only. Zero or multiple rows fail closed.
-remote_head="$(printf '%s\n' "$remote_head" | tr -d '\r' | grep -E '^[0-9]{14}[|][A-Za-z0-9_-]+$' || true)"
-if [[ ! "$remote_head" =~ ^[0-9]{14}\|[A-Za-z0-9_-]+$ ]]; then
+head_json="$(python3 "$CLASSIFY_HELPER" lines "$cred/remote-head.txt")" || {
+  echo "ERROR: Migration head query returned an unexpected shape."
+  exit 2
+}
+if [[ "$(jq -r '.row_count' <<<"$head_json")" != "1" ]]; then
   echo "ERROR: Migration head query returned an unexpected shape."
   exit 2
 fi
+remote_head="$(jq -r '.head' <<<"$head_json")"
 
 echo "Production database connection succeeded."
 remote_head_version="${remote_head%%|*}"
 remote_head_name="${remote_head#*|}"
 approved_version="${APPROVED_MIGRATION_HEAD%%_*}"
 
-migration_aligned=false
+# Current restore identity is the independently verified 42-row overlay
+# ledger, not repository HEAD and not the AWS ApprovedMigrationHead parameter.
+
+# shellcheck disable=SC1091
+source "$cred/pg.env"
+if ! query_psql_stdout "$cred/remote-ledger.txt" \
+  "select version || '|' || name from supabase_migrations.schema_migrations order by version"
+then
+  echo "ERROR: Migration ledger query failed."
+  exit 2
+fi
+unset PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
+classified_json="$(python3 "$CLASSIFY_HELPER" lines "$cred/remote-ledger.txt")" || {
+  echo "ERROR: Migration ledger query returned unexpected rows."
+  exit 2
+}
+ledger_digest="$(jq -r '.digest' <<<"$classified_json")"
+ledger_row_count="$(jq -r '.row_count' <<<"$classified_json")"
+ledger_policy="$(jq -r '.policy' <<<"$classified_json")"
+migration_aligned="$(jq -r '.migration_aligned' <<<"$classified_json")"
+overlay_version="$(jq -r '.overlay_version' <<<"$classified_json")"
+previous_canonical="$(jq -r '.previous_canonical' <<<"$classified_json")"
+aws_parameter_aligned=false
 if [[ "$remote_head_version" == "$approved_version" ]]; then
-  migration_aligned=true
+  aws_parameter_aligned=true
 fi
 
 echo "Installing the checksum-pinned Supabase CLI ${CLI_VERSION}..."
@@ -284,6 +337,15 @@ for file in roles.sql schema.sql data.sql history_schema.sql history_data.sql; d
   test -s "backup-set/$file"
 done
 
+archive_json="$(python3 "$CLASSIFY_HELPER" copy backup-set/history_data.sql)" || {
+  echo "ERROR: Archive history_data.sql is not a valid schema_migrations COPY ledger."
+  exit 2
+}
+if [[ "$(jq -r '.digest' <<<"$archive_json")" != "$ledger_digest" ]]; then
+  echo "ERROR: Archive history_data.sql ledger does not match the live query."
+  exit 2
+fi
+
 jq -n \
   --arg backup_id "$backup_id" \
   --arg created_at "$created_at" \
@@ -293,6 +355,12 @@ jq -n \
   --arg repo_migration_head "$APPROVED_MIGRATION_HEAD" \
   --arg database_migration_head "$remote_head_version|$remote_head_name" \
   --argjson migration_aligned "$migration_aligned" \
+  --argjson aws_parameter_aligned "$aws_parameter_aligned" \
+  --arg ledger_digest "$ledger_digest" \
+  --arg ledger_policy "$ledger_policy" \
+  --argjson ledger_row_count "$ledger_row_count" \
+  --arg overlay_version "$overlay_version" \
+  --arg previous_canonical "$previous_canonical" \
   --argjson previous_gap "$previous_gap" \
   --argjson previous_backup_age_seconds "$age_seconds" \
   --arg runner_script_sha256 "$script_sha" \
@@ -310,6 +378,12 @@ jq -n \
     repo_migration_head: $repo_migration_head,
     database_migration_head: $database_migration_head,
     migration_aligned: $migration_aligned,
+    aws_parameter_aligned: $aws_parameter_aligned,
+    ledger_digest: $ledger_digest,
+    ledger_policy: $ledger_policy,
+    ledger_row_count: $ledger_row_count,
+    overlay_version: $overlay_version,
+    previous_canonical: $previous_canonical,
     previous_backup_gap_over_rpo: $previous_gap,
     previous_backup_age_seconds: $previous_backup_age_seconds,
     schedule_hours: 3,
@@ -348,9 +422,13 @@ aws s3api head-object --bucket "$AWS_BACKUP_BUCKET" --key "$key_prefix/$archive"
 aws s3api head-object --bucket "$AWS_BACKUP_BUCKET" --key "$key_prefix/${archive}.sha256" >/dev/null
 aws s3api head-object --bucket "$AWS_BACKUP_BUCKET" --key "$key_prefix/manifest.json" >/dev/null
 
-aws s3 cp backup-set/manifest.json \
-  "s3://$AWS_BACKUP_BUCKET/completed/${backup_id}.json" \
-  --sse AES256 --content-type application/json --only-show-errors
+if [[ "$migration_aligned" == "true" ]]; then
+  aws s3 cp backup-set/manifest.json \
+    "s3://$AWS_BACKUP_BUCKET/completed/${backup_id}.json" \
+    --sse AES256 --content-type application/json --only-show-errors
+else
+  echo "Archive uploaded, but completed marker withheld: ledger is not the current overlay baseline."
+fi
 
 echo "Backup ID: $backup_id"
 echo "Migration head aligned: $migration_aligned"

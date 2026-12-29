@@ -9,6 +9,10 @@ const runner = readFileSync(
   new URL("../../../../scripts/prod-db-backup-aws.sh", import.meta.url),
   "utf8",
 )
+const classifier = readFileSync(
+  new URL("../../../../scripts/recovery/classify-production-ledger.py", import.meta.url),
+  "utf8",
+)
 
 describe("AWS-native production database backup policy", () => {
   it("uses EventBridge Scheduler every three hours with retries", () => {
@@ -49,6 +53,9 @@ describe("AWS-native production database backup policy", () => {
     expect(runner).toContain("RPO_SECONDS=14400")
     expect(runner).toContain("APPROVED_MIGRATION_HEAD")
     expect(runner).toContain("migration_aligned")
+    expect(runner).toContain("CLASSIFY_HELPER")
+    expect(classifier).toContain("current_overlay_baseline")
+    expect(classifier).toContain("4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2")
     expect(runner).toContain('completed/${backup_id}.json')
     expect(runner).toContain("sha256sum")
   })

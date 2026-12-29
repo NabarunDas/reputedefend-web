@@ -40,9 +40,12 @@ The tables below are checked against `lib/isolation/resources.ts`.
 Read-only results are in `docs/admin/environment-isolation-verification.md`.
 Batch 2C is **not complete**. Independent observation of 28 December 2026
 records develop Preview `SUPABASE_URL` on canonical DEV, sandbox Stripe on
-`dev-hooks`, Production Cron not installed, and Production Auth Site URL still
-`http://localhost:3000`. Stripe live onboarding is deferred. Retell remains
-unobserved. AWS evidence isolation is PASS with residuals triaged in Gate B.
+`dev-hooks`, and Production Cron not installed. 29 December: Production Auth
+Site URL is `https://admin.profilerelaunch.com`; Retell Production workspace
+`org_ac0HdsWQidq2UTNC` is provisioned empty/unbound; PR #679 merged at
+`aa0466d5` with four Preview deployments READY; Cloudflare zones Active Free
+/ DNS-only. Stripe live onboarding is deferred. AWS evidence isolation is
+PASS with residuals triaged in Gate B.
 
 ## Outstanding infrastructure verification
 
@@ -59,7 +62,7 @@ key identity and Production credential ownership remain.
 - AWS S3: public-access block, encryption, versioning, and backup/restore isolation for the Production evidence bucket
 - Stripe: separate sandbox and live accounts, webhook endpoints, and no live event delivery to Preview
 - Resend: sending domain, delivery/inbound webhooks, and that Production Resend secrets are not on develop Preview
-- Retell: separate workspaces, agents, numbers, and webhook signing keys
+- Retell: separate workspaces, agents, numbers, and webhook signing keys. 29 December: Production workspace `org_ac0HdsWQidq2UTNC` exists empty and unbound; DEV workspace `org_uHC8IrjtrZ0Xk4Dl` unchanged. Preview still must not sign Production webhooks.
 - Telephony routing hosts: DEV cannot affect live number routing
 - Scheduled workers: no Production vercel.json cron, no Production pg_cron payment/mail jobs, GitHub Actions remain workflow_dispatch
 - Negative cross-environment access tests in isolated DEV only: Production mutation is out of scope for this batch

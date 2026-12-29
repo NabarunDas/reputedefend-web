@@ -95,9 +95,21 @@ jobs:
           remote_head_version="${remote_head%%|*}"
           remote_head_name="${remote_head#*|}"
 
-          migration_aligned=false
+          remote_ledger="$(
+            docker run --rm postgres:17-alpine               psql "$SUPABASE_DB_URL" -Atqc               "select version || '|' || name from supabase_migrations.schema_migrations order by version"
+          )"
+          classified_json="$(
+            printf '%s\n' "$remote_ledger" | python3 scripts/recovery/classify-production-ledger.py lines
+          )"
+          ledger_digest="$(jq -r '.digest' <<<"$classified_json")"
+          ledger_row_count="$(jq -r '.row_count' <<<"$classified_json")"
+          ledger_policy="$(jq -r '.policy' <<<"$classified_json")"
+          migration_aligned="$(jq -r '.migration_aligned' <<<"$classified_json")"
+          overlay_version="$(jq -r '.overlay_version' <<<"$classified_json")"
+          previous_canonical="$(jq -r '.previous_canonical' <<<"$classified_json")"
+          repository_head_aligned=false
           if [[ "$remote_head_version" == "$repo_head_version" ]]; then
-            migration_aligned=true
+            repository_head_aligned=true
           fi
 
           mkdir -p backup-set
@@ -114,7 +126,14 @@ jobs:
             test -s "backup-set/$file"
           done
 
-          jq -n             --arg backup_id "$backup_id"             --arg created_at "$created_at"             --arg source_project_ref "cxwwekdzkkjjbiyofrov"             --arg repository "${GITHUB_REPOSITORY}"             --arg repository_sha "${GITHUB_SHA}"             --arg workflow_run_id "${GITHUB_RUN_ID}"             --arg repo_migration_head "$repo_head_name"             --arg database_migration_head "$remote_head_version|$remote_head_name"             --argjson migration_aligned "$migration_aligned"             '{
+          archive_json="$(python3 scripts/recovery/classify-production-ledger.py copy backup-set/history_data.sql)"
+          archive_digest="$(jq -r '.digest' <<<"$archive_json")"
+          if [[ "$archive_digest" != "$ledger_digest" ]]; then
+            echo "::error::Archive history_data.sql ledger does not match the live query."
+            exit 1
+          fi
+
+          jq -n             --arg backup_id "$backup_id"             --arg created_at "$created_at"             --arg source_project_ref "cxwwekdzkkjjbiyofrov"             --arg repository "${GITHUB_REPOSITORY}"             --arg repository_sha "${GITHUB_SHA}"             --arg workflow_run_id "${GITHUB_RUN_ID}"             --arg repo_migration_head "$repo_head_name"             --arg database_migration_head "$remote_head_version|$remote_head_name"             --argjson migration_aligned "$migration_aligned"             --argjson repository_head_aligned "$repository_head_aligned"             --arg ledger_digest "$ledger_digest"             --arg ledger_policy "$ledger_policy"             --argjson ledger_row_count "$ledger_row_count"             --arg overlay_version "$overlay_version"             --arg previous_canonical "$previous_canonical"             '{
               backup_format: "profilerelaunch-logical-v1",
               backup_id: $backup_id,
               created_at_utc: $created_at,
@@ -125,6 +144,12 @@ jobs:
               repo_migration_head: $repo_migration_head,
               database_migration_head: $database_migration_head,
               migration_aligned: $migration_aligned,
+              repository_head_aligned: $repository_head_aligned,
+              ledger_digest: $ledger_digest,
+              ledger_policy: $ledger_policy,
+              ledger_row_count: $ledger_row_count,
+              overlay_version: $overlay_version,
+              previous_canonical: $previous_canonical,
               scheduler_check_hours: 1,
               full_backup_due_after_hours: 2,
               rpo_target_hours: 4,
@@ -174,7 +199,7 @@ jobs:
           aws s3api head-object --bucket "$AWS_BACKUP_BUCKET" --key "$KEY_PREFIX/manifest.json" >/dev/null
 
       - name: Write completed-backup marker
-        if: steps.freshness.outputs.backup_due == 'true'
+        if: steps.freshness.outputs.backup_due == 'true' && steps.dump.outputs.migration_aligned == 'true'
         shell: bash
         env:
           BACKUP_ID: ${{ steps.dump.outputs.backup_id }}

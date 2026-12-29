@@ -792,6 +792,21 @@ performed. Nothing in Step 24A performs it: no Supabase branch or project is
 created, no restore or point-in-time recovery is run, and no AWS evidence
 object is touched.
 
+The 29 December 2026 preparation package is
+`docs/admin/step-22b-recovery-rehearsal.md`. It records backup verification,
+restore, migration validation, rollback and data-handling steps. It does not
+execute them. Hosted restore stays disabled until a separately approved
+empty target is provisioned. Existing restore project
+`mguynvowyhupycznwbyd` is INACTIVE and is not an approved Step 22B target;
+matching its ref does not re-enable it. Canonical DEV and rollback DEV must
+not be restore targets. Overlay hosted-byte identity and non-empty data
+validation on a protected rehearsal target remain blockers. The Production
+release candidate
+(`docs/admin/production-release-candidate.md`) is an internally constructed
+in-memory PGlite rehearsal against the overlay-equivalent baseline, not
+Step 22B and not a hosted apply. Current restore eligibility is the
+42-row overlay ledger, not repository HEAD.
+
 Admin code readiness can complete with Step 22B outstanding, and it has. Final
 production sign-off cannot, and it has not been given. Noting that the
 rehearsal is planned is not acceptance of it.

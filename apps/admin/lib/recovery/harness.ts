@@ -63,15 +63,24 @@ export type RehearsalResult = {
   totalMs: number
 }
 
-async function applyEntry(db: MigrationExecutor, entry: MigrationEntry): Promise<AppliedMigration> {
-  const sql = migrationSql(entry.filename).replace(pgcryptoStatement, pgcryptoStub)
+/** Rewrites migration SQL so a PGlite rehearsal can run it. */
+export function rehearsalSql(sql: string): string {
+  return sql.replace(pgcryptoStatement, pgcryptoStub)
+}
+
+export async function applySql(db: MigrationExecutor, sql: string, label: string): Promise<number> {
   const started = Date.now()
   try {
-    await db.exec(sql)
+    await db.exec(rehearsalSql(sql))
   } catch (error) {
-    throw new Error(`migration ${entry.filename} failed: ${error instanceof Error ? error.message : String(error)}`)
+    throw new Error(`${label} failed: ${error instanceof Error ? error.message : String(error)}`)
   }
-  return { entry, durationMs: Date.now() - started }
+  return Date.now() - started
+}
+
+async function applyEntry(db: MigrationExecutor, entry: MigrationEntry): Promise<AppliedMigration> {
+  const durationMs = await applySql(db, migrationSql(entry.filename), `migration ${entry.filename}`)
+  return { entry, durationMs }
 }
 
 /** Creates the platform objects a Supabase project provides before any migration runs. */

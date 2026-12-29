@@ -16,6 +16,10 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
+      - name: Validate GitHub workflow YAML and shell
+        run: |
+          python3 -c "import yaml" 2>/dev/null || pip3 install --user pyyaml
+          python3 scripts/recovery/validate-github-workflows.py
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -36,7 +40,7 @@ jobs:
           # that 403s. This job only installs Ubuntu postgresql and poppler-utils.
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/msprod.list /etc/apt/sources.list.d/microsoft*.list
           sudo apt-get update
-          sudo apt-get install -y postgresql poppler-utils
+          sudo apt-get install -y postgresql poppler-utils python3-yaml
           # GitHub release downloads occasionally return transient 5xx/618; retry before failing the job.
           for attempt in 1 2 3 4 5; do
             if curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \

@@ -110,6 +110,18 @@ describe("customer portal launch safety", () => {
     expect(header).not.toMatch(/<form|type=["']password/)
   })
 
+  it("keeps portal and invite unavailable copy off the action-lane Secure action phrase", () => {
+    const closed = [
+      new URL("app/page.tsx", customerRoot).pathname,
+      new URL("app/login/page.tsx", customerRoot).pathname,
+      new URL("app/login/invite/[token]/page.tsx", customerRoot).pathname,
+      new URL("app/login/invite/continue/page.tsx", customerRoot).pathname,
+    ].map(file => readFileSync(file, "utf8")).join("\n")
+    expect(closed).not.toMatch(/Secure action/)
+    expect(closed).toMatch(/Customer portal unavailable/)
+    expect(closed).toMatch(/invitation is not available right now/)
+  })
+
   it("keeps messages and account read-only and the portal gate exact", () => {
     const messages = readFileSync(new URL("app/portal/messages/messages-view.tsx", customerRoot), "utf8")
     const account = readFileSync(new URL("app/portal/account/account-view.tsx", customerRoot), "utf8")

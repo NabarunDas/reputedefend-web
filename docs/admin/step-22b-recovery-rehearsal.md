@@ -5,9 +5,10 @@ restore, a hosted project activation, or a Production migration.**
 
 Step 22A is complete: the repository chain rebuilds under test, and recovery
 reports keep rehearsal execution separate from recovered-state verification.
-Step 22B is the first rehearsal against a real restored project plus matching
-isolated evidence storage. Final production sign-off cannot be given until
-that rehearsal produces evidence.
+Step 22B is the first rehearsal against a real restored project, with
+database restoration recorded separately from evidence inventory (and from
+any later byte-recovery stream). Final production sign-off cannot be given
+until that rehearsal produces evidence.
 
 Issue #672 comment of 29 December 2026 is the binding scope. Hosted inventory
 on that date: canonical DEV `zxrpyhqjlkkyjphctiam` ACTIVE_HEALTHY, rollback
@@ -29,8 +30,10 @@ The in-memory PGlite Production candidate in
 
 Execution-ready plan for owner approval (not executed; no paid resources
 created): `docs/admin/step-22b-execution-plan.md`. That plan recommends a
-**new empty eu-west-2 throwaway project**, not reactivation of
-`mguynvowyhupycznwbyd`.
+**new empty eu-west-2 throwaway in a dedicated recovery organisation** (DEV-org
+placement is not approved solely because create cost is $0), inventory-only
+evidence without an unused throwaway bucket, and a later source PR that
+hard-pins the restore ref. Not reactivation of `mguynvowyhupycznwbyd`.
 
 ## What this rehearsal must prove
 
@@ -48,15 +51,20 @@ Evidence required:
    `20261014170000` and omits the overlay; the backup manifest is the source
    of truth for this rehearsal.
 2. Independent restore target, empty, not DEV, not Production, not the
-   inactive `mguynvowyhupycznwbyd` project unless a later operator approval
-   explicitly reactivates and re-approves it.
-3. Matching isolated evidence storage: a throwaway bucket and roles, not
-   `profilerelaunch-evidence-prod-euw2-337909767363` and not the DEV
-   evidence bucket.
-4. Outbound mail, webhooks, workers, Stripe, Retell and Guard remain
-   inhibited on the restore target for the whole rehearsal.
-5. Schema, RLS, grants, Auth aggregate counts and evidence-object
-   reconciliation after restore.
+   inactive `mguynvowyhupycznwbyd` project, in a dedicated recovery-only
+   organisation or an independently verified project-scoped access boundary.
+3. Evidence **inventory** against live Production object listings is
+   distinct from **byte recoverability**. Do not provision an unused
+   throwaway bucket or `PutObject` role for inventory-only. A throwaway
+   evidence bucket is only for a later, separately approved byte-recovery
+   stream.
+4. Outbound mail, webhooks, workers, Stripe, Retell, Guard, Auth
+   delivery/sign-in, and database-side hooks/cron remain inhibited on the
+   restore target for the whole rehearsal.
+5. Schema, RLS, grants, Auth aggregate counts (database restoration) and
+   evidence-object **inventory** after restore, recorded as separate
+   outcomes. Inventory is not a recovered-state PASS and not a full
+   service RTO PASS.
 6. Abort, forward-fix and restore-from-backup plans, with a named stop.
 
 ## Never
@@ -103,8 +111,11 @@ Operator-approved CloudShell or the manual workflow
    for that overlay identity. Repository HEAD is not the restore
    identity. A historical 41-row canonical backup is a valid archive, not
    a current Step 22B recovery point. Stop if the overlay is missing.
-7. Compute the RPO gap from Production write-freeze or backup start to now.
-   Stop if the gap exceeds 4 hours without an accepted exception.
+7. Compute RPO as backup `created_at_utc` versus the rehearsal reference
+   incident time T0 (write-freeze if this were cutover). Do not use
+   validation-finish time as the RPO stop clock. Record backup age at
+   validation separately. Stop if RPO exceeds 4 hours without an accepted
+   exception.
 8. Delete local copies on exit. Do not paste manifest internals that include
    object keys or connection strings.
 
@@ -115,10 +126,16 @@ for the current Production ledger.
 
 Use `scripts/recovery/restore-prod-backup-to-sandbox.sh` only after:
 
-- an independent empty restore project is approved
-- the script pin `EXPECTED_TARGET_PROJECT_REF` matches that project
+- an independent empty restore project is approved in a dedicated recovery
+  organisation (or an independently verified project-scoped boundary)
+- a reviewed source PR has **hard-pinned** that exact ref in the restore
+  script (the `APPROVED_RESTORE_PROJECT_REF` environment variable alone is
+  not sufficient)
+- `.github/workflows/prod-db-restore-rehearsal.yml`
+  `EXPECTED_TARGET_PROJECT_REF` remains `""`
 - the operator confirms the project ID interactively
-- isolated evidence storage is provisioned and unused by live apps
+- evidence procedure is inventory-only unless a later byte-recovery stream
+  is approved (do not provision an unused throwaway bucket)
 
 Sequence:
 
@@ -133,11 +150,16 @@ Sequence:
    data in one transaction, then migration history in a second transaction.
    Stop at the first error. A failed history transaction can leave data
    committed; do not rerun blindly.
-4. Inhibit outbound/webhooks/workers: do not set
-   `COMMUNICATIONS_SEND_ENABLED`, `STRIPE_LIVE_ACTIVATION`,
+4. Inhibit outbound/webhooks/workers **and** Auth delivery/sign-in and
+   database-side hooks/extensions/cron **before and after** restore: do not
+   set `COMMUNICATIONS_SEND_ENABLED`, `STRIPE_LIVE_ACTIVATION`,
    `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED`, Retell webhook flags, or Cron.
-   Do not attach custom domains. Do not register webhooks.
-5. Record elapsed restore time. Compare with RTO ≤ 4 hours.
+   Do not attach custom domains. Do not register webhooks. Missing Vercel
+   flags are not sufficient.
+5. Record **database restore duration** (script start to SUCCESS). Record
+   total exercise duration separately. Full service RTO is recorded only if
+   product and required evidence bytes are actually available. A `BLOCKED`
+   inventory is never a full RTO PASS.
 
 ## Migration validation after restore (still not an apply)
 
@@ -151,10 +173,11 @@ Sequence:
 7. Confirm `service_role` is the only executor of Admin RPCs; record
    aggregate grant counts, not grant text dumps of customer data.
 8. Auth user count is an aggregate only.
-9. Reconcile evidence: database `case_document_versions` versus the
-   isolated evidence bucket. Structural match is not byte proof; compare
-   `content_sha256` where present. A missing inventory is `BLOCKED`, not
-   a pass.
+9. Reconcile evidence **inventory**: database `case_document_versions`
+   versus a read-only listing of live Production evidence. That is
+   reference reconciliation, not byte recoverability and not a recovered-state
+   PASS. Compare `content_sha256` where present. Zero objects: label
+   `NOT_APPLICABLE`. Missing listing: `BLOCKED`, not a pass.
 10. Do not apply the Production release candidate onto the restored
     project in this step. Candidate apply is a separately scoped decision
     after backup and restore evidence is accepted.
@@ -165,8 +188,11 @@ Record, as separate statuses:
 
 - **Rehearsal execution** — did the exercise run correctly, including a
   correctly detected failure.
+- **Database restoration** — overlay ledger and aggregates.
+- **Evidence inventory** — reference reconciliation only.
 - **Recovered-state verification** — `VERIFIED`, `PARTIALLY_VERIFIED`,
-  `BLOCKED`, or `NOT_APPLICABLE`.
+  `BLOCKED`, or `NOT_APPLICABLE`. Inventory alone cannot be a recovered-state
+  PASS. A `BLOCKED` inventory cannot be a full service RTO PASS.
 
 A correctly executed rehearsal that reports `BLOCKED` is a valid Step 22B
 result. It does not become a pass by writing that a later run is planned.
@@ -178,9 +204,10 @@ metadata. Treat it as Production data:
 
 - Access is operator-only.
 - No Preview application, no contractor laptop sync, no chat paste.
-- Isolated evidence copies stay in the throwaway bucket.
-- Destroy the restore project and throwaway bucket after evidence is
-  recorded, under the same data-retention rules as Production backups.
+- Inventory-only rehearsal does not copy Production evidence bytes.
+- Destroy the restore project after evidence is recorded. If a later
+  byte-recovery stream created a throwaway bucket, destroy current objects,
+  all versions, and delete markers, then the bucket.
 - Diagnostic logs remain 0600 in CloudShell until handled. Do not commit
   them.
 
@@ -205,11 +232,12 @@ path is recorded so Step 22B evidence includes it; it is not armed.
 | Archive checksum verified | |
 | Manifest overlay `20261017114946` present | |
 | Restore project ref (not DEV, not Production, not unapproved inactive) | |
-| Isolated evidence bucket | |
-| Outbound/webhook/worker inhibition confirmed | |
-| Restore elapsed minutes | |
-| RPO gap | |
-| RTO elapsed | |
+| Isolated evidence bucket (only if byte-recovery later approved) | |
+| Outbound/webhook/worker/Auth/DB-hook inhibition confirmed | |
+| Database restore duration | |
+| RPO (backup created_at vs rehearsal T0) | |
+| Backup age at validation | |
+| Full service RTO (only if service and evidence bytes available) | |
 | `schema_migrations` count / latest / previous canonical | |
 | Public tables / RLS-enabled tables | |
 | Evidence reconciliation status | |
@@ -219,7 +247,7 @@ path is recorded so Step 22B evidence includes it; it is not armed.
 
 ## Related records
 
-- `docs/admin/step-22b-execution-plan.md` — 29 December 2026 execution plan for approval (new project, isolation, cost, cleanup)
+- `docs/admin/step-22b-execution-plan.md` — 29 December 2026 execution plan for approval (dedicated recovery org, inventory-only evidence, RPO/RTO clocks, hard-pinned restore ref)
 - `docs/admin/production-release-candidate.md` — ordered candidate, not an apply
 - `docs/admin/production-migration-reconciliation.md` — Batch 2B classification
 - `docs/admin/production-db-restore-rehearsal.md` — historical isolated restore utility

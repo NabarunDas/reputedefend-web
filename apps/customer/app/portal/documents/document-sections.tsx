@@ -69,7 +69,7 @@ export function ActionNeeded({ needs }: { needs: EvidenceNeed[] }) {
       <div className="documents-empty">
         <p>Nothing is waiting for you to upload.</p>
         <p>ProfileRelaunch is responsible for the next step. You don&apos;t need to do anything here right now.</p>
-        <p><a href="/portal/recovery">Back to your dashboard</a></p>
+        <p><a href="/portal">Back to your dashboard</a></p>
       </div>
     )
   }

@@ -49,6 +49,7 @@ describe("readiness model", () => {
       "Privacy",
       "Environment isolation",
       "Security review",
+      "UX review",
     ]
     const empty = areas.filter(area => byArea(area).length === 0)
     expect(empty).toEqual([])
@@ -342,9 +343,9 @@ describe("the cutover document matches the model", () => {
 
   it("reports the status counts the model actually holds", () => {
     const counts = statusCounts()
-    expect(counts).toEqual({ READY: 19, READY_DISABLED: 8, ACTION_REQUIRED: 9, BLOCKED: 2, DEFERRED: 4 })
+    expect(counts).toEqual({ READY: 19, READY_DISABLED: 8, ACTION_REQUIRED: 10, BLOCKED: 2, DEFERRED: 4 })
     expect(doc).toContain(
-      "Nineteen items are `READY`, eight are `READY_DISABLED`, nine are\n`ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED`",
+      "Nineteen items are `READY`, eight are `READY_DISABLED`, ten are\n`ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED`",
     )
     expect(item("email.dev-mail-schedule")?.status).toBe("READY")
     expect(item("email.dev-mail-schedule")?.requirement).toBe(CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT)

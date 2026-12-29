@@ -80,13 +80,14 @@ decision is unresolved; `DEFERRED` postponed to a named later step.
 | `isolation.environment-matrix` | Environment isolation | READY | An environment resource matrix records DEV versus Production ownership for Vercel apps, Supabase, AWS, Stripe, Resend, Retell, webhooks and workers, including credential-scope findings and outstanding infrastructure verification. |
 | `isolation.infra-verification` | Environment isolation | ACTION_REQUIRED | Independent review observes the hosted Vercel, Supabase, AWS, Stripe, Resend and Retell accounts and confirms the source pins, including negative cross-environment access tests that do not mutate Production. |
 | `security.source-runtime-audit` | Security review | ACTION_REQUIRED | Gate B of issue #672 — source, dependency, runtime and infrastructure security review — is completed by independent review with pass/fail evidence. Code inspection alone does not pass the gate. |
+| `ux.journey-audit` | UX review | ACTION_REQUIRED | Gate C — user journeys, UI consistency, accessibility, empty/error/loading states, desktop and mobile presentation, and functional completeness versus intended product behaviour — is completed by independent review with pass/fail evidence. Code inspection and this repository's remediations do not pass the gate. |
 
-Nineteen items are `READY`, eight are `READY_DISABLED`, nine are
+Nineteen items are `READY`, eight are `READY_DISABLED`, ten are
 `ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED` — the Step 22B
 recovery rehearsal, the two mail activations, and Production payment-scheduler
-Batch 2, each deferred to its own phase. Issue #672 Gate A hosted observation
-and Gate B security review remain `ACTION_REQUIRED` and are not passed from
-this repository.
+Batch 2, each deferred to its own phase. Issue #672 Gate A hosted observation,
+Gate B security review and Gate C UX review remain `ACTION_REQUIRED` and are
+not passed from this repository.
 
 Each item also carries evidence, the code action, the external action, whether
 it blocks Admin production access, which capability activations it gates, how
@@ -100,7 +101,8 @@ config and migration-history validator. The environment resource matrix,
 credential-scope findings and outstanding hosted checks are in
 `docs/admin/environment-resource-matrix.md`. Partial hosted results are in
 `docs/admin/environment-isolation-verification.md`. Partial Gate B inventory is
-in `docs/admin/gate-b-security-audit.md`. Gate A hosted observation and Gate B
+in `docs/admin/gate-b-security-audit.md`. Gate C findings are in
+`docs/admin/gate-c-ux-audit.md`. Gate A hosted observation, Gate B and Gate C
 remain `ACTION_REQUIRED`. This repository does not execute Production SQL,
 change hosted configuration, rotate credentials or activate live services.
 

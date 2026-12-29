@@ -128,7 +128,7 @@ const health: VoiceHealth = {
 export default function TelloyaOperationsVisualPage() {
   if (process.env.NODE_ENV === "production") notFound()
   return <section className="page">
-    <Link className="back-link" href="/commercial/setup">Back to paid setup</Link>
+    <Link className="back-link" href="/telloya">Back to Telloya</Link>
     <PageHeader
       title="Telloya operations"
       description="Operational customer-phone status for allocated Telloya numbers. Controlled tests are counted separately in Voice integration health. Caller names, transcripts and recordings are not shown. Live admission and activation stay closed."

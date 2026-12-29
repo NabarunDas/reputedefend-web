@@ -210,12 +210,12 @@ describe("commercial offer presentation", () => {
     const telloya = { ...ready, product: "Telloya" as const, services: ["Telloya"] }
     render(<OfferView offer={telloya} acceptEnabled amendmentEnabled={false} />)
     expect(screen.queryByText("Need a different version?")).toBeNull()
-    expect(screen.getByRole("link", { name: "Request changes" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Email us about this offer" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(screen.getByRole("link", { name: "Your Telloya journey" })).toHaveAttribute("href", "/portal/onboarding?product=telloya")
     expect(screen.getByText(/Next: review the agreement and accept this offer/)).toBeTruthy()
     expect(screen.getByRole("list", { name: "Customer journey" }).querySelector('[aria-current="step"]')?.textContent).toContain("Review & accept")
     expect(screen.getByRole("button", { name: "Accept offer" })).toBeTruthy()
-    expect(screen.getByText(/If something on this offer should change, send a request/)).toBeTruthy()
+    expect(screen.getByText(/If something on this offer should change, email us/)).toBeTruthy()
     expect(screen.getByText(/existing number with call forwarding/)).toBeTruthy()
 
     cleanup()

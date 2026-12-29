@@ -4,6 +4,7 @@ import { createContext, useContext, type ReactNode } from "react"
 import { usePathname, useSearchParams } from "next/navigation"
 import { PortalLink } from "@/components/portal-link"
 import { withProductContext } from "@/lib/portal/product-context"
+import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import type { TelloyaNavPhase } from "@/lib/portal/telloya/nav-phase"
 import type { TelloyaNavState } from "./telloya-phase-action"
 
@@ -273,7 +274,9 @@ export function TelloyaNav({
         <p>{operational
           ? "Questions about calls or your receptionist can go to the team from here."
           : "We\u2019re here to help you get set up."}</p>
-        <PortalLink href={withProductContext("/portal/messages", "telloya")}>Contact Telloya support</PortalLink>
+        {telloyaContactHref
+          ? <a href={telloyaContactHref}>Contact Telloya support</a>
+          : <PortalLink href={withProductContext("/portal/messages", "telloya")}>View messages</PortalLink>}
       </div>
     </nav>
   )

@@ -1,5 +1,6 @@
 import Link from "next/link"
-import { telloyaActiveFigure, telloyaAttentionFigure, telloyaSalesFigure, telloyaSetupFigure, telloyaSuspendedFigure } from "@/lib/commercial/telloya-dashboard"
+import { telloyaActiveFigure, telloyaActiveKpiLabel, telloyaAttentionFigure, telloyaSalesFigure, telloyaSetupFigure, telloyaSuspendedFigure } from "@/lib/commercial/telloya-dashboard"
+import { commercialProviderLane } from "@/lib/commercial/provider-lane"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
 import { countManagedServices } from "@/lib/commercial/managed-service-counts"
@@ -33,9 +34,11 @@ export default async function TelloyaOverviewPage() {
   const managedCounts = managed === null
     ? { unavailable: true, active: 0, suspended: 0 }
     : { unavailable: false, ...countManagedServices(managed) }
+  const providerLane = commercialProviderLane()
   const activeServices = telloyaActiveFigure({
     unavailable: managedCounts.unavailable,
     count: managedCounts.active,
+    lane: providerLane,
   })
   const suspendedServices = telloyaSuspendedFigure({
     unavailable: managedCounts.unavailable,
@@ -69,7 +72,7 @@ export default async function TelloyaOverviewPage() {
     <div className="kpi-grid dashboard-kpis">
       <Kpi label="Sales opportunities" figure={sales} href="/telloya/pipeline" />
       <Kpi label="Customers in setup" figure={setup} href="/telloya/setup" />
-      <Kpi label="Active for DEV testing" figure={activeServices} href="/telloya/services" />
+      <Kpi label={telloyaActiveKpiLabel(providerLane)} figure={activeServices} href="/telloya/services" />
       <Kpi label="Suspended services" figure={suspendedServices} href="/telloya/services" />
       <Kpi label="Needs attention" figure={attention} href="/telloya/calls" />
     </div>

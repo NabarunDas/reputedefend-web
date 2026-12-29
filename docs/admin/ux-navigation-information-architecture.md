@@ -1,5 +1,13 @@
 # UX-5 — Navigation and information architecture
 
+**Superseded as the live Admin IA source.** The shipped sidebar is
+`apps/admin/app/admin-nav-model.ts`, asserted by `apps/admin/app/admin-nav.test.tsx`.
+As of 28 December 2026 that model is: Business overview, ProfileRelaunch,
+Relaunch Guard, Telloya, Customers, Inbox, Work queue, Finance, Reports,
+Administration. Search remains in the header. This note is kept as the
+historical rationale for grouping work by operating model rather than by
+database module.
+
 ## Why the sidebar changed
 
 The Admin sidebar was a flat list of twenty-two links. Today, Search, Enquiries, Clients & Businesses, Cases, Documents, Tasks, Activity, Reports, Communications, Conversations, Commercial, Money, Guard, Checks, Alerts, Jobs, Settings, Privacy, Complaints, Incidents and Security all had the same visual weight. An operator had to know the module map before they could start work.

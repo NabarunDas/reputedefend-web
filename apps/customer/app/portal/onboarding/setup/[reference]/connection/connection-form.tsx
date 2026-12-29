@@ -7,6 +7,7 @@ import { currentTestSummary, testSummaryRows, type TestSummary } from "@/lib/por
 import { markTestSummaryViewed } from "./mark-summary-viewed"
 import { PortalLink } from "@/components/portal-link"
 import { withProductContext } from "@/lib/portal/product-context"
+import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import { CallForwardingHelpCard } from "@/app/portal/telloya/call-forwarding-help-card"
 import { providerConnectionAssistance, resolveCallForwardingGuide } from "@/lib/portal/telloya/call-forwarding-help"
 
@@ -399,7 +400,7 @@ export function ConnectionForm({
         </div>
       ) : null}
       {place.e164 && assistance.needsAssistance ? (
-        <p>Do not change your telephone settings from this page. Message Telloya support in this portal. The answering number stays with Telloya until the connection is ready.</p>
+        <p>Do not change your telephone settings from this page. Email Telloya support. The answering number stays with Telloya until the connection is ready.</p>
       ) : null}
 
       {place.stage === "failed" ? (
@@ -519,8 +520,10 @@ export function ConnectionForm({
           />
           <section className="ty-card">
             <h2>Need help connecting?</h2>
-            <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding. If you cannot forward your calls, message Telloya from this portal rather than sending another sales enquiry.</p>
-            <p><PortalLink href={supportHref}>Contact Telloya support</PortalLink></p>
+            <p className="ty-sub">Our setup team can guide you through your provider&apos;s verified instructions and how to revert forwarding. If you cannot forward your calls, email Telloya rather than sending another sales enquiry.</p>
+            <p>{telloyaContactHref
+              ? <a href={telloyaContactHref}>Contact Telloya support</a>
+              : <PortalLink href={supportHref}>View messages</PortalLink>}</p>
           </section>
         </>
       )}
@@ -528,7 +531,7 @@ export function ConnectionForm({
       <section className="ty-card">
         <h2>Connection</h2>
         <ol className="ty-steps" aria-label="Connection steps">
-          <li className={guideShared || place.e164 || confirmed ? "is-complete" : "is-current"}><span>1</span><b>{assistedOnly ? "Ask Telloya for help" : "Confirm your business number"}</b><small>{assistedOnly ? "Use support in this portal" : "Choose the provider and service"}</small></li>
+          <li className={guideShared || place.e164 || confirmed ? "is-complete" : "is-current"}><span>1</span><b>{assistedOnly ? "Ask Telloya for help" : "Confirm your business number"}</b><small>{assistedOnly ? "Email Telloya support" : "Choose the provider and service"}</small></li>
           <li className={confirmed || check === "verified" ? "is-complete" : place.e164 && !preparing ? "is-current" : "is-upcoming"}><span>2</span><b>Set up call forwarding</b><small>{preparing ? "Telloya is preparing the connection" : "Tell us when it is set up"}</small></li>
           <li className={check === "verified" ? "is-complete" : confirmed || check === "pending" ? "is-current" : "is-upcoming"}><span>3</span><b>Forwarded test</b><small>{check === "verified" ? "Correlated. Not live." : "Your confirmation is not that check"}</small></li>
         </ol>

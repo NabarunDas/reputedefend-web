@@ -46,8 +46,9 @@ describe("Telloya navigation", () => {
     expect(navigationContent.cta).toEqual({ label: "Request a personalised demo", href: "/enquire?intent=personalised-demo" })
 
     const compactEnquire = container.querySelector(".site-nav-compact-cta")
-    expect(compactEnquire).toHaveTextContent("Demo")
-    expect(compactEnquire).toHaveAccessibleName("Request a personalised demo")
+    expect(compactEnquire).toHaveTextContent("Request demo")
+    expect(compactEnquire).toHaveAccessibleName("Request demo")
+    expect(compactEnquire).not.toHaveAttribute("aria-label")
     expect(compactEnquire).toHaveAttribute("href", "/enquire?intent=personalised-demo")
   })
 
@@ -68,7 +69,10 @@ describe("Telloya navigation", () => {
     expect(css).toContain(":focus-visible")
     expect(css).toContain(".site-nav-account:focus-visible")
     expect(css).toContain("@media (max-width: 1180px)")
+    expect(css).toContain("@media (min-width: 768px) and (max-width: 1180px)")
+    expect(css).toContain("@media (max-width: 520px)")
     expect(css).not.toContain("max-width: 1060px")
+    expect(css).toMatch(/\[data-nav="mobile"\][\s\S]*\.site-nav-compact-cta \{ display: none; \}/)
   })
 
   it("operates the mobile menu from the keyboard and closes it after an internal link", () => {

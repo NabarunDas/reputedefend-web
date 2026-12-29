@@ -245,7 +245,7 @@ describe("portal login OTP slots", () => {
     expect(replaceContinue).not.toHaveBeenCalled()
     expect(router.push).not.toHaveBeenCalled()
     expect(screen.getByRole("heading", { name: "You're signed in" })).toBeTruthy()
-    expect(screen.getByText("Opening your customer space.")).toBeTruthy()
+    expect(screen.getByText("Opening your customer portal.")).toBeTruthy()
     expect(verifyCalls()).toHaveLength(1)
   })
 

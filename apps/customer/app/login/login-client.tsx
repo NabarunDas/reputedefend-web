@@ -178,7 +178,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
         <section className="login-auth-card" data-phase="done">
           <SignInSteps current="code" />
           <h1>You&apos;re signed in</h1>
-          <p className="auth-done" role="status">Opening your customer space.</p>
+          <p className="auth-done" role="status">Opening your customer portal.</p>
         </section>
       </LoginGateway>
     )

@@ -46,6 +46,7 @@ export type ReleaseArea =
   | "Privacy"
   | "Environment isolation"
   | "Security review"
+  | "UX review"
 
 export type ReadinessItem = {
   /** Stable identifier. Quoted in the release record. */
@@ -839,6 +840,26 @@ export const readinessModel: readonly ReadinessItem[] = [
       "Record Gate B evidence in the release record. Do not mark it passed because isolation tests are green.",
     stopCondition:
       "An unreviewed critical or high finding, or any attempt to pass Gate B from code inspection alone, stops production database changes and live activation.",
+  },
+
+  {
+    id: "ux.journey-audit",
+    area: "UX review",
+    requirement:
+      "Gate C — user journeys, UI consistency, accessibility, empty/error/loading states, desktop and mobile presentation, and functional completeness versus intended product behaviour — is completed by independent review with pass/fail evidence. Code inspection and this repository's remediations do not pass the gate.",
+    status: "ACTION_REQUIRED",
+    evidence:
+      "docs/admin/gate-c-ux-audit.md records the 28 December 2026 source audit across ProfileRelaunch Admin, Customer Portal and Telloya marketing. Safe copy, navigation, CTA and gating remediations landed in this batch. Critical launch gates (public enquiry off, legal publication markers, Stripe live, live answering) stay fail-closed. Issue #672 Gate A hosted observation remains ACTION_REQUIRED on develop after #674. Gate B remains ACTION_REQUIRED on PR #675. This change performs no Production SQL, no hosted configuration change, no credential rotation and no live-service activation. Code inspection alone is not Gate C sign-off.",
+    codeAction:
+      "Keep this item ACTION_REQUIRED. Do not mark it READY from this PR. Remaining high items need owner decisions (enquiry enablement, legal publication, film transcript) or signed-in browser acceptance.",
+    externalAction:
+      "Independent reviewer: walk Admin, Customer and Telloya journeys on develop Preview, confirm remediations, and record residual risk. Do not enable TELLOYA_ENQUIRY_ENABLED, TELLOYA_LAUNCHED, Stripe live or live answering from this review.",
+    requiredBeforeAdminProductionAccess: false,
+    requiredBeforeActivationOf: ["stripe_payments", "outgoing_mail", "inbound_mail", "guard_automation", "privacy_deletion", "google_api"],
+    verification:
+      "Record Gate C evidence in the release record against docs/admin/gate-c-ux-audit.md. Do not mark it passed because unit tests are green.",
+    stopCondition:
+      "An unreviewed critical or high UX defect that misleads a customer into payment, live telephony or a dead CTA, or any attempt to pass Gate C from code inspection alone, stops production launch of the affected surface.",
   },
 ]
 

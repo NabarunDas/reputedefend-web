@@ -1,0 +1,151 @@
+# Gate C — UX, UI and functionality audit
+
+**Date:** 28 December 2026  
+**Branch:** `cursor/gate-c-ux-audit-8c12`  
+**Base:** `develop`  
+**Status:** `ACTION_REQUIRED`
+
+This is the Gate C findings register for ProfileRelaunch Admin, the Customer
+Portal, and Telloya marketing. It is not a Production sign-off. It does not
+authorise hosted SQL, a replay, a Production apply, Stripe Live, public
+enquiry enablement, legal publication, or live answering.
+
+Issue #672 Gate A is merged to `develop` on PR #674 and remains
+`ACTION_REQUIRED`. Gate B is merged on PR #675 and remains
+`ACTION_REQUIRED`. This batch does not mark those gates passed.
+
+The machine-readable row is `ux.journey-audit` in
+`apps/admin/lib/release/readiness.ts`. Code inspection alone is not Gate C
+sign-off.
+
+## Method
+
+- Source inventory of Admin, Customer and Telloya routes, navigation models,
+  visual fixtures, feature flags and empty/error/disabled copy.
+- Accessibility tree tests already in the repository (Admin
+  `apps/admin/lib/accessibility.test.ts`, Customer
+  `apps/customer/lib/portal/accessibility.test.ts`, Telloya header/enquire/demo
+  keyboard tests). No signed-in browser or assistive-technology pass.
+- Journey walkthrough against CaseFlow, portal hub flags, Telloya setup and
+  marketing launch gates.
+- Safe remediations in this PR are copy, navigation labels, CTA destinations
+  and fail-closed UI gating. No production infrastructure, migrations or
+  provider activation.
+
+## Verdict
+
+The products are internally consistent and fail closed where live capabilities
+are off. Highest remaining launch blockers are **owner gates**, not missing
+screens: public enquiry off, legal publication markers, Stripe live, and
+signed-in browser acceptance.
+
+This PR remediates the misleading operator/customer UX that would have shipped
+as if those gates were already open.
+
+## Remediated in this PR
+
+| ID | Severity | Change |
+| --- | --- | --- |
+| G-C-A1 | high | Guard overview KPIs no longer show the word “Open” as if it were a count. Queue hints say due counts are listed on the queue pages. |
+| G-C-A2 | high | Money issue actions hide when `paymentsEnabled()` is false; a blocked notice explains why. Success-fee approval stays a recorded decision. |
+| G-C-A3 | high | UX-5 marked superseded; live Admin IA is `admin-nav-model.ts`. |
+| G-C-A5 | medium | Guard checks, Privacy, Complaints and Incidents back-links match Administration. Sidebar “Help” is labelled Administration. |
+| G-C-A8 | medium | Telloya “Active for DEV testing” KPI is production-lane aware. |
+| G-C-A12 | low | Header search placeholder names cases, clients and businesses. |
+| G-C-A4 (partial) | medium | `/operations/telloya` back-link is “Back to Telloya”. Dual URL remains a residual. |
+| G-C-C1 | high | Offer/settings “Request changes” and Telloya support CTAs email `contact@profilerelaunch.com` instead of a read-only inbox. Settings labels the inbox “View messages”. Messages stays an inbox. |
+| G-C-C2 | medium | Portal/invite unavailable copy no longer reuses Action-lane “Secure action”. |
+| G-C-C3 | medium | Setup questionnaire Field hints/examples are associated with controls via `aria-describedby`. |
+| G-C-C4 / G-C-C6 | medium | Documents/Permissions unavailable and Action dashboard links use `/portal` (hub-aware home). |
+| G-C-C5 | low | Login success copy says “customer portal”. |
+| G-C-T3 | high | Compact header CTA visible text is “Request demo”, matching its accessible name and enquire destination. |
+| G-C-T6 | medium | Enquire aside describes email contact when online submission is off. |
+| G-C-T8 | medium | Enquiry retry fingerprint includes Managed Business Number fields. |
+
+## Remaining findings
+
+### Critical — intentional launch gates (not defects to open from this PR)
+
+#### G-C-T1 — Public enquiry submission is fail-closed
+- **area:** functional-gap
+- **evidence:** `apps/telloya/lib/enquiry-contract.ts`; API returns 503 when `TELLOYA_ENQUIRY_ENABLED` is not exactly `true`.
+- **impact:** Visitors cannot submit online; the page tells them to email.
+- **remediation:** Owner enablement after DEV delivery tests. Keep fail-closed until then.
+- **intentional:** Yes.
+
+#### G-C-T2 — Legal publication markers still block indexing
+- **area:** functional-gap
+- **evidence:** `apps/telloya/lib/legal-publication-gate.mjs`; `isSitePublic` requires production + `TELLOYA_LAUNCHED` + legal-ready text.
+- **impact:** Site stays `noindex` until owner/legal resolve deletion and processor/transfer statements.
+- **remediation:** Legal sign-off, then a production rebuild with the launch flag. Do not flip from this PR.
+- **intentional:** Yes.
+
+### High — still outstanding after this PR
+
+#### G-C-T4 — Film transcript is a pending stub
+- **area:** accessibility
+- **evidence:** `apps/telloya/lib/telloya-stream.ts` `transcriptStatus: "pending-verified-source"`.
+- **impact:** Caption-dependent users open “Film transcript” and get a missing-transcript note.
+- **remediation:** Publish a verified transcript, or rename the control to “Transcript status” until then.
+- **intentional:** Residual owner item.
+
+#### G-C-A9 — Case cockpit still offers free-form stage moves beside CaseFlow
+- **area:** journey
+- **evidence:** `apps/admin/app/cases/[id]/page.tsx` “Progress case” remains when the case is not closed.
+- **impact:** Operators can move technical stage while CaseFlow still points at evidence/quote/payment work.
+- **remediation:** Keep the stage machine, but collapse it and show CaseFlow blocker text when the primary action is not a progression. Do not remove the database authority in this batch.
+- **intentional:** Dual model is documented; still an operator risk.
+
+### Medium
+
+| ID | Title | Notes |
+| --- | --- | --- |
+| G-C-A4 residual | Duplicate Telloya call-ops URLs | `/telloya/calls` and `/operations/telloya` still both render. Prefer a later redirect. |
+| G-C-A6 | Inbox draft reply without closed-case awareness | Documented UX-9 limitation. Case communications already hide reply when closed. |
+| G-C-A7 | Contact-recovery task always offered | Documented UX-9 limitation. |
+| G-C-A10 | Finance sidebar has no distinct Money link | Money still owns mutations at `/money`; Finance overview links through. |
+| G-C-A11 | “Continue to Step 7” jargon | Journey-internal; CaseFlow labels remain the next-action authority. |
+| G-C-A13 | No route-level `loading.tsx` | Global `error.tsx` exists; slow RSC shows a blank main. |
+| G-C-C9 | Multi-flag Telloya journey | Calm closed UI when flags mismatch; ops must enable a coherent set. |
+| G-C-T5 | Older marketing docs contradict live copy | Historical M-01/M-04A still say “Never Misses a Call”; live headline does not. Treat `launch-claims` tests as source of truth. |
+| G-C-T7 | Call Forwarding Help is footer-only | Substantial help centre; discoverability is a polish item. |
+| G-C-T9 | Homepage hero density | Audience + compatibility compete with CTAs. |
+| G-C-T10 | No recorded AT pass | Automated a11y exists; VoiceOver/NVDA unrun. |
+| G-C-T18 | Turnstile must pair with enquiry enablement | Server verifies even if the widget is omitted. Launch checklist item. |
+
+### Residual / accepted for launch posture
+
+| ID | Title | Why accepted |
+| --- | --- | --- |
+| G-C-A14 | Mail, Guard automation, Stripe live, Google API, privacy deletion fail closed | `READY_DISABLED`. Operator-facing disabled copy is honest. |
+| G-C-A15 / G-C-C11 / G-C-T15 / G-C-T20 | Mobile layout | CSS + tests exist; signed-in device pass is outstanding. |
+| G-C-A16 | Static a11y suite | Catches regressions; not runtime AT coverage. |
+| G-C-C7 | Messages and Account are read-only | Launch safety. CTAs that implied compose were the defect (G-C-C1). |
+| G-C-C8 | Telloya receptionist settings do not persist edits | Copy says “not edited here”. |
+| G-C-C10 | Multi-brand chrome | Intentional hub/product context. |
+| G-C-T11 | Instagram pending | Footer renders verified profiles only. |
+| G-C-T12 | Paid Telloya service agreement unpublished | Marketing notices disclose this. |
+| G-C-T13 | Usage exhaustion / markets owner-confirmed | Copy stays hedged. |
+| G-C-T17 | Cookie banner only when GA is configured | `/cookies` always present. |
+
+## What PASSES
+
+**Admin.** Login/OTP, CaseFlow as next-action authority on the cockpit, evidence/commercial/communications workspaces, Guard manual vs automation-off copy, jobs/privacy fail-closed, visual/preview routes `notFound()` in production, skip link and nav `aria-current`, danger actions labelled specifically.
+
+**Customer.** Visual fixtures production-404, login/OTP and invite login, action links, hub-on My Products vs hub-off Recovery, payments honesty (invoice vs payment, checkout does not mark paid), offer stale/withdrawn banners, Setup Centre “does not activate / book / verify forwarding”, Telloya workspace overview/calls/enquiries/usage, idle session concealment.
+
+**Telloya marketing.** Hedged commercial copy, `/demo` as illustration not a live call, legal pages present, MBN fail-closed, call-forwarding help centre, robots/sitemap closed until launch, compact/mobile nav with focus trap, verified social profiles only.
+
+## Independent review still required
+
+1. Signed-in Admin walk: OTP, Business overview, enquiry, case cockpit, Money with payments off, Guard overview KPIs, Telloya overview on a production-lane Preview if available.
+2. Signed-in Customer walk: login, Recovery, Telloya setup/offer, Messages inbox, Account email CTA.
+3. Telloya marketing: compact “Request demo”, enquire prelaunch aside, `/demo` film transcript control.
+4. Device pass at ≤480px and ≤900px for Admin shell, Customer setup questionnaire, Telloya pricing table.
+5. Do not enable enquiry, legal publication, Stripe live or live answering from this review.
+
+## Out of scope
+
+- Production infrastructure, migrations, credential rotation.
+- Opening `TELLOYA_ENQUIRY_ENABLED`, `TELLOYA_LAUNCHED`, `STRIPE_LIVE_ACTIVATION` or Guard automation.
+- Adding a customer compose surface or self-serve account editor.

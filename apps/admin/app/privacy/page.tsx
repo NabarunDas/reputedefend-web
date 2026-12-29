@@ -26,7 +26,7 @@ export default async function PrivacyPage() {
     retentionPolicies?: Array<{ category: string; status: string }>
   }
   return <section className="page">
-    <Link className="back-link" href="/settings">Back to settings</Link>
+    <Link className="back-link" href="/administration">Back to administration</Link>
     <PageHeader title="Privacy operations" description="Verified access, export, correction and deletion reviews. Legal holds block deletion in the database. Financial, audit and consent records remain visible when retained." />
     <section className="panel">
       <h2>Legal holds</h2>

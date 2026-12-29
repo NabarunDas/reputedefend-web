@@ -66,7 +66,7 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
     expect(screen.getByText("Your account")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
-    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(screen.queryByRole("link", { name: "Billing" })).toBeNull()
     expect(screen.getByRole("navigation", { name: "Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "View enquiries" })).toHaveAttribute("href", "/portal/telloya/enquiries")
@@ -262,6 +262,9 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("heading", { name: "AI receptionist" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Billing and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")
     expect(screen.getByRole("link", { name: "Setup and connection history" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.getByRole("link", { name: "Email us about changes" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
+    expect(screen.getByRole("link", { name: "View messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
   })
 
   it("keeps telephone setup help off the dashboard", () => {

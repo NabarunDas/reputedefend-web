@@ -16,7 +16,7 @@ export default async function IncidentsPage({ searchParams }: { searchParams: Pr
     rows?: Array<{ id: string; kind: string; status: string; title: string; summary: string; openedAt: string; resolution?: string; recordVersion?: number }>
   }
   return <section className="page">
-    <Link className="back-link" href="/settings">Back to settings</Link>
+    <Link className="back-link" href="/administration">Back to administration</Link>
     <PageHeader title="Incidents" description="Record worker, provider, monitoring, mail, billing, security and privacy failures. There is no invented acknowledgement SLA." />
     <section className="panel">
       <form className="filters" method="get">

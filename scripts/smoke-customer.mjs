@@ -124,6 +124,13 @@ try {
       assertCustomerBrand(resumedHtml)
       assert.doesNotMatch(resumedHtml, /does not mark a payment as paid/)
       assert.doesNotMatch(resumedHtml, /Payment successful|£|checkout\.stripe|invoice\.stripe|Guard/)
+    } else if (path === "/") {
+      assert.equal(response.status, 200)
+      const html = await response.text()
+      assert.match(html, /Customer portal unavailable/)
+      assert.match(html, /not available right now/)
+      assert.doesNotMatch(html, /Secure action/)
+      assertCustomerBrand(html)
     } else {
       assert.equal(response.status, 200)
       const html = await response.text()

@@ -110,6 +110,18 @@ describe("customer portal launch safety", () => {
     expect(header).not.toMatch(/<form|type=["']password/)
   })
 
+  it("keeps portal and invite unavailable copy off the action-lane Secure action phrase", () => {
+    const closed = [
+      new URL("app/page.tsx", customerRoot).pathname,
+      new URL("app/login/page.tsx", customerRoot).pathname,
+      new URL("app/login/invite/[token]/page.tsx", customerRoot).pathname,
+      new URL("app/login/invite/continue/page.tsx", customerRoot).pathname,
+    ].map(file => readFileSync(file, "utf8")).join("\n")
+    expect(closed).not.toMatch(/Secure action/)
+    expect(closed).toMatch(/Customer portal unavailable/)
+    expect(closed).toMatch(/invitation is not available right now/)
+  })
+
   it("keeps messages and account read-only and the portal gate exact", () => {
     const messages = readFileSync(new URL("app/portal/messages/messages-view.tsx", customerRoot), "utf8")
     const account = readFileSync(new URL("app/portal/account/account-view.tsx", customerRoot), "utf8")
@@ -120,6 +132,13 @@ describe("customer portal launch safety", () => {
     expect(config).not.toMatch(/process\.env\.CUSTOMER_AUTH_ENABLED/)
     const views = portalViews.map(file => readFileSync(file, "utf8")).join("\n")
     expect(views).not.toMatch(/\b(RPC|UUID|webhook)\b|service role|\boperator\b/i)
+    const settings = readFileSync(new URL("app/portal/telloya/telloya-view.tsx", customerRoot), "utf8")
+    expect(settings).not.toMatch(/>Contact support</)
+    expect(settings).toMatch(/Email us about changes/)
+    expect(settings).toMatch(/>View messages</)
+    const connection = readFileSync(new URL("app/portal/onboarding/setup/[reference]/connection/connection-form.tsx", customerRoot), "utf8")
+    expect(connection).not.toMatch(/message Telloya from this portal/)
+    expect(connection).toMatch(/email Telloya rather than sending another sales enquiry/)
   })
 
   it("wraps long portal text and respects reduced motion at the recorded widths", () => {

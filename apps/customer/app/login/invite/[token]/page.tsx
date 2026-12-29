@@ -9,8 +9,8 @@ export const metadata = { title: "Sign in", referrer: "no-referrer" as const }
 export default async function InvitedLoginPage({ params }: { params: Promise<{ token: string }> }) {
   if (!portalAvailable() || !invitedLoginAvailable()) {
     return <section>
-      <h1>Secure action</h1>
-      <p>This secure action is unavailable or has expired. Contact ProfileRelaunch if you need a new link.</p>
+      <h1>Invitation unavailable</h1>
+      <p>This invitation is not available right now. Contact ProfileRelaunch if you need a new link.</p>
     </section>
   }
   const { token } = await params

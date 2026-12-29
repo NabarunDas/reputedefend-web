@@ -203,7 +203,7 @@ describe("shared portal product context", () => {
     expect(screen.queryByRole("link", { name: "Dashboard preview" })).toBeNull()
     expect(screen.getByRole("link", { name: "Messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.getByRole("link", { name: "Account" })).toHaveAttribute("href", "/portal/account?product=telloya")
-    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(document.querySelector(".portal-bar")).toBeNull()
     expect(phase).toHaveBeenCalledTimes(1)
   })

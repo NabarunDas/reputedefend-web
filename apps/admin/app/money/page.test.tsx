@@ -133,9 +133,12 @@ describe("money workspace", () => {
   })
   afterEach(() => {
     cleanup()
+    vi.unstubAllEnvs()
   })
 
   it("shows obligation state and no mark-paid control", async () => {
+    vi.stubEnv("PAYMENTS_PROVIDER_MODE", "stripe_test")
+    vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_placeholdernotarealkey")
     render(await MoneyPage())
     expect(screen.getByRole("heading", { name: "Money" })).toBeInTheDocument()
     expect(screen.getByText("SO-26-ABCDE2")).toBeInTheDocument()
@@ -146,6 +149,14 @@ describe("money workspace", () => {
     expect(screen.getByRole("heading", { name: "Guard subscriptions" })).toBeInTheDocument()
     expect(screen.getByText("High Street")).toBeInTheDocument()
     expect(screen.queryByRole("button", { name: /mark refunded|override paid-through|cancel all/i })).toBeNull()
+  })
+
+  it("hides issue actions when payments are switched off", async () => {
+    render(await MoneyPage())
+    expect(screen.getByText(/Payment issue is switched off/)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Issue upfront payment action" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Issue TEST-MODE hosted invoice fallback" })).toBeNull()
+    expect(screen.getAllByRole("button", { name: "Approve success fee" })).toHaveLength(1)
   })
 
   it("offers success-fee approval when the outcome, evidence and 48-hour observations hold, without a saved card", async () => {

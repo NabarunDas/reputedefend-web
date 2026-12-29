@@ -89,7 +89,7 @@ export default async function GuardChecksPage({
     <p className="muted">UK service date {checks.serviceDate}. {checks.scheduleConfigured
       ? `Approved windows: morning ${localWindowLabel(checks.morningLocalStart, checks.morningLocalEnd)} · evening ${localWindowLabel(checks.eveningLocalStart, checks.eveningLocalEnd)}.`
       : "Schedule not configured."}</p>
-    <p><Link href="/guard">Back to Guard onboarding</Link></p>
+    <p><Link href="/guard">Back to Guard overview</Link></p>
     <Queue title="Morning" page={checks.morning} actor={actor} param="morning" cursors={cursors} />
     <Queue title="Evening" page={checks.evening} actor={actor} param="evening" cursors={cursors} />
     <Queue title="Claimed by me" page={checks.claimed} actor={actor} param="claimed" cursors={cursors} />

@@ -4,7 +4,11 @@ import {
   clientCaseRefMatchesTarget,
   currentManagedJourneyEnvironment,
   DEV_QA_MANAGED_FIXTURES,
+  DEV_QA_MANAGED_REVIEW_FIXTURE,
+  DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY,
   DEV_QA_OPERATIONAL_FIXTURES,
+  isDesignatedManagedQaFixture,
+  isDesignatedManagedReviewFixture,
   isDesignatedOperationalQaFixture,
   isPreservedMeadowCase,
   isSimulatedEvidence,
@@ -100,6 +104,17 @@ describe("DEV QA Managed journey gate", () => {
     expect(operationalDevIsolatedGate({ ...preview, projectRef: "rmzozuiamjcclvtgutgd" }).allowed).toBe(false)
     expect(operationalDevIsolatedGate({ ...preview, caseRef: "RV-26-ABCDEF" }).reason).toMatch(/designated fictional QA fixtures/)
     expect(managedJourneySimulationGate({ ...preview, caseRef: "RV-26-ZEPMNB" }).allowed).toBe(false)
+    expect(isDesignatedManagedReviewFixture(DEV_QA_MANAGED_REVIEW_FIXTURE)).toBe(true)
+    expect(isDesignatedManagedQaFixture(DEV_QA_MANAGED_REVIEW_FIXTURE)).toBe(false)
+    expect(isDesignatedOperationalQaFixture(DEV_QA_MANAGED_REVIEW_FIXTURE)).toBe(false)
+    expect(managedJourneySimulationGate({ ...preview, caseRef: DEV_QA_MANAGED_REVIEW_FIXTURE }).allowed).toBe(false)
+    expect(operationalDevIsolatedGate({ ...preview, caseRef: DEV_QA_MANAGED_REVIEW_FIXTURE }).allowed).toBe(false)
+    expect(DEV_QA_MANAGED_REVIEW_FIXTURE).toMatch(/^RV-[0-9]{2}-[A-HJ-NP-Z2-9]{6}$/)
+    expect(DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY.reference).toBe(DEV_QA_MANAGED_REVIEW_FIXTURE)
+    expect(DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY.caseType).toBe("REVIEW_PROTECTION")
+    expect(DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY.caseId).not.toBe("d2d6260d-b248-4052-9a86-1cd4265692b5")
+    expect(DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY.businessId).not.toBe("f1e03d2f-6c04-42ef-9cc4-2f190350bd10")
+    expect(DEV_QA_MANAGED_REVIEW_FIXTURE_IDENTITY.locationId).not.toBe("c2bcee98-67b7-4f32-af44-e1e7bd1e0024")
   })
 
   it("labels simulated evidence and refuses credential language", () => {

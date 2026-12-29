@@ -17,7 +17,7 @@ const caseId = "55555555-5555-4555-8555-555555555555"
 const key = "33333333-3333-4333-8333-333333333333"
 const fixtureDetail = {
   id: caseId,
-  reference: "RV-26-QATEST",
+  reference: "RV-26-MRVWQ2",
   version: 4,
   events: [],
 }
@@ -56,6 +56,19 @@ describe("remaining journey command", () => {
     }))
     expect(meadow.status).toBe(403)
     expect(await meadow.json()).toMatchObject({ message: expect.stringMatching(/Meadow/) })
+
+    mocks.rpc.mockResolvedValue({ ...fixtureDetail, reference: "RV-26-QATEST" })
+    const qatest = await remainingJourneyCommand(req({
+      caseId, version: 4, step: "case_preparation", note: "Isolated rehearsal note.", confirmed: true,
+    }))
+    expect(qatest.status).toBe(403)
+    expect(await qatest.json()).toMatchObject({ message: expect.stringMatching(/designated isolated Managed Review/) })
+
+    mocks.rpc.mockResolvedValue({ ...fixtureDetail, reference: "RV-26-ZEPMNB" })
+    const harbour = await remainingJourneyCommand(req({
+      caseId, version: 4, step: "case_preparation", note: "Isolated rehearsal note.", confirmed: true,
+    }))
+    expect(harbour.status).toBe(403)
 
     vi.stubEnv("VERCEL_ENV", "production")
     vi.stubEnv("SUPABASE_URL", "https://cxwwekdzkkjjbiyofrov.supabase.co")

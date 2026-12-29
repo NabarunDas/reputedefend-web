@@ -91,6 +91,8 @@ A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed
 
 Owner launch gates in the Critical section remain the high blockers. G-C-A9 and G-C-T4 are remediations above. A verified word-for-word film transcript is still not in the repository; the honest “Transcript status” control is the residual.
 
+The expanded isolated Managed Review remaining-journey fixture is `RV-26-MRVWQ2` (`docs/admin/dev-qa-managed-review-fixture-02.md`). QATEST, Harbour QA Two and Meadow history stay preserved. Google simulation stays QATEST-only. This does not pass Gate C.
+
 ### Medium
 
 | ID | Title | Notes |

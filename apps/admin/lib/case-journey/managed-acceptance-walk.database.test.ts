@@ -1,8 +1,9 @@
 /**
  * Composed Managed acceptance walks on the full migration chain in PGlite.
  * This is the runnable remaining-journey rehearsal for the designated
- * isolated fixture path. It uses the actual workflow commands. The
- * process-local simulation Map is not rehearsal evidence.
+ * isolated Managed Review fixture RV-26-MRVWQ2. It uses the actual workflow
+ * commands. The process-local simulation Map is not rehearsal evidence.
+ * QATEST, Harbour QA Two and Meadow are not mutated here.
  *
  * Both cases use the existing commands. Nothing here inserts a success-fee
  * approval, an obligation, an invoice, a receipt, or a VOID row. Settlement
@@ -48,6 +49,16 @@ import { presentCaseJourney } from "./present"
 import { renderManagedNotice, type ManagedNoticeVariant } from "../../../../lib/email/managed-journey"
 import { createFakePaymentProvider } from "../../../../lib/payments/fake"
 import { reconcileDisputedInvoice } from "../payments/invoice-hold"
+import {
+  DEV_QA_MANAGED_REVIEW_FIXTURE,
+  isDesignatedManagedQaFixture,
+} from "../dev-qa/managed-journey"
+import { remainingJourneyAllowed } from "../dev-qa/remaining-journey"
+import {
+  HISTORICAL_UNPROCESSED_SUBSCRIPTION_CREATED,
+  MANAGED_REVIEW_SANDBOX_REHEARSAL_EVENT_ID,
+  managedReviewSandboxEventIsIsolated,
+} from "../dev-qa/managed-review-historical-stripe"
 
 const db = new PGlite()
 const admin = "11111111-1111-4111-8111-111111111111"
@@ -59,9 +70,11 @@ const business = "33333333-3333-4333-8333-333333333333"
 const successLocation = "b2000000-0000-4000-8000-0000000000b2"
 const unsuccessfulLocation = "c2000000-0000-4000-8000-0000000000c2"
 const reviewLocation = "e2000000-0000-4000-8000-0000000000e2"
+const reviewUnsuccessfulLocation = "f2000000-0000-4000-8000-0000000000f2"
 const successCase = "b1000000-0000-4000-8000-0000000000b1"
 const unsuccessfulCase = "c1000000-0000-4000-8000-0000000000c1"
 const reviewCase = "e1000000-0000-4000-8000-0000000000e1"
+const reviewUnsuccessfulCase = "f1000000-0000-4000-8000-0000000000f1"
 const token = "b".repeat(64)
 const note = "Reviewed the caller’s request and confirmed the details."
 const staffNote = "Staff intake note stays off the customer record."
@@ -891,26 +904,33 @@ beforeAll(async () => {
     insert into public.locations(id, business_id, country, business_profile_url) values
       ('${successLocation}', '${business}', 'United Kingdom', 'https://maps.google.com/?cid=managed-success'),
       ('${unsuccessfulLocation}', '${business}', 'United Kingdom', 'https://maps.google.com/?cid=managed-unsuccessful'),
-      ('${reviewLocation}', '${business}', 'United Kingdom', 'https://maps.google.com/?cid=managed-review-place');
+      ('${reviewLocation}', '${business}', 'United Kingdom', 'https://maps.google.com/?cid=managed-review-place'),
+      ('${reviewUnsuccessfulLocation}', '${business}', 'United Kingdom', 'https://maps.google.com/?cid=managed-review-unsuccessful');
     insert into public.cases(
       id, case_type, customer_id, business_id, location_id, issue_description, review_url, intake_snapshot, created_at,
-      information_accurate_at, privacy_accepted_at
+      information_accurate_at, privacy_accepted_at, public_ref
     ) values
       (
         '${successCase}', 'PROFILE_RECOVERY', '${customer}', '${business}', '${successLocation}', 'The profile disappeared.', null,
         '{"fullName":"Alex","email":"alex@example.com","businessName":"Bakery","country":"United Kingdom","details":"The profile disappeared."}'::jsonb,
-        '2026-01-01', now(), now()
+        '2026-01-01', now(), now(), null
       ),
       (
         '${unsuccessfulCase}', 'PROFILE_RECOVERY', '${customer}', '${business}', '${unsuccessfulLocation}', 'The profile disappeared.', null,
         '{"fullName":"Alex","email":"alex@example.com","businessName":"Bakery","country":"United Kingdom","details":"The profile disappeared."}'::jsonb,
-        '2026-01-01', now(), now()
+        '2026-01-01', now(), now(), null
       ),
       (
         '${reviewCase}', 'REVIEW_PROTECTION', '${customer}', '${business}', '${reviewLocation}', 'A review should be removed.',
         'https://maps.google.com/maps/reviews/managed-review-1',
         '{"fullName":"Alex","email":"alex@example.com","businessName":"Bakery","country":"United Kingdom","details":"A review should be removed."}'::jsonb,
-        '2026-01-01', now(), now()
+        '2026-01-01', now(), now(), '${DEV_QA_MANAGED_REVIEW_FIXTURE}'
+      ),
+      (
+        '${reviewUnsuccessfulCase}', 'REVIEW_PROTECTION', '${customer}', '${business}', '${reviewUnsuccessfulLocation}', 'A review should be removed.',
+        'https://maps.google.com/maps/reviews/managed-review-2',
+        '{"fullName":"Alex","email":"alex@example.com","businessName":"Bakery","country":"United Kingdom","details":"A review should be removed."}'::jsonb,
+        '2026-01-01', now(), now(), null
       );
     insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence) values
       ('${customer}', 'email', 'alex@example.com', '${admin}', 'Verified from a live call with the customer.'),
@@ -1624,7 +1644,8 @@ describe("composed Managed acceptance walks", () => {
     expectOk(await rpc("admin_payment_command_v1", [token, key(), "issue_invoice_fallback", {
       serviceOrderId: reviewOrder.id, obligationId: approved.obligationId, expiresAt: ahead(48), secretHash: secret(),
     }, reviewOrder.record_version]), "review invoice link")
-    expectOk(await rpc("payment_apply_provider_event_v1", ["evt_managed_review_paid", "invoice.paid", "in_managedreview1", {
+    expect(managedReviewSandboxEventIsIsolated(MANAGED_REVIEW_SANDBOX_REHEARSAL_EVENT_ID, "invoice.paid")).toBe(true)
+    expectOk(await rpc("payment_apply_provider_event_v1", [MANAGED_REVIEW_SANDBOX_REHEARSAL_EVENT_ID, "invoice.paid", "in_managedreview1", {
       amountPaidMinor: 14900,
       amountMinor: 14900,
       currency: "gbp",
@@ -1646,6 +1667,66 @@ describe("composed Managed acceptance walks", () => {
     expect(reviewMail.rows[0].body_text).toContain("exact review")
     expect(reviewMail.rows[0].body_text).toContain("£149.00 GBP")
     expect(reviewMail.rows[0].body_text).not.toContain("profile restriction")
+    const designated = (await db.query<{ public_ref: string }>("select public_ref from public.cases where id = $1", [reviewCase])).rows[0].public_ref
+    expect(designated).toBe(DEV_QA_MANAGED_REVIEW_FIXTURE)
+    expect(remainingJourneyAllowed(designated).allowed).toBe(true)
+    expect(isDesignatedManagedQaFixture(designated)).toBe(false)
+    for (const event of HISTORICAL_UNPROCESSED_SUBSCRIPTION_CREATED) {
+      expect(managedReviewSandboxEventIsIsolated(event.providerEventId, event.eventType)).toBe(false)
+    }
+    const owned = await rpc<{ found: boolean; case: { status: string; outcomeCode: string; serviceTrack: string }; timeline: Array<{ code: string }> }>(
+      "customer_portal_case_v1",
+      [alexSession, designated],
+    )
+    expect(owned.found).toBe(true)
+    expect(owned.case).toMatchObject({ status: "CLOSED", outcomeCode: "REMOVED", serviceTrack: "MANAGED" })
+    expect(owned.timeline.map(item => item.code)).toEqual(expect.arrayContaining(["PAYMENT_RECEIVED", "CASE_COMPLETED"]))
+  }, 120000)
+
+  it("closes an unsuccessful Managed Review without a success fee, invoice or customer receipt", async () => {
+    const summary = "The review stayed published and no success fee was collected."
+    const walked = await walkToReadyForOutcome({
+      caseId: reviewUnsuccessfulCase,
+      locationId: reviewUnsuccessfulLocation,
+      marker: "managedreviewno",
+      closeOutcome: "NOT_REMOVED",
+      serviceCode: "MANAGED_REVIEW",
+    })
+    const before = await orderRow(reviewUnsuccessfulCase)
+    expect(before.amount_minor).toBe(14900)
+    const missingRequest = key()
+    expect((await approveFee(before.id, walked.evidenceVersionId, before.record_version, missingRequest)).status).toBe("denied")
+    expect(await commandReceiptCount(missingRequest)).toBe(0)
+    expect(await chargeCounts(reviewUnsuccessfulCase)).toEqual({ obligations: 0, invoices: 0, receipts: 0 })
+    expectOk(await caseCommand(reviewUnsuccessfulCase, "record_outcome", { outcome: "NOT_REMOVED", summary }), "record outcome")
+    expect((await db.query<{ status: string; work_stage: string; outcome: string }>(
+      "select status, work_stage, outcome from public.cases where id = $1",
+      [reviewUnsuccessfulCase],
+    )).rows[0]).toMatchObject({ status: "UNDER_REVIEW", work_stage: "OUTCOME_REVIEW", outcome: "NOT_REMOVED" })
+    const after = await orderRow(reviewUnsuccessfulCase)
+    expect((await approveFee(after.id, walked.evidenceVersionId, after.record_version)).status).toBe("denied")
+    expect(await chargeCounts(reviewUnsuccessfulCase)).toEqual({ obligations: 0, invoices: 0, receipts: 0 })
+    expectOk(await caseCommand(reviewUnsuccessfulCase, "close", { outcome: "NOT_REMOVED", summary }), "close")
+    expect((await drainManagedMail(reviewUnsuccessfulCase, "completion")).queued).toEqual(["complete_no_fee"])
+    expect((await drainManagedMail(reviewUnsuccessfulCase, "invoice")).queued).toEqual([])
+    expect(await chargeCounts(reviewUnsuccessfulCase)).toEqual({ obligations: 0, invoices: 0, receipts: 0 })
+    const closed = (await db.query<{ status: string; work_stage: string; outcome: string }>(
+      "select status, work_stage, outcome from public.cases where id = $1",
+      [reviewUnsuccessfulCase],
+    )).rows[0]
+    expect(closed).toMatchObject({ status: "CLOSED", work_stage: "FINISHED", outcome: "NOT_REMOVED" })
+    const reference = (await db.query<{ public_ref: string }>("select public_ref from public.cases where id = $1", [reviewUnsuccessfulCase])).rows[0].public_ref
+    expect(reference).not.toBe("RV-26-QATEST")
+    expect(reference).not.toBe("RV-26-ZEPMNB")
+    expect(reference).not.toBe("RV-26-KVCR8E")
+    const owned = await rpc<{ found: boolean; case: { status: string; serviceTrack: string; outcomeCode: string }; timeline: Array<{ code: string }> }>(
+      "customer_portal_case_v1",
+      [alexSession, reference],
+    )
+    expect(owned.found).toBe(true)
+    expect(owned.case).toMatchObject({ status: "CLOSED", serviceTrack: "MANAGED", outcomeCode: "NOT_REMOVED" })
+    expect(owned.timeline.map(item => item.code)).toContain("CASE_COMPLETED")
+    expect(owned.timeline.map(item => item.code)).not.toContain("PAYMENT_RECEIVED")
   }, 120000)
 
   it("refuses a first Managed submission from FURTHER_REVIEW when none has been recorded", async () => {

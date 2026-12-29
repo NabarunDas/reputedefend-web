@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MEADOW_PRESERVED_CASE } from "./managed-journey"
+import { DEV_QA_MANAGED_REVIEW_FIXTURE, MEADOW_PRESERVED_CASE } from "./managed-journey"
 import {
   remainingJourneyAllowed,
   remainingJourneyBlocksRealEffects,
@@ -19,9 +19,11 @@ function event(step: RemainingJourneyEvent["step"]): RemainingJourneyEvent {
 }
 
 describe("remaining journey harness", () => {
-  it("stays closed on Meadow and open only on the designated fixture", () => {
+  it("stays closed on Meadow, QATEST and Harbour QA Two, and open only on the designated Managed Review fixture", () => {
     expect(remainingJourneyAllowed(MEADOW_PRESERVED_CASE).allowed).toBe(false)
-    expect(remainingJourneyAllowed("RV-26-QATEST").allowed).toBe(true)
+    expect(remainingJourneyAllowed("RV-26-QATEST").allowed).toBe(false)
+    expect(remainingJourneyAllowed("RV-26-ZEPMNB").allowed).toBe(false)
+    expect(remainingJourneyAllowed(DEV_QA_MANAGED_REVIEW_FIXTURE).allowed).toBe(true)
     expect(remainingJourneyAllowed("RV-26-ABCDEF").allowed).toBe(false)
   })
 
@@ -84,15 +86,22 @@ describe("remaining journey harness", () => {
       vercelEnv: "preview",
       nodeEnv: "production",
       supabaseUrl: "https://prod-ref.supabase.co",
-      caseRef: "RV-26-QATEST",
+      caseRef: DEV_QA_MANAGED_REVIEW_FIXTURE,
     }).allowed).toBe(false)
     expect(remainingJourneyGate({
       projectRef: "zxrpyhqjlkkyjphctiam",
       vercelEnv: "preview",
       nodeEnv: "production",
       supabaseUrl: "https://zxrpyhqjlkkyjphctiam.supabase.co",
-      caseRef: "RV-26-QATEST",
+      caseRef: DEV_QA_MANAGED_REVIEW_FIXTURE,
     }).allowed).toBe(true)
+    expect(remainingJourneyGate({
+      projectRef: "zxrpyhqjlkkyjphctiam",
+      vercelEnv: "preview",
+      nodeEnv: "production",
+      supabaseUrl: "https://zxrpyhqjlkkyjphctiam.supabase.co",
+      caseRef: "RV-26-QATEST",
+    }).allowed).toBe(false)
     const note = remainingJourneyNote("pending_outcome", "Waiting on the simulated Google decision.")
     expect(note).toContain("SIMULATED / DEV QA ONLY remaining-journey")
     expect(note).toContain("step=pending_outcome")

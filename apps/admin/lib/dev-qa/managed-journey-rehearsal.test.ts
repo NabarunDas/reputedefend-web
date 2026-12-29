@@ -103,7 +103,7 @@ function facts(overrides: Partial<CaseFlowFacts> = {}): CaseFlowFacts {
   const stage = overrides.technicalStage ?? "PREPARATION"
   return {
     caseId: CASE_ID,
-    reference: "RV-26-QATEST",
+    reference: "RV-26-MRVWQ2",
     caseType: "REVIEW_PROTECTION",
     technicalStage: stage,
     caseStatus: "UNDER_REVIEW",

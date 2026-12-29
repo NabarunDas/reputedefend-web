@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { caseDestination } from "@/lib/case-flow/destinations"
 import type { CaseNextAction } from "@/lib/case-flow/model"
-import { actionPanelLabel, actionPanelTarget } from "./presentation"
+import { actionPanelLabel, actionPanelTarget, caseProgressionControlsExpanded } from "./presentation"
 
 const CASE_ID = "55555555-5555-4555-8555-555555555555"
 
@@ -120,6 +120,16 @@ describe("actionPanelTarget", () => {
       .toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#waiting-case-permission`)
     expect(actionPanelTarget(action("ISSUE_CASE_PERMISSION"), CASE_ID)?.href)
       .toBe(`/cases/${CASE_ID}/journey?step=SERVICE_ACTIVATION#issue-case-permission`)
+  })
+
+  it("expands Progress case only for a CaseFlow progression performed in that section", () => {
+    expect(caseProgressionControlsExpanded({ ...action("ADVANCE_TO_PREPARATION"), priorityBand: "PROGRESSION" })).toBe(true)
+    expect(caseProgressionControlsExpanded({ ...action("ADVANCE_TO_ASSESSMENT"), priorityBand: "PROGRESSION" })).toBe(true)
+    expect(caseProgressionControlsExpanded(action("REVIEW_NEW_CASE"))).toBe(false)
+    expect(caseProgressionControlsExpanded({ ...action("REVIEW_OUTCOME"), priorityBand: "ADMIN_ACTION" })).toBe(false)
+    expect(caseProgressionControlsExpanded({ ...action("CREATE_PREPARED_PACK"), priorityBand: "PROGRESSION" })).toBe(false)
+    expect(caseProgressionControlsExpanded({ ...action("CREATE_QUOTE"), priorityBand: "JOURNEY" })).toBe(false)
+    expect(caseProgressionControlsExpanded(null)).toBe(false)
   })
 
   it("sends agreement issuance to the cockpit authorisation section in Production", () => {

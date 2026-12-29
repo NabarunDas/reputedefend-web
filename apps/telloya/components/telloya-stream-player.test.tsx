@@ -26,11 +26,13 @@ describe("Telloya Stream player", () => {
     expect(telloyaStreamPlayer.iframeSrc.startsWith(`${telloyaStreamPlayer.frameOrigin}/`)).toBe(true)
   })
 
-  it("keeps the film transcript pending a verified source and offers retry copy", () => {
+  it("keeps an honest transcript status until a verified source exists", () => {
     render(<TelloyaStreamPlayer />)
-    expect(screen.getByText("Film transcript")).toBeInTheDocument()
+    expect(screen.getByText("Transcript status")).toBeInTheDocument()
+    expect(screen.queryByText("Film transcript")).not.toBeInTheDocument()
+    expect(telloyaStreamPlayer.transcriptControlLabel).toBe("Transcript status")
     expect(telloyaStreamPlayer.transcriptStatus).toBe("pending-verified-source")
-    expect(telloyaStreamPlayer.transcriptNote).toMatch(/has not been supplied/)
+    expect(telloyaStreamPlayer.transcriptNote).toMatch(/verified word-for-word transcript/)
     expect(telloyaStreamPlayer.errorLabel).toMatch(/did not load/)
     expect(telloyaStreamPlayer.sampleHref).toBe("/demo")
   })

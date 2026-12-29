@@ -18,6 +18,7 @@ import {
 } from "./managed-journey"
 
 export const REMAINING_JOURNEY_STEPS = [
+  "manager_access_prerequisite",
   "case_preparation",
   "internal_review_and_approval",
   "simulated_submission",
@@ -27,6 +28,7 @@ export const REMAINING_JOURNEY_STEPS = [
   "success_verification",
   "conditional_fee_eligibility",
   "simulated_invoicing_and_payment",
+  "customer_receipt",
   "case_closure",
 ] as const
 
@@ -42,6 +44,7 @@ export type RemainingJourneyEvent = {
 export const REMAINING_JOURNEY_NOTE_PREFIX = `${SIMULATED_LABEL} remaining-journey`
 
 export const REMAINING_JOURNEY_STEP_LABELS: Record<RemainingJourneyStep, string> = {
+  manager_access_prerequisite: "Manager-access prerequisite",
   case_preparation: "Case preparation",
   internal_review_and_approval: "Internal review and approval",
   simulated_submission: "Simulated submission",
@@ -50,7 +53,8 @@ export const REMAINING_JOURNEY_STEP_LABELS: Record<RemainingJourneyStep, string>
   unsuccessful_outcome: "Unsuccessful outcome",
   success_verification: "Success verification",
   conditional_fee_eligibility: "Conditional fee eligibility",
-  simulated_invoicing_and_payment: "Simulated invoicing and payment",
+  simulated_invoicing_and_payment: "Stripe sandbox payment",
+  customer_receipt: "Customer receipt",
   case_closure: "Case closure",
 }
 
@@ -76,8 +80,17 @@ export function remainingJourneyBlocksRealEffects(step: RemainingJourneyStep): s
     "No production activation.",
     "No live payment collection.",
   ]
+  if (step === "manager_access_prerequisite") {
+    blocks.push("Simulated manager access is not genuine Google verification and does not write a VERIFIED location_manager_access row.")
+  }
+  if (step === "simulated_submission") {
+    blocks.push("This records a rehearsal submission only. Nothing is sent to Google.")
+  }
   if (step === "simulated_invoicing_and_payment") {
-    blocks.push("Simulated invoice states are not collectible debt.")
+    blocks.push("Stripe sandbox or test-mode events only. Not a live charge.")
+  }
+  if (step === "customer_receipt") {
+    blocks.push("A sandbox receipt is not a live customer charge.")
   }
   if (step === "conditional_fee_eligibility") {
     blocks.push("A pending outcome is not invoiced as success.")
@@ -90,6 +103,7 @@ export function remainingJourneyNext(
 ): RemainingJourneyStep | "complete" {
   const done = new Set(recorded.map(event => event.step))
   if (done.has("case_closure")) return "complete"
+  if (!done.has("manager_access_prerequisite")) return "manager_access_prerequisite"
   if (!done.has("case_preparation")) return "case_preparation"
   if (!done.has("internal_review_and_approval")) return "internal_review_and_approval"
   if (!done.has("simulated_submission")) return "simulated_submission"
@@ -101,6 +115,7 @@ export function remainingJourneyNext(
   if (!done.has("success_verification")) return "success_verification"
   if (!done.has("conditional_fee_eligibility")) return "conditional_fee_eligibility"
   if (!done.has("simulated_invoicing_and_payment")) return "simulated_invoicing_and_payment"
+  if (!done.has("customer_receipt")) return "customer_receipt"
   return "case_closure"
 }
 
@@ -128,7 +143,16 @@ export function remainingJourneyCanRecord(
 }
 
 export function remainingJourneyCoversCatalogue(): boolean {
-  return MANAGED_JOURNEY_REHEARSAL_STEPS.includes("case_preparation")
+  return REMAINING_JOURNEY_STEPS.includes("manager_access_prerequisite")
+    && REMAINING_JOURNEY_STEPS.includes("case_preparation")
+    && REMAINING_JOURNEY_STEPS.includes("simulated_submission")
+    && REMAINING_JOURNEY_STEPS.includes("successful_outcome")
+    && REMAINING_JOURNEY_STEPS.includes("unsuccessful_outcome")
+    && REMAINING_JOURNEY_STEPS.includes("conditional_fee_eligibility")
+    && REMAINING_JOURNEY_STEPS.includes("simulated_invoicing_and_payment")
+    && REMAINING_JOURNEY_STEPS.includes("customer_receipt")
+    && REMAINING_JOURNEY_STEPS.includes("case_closure")
+    && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("case_preparation")
     && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("simulated_external_submission")
     && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("outcome_verification")
     && MANAGED_JOURNEY_REHEARSAL_STEPS.includes("success_fee_eligibility")

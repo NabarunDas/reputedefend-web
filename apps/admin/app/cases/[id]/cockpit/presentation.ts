@@ -23,6 +23,7 @@ export {
   actionOwnershipSummary,
   actionStatePresentation,
   actionTarget,
+  caseProgressionControlsExpanded,
   caseSections,
   caseStatusLabel,
   ownerLabel,

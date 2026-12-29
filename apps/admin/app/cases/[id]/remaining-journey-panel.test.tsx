@@ -20,7 +20,9 @@ describe("remaining journey panel", () => {
   it("labels the isolated harness and withholds outcomes until pending is recorded", () => {
     render(<RemainingJourneyPanel caseId="55555555-5555-4555-8555-555555555555" caseRef="RV-26-QATEST" version={4} events={[]} />)
     expect(screen.getByRole("heading", { name: /SIMULATED \/ DEV QA ONLY — isolated remaining-journey harness/ })).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Record Case preparation" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Record Manager-access prerequisite" })).toBeTruthy()
+    expect(screen.getByText(/does not write a VERIFIED location_manager_access/)).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Record Case preparation" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Record Successful outcome" })).toBeNull()
     expect(screen.getByText(/does not grant genuine authorisation/)).toBeTruthy()
     expect(screen.getByText(/does not exercise the customer-facing workflow or billing commands/)).toBeTruthy()
@@ -33,6 +35,7 @@ describe("remaining journey panel", () => {
       caseRef="RV-26-QATEST"
       version={4}
       events={[
+        event("manager_access_prerequisite"),
         event("case_preparation"),
         event("internal_review_and_approval"),
         event("simulated_submission"),
@@ -43,5 +46,25 @@ describe("remaining journey panel", () => {
     expect(screen.getByRole("button", { name: "Record Successful outcome" })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Record Unsuccessful outcome" })).toBeTruthy()
     expect(screen.queryByRole("button", { name: "Record Case closure" })).toBeNull()
+  })
+
+  it("offers Stripe sandbox payment after fee eligibility, not a live charge", () => {
+    render(<RemainingJourneyPanel
+      caseId="55555555-5555-4555-8555-555555555555"
+      caseRef="RV-26-QATEST"
+      version={4}
+      events={[
+        event("manager_access_prerequisite"),
+        event("case_preparation"),
+        event("internal_review_and_approval"),
+        event("simulated_submission"),
+        event("pending_outcome"),
+        event("successful_outcome"),
+        event("success_verification"),
+        event("conditional_fee_eligibility"),
+      ]}
+    />)
+    expect(screen.getByRole("button", { name: "Record Stripe sandbox payment" })).toBeTruthy()
+    expect(screen.getByText(/Stripe sandbox or test-mode events only/)).toBeTruthy()
   })
 })

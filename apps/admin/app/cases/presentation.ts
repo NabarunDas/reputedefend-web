@@ -226,6 +226,15 @@ export function actionTarget(action: CaseNextAction, caseBase = ""): { href: str
   return section ? { href: `${caseBase}#${section}`, label: caseSections[section] } : null
 }
 
+/**
+ * The stage-move disclosure stays collapsed unless CaseFlow's primary action
+ * is a progression that is performed in this section. Quote, evidence,
+ * payment and authority work keep the machine available; they do not open it.
+ */
+export function caseProgressionControlsExpanded(action: CaseNextAction | null): boolean {
+  return Boolean(action && action.priorityBand === "PROGRESSION" && caseActionSections[action.id] === "case-progress")
+}
+
 /** Journey panel hash for the actions that live on an activation subsection. */
 const actionPanelAnchors: Partial<Record<CaseNextActionId, string>> = {
   COMPLETE_BUSINESS_SCREENING: "journey-workspace",

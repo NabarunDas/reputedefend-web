@@ -1,0 +1,301 @@
+# Gate B source, runtime and infrastructure security audit (issue #672 / Batch 2D)
+
+Observed 2026-12-28. Source-only review plus read-only hosted notes already
+recorded in Gate A (`docs/admin/environment-isolation-verification.md` on
+PR #674). This batch does **not** execute Production SQL, change hosted
+configuration, rotate credentials, activate Stripe Live, send mail, place
+calls, or close #672.
+
+`security.source-runtime-audit` stays `ACTION_REQUIRED`. Code inspection
+alone does not pass the gate. Independent review and owner sign-off are
+still required.
+
+No secret values are recorded here.
+
+## Verdict
+
+Gate B is **not complete**. This document is the findings register, version
+inventory and proposed remediation list. Critical/high production-runtime
+dependency pins in this PR are source-only. Hosted Auth URL cutover, Stripe
+live onboarding, Retell segregation, restore rehearsal and residual AWS
+controls remain external.
+
+| Area | Result | Why |
+| --- | --- | --- |
+| Versions / support | PASS with residuals | Node 24 (CI and this environment) is the even-numbered LTS line. Next 16 / React 19 are current majors; no security-driven major upgrade is proposed. |
+| Dependencies / lockfile | PARTIAL | Production `npm audit --omit=dev` reported cross-spawn (critical, Windows spawn) and semver (moderate). This PR pins **version-scoped** 7.x overrides (`cross-spawn@7`, `semver@7`). 6.x `semver` consumers stay on patched 6.3.2. Vite/parse5/minimatch remain in the full (dev) audit. |
+| Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is still `http://localhost:3000`. |
+| API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
+| CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
+| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B restore rehearsal remains DEFERRED. |
+| Recurring checks | PARTIAL | Isolation, secrets-shape and RLS tests already run in CI. This PR adds production `npm audit` and Dependabot. SAST/secret-scanning products are not installed. |
+
+## Method
+
+- Source and lockfile inspection on `develop` at the Gate B branch point.
+- `npm audit` (production-only and full) on this environment’s Node 24.22.1 /
+  npm 11.19.1.
+- Read-only reuse of Gate A hosted observations (operator CloudShell +
+  independent dashboards, 28 December 2026). No live STS, object Get/Put,
+  charges, mail or calls.
+- Existing unit/database tests for OTP, webhooks, cookies, isolation and
+  RLS were treated as evidence of intended controls, not as a passed gate.
+
+## Version inventory
+
+| Component | Deployed / pinned | Notes | Action |
+| --- | --- | --- | --- |
+| Node.js | 24.22.1 locally; GitHub Actions `node-version: "24"` | Even-numbered line; LTS as of October 2025. Do not jump to an odd Current major for this release. | Keep 24.x. Record Vercel’s actual function runtime at cutover. |
+| npm | 11.19.1 (lockfile v3) | CI uses `npm ci`. | Keep. |
+| Next.js | 16.4.6 | Latest 16.x at audit time 16.5.3. No security advisory reviewed that forces 16.5 in this batch. | Stay on 16.x; take a patch only if an advisory lands. |
+| React / react-dom | 19.3.1 | Matches latest 19.3.1 at audit time. | Keep. |
+| TypeScript | 6.0.3 | Dev/build only. | Keep. |
+| stripe | 22.6.2 | Server SDK. | Keep unless Stripe publishes a security pin. |
+| @supabase/supabase-js | 2.118.0 | | Keep. |
+| Postgres (canonical DEV) | 17.12.0.002 (Gate A) | Production version not re-queried in this batch. | Confirm Production Postgres minor at cutover. |
+| Vercel | Hosted Next runtimes | Not a container image in this repo. | Confirm Node 24 on all four Production projects at cutover. |
+| AWS / Asterisk | Out of this lockfile | Telephony hosts were not in Gate A. | Retell/Asterisk remain BLOCKED for isolation and Gate B. |
+
+Justified exception: do not take Next 16.4.6 → 16.5.3 or Vite 7 → 8 as part of
+this batch. Prefer stable supported lines over drive-by majors.
+
+## Findings register
+
+Severity: **Critical** / **High** / **Medium** / **Low**. Status is proposed
+in this PR unless marked external.
+
+### G-B1 — Production transitive `cross-spawn` (Windows command injection)
+
+- **Severity:** Critical (advisory) / **operational High→Low** on Linux
+  Vercel/GitHub runners.
+- **Evidence:** `npm audit --omit=dev`. Path: `@vercel/oidc` → `@vercel/cli-exec`
+  → `execa` → `cross-spawn@7.0.6`. Advisory range `7.0.0 – 7.1.0`.
+- **Impact:** Windows batch spawn injection. Production surfaces here are
+  Linux.
+- **Remediation:** Version-scoped override `"cross-spawn@7": "7.1.2"` (patched
+  7.x, not major 8). `npm why` shows only 7.x requesters: `execa@5.1.1`
+  (`^7.0.3`, production via `@vercel/oidc`) and `eslint@9.39.5` (`^7.0.6`,
+  dev). No 6.x or 8.x consumers. CI `npm audit --omit=dev --audit-level=high`.
+- **Owner:** engineering. **Deadline:** this PR.
+
+### G-B2 — Production transitive `semver` ReDoS
+
+- **Severity:** Medium.
+- **Evidence:** `npm audit --omit=dev`. Path: `next` → `sharp` → `semver@7.8.5`
+  (advisory through 7.8.5).
+- **Remediation:** Version-scoped override `"semver@7": "7.8.6"`. Do **not**
+  blanket-pin `"semver"` to 7.x: that replaced patched `semver@6.3.1` consumers.
+- **`npm ls semver --all` / `npm why semver` (after `npm ci`, Node 24 /
+  npm 11):**
+  - 7.x (pinned 7.8.6): `sharp@0.35.5` (`^7.8.5`, production via `next`);
+    `@typescript-eslint/typescript-estree@8.72.1` (`^7.7.3`, dev);
+    `is-bun-module@2.0.0` (`^7.7.1`, dev).
+  - 6.x (resolved 6.3.2, the current patched 6.x line for `^6.3.1`):
+    `@babel/core`, `@babel/helper-compilation-targets`,
+    `eslint-plugin-import`, `eslint-plugin-react`, `node-exports-info`
+    (all dev).
+- **Audit (this environment, after scoped pins):** production
+  `npm audit --omit=dev --audit-level=high` — 0 vulnerabilities, exit 0.
+  Full `npm audit` — 9 findings (7 moderate, 1 high, 1 critical), all
+  toolchain: Vite RCE, parse5, minimatch / typescript-eslint (G-B9).
+- **Owner:** engineering. **Deadline:** this PR.
+
+### G-B3 — Production Auth Site URL is `http://localhost:3000`
+
+- **Severity:** High (pre-cutover configuration gap).
+- **Evidence:** Independent Gate A observation on
+  `ProfileRelaunch-prod` (`cxwwekdzkkjjbiyofrov`): Site URL
+  `http://localhost:3000`, Redirect URLs empty.
+- **Source-confirmed OTP:** Admin `apps/admin/app/auth/[action]/route.ts`
+  and Customer portal `signInWithOtp` both send an 8-digit email OTP with
+  `{ shouldCreateUser: false }` and **no** `emailRedirectTo`. Verify is
+  `verifyOtp({ type: "email" })`. First-party code has no Auth redirect
+  callback route. OTP completion is not shown from source to depend on
+  Redirect URLs.
+- **Impact:** Localhost Site URL on the Production project is still a
+  hosted hygiene / redirect-confusion residual (Auth email templates and
+  any future magic-link or redirect flow would inherit it). It is **not**
+  asserted here as an intrinsic OTP blocker.
+- **Proposed hosted change (do not apply in this batch):**
+  - Site URL: `https://admin.profilerelaunch.com` (Production Admin origin
+    already used as the Auth request origin in source).
+  - Redirect URLs: leave empty until a first-party callback is added and
+    reviewed. Do not add `/**` wildcards, Customer origins, `localhost`,
+    or Preview `*.vercel.app` to Production Auth without a source-confirmed
+    callback.
+  - DEV Auth stays on `zxrpyhqjlkkyjphctiam`.
+- **Owner:** operator / independent reviewer. **Deadline:** before first
+  Production Admin sign-in (`email.auth-otp`).
+
+### G-B4 — Stripe live onboarding deferred
+
+- **Severity:** High as a **release blocker**, not as an active live-mode
+  leak.
+- **Evidence:** Sandbox `acct_1UGQgBBq7gpSHBmB` test endpoint on
+  `dev-hooks.profilerelaunch.com`. Live `acct_1UGQfzBfWVcp5azv` is Activate
+  Payments onboarding. Production webhook route is 503 disabled. Owner
+  deferred live credentials.
+- **Remediation:** Keep `STRIPE_LIVE_ACTIVATION` absent. Complete live
+  onboarding only in a separately approved production-preparation change.
+- **Owner:** owner. **Deadline:** final production preparation.
+
+### G-B5 — Production evidence IAM GetObject is not scan-gated
+
+- **Severity:** Medium (defense in depth). Application scan-boundary is
+  READY in source.
+- **Evidence:** Gate A CloudShell. DEV Admin IAM and bucket policy require
+  `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`. Production roles allow
+  `GetObject` on `cases/*` with no tag condition, matching
+  `infra/aws/prod-evidence.yaml`.
+- **Remediation:** Optional CloudFormation follow-up to add DEV-equivalent
+  Deny/Allow tag conditions on Production. Do not apply hosted IAM in this
+  PR. Application still refuses review until a clean scan is recorded.
+- **Owner:** engineering / AWS operator. **Deadline:** before evidence is
+  accepted on Production, or accept as residual with owner sign-off.
+
+### G-B6 — DEV evidence versioning unset
+
+- **Severity:** Low (DEV durability, not a cross-environment leak).
+- **Remediation:** Enable versioning on `profilerelaunch-evidence-dev-01` in
+  a later hosted change. Not this PR.
+
+### G-B7 — CORS `AllowedHeaders: *`
+
+- **Severity:** Low. Hosted-confirmed on both evidence buckets. Production
+  origins are exact hosts.
+- **Remediation:** Optionally tighten to `Content-Type`, `Authorization` and
+  upload headers actually used. Residual until then.
+
+### G-B8 — DEV GuardDuty has no object-prefix filter; DEV Customer GetObject is ungated
+
+- **Severity:** Low / Medium. Whole-bucket DEV scan is broader, not a leak.
+  DEV Customer IAM can `GetObject` without a clean tag (bucket deny is Admin
+  only).
+- **Remediation:** Record; align Customer DEV with Admin scan-gate if DEV
+  customer downloads are enabled. Production Customer matches the template.
+
+### G-B9 — Dev/build audit findings (Vite RCE, parse5, minimatch, typescript-eslint)
+
+- **Severity:** Critical/High/Medium on paper; **not in the production
+  `npm audit --omit=dev` tree**. Not dismissed solely because they are
+  dev-only.
+- **Evidence:** Full `npm audit` after scoped pins: 9 findings
+  (Vite 8.3.0–8.3.6 network-exposed dev-server RCE, critical; parse5
+  7.0.0–8.1.0 DoS via jsdom, high; minimatch 7.0.0–11.0.7 plus
+  typescript-eslint ≤8.72.2, moderate).
+- **Impact:** Vite RCE requires a network-exposed `vite`/`vitest` server.
+  CI and Vercel production builds do not serve that. parse5/minimatch sit
+  under jsdom and eslint, which are not shipped in the production bundle.
+- **Remediation:** Do not expose `vitest`/`vite` to the network. Do not
+  major-upgrade Vite in this batch. Track until a vitest line ships a
+  patched Vite and typescript-eslint clears minimatch. CI
+  `npm audit --omit=dev` is the production gate, not a full-tree pass.
+
+### G-B10 — Production Security Advisor informational RLS-without-policy
+
+- **Severity:** Low / informational (142 suggestions, 0 errors, 0 warnings).
+- **Evidence:** Independent observation. Initial visible category: RLS
+  enabled with no policy on `admin_private` tables.
+- **Impact:** Intended pattern in this codebase: RLS on, grants revoked,
+  `SECURITY DEFINER` RPCs executable by `service_role` only. A missing
+  policy with no grants is fail-closed for `anon`/`authenticated`.
+- **Remediation:** Gate B review of the full 142 rows at cutover. Do **not**
+  add client-facing policies automatically.
+
+### G-B11 — No Dependabot / no production audit job (before this PR)
+
+- **Severity:** Medium (process).
+- **Remediation:** This PR adds `.github/dependabot.yml` (weekly npm +
+  Actions) and `npm audit --omit=dev --audit-level=high` on the verify job.
+
+### G-B12 — Retell / telephony and Production credential ownership unverified
+
+- **Severity:** High as an open Gate A/B item, not a demonstrated leak.
+- **Remediation:** Independent observation of workspaces, numbers, signing
+  keys, and Production service-role **ownership** (not values). No live
+  calls.
+
+### G-B13 — Step 22B restore rehearsal still DEFERRED
+
+- **Severity:** Medium for launch RPO/RTO proof, not an active vuln.
+- **Evidence:** `supabase.recovery-rehearsal` is DEFERRED. Backups exist
+  (three-hour AWS-native path, seven-day retention, separate backup bucket
+  observed in Gate A).
+- **Remediation:** Run the throwaway restore rehearsal before claiming RTO.
+  Not this PR.
+
+### G-B14 — DEV Auth leaked-password protection disabled
+
+- **Severity:** Low. Admin is OTP-only; passwords are not a login path.
+- **Evidence:** Gate A DEV advisor. Production leaked-password protection
+  was previously recorded enabled (2026-10-05).
+- **Remediation:** Enable on canonical DEV when convenient. Not a Production
+  stop.
+
+## Authentication, sessions, CAPTCHA, tenant isolation
+
+Source controls (keep):
+
+- Single Admin identity; OTP-only; no password login.
+- Production cookies `__Host-pr-admin` / `__Host-pr-portal` / `__Host-pr-action`:
+  httpOnly, Secure, SameSite=strict, path `/`, hash stored server-side.
+- Challenge, attempt and finish RPCs are throttled and bound to the Admin
+  email (`apps/admin/lib/auth/database.test.ts`).
+- Turnstile is wired (`lib/security/turnstile.ts`) with dummy-key refusal
+  and hostname allowlists.
+- Customer action secrets live in the URL fragment, hashed at rest, OTP
+  still required.
+- DEV operations refuse Production Supabase, evidence buckets/roles and
+  live Stripe keys even when labels claim Preview.
+
+Gaps: G-B3 (Auth URLs), Turnstile production hostname lists must be present
+in Vercel at cutover (names only; values not inspected in Gate A).
+
+## API, webhooks, payments, uploads, logging
+
+- Stripe webhook: disabled when payments are off; 64 KiB cap; signature via
+  `Stripe.webhooks.constructEvent`; livemode must match lane; unsigned or
+  replayed events are tested.
+- Evidence: private bucket, 10 MB cap, GuardDuty tagging, application
+  refuses review until clean; static AWS keys disable storage.
+- `apps/admin/lib/release/secrets.test.ts` fails CI on credential-shaped
+  text in release artifacts.
+- JSON-LD `dangerouslySetInnerHTML` uses `JSON.stringify` of first-party
+  schema objects, not request bodies.
+
+Do not log webhook signatures, OTP codes, or presigned URLs. Existing tests
+assert customer UI does not echo Stripe IDs or portal cookie names.
+
+## CI/CD and deployment permissions
+
+| Workflow | Trigger | Permissions |
+| --- | --- | --- |
+| `admin-foundation.yml` | pull_request; push `main` | `contents: read` |
+| DEV payment / mail workers | `workflow_dispatch` only | `contents: read` |
+| Production DB backup | `workflow_dispatch` | `contents: read`, `id-token: write` |
+| Production restore rehearsal | `workflow_dispatch` | `contents: read`, `id-token: write` |
+
+Default GITHUB_TOKEN is not granted `contents: write`. Backup/restore OIDC
+is appropriate. Confirm the backup role cannot write evidence buckets
+(Gate A backup bucket is a distinct name).
+
+## Prioritised remediation
+
+1. **This PR (source):** pin `cross-spawn@7` to 7.1.2 and `semver@7` to
+   7.8.6 (leave patched 6.x `semver` in place); add production `npm audit`
+   to CI; add Dependabot; keep both gates `ACTION_REQUIRED`.
+2. **Before Production Admin sign-in:** apply the Auth URL allowlist on
+   `cxwwekdzkkjjbiyofrov` (G-B3). Confirm Turnstile hostnames.
+3. **Before live payments:** Stripe live onboarding + Production webhook on
+   `admin.profilerelaunch.com` (G-B4). Do not attach live endpoints to
+   Preview or `dev-hooks`.
+4. **Before Production evidence acceptance:** decide G-B5 (IAM scan-gate)
+   vs accept application-layer residual in writing.
+5. **Before launch RTO claim:** Step 22B restore rehearsal (G-B13).
+6. **Before telephony activation:** Retell segregation (G-B12).
+7. **Later / residual:** DEV versioning, CORS headers, DEV Customer
+   scan-gate, DEV leaked-password advisor, Vite/jsdom toolchain.
+
+Do not mark Gate B passed from this PR. Independent review must confirm
+hosted Auth URLs, Stripe live (when authorised), Retell, Vercel Node
+runtime, and the remaining advisor rows.

@@ -99,10 +99,10 @@ DEV workers, payment lanes, Retell lane, evidence/inbound storage, Auth
 config and migration-history validator. The environment resource matrix,
 credential-scope findings and outstanding hosted checks are in
 `docs/admin/environment-resource-matrix.md`. Partial hosted results are in
-`docs/admin/environment-isolation-verification.md`. Gate A hosted observation
-and Gate B remain `ACTION_REQUIRED`. This repository does not execute Production
-SQL, change hosted configuration, rotate credentials or activate live
-services.
+`docs/admin/environment-isolation-verification.md`. Partial Gate B inventory is
+in `docs/admin/gate-b-security-audit.md`. Gate A hosted observation and Gate B
+remain `ACTION_REQUIRED`. This repository does not execute Production SQL,
+change hosted configuration, rotate credentials or activate live services.
 
 ## Environment contract
 

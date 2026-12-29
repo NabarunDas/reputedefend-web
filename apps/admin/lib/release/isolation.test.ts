@@ -254,6 +254,20 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     expect(verificationDoc).toContain("Unable to locate credentials")
     expect(item("security.source-runtime-audit")?.status).toBe("ACTION_REQUIRED")
     expect(item("security.source-runtime-audit")?.requirement).toContain("Gate B")
+    expect(item("security.source-runtime-audit")?.evidence).toContain("code inspection alone")
+    expect(item("security.source-runtime-audit")?.evidence).toContain("gate-b-security-audit.md")
+    expect(readFileSync(
+      fileURLToPath(new URL("../../../../docs/admin/gate-b-security-audit.md", import.meta.url)),
+      "utf8",
+    )).toMatch(/Gate B is \*\*not complete\*\*/)
+    const rootPackage = JSON.parse(readFileSync(
+      fileURLToPath(new URL("../../../../package.json", import.meta.url)),
+      "utf8",
+    )) as { overrides?: Record<string, string> }
+    expect(rootPackage.overrides?.semver).toBeUndefined()
+    expect(rootPackage.overrides?.["semver@7"]).toBe("7.8.6")
+    expect(rootPackage.overrides?.["cross-spawn"]).toBeUndefined()
+    expect(rootPackage.overrides?.["cross-spawn@7"]).toBe("7.1.2")
   })
 })
 

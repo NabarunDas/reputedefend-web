@@ -75,4 +75,7 @@ One product codebase. Independently deployed components. Documented differences:
 ## Gate B
 
 Issue #672 Gate B (runtime, dependency and infrastructure security review) stays
-`ACTION_REQUIRED`. Isolation tests going green does not pass it.
+`ACTION_REQUIRED`. Isolation tests going green does not pass it. Findings,
+version inventory and proposed remediations are in
+`docs/admin/gate-b-security-audit.md`. Code inspection alone does not pass the
+gate.

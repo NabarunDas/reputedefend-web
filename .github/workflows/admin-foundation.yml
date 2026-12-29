@@ -21,6 +21,8 @@ jobs:
           node-version: "24"
           cache: npm
       - run: npm ci
+      - name: Production dependency audit
+        run: npm audit --omit=dev --audit-level=high
       - name: Install PostgreSQL and PostgREST for the intake mail claim test
         run: |
           # The default runner resolver has failed to resolve the Ubuntu archive

@@ -1,5 +1,11 @@
 # SEC-01 production database restore rehearsal (isolated)
 
+**29 December 2026:** `ProfileRelaunch-Restore` (`mguynvowyhupycznwbyd`) is
+INACTIVE. It is **not** an approved Step 22B target. Do not reactivate it
+or restore into it without a separately scoped operator approval. See
+`docs/admin/step-22b-recovery-rehearsal.md`. The pin below is historical
+script/workflow identity, not that approval.
+
 ## Approved scope
 
 Use scripts/recovery/restore-prod-backup-to-sandbox.sh to restore one reviewed

@@ -15,20 +15,25 @@ No secret values, API keys, or Vault contents are recorded here.
 
 Batch 2C is **not complete**. Independent hosted observation of 28 December
 2026 (PR #674 comment) plus operator CloudShell AWS dumps are recorded
-below. Stripe live onboarding is an explicit unresolved release blocker.
-Retell/telephony, Production Auth URL cutover, Resend key-to-environment
-identity and Production credential ownership remain outstanding.
+below. 29 December issue #672 follow-up: Production Auth Site URL is now
+`https://admin.profilerelaunch.com` (G-B3; Redirect URLs still empty);
+Retell Production workspace `org_ac0HdsWQidq2UTNC` is provisioned empty and
+unbound; PR #679 merged at `aa0466d5` with four Vercel Preview deployments
+READY; Cloudflare zones are Active Free / DNS-only with no Production
+Turnstile. Stripe live onboarding remains an explicit unresolved release
+blocker. Resend key-to-environment identity, Retell credential binding and
+Production credential ownership remain outstanding.
 `isolation.infra-verification` stays `ACTION_REQUIRED`.
 
 | ID | Component | Result | Why |
 | --- | --- | --- | --- |
 | vercel.apps | Vercel apps and hosts | PARTIAL | All four develop Preview projects point `SUPABASE_URL` at canonical DEV. Stripe/AWS variable names are environment-scoped. `dev-hooks.profilerelaunch.com` is Admin develop. Telloya custom production domain is pending. Values were not inspected. |
-| supabase.projects | Supabase projects | PARTIAL | Production is a separate org/project (`cxwwekdzkkjjbiyofrov`). Production Cron is not installed. Production Auth Site URL is still `http://localhost:3000` with no Redirect URLs (pre-cutover gap; not changed). Advisors: 0 errors / 0 warnings. |
+| supabase.projects | Supabase projects | PARTIAL | Production is a separate org/project (`cxwwekdzkkjjbiyofrov`). Production Cron is not installed. Production Auth Site URL was `http://localhost:3000` on 28 December and was corrected to `https://admin.profilerelaunch.com` on 29 December (G-B3). Redirect URLs remain empty. Advisors: 0 errors / 0 warnings. |
 | aws.evidence | Evidence S3 / IAM / OIDC | PASS | Independent review accepts operator CloudShell configuration evidence as PASS with residuals, not a live STS/object cross-access test. Residuals triaged in Gate B: scan-gating parity, DEV versioning, CORS `AllowedHeaders: *`. |
 | aws.inbound-mail | Inbound mail storage | PASS | Source still returns null in every environment until a pinned inbound identity exists. No hosted inbound bucket was enabled. |
 | stripe | Stripe keys, webhooks, cadence | PARTIAL | Separate sandbox `acct_1UGQgBBq7gpSHBmB` with test endpoint on `dev-hooks.profilerelaunch.com`. Live `acct_1UGQfzBfWVcp5azv` is still Activate Payments onboarding. Owner deferred live credential/webhook setup. Production webhook route remains 503 disabled. |
 | resend | Email | PARTIAL | Sending domain `profilerelaunch.com` verified. Receiving disabled. DEV delivery webhook on `dev-hooks`. Independently named DEV keys exist. Key-to-environment identity and Production outbound webhook are not verified. |
-| retell | Retell / telephony | BLOCKED | Workspaces, agents, numbers and webhook signing-key segregation were not observed. |
+| retell | Retell / telephony | PARTIAL | 29 December: dedicated Telloya Production workspace `org_ac0HdsWQidq2UTNC` exists (0 agents, 0 numbers, empty webhook, unbound default secret). DEV workspace `org_uHC8IrjtrZ0Xk4Dl` is unchanged. Production API key is not bound in Vercel. |
 | workers.webhooks | Workers and webhooks | PARTIAL | Production Cron is not installed (matches uninstalled payment scheduler). DEV cadence 1800s. GitHub DEV payment workflow remains `workflow_dispatch` and disabled. |
 | functionality | Shared product, env-specific config | PASS | One codebase. Hosted cadence and fail-closed gates match the documented intentional differences. Live Production activation stays off. |
 
@@ -332,11 +337,26 @@ outbound/Production webhook setup. No unsolicited mail was sent.
 
 ## retell
 
-**BLOCKED** hosted. Independent observation did not cover Retell/telephony
-resource or signing-key segregation. Source `commercialProviderLane()` still
-requires a known Supabase URL, not `VERCEL_ENV` alone. Confirm separate
-workspaces, agents, numbers and webhook signing keys, and that Preview cannot
-sign Production webhooks.
+**PARTIAL** hosted as of 29 December 2026. Owner provisioned dedicated
+Telloya Production workspace `org_ac0HdsWQidq2UTNC` (0 agents, 0 numbers,
+empty workspace webhook, automatically provisioned default Secret Key with
+Allowed IPs unrestricted; value not copied). DEV workspace
+`org_uHC8IrjtrZ0Xk4Dl` and its agents, keys, numbers and
+`dev-hooks.profilerelaunch.com` webhooks were not changed. Production
+`TELLOYA_RETELL_PRODUCTION_API_KEY` remains absent from Vercel. Source
+`commercialProviderLane()` still requires a known Supabase URL, not
+`VERCEL_ENV` alone. Credential binding, key-scope validation, Production
+agents/numbers and AWS telephony routing remain outstanding.
+
+## Cloudflare (29 December 2026, read-only)
+
+`profilerelaunch.com`, `profilerelaunch.co.uk`, `telloya.com` and
+`telloya.co.uk` are Active / Free. ProfileRelaunch .com has 14 DNS records,
+all DNS-only (not proxied; do not assume Cloudflare WAF). SSL/TLS Full,
+DNSSEC not enabled. DMARC `p=none`. Telloya custom production domain is
+absent (telloya-marketing has only the vercel.app domain). Turnstile
+inventory: four Managed DEV widgets, no Production widgets. No Cloudflare
+changes were made in that pass.
 
 ## workers.webhooks
 
@@ -400,8 +420,8 @@ cross-environment leak, and this pass does not enable it.
 
 AWS residuals (scan-gating parity, DEV versioning, CORS `AllowedHeaders: *`)
 and Production Auth advisor informational findings are triaged in Gate B.
-Do not enable Stripe live, Production Cron, or Auth URL cutover from this
-pass.
+Do not enable Stripe live or Production Cron from this pass. Auth Site URL
+cutover was observed complete on 29 December 2026; Redirect URLs stay empty.
 
 Complete the remaining BLOCKED and PARTIAL rows above. Then, and only then,
 reconsider `isolation.infra-verification`. Gate B
@@ -412,10 +432,13 @@ reconsider `isolation.infra-verification`. Gate B
 1. AWS CloudShell dumps are complete and accepted as configuration evidence.
 2. Stripe live onboarding, live webhook inventory and live credentials —
    deferred by owner until final production preparation.
-3. Production Auth Site URL cutover to `https://admin.profilerelaunch.com`
-   (not applied). Do not add Redirect URLs without a source-confirmed
-   callback.
+3. Production Auth Site URL is `https://admin.profilerelaunch.com` as of
+   29 December 2026. Redirect URLs remain empty. Do not add Redirect URLs
+   without a source-confirmed callback.
 4. Resend key-to-environment identity and Production outbound webhook.
-5. Retell workspaces, agents, numbers, signing keys.
-6. Production service-role key ownership — without copying secret values.
-7. Telloya custom production domain.
+5. Retell Production workspace is provisioned empty; bind keys, agents,
+   numbers and AWS telephony routing only in a separately approved step.
+6. Cloudflare Telloya DNS, Production Turnstile, DNSSEC and WAF/proxy
+   architecture. Do not blindly proxy Vercel or change mail records.
+7. Production service-role key ownership — without copying secret values.
+8. Telloya custom production domain.

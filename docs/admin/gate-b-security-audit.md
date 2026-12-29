@@ -16,15 +16,15 @@ No secret values are recorded here.
 
 Gate B is **not complete**. This document is the findings register, version
 inventory and proposed remediation list. Critical/high production-runtime
-dependency pins in this PR are source-only. Hosted Auth URL cutover, Stripe
-live onboarding, Retell segregation, restore rehearsal and residual AWS
-controls remain external.
+dependency pins in this PR are source-only. Hosted Auth URL cutover is observed complete (G-B3, 29 December 2026).
+Stripe live onboarding, Retell credential binding, restore rehearsal and
+residual AWS controls remain external.
 
 | Area | Result | Why |
 | --- | --- | --- |
 | Versions / support | PASS with residuals | Node 24 (CI and this environment) is the even-numbered LTS line. Next 16 / React 19 are current majors; no security-driven major upgrade is proposed. |
 | Dependencies / lockfile | PARTIAL | Production `npm audit --omit=dev` reported cross-spawn (critical, Windows spawn) and semver (moderate). This PR pins **version-scoped** 7.x overrides (`cross-spawn@7`, `semver@7`). 6.x `semver` consumers stay on patched 6.3.2. Vite/parse5/minimatch remain in the full (dev) audit. |
-| Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is still `http://localhost:3000`. |
+| Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
 | CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
 | AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B restore rehearsal remains DEFERRED. |
@@ -100,12 +100,16 @@ in this PR unless marked external.
   toolchain: Vite RCE, parse5, minimatch / typescript-eslint (G-B9).
 - **Owner:** engineering. **Deadline:** this PR.
 
-### G-B3 — Production Auth Site URL is `http://localhost:3000`
+### G-B3 — Production Auth Site URL was `http://localhost:3000`
 
-- **Severity:** High (pre-cutover configuration gap).
+- **Severity:** High (pre-cutover configuration gap). **Hosted-fixed**
+  29 December 2026: Site URL is `https://admin.profilerelaunch.com`.
+  Redirect URLs remain empty. Gate B is still not complete.
 - **Evidence:** Independent Gate A observation on
-  `ProfileRelaunch-prod` (`cxwwekdzkkjjbiyofrov`): Site URL
-  `http://localhost:3000`, Redirect URLs empty.
+  `ProfileRelaunch-prod` (`cxwwekdzkkjjbiyofrov`) on 28 December 2026:
+  Site URL `http://localhost:3000`, Redirect URLs empty. Issue #672
+  follow-up on 29 December 2026: Site URL saved and verified as
+  `https://admin.profilerelaunch.com`. Redirect URLs still empty.
 - **Source-confirmed OTP:** Admin `apps/admin/app/auth/[action]/route.ts`
   and Customer portal `signInWithOtp` both send an 8-digit email OTP with
   `{ shouldCreateUser: false }` and **no** `emailRedirectTo`. Verify is
@@ -213,7 +217,8 @@ in this PR unless marked external.
 - **Severity:** High as an open Gate A/B item, not a demonstrated leak.
 - **Remediation:** Independent observation of workspaces, numbers, signing
   keys, and Production service-role **ownership** (not values). No live
-  calls.
+  calls. 29 December: Production workspace `org_ac0HdsWQidq2UTNC` exists
+  empty and unbound; DEV workspace `org_uHC8IrjtrZ0Xk4Dl` unchanged.
 
 ### G-B13 — Step 22B restore rehearsal still DEFERRED
 
@@ -222,7 +227,10 @@ in this PR unless marked external.
   (three-hour AWS-native path, seven-day retention, separate backup bucket
   observed in Gate A).
 - **Remediation:** Run the throwaway restore rehearsal before claiming RTO.
-  Not this PR.
+  `docs/admin/step-22b-recovery-rehearsal.md` is the 29 December 2026
+  preparation runbook. It has not been executed. Existing restore project
+  `mguynvowyhupycznwbyd` is INACTIVE and is not an approved target. Not
+  this PR.
 
 ### G-B14 — DEV Auth leaked-password protection disabled
 

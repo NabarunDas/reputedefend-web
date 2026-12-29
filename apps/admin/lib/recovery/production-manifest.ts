@@ -450,7 +450,7 @@ export const PRODUCTION_HAZARDS: readonly ProductionHazard[] = [
     kind: "destructive_operation",
     versions: [...PRODUCTION_DESTRUCTIVE_VERSIONS],
     detail:
-      "20261113120000 drops telloya offer-mail test tables if they exist. Production does not have those DEV tables; the file still needs a reviewed restatement before any apply.",
+      "20261113120000 drops telloya offer-mail test tables if they exist. Production does not have those DEV tables, so the drops are a no-op. The 29 December candidate applies the original file after that review because later offer-mail functions declare those table types. Batch 2B still does not authorise a hosted apply.",
   },
   {
     kind: "environment_specific_data",

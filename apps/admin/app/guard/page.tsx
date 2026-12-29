@@ -15,8 +15,8 @@ export default async function GuardPage() {
     <GuardHashRedirect />
     <PageHeader title="Guard" description="Monitoring at a glance." actions={<Link className="button-link" href="/guard/enquiries">Review requests</Link>} />
     <div className="kpi-grid dashboard-kpis">
-      <Link className="kpi-card" href="/guard/checks"><span className="kpi-label">Monitoring checks due</span><strong className="kpi-value">Queue</strong><span className="kpi-hint">Opens the checks queue. Due counts are listed there. This overview does not invent a total.</span></Link>
-      <Link className="kpi-card" href="/guard/alerts"><span className="kpi-label">Open alerts</span><strong className="kpi-value">Queue</strong><span className="kpi-hint">Opens the alert queue. Counts are listed there. This overview does not invent a total.</span></Link>
+      <Link className="kpi-card" href="/guard/checks"><span className="kpi-label">Monitoring checks due</span><strong className="kpi-value">Queue</strong><span className="kpi-hint">Opens the checks queue. Due counts are listed there.</span></Link>
+      <Link className="kpi-card" href="/guard/alerts"><span className="kpi-label">Open alerts</span><strong className="kpi-value">Queue</strong><span className="kpi-hint">Opens the alert queue. Counts are listed there.</span></Link>
       <Link className="kpi-card" href="/guard/enquiries"><span className="kpi-label">Onboarding requiring attention</span><strong className="kpi-value">{guard.requests.length}</strong><span className="kpi-hint">Opens the monitoring requests</span></Link>
       <Link className="kpi-card" href="/guard/businesses"><span className="kpi-label">Coverage exceptions</span><strong className="kpi-value">{guard.coverages.length}</strong><span className="kpi-hint">{subscriptions.length} subscription{subscriptions.length === 1 ? "" : "s"} · pending billing is not active protection</span></Link>
     </div>

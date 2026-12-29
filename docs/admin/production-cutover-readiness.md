@@ -100,7 +100,6 @@ DEV workers, payment lanes, Retell lane, evidence/inbound storage, Auth
 config and migration-history validator. The environment resource matrix,
 credential-scope findings and outstanding hosted checks are in
 `docs/admin/environment-resource-matrix.md`. Partial hosted results are in
-<<<<<<< HEAD
 `docs/admin/environment-isolation-verification.md`. Partial Gate B inventory is
 in `docs/admin/gate-b-security-audit.md`. Gate C findings are in
 `docs/admin/gate-c-ux-audit.md`. Gate A hosted observation, Gate B and Gate C

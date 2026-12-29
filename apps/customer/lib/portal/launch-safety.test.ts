@@ -132,6 +132,13 @@ describe("customer portal launch safety", () => {
     expect(config).not.toMatch(/process\.env\.CUSTOMER_AUTH_ENABLED/)
     const views = portalViews.map(file => readFileSync(file, "utf8")).join("\n")
     expect(views).not.toMatch(/\b(RPC|UUID|webhook)\b|service role|\boperator\b/i)
+    const settings = readFileSync(new URL("app/portal/telloya/telloya-view.tsx", customerRoot), "utf8")
+    expect(settings).not.toMatch(/>Contact support</)
+    expect(settings).toMatch(/Email us about changes/)
+    expect(settings).toMatch(/>View messages</)
+    const connection = readFileSync(new URL("app/portal/onboarding/setup/[reference]/connection/connection-form.tsx", customerRoot), "utf8")
+    expect(connection).not.toMatch(/message Telloya from this portal/)
+    expect(connection).toMatch(/email Telloya rather than sending another sales enquiry/)
   })
 
   it("wraps long portal text and respects reduced motion at the recorded widths", () => {

@@ -11,8 +11,8 @@ authorise hosted SQL, a replay, a Production apply, Stripe Live, public
 enquiry enablement, legal publication, or live answering.
 
 Issue #672 Gate A is merged to `develop` on PR #674 and remains
-`ACTION_REQUIRED`. Gate B (PR #675) stays unmerged and `ACTION_REQUIRED`.
-This batch does not mark those gates passed.
+`ACTION_REQUIRED`. Gate B is merged on PR #675 and remains
+`ACTION_REQUIRED`. This batch does not mark those gates passed.
 
 The machine-readable row is `ux.journey-audit` in
 `apps/admin/lib/release/readiness.ts`. Code inspection alone is not Gate C
@@ -46,14 +46,14 @@ as if those gates were already open.
 
 | ID | Severity | Change |
 | --- | --- | --- |
-| G-C-A1 | high | Guard overview KPIs no longer show the word “Open” as if it were a count. |
+| G-C-A1 | high | Guard overview KPIs no longer show the word “Open” as if it were a count. Queue hints say due counts are listed on the queue pages. |
 | G-C-A2 | high | Money issue actions hide when `paymentsEnabled()` is false; a blocked notice explains why. Success-fee approval stays a recorded decision. |
 | G-C-A3 | high | UX-5 marked superseded; live Admin IA is `admin-nav-model.ts`. |
 | G-C-A5 | medium | Guard checks, Privacy, Complaints and Incidents back-links match Administration. Sidebar “Help” is labelled Administration. |
 | G-C-A8 | medium | Telloya “Active for DEV testing” KPI is production-lane aware. |
 | G-C-A12 | low | Header search placeholder names cases, clients and businesses. |
 | G-C-A4 (partial) | medium | `/operations/telloya` back-link is “Back to Telloya”. Dual URL remains a residual. |
-| G-C-C1 | high | Offer/settings “Request changes” and Telloya support CTAs email `contact@profilerelaunch.com` instead of a read-only inbox. Messages stays an inbox. |
+| G-C-C1 | high | Offer/settings “Request changes” and Telloya support CTAs email `contact@profilerelaunch.com` instead of a read-only inbox. Settings labels the inbox “View messages”. Messages stays an inbox. |
 | G-C-C2 | medium | Portal/invite unavailable copy no longer reuses Action-lane “Secure action”. |
 | G-C-C3 | medium | Setup questionnaire Field hints/examples are associated with controls via `aria-describedby`. |
 | G-C-C4 / G-C-C6 | medium | Documents/Permissions unavailable and Action dashboard links use `/portal` (hub-aware home). |
@@ -147,6 +147,5 @@ as if those gates were already open.
 ## Out of scope
 
 - Production infrastructure, migrations, credential rotation.
-- Merging PR #675 (Gate B).
 - Opening `TELLOYA_ENQUIRY_ENABLED`, `TELLOYA_LAUNCHED`, `STRIPE_LIVE_ACTIVATION` or Guard automation.
 - Adding a customer compose surface or self-serve account editor.

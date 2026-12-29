@@ -263,6 +263,8 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("link", { name: "Billing and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")
     expect(screen.getByRole("link", { name: "Setup and connection history" })).toHaveAttribute("href", "/portal/onboarding/setup")
     expect(screen.getByRole("link", { name: "Email us about changes" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
+    expect(screen.getByRole("link", { name: "View messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
   })
 
   it("keeps telephone setup help off the dashboard", () => {

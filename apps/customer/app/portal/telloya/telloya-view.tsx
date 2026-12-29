@@ -1087,9 +1087,9 @@ export function TelloyaSettingsViewPanel({ data }: { data: TelloyaSettingsView }
           <PortalLink href="/portal/onboarding/setup">Setup and connection history</PortalLink>
           {telloyaContactHref
             ? <a href={telloyaContactHref}>Email us about changes</a>
-            : <PortalLink href={withProductContext("/portal/messages", "telloya")}>View messages</PortalLink>}
+            : null}
+          <PortalLink href={withProductContext(data.supportHref, "telloya")}>View messages</PortalLink>
           <PortalLink href={withProductContext(data.billingHref, "telloya")}>Billing and receipts</PortalLink>
-          <PortalLink href={withProductContext(data.supportHref, "telloya")}>Contact support</PortalLink>
           <PortalLink href={withProductContext("/portal/account", "telloya")}>Account</PortalLink>
         </p>
       <p className="telloya-asof">Updated {when(data.asOf)}</p>

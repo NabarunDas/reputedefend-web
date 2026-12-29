@@ -28,6 +28,7 @@ function releaseArtifacts(): string[] {
   files.push(join(repoRoot, "docs/admin/production-cutover-readiness.md"))
   files.push(join(repoRoot, "docs/admin/production-release-candidate.md"))
   files.push(join(repoRoot, "docs/admin/step-22b-recovery-rehearsal.md"))
+  files.push(join(repoRoot, "docs/admin/step-22b-execution-plan.md"))
   return files
 }
 
@@ -89,6 +90,7 @@ describe("release artifacts", () => {
     expect(paths).toContain("docs/admin/production-cutover-readiness.md")
     expect(paths).toContain("docs/admin/production-release-candidate.md")
     expect(paths).toContain("docs/admin/step-22b-recovery-rehearsal.md")
+    expect(paths).toContain("docs/admin/step-22b-execution-plan.md")
     expect(paths.some(path => path.startsWith("docs/admin/operator-sql/"))).toBe(true)
   })
 

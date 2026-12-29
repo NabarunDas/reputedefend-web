@@ -1,0 +1,366 @@
+# Step 22B Production recovery rehearsal — execution plan
+
+**Status: PREPARED FOR OWNER APPROVAL. Not executed.**
+
+This plan is source-only. It does not create Supabase organisations or
+projects, AWS buckets, IAM roles, paid resources, backups, restores,
+Production SQL, DEV changes, or a merge to `main`. Issue #672 remains
+open. `supabase.recovery-rehearsal` stays **DEFERRED** until an approved
+operator run produces evidence. A correctly executed rehearsal that
+reports `BLOCKED` or `PARTIALLY_VERIFIED` is a valid Step 22B result. It
+is not a recovered-state **PASS**.
+
+Coupled wait: the AWS-native backup runner-only update reached
+`UPDATE_COMPLETE` on 29 December 2026. The next EventBridge-scheduled backup
+(about 00:39 UTC on 30 December) must still prove
+`ledger_policy=current_overlay_baseline`, digest
+`4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`, 42 rows,
+and `migration_aligned=true`. Step 22B restore must not start until that
+backup (or a later overlay-complete backup) is accepted **and** the
+owner-approval asks at the end of this file are accepted.
+
+Related: `docs/admin/step-22b-recovery-rehearsal.md` (runbook),
+`scripts/recovery/restore-prod-backup-to-sandbox.sh` (CloudShell restore),
+`.github/workflows/prod-db-restore-rehearsal.yml` (hosted restore **disabled**).
+
+## Recommendation
+
+**Create a new empty throwaway project in a dedicated owner/recovery-only
+organisation (or an independently verified project-scoped access boundary).
+Do not reactivate `ProfileRelaunch-Restore` (`mguynvowyhupycznwbyd`).
+Do not place the restore project in the DEV organisation solely because
+create cost there is $0.**
+
+| Option | Verdict |
+| --- | --- |
+| Existing `mguynvowyhupycznwbyd` (INACTIVE, eu-west-1, DEV org) | **Reject** as Step 22B target. Leave paused. |
+| New empty project in DEV org `mxxxjkofzprqmvzjuzht` because `get_cost` is $0 | **Reject** as placement. The quote is not an access boundary. |
+| New empty project in a dedicated recovery-only organisation, eu-west-2, with least-privilege confirmed before provision | **Recommended** |
+| New empty project in DEV org only after an independently verified project-scoped access boundary (DEV MCP/management credential cannot reach restored Auth/case records) | Acceptable **only** if that boundary is evidenced in writing before provision |
+
+### Why not the existing project
+
+Live MCP inventory 29 December 2026 (DEV org `mxxxjkofzprqmvzjuzht` only;
+Production is a different organisation and is not visible here):
+
+| Project | Ref | Region | Status |
+| --- | --- | --- | --- |
+| profilerelaunch-clean-dev | `zxrpyhqjlkkyjphctiam` | eu-west-2 | ACTIVE_HEALTHY |
+| profilerelaunch-dev | `rmzozuiamjcclvtgutgd` | eu-west-2 | ACTIVE_HEALTHY |
+| ProfileRelaunch-Restore | `mguynvowyhupycznwbyd` | eu-west-1 | **INACTIVE** |
+
+1. The 11 October 2026 rehearsal restored Production into this project (102
+   public tables, 1 Auth user). Pause does not wipe that copy. Resume would
+   present a **non-empty** destination. The restore script refuses any
+   non-empty target and forbids overwrite.
+2. Source already refuse-lists this ref. Matching it does not re-enable
+   hosted restore (`APPROVED_RESTORE_PROJECT_REF` / empty
+   `EXPECTED_TARGET_PROJECT_REF`).
+3. Region `eu-west-1` while the backup bucket, CloudShell, DEV, and evidence
+   buckets are `eu-west-2`.
+4. It lives in the **DEV organisation**. Production data must not be resumed
+   onto a paused DEV-org project that already holds an old Production copy.
+5. Resume cost would be spent on a target the empty-check would then reject.
+
+Leave `mguynvowyhupycznwbyd` paused. Delete it only as a later, separately
+approved cleanup of residual Production data, not as a Step 22B
+prerequisite.
+
+### Production data access boundary
+
+The DEV organisation-wide MCP/management credential already lists every
+project in `ProfileRelaunch-Dev`. A new project in that org does **not** by
+itself prevent DEV credentials or DEV operators from reaching restored
+Production Auth users and case records.
+
+Required before any provision:
+
+1. Owner creates (or names) a **dedicated recovery-only organisation** that
+   this DEV MCP token cannot list, **or** documents an independently
+   verified project-scoped access boundary (scoped token / membership) that
+   excludes DEV operators and the current MCP credential.
+2. Least-privilege confirmation: who can list the org, who can open the
+   project, who can obtain the database password, and that Vercel/GitHub
+   Actions cannot. Record names, not secrets.
+3. Fresh **non-binding** `get_cost` for **that** organisation id. Do not
+   reuse the DEV-org $0 quote as approval to put Production data there.
+
+This environment's MCP credential currently sees **one** organisation:
+`ProfileRelaunch-Dev` (`mxxxjkofzprqmvzjuzht`, plan **Free**). No dedicated
+recovery organisation is visible here, so MCP `get_cost` cannot bind a
+dedicated-org figure until the owner creates that organisation and supplies
+its id. Public-list estimate for that missing org is in the cost table
+below; it is non-binding.
+
+Do not create the organisation or project in this preparation. Do not
+provision, purchase, or confirm a hosted project from this environment.
+
+### Recommended new target (after boundary + cost + overlay backup)
+
+- Name: `ProfileRelaunch-Restore-22B` (exact ref assigned at create time)
+- Region: **eu-west-2**
+- Organisation: dedicated recovery-only (preferred), not Production
+  `cxwwekdzkkjjbiyofrov`'s org, not Vercel-linked
+- Postgres 17. Empty: 0 public tables, 0 Auth users, 0 Storage objects, no
+  `supabase_migrations.schema_migrations`
+- No custom domain, no Cron, no Auth Site URL on `profilerelaunch.com` /
+  `telloya.com`, no SMTP, no third-party secrets, Data API restricted to
+  operator network if the platform allows
+
+## Estimated cost (quoted, not incurred)
+
+Non-binding. Nothing below authorises provision. MCP `get_cost` is org-specific
+and can bind a dedicated recovery organisation only after that org exists.
+
+**Dedicated restricted recovery cell (recommended placement):** new organisation
+with **owner-only** membership (no DEV operators, no current DEV MCP token),
+one empty eu-west-2 project, hours-long rehearsal then pause/delete.
+
+| Item | Estimate | Source | Notes |
+| --- | --- | --- | --- |
+| Same cell in DEV org `mxxxjkofzprqmvzjuzht` | **$0 / month** | MCP `get_cost` type=project, 29 Dec 2026 (re-quoted); org plan **Free** | **Not a placement approval.** DEV MCP already lists every project in this org. |
+| Dedicated recovery org, **Free** plan, owner-only | **$0 / month** public list | supabase.com/pricing and org-based billing (docs updated 18 Dec 2026). Free: $0, two active projects across Owner/Admin orgs, paused projects excluded, pause after 1 week idle, 500 MB database / 1 GB Storage included | **Preferred rehearsal spend** if membership is restricted to the owner. MCP `get_cost` still required on the new org id before provision. Free does **not** by itself provide Team-plan project-scoped tokens; restriction is membership. |
+| Dedicated recovery org, **Pro** plan | **$25 / month** public list org fee | supabase.com/pricing Pro $25. Example invoice on that page: $25 plan + compute − $10 compute credit | Use if Free 500 MB database cannot restore the dump. Spend cap on by default. Not required solely for access isolation. |
+| Dedicated recovery org, **Team** plan | **$599 / month** public list | supabase.com/pricing Team $599; docs list project-scoped and read-only access | **Not required** for this rehearsal if the org has no DEV members and the DEV MCP token is never added. Do not buy Team only to obtain scoping. |
+| Resume of `mguynvowyhupycznwbyd` | Avoid | Would bill while ACTIVE and still fail the empty-target check | Leave paused. |
+| New S3 bucket + PutObject role for inventory-only | **Do not create** | — | Inventory does not need a destination bucket. |
+| Inventory LIST on existing Production evidence | Cents | eu-west-2 S3 LIST ~$0.0053 / 1,000 requests (public list); IAM free | Operator-only `s3:ListBucket`. No `s3:GetObject`. |
+| GuardDuty on a throwaway bucket | **Do not enable** | — | No throwaway bucket in the default plan. |
+| Isolated byte-recovery copy (later, if approved) | ~$0.024 / GB-month + PUT/GET | eu-west-2 S3 Standard public list; quote after inventory object count | Separate plan. No byte clone now. |
+| CloudShell / CodeBuild / EventBridge | $0 incremental | Existing backup path | Restore is CloudShell, read-only S3 on the backup bucket. |
+
+October 11 restored a Production dump in 61 seconds on a Free-plan project;
+that suggests Free disk is likely enough for the logical restore, but it is
+**not** this rehearsal's RTO and does not skip the post-org `get_cost`. Do
+not purchase Pro, Team, a payment method, or a paid add-on unless that later
+bound quote shows Free cannot restore the dump.
+
+## Isolation design
+
+Treat the restore project as **Production data in a disposable cell**.
+
+| Boundary | Required setting |
+| --- | --- |
+| Supabase org | Dedicated recovery-only org, or independently verified project-scoped access. DEV org is not approved by the $0 quote. |
+| Supabase project | New ref only. Never DEV `zxrpyhqjlkkyjphctiam` / `rmzozuiamjcclvtgutgd`, never Production `cxwwekdzkkjjbiyofrov`, never `mguynvowyhupycznwbyd`. |
+| Vercel | **No** project, Preview, or Production env var points at the restore URL or service role. |
+| Auth | Site URL `http://127.0.0.1:9` (or leave default localhost). Redirect URLs empty. Sign-ups disabled. Confirm **before and after** restore: no SMTP, no Auth hooks, no Production/DEV redirect allowlist, sign-in delivery inhibited. |
+| Email | No custom SMTP. Do not put Resend keys on this project. |
+| Stripe | No Stripe keys, webhooks, or Cron. `STRIPE_LIVE_ACTIVATION` unset. |
+| Retell / telephony | No Retell keys, numbers, or webhooks. DEV workspace `org_uHC8IrjtrZ0Xk4Dl` and Production workspace `org_ac0HdsWQidq2UTNC` stay unbound to this project. |
+| Workers | No GitHub workflow_dispatch against this ref. No `COMMUNICATIONS_SEND_ENABLED`, `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED`, Guard automation flags. |
+| Database-side | Before and after restore: no `pg_cron` jobs enabled, no `pg_net` / http triggers, no Database Webhooks, no Edge Functions, no Realtime connected clients. Review the dump privately for executable side effects and embedded secrets **before** restore. Do not paste dump contents. |
+| Network | Operator-only CloudShell. No public app. Restore DB URL is never stored in GitHub secrets. |
+| AWS evidence | **No new bucket for inventory-only.** Do not reuse Production or DEV evidence buckets as write targets. |
+| GitHub restore workflow | Keep `EXPECTED_TARGET_PROJECT_REF: ""`. First rehearsal is CloudShell, not Actions. |
+| Source pin | Restore is forbidden until a **separate reviewed source PR** hard-pins the exact new ref **in the restore script**. The caller environment variable `APPROVED_RESTORE_PROJECT_REF` alone can today accept any non-denylisted empty project and is **not** a sufficient control. |
+| Pooler hostname | After that source PR: `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=require`, TLS endpoint verified. Preserve the denylist and empty-target check. |
+
+## Evidence outcomes (distinct; neither is a full PASS by itself)
+
+Record **two** statuses. Do not collapse them.
+
+| Outcome | What it proves | What it does not prove |
+| --- | --- | --- |
+| **Database restoration** | Overlay ledger, schema/RLS/grant aggregates, Auth/storage **counts**, restore script SUCCESS | Object-byte recoverability; serving the product; core-service RTO |
+| **Evidence inventory** | Reference reconciliation of restored `case_document_versions` keys / `content_sha256` (where present) against a **read-only listing** of live Production evidence | Recoverability of object bytes; full core-service RTO; recovered-state PASS |
+
+**No full Step 22B recovered-state PASS from inventory.** Inventory against
+live S3 is reference reconciliation only.
+
+- If restored `storage.objects` count is **0** and the listing is empty:
+  demonstrate zero via aggregates; label evidence-byte checks
+  `NOT_APPLICABLE`.
+- If the inventory is **nonempty**: database restoration may still
+  `VERIFIED` on ledger/aggregates; evidence-bytes stay `NOT_VERIFIED`.
+  Prepare the separately approved byte-recovery plan below. Do **not**
+  copy bytes now.
+- A missing or failed listing is `BLOCKED`, not a pass.
+- A `BLOCKED` inventory is **never** a full RTO PASS.
+
+### Inventory-only access (default; no unused bucket)
+
+Do **not** provision a throwaway evidence bucket or a `PutObject` role for
+this rehearsal. There is no destination for bytes.
+
+Operator-only CloudShell in account `337909767363`:
+
+- `s3:ListBucket` on `profilerelaunch-evidence-prod-euw2-337909767363` prefix
+  used by case objects (keys, sizes, ETags from listing)
+- **No** `s3:GetObject` (that permission also covers payload reads; AWS
+  `HeadObject` requires it). Do not attach payload-read for inventory-only
+- Optional `s3:GetObjectTagging` if `content_sha256` lives in tags; document
+  whether it was needed
+- **No** Vercel OIDC, **no** `s3:DeleteObject`, **no** write on Production or
+  DEV evidence, **no** write on the backup bucket beyond the existing
+  backup-restore read path
+
+If listing IAM does not already exist, add a **list-only** operator policy
+in the same later AWS change that is approved for this rehearsal — still
+no bucket create.
+
+### Byte-recovery / hash validation (prepared, not approved, not executed)
+
+Use only if inventory is nonempty **and** the owner later approves this
+stream. No byte clone now.
+
+| Item | Plan (later) |
+| --- | --- |
+| Recovery source | Versioned objects in Production evidence bucket (current version unless a named version id is approved). Not the logical SQL dump (it has no bytes). |
+| Destination | New throwaway bucket `profilerelaunch-evidence-restore-22b-euw2-337909767363` created only in that later stream; AES256, BucketOwnerEnforced, public-access block, versioning, deny insecure transport, 7-day expire, delete after closeout including **all object versions and delete markers**. No GuardDuty unless a later quote requires scan. |
+| Scope | Smallest set that proves required recovery (hash match on a reviewed sample or on all keys if the owner requires full). |
+| Read / scan | Operator-only GetObject into the throwaway bucket; quarantine prefix; no Vercel OIDC; no public ACL. Compare `content_sha256` / ETag. |
+| Cost / retention | Quote GET/PUT + storage + optional malware plan **after** object count is known from inventory. Retain ≤ 7 days then destroy versions and the bucket. |
+| Result labels | Byte recoverability `VERIFIED` / `PARTIALLY_VERIFIED` / `BLOCKED` — still distinct from database restoration and from full service RTO. |
+
+## Restore validation and data integrity
+
+Restore is **not** authorised by this document. Sequence after overlay
+backup acceptance, org/cost/least-privilege approval, and the pin PR:
+
+1. Separate reviewed source PR **hard-pins** the exact new project ref in
+   `scripts/recovery/restore-prod-backup-to-sandbox.sh` (constant, not only
+   `APPROVED_RESTORE_PROJECT_REF`). Update the pooler regex to **eu-west-2**.
+   Keep `PGSSLMODE=require`. Preserve denylist
+   (`cxwwekdzkkjjbiyofrov`, `zxrpyhqjlkkyjphctiam`, `rmzozuiamjcclvtgutgd`,
+   `mguynvowyhupycznwbyd`) and the empty-target check
+   `postgres|17|0|0|0|false`. Do **not** set
+   `.github/workflows/prod-db-restore-rehearsal.yml`
+   `EXPECTED_TARGET_PROJECT_REF`; it remains `""`.
+2. Private dump review (CloudShell, not chat): `roles.sql` / `schema.sql`
+   for triggers, `pg_cron`, `pg_net`, http, Database Webhooks, extensions,
+   and secret-shaped literals. If `roles.sql` is no longer 15 lines, **stop**
+   for a reviewed workaround. Do not improvise. Do not paste the dump.
+3. Backup ID must be the accepted overlay-complete backup (not
+   `20261011T183908Z`, not a 41-row historical archive).
+4. Script checks: account `337909767363`, PostgreSQL 17 client, archive
+   SHA-256, completed marker = manifest, six members, `history_data.sql`
+   COPY digest `4d5649d3…`, source `cxwwekdzkkjjbiyofrov`.
+5. Inhibition **before** restore (Auth delivery/sign-in, SMTP, hooks,
+   Cron, extensions as above) **and** re-check **after** restore (restored
+   rows may re-enable database-side side effects).
+6. Operator types `RESTORE <pinned-ref>`.
+7. Transaction 1: roles + schema + data. Transaction 2: migration history.
+   Do not retry a half-applied restore.
+8. Post-restore aggregates only (no row dumps, no emails, no tokens):
+
+| Check | Pass condition |
+| --- | --- |
+| `schema_migrations` count | 42 |
+| Latest | `20261017114946\|get_help_legacy_country_match_prod_v1` |
+| Previous canonical | `20261014170000` |
+| `20261223232003` | absent |
+| Ledger digest | `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2` |
+| Public tables vs RLS-enabled public tables | counts equal |
+| Admin RPC execute | `service_role` only (aggregate grant counts) |
+| Auth users | count only |
+| Storage.objects | count only (logical backup has no evidence bytes) |
+| Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |
+| Overlay functions | optional: compare `prosrc` SHA-256 to the 29 December hosted pins; do not invoke |
+
+`validateProductionBaseline` against the transcribed ledger. `clean` does
+not authorise a Production apply.
+
+## RPO / RTO measurement
+
+Launch objectives remain RPO ≤ 4 hours and core-service RTO ≤ 4 hours.
+Clocks below are **not interchangeable**.
+
+| Clock | Start | Stop | Use |
+| --- | --- | --- | --- |
+| **RPO** | Backup `created_at_utc` (recoverable point) | Rehearsal **reference incident time** (declared T0; write-freeze if this were cutover). **Not** validation-finish time | Compare gap to ≤ 4 hours |
+| **Backup age at validation** | Same `created_at_utc` | Operator finishes validation | Record separately; useful, not the RPO definition |
+| **Database restore duration** | Operator starts the CloudShell restore script | Script SUCCESS + ledger checks | Database-only; contributes to RTO, is not full service RTO |
+| **Total exercise duration** | First approved provisioning/readiness action for this rehearsal | Last recorded check (including inventory) | Operational elapsed time; not automatically RTO |
+| **Full service RTO** | Same incident T0 as RPO (or the approved fail-over start) | Product **and** required evidence bytes are actually available | Record **only** if service/evidence availability is demonstrated. Inventory-only or `BLOCKED` inventory is **never** a full RTO PASS |
+
+Do not freeze Production writes for a preparation rehearsal. Use the latest
+overlay-complete completed marker without changing Production. October 11's
+61s is **not** this rehearsal's RTO.
+
+## Inhibition confirmation (before and after restore)
+
+Operator checklist, names only. Missing Vercel flags are not sufficient.
+
+- [ ] Restore project is outside the DEV MCP/management credential, or the
+      project-scoped boundary is recorded
+- [ ] No Vercel env var contains the new project ref
+- [ ] Restore Auth: no Production/DEV Site URL or Redirect URL; sign-ups
+      disabled; no SMTP; Auth hooks empty — checked **before and after**
+      restore
+- [ ] Restore project has no Database Webhooks, no Cron, no Edge Functions
+- [ ] After restore: `pg_cron` / `pg_net` / http triggers remain disabled
+- [ ] `COMMUNICATIONS_SEND_ENABLED` unset
+- [ ] `STRIPE_LIVE_ACTIVATION` unset
+- [ ] `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` unset
+- [ ] No Retell / telephony env on any app pointing here
+- [ ] No provider secrets or callbacks on the restore project
+- [ ] GitHub restore workflow still `EXPECTED_TARGET_PROJECT_REF: ""`
+- [ ] Restore script constant equals the approved ref (pin PR merged)
+- [ ] Inventory IAM is list-only (no `s3:GetObject` payload read) unless a
+      later byte-recovery stream is approved
+- [ ] No unused throwaway bucket / `PutObject` role exists from this plan
+
+## Cleanup (after evidence is recorded)
+
+1. Delete CloudShell temp files (script trap already removes SQL). Handle
+   the 0600 diagnostic log under Production retention; do not paste it.
+2. If a throwaway evidence bucket was **never** created, skip bucket
+   delete. If a later byte-recovery stream created one, empty **current
+   objects, all noncurrent versions, and delete markers**, then delete the
+   bucket. Verify the bucket and role ARNs are gone.
+3. Delete any list-only inventory policy/role created solely for this
+   rehearsal, after recording that Production/DEV buckets and the backup
+   stack still exist unchanged.
+4. Pause, then delete, `ProfileRelaunch-Restore-22B`. Verify the dedicated
+   recovery org holds no residual project (or leave the empty org for the
+   owner).
+5. Leave `mguynvowyhupycznwbyd` paused pending a later residual-data
+   decision.
+6. Do not change DEV, Production, backup stack, EventBridge schedule, or
+   live account IAM beyond deleting the resources this rehearsal created.
+
+## Execution sequence (only after this plan is approved)
+
+| Phase | Who | Action | Stop if |
+| --- | --- | --- | --- |
+| 0 | Already in flight | Overlay-complete scheduled backup after runner update | Manifest lacks 42-row overlay digest |
+| 1 | Owner | Approve this plan, including **dedicated recovery org** (or evidenced project-scoped boundary) and **inventory-only / no unused bucket** | DEV-org placement chosen only because $0; cost or boundary rejected |
+| 2 | Owner | Create dedicated recovery org if needed; fresh `get_cost` on **that** id; confirm least-privilege | Quote missing; DEV MCP can still list the new org |
+| 3 | Owner | Create empty eu-west-2 project; record ref; do not attach Vercel | Project not empty or wrong org/region |
+| 4 | Source PR | Hard-pin that exact ref in the restore script; eu-west-2 pooler regex; TLS remain required; denylist + empty-check preserved; **do not** set GitHub `EXPECTED_TARGET_PROJECT_REF` | Regex would also accept DEV/PROD hosts; pin is env-only |
+| 5 | Operator CloudShell | Private dump review, then restore with the pinned script | Empty-check fail; overlay digest fail; roles.sql shape change; executable side effects unreviewed |
+| 6 | Operator | Aggregates, inventory listing, RPO vs T0, restore duration, inhibition re-check | Any outbound path found; inventory treated as full PASS |
+| 7 | Operator | Fill the evidence table in `step-22b-recovery-rehearsal.md`; comment on #672 | Secrets or dump SQL in the comment; single PASS covering bytes + RTO |
+| 8 | Operator | Cleanup of **newly created** resources only; verify deletion including versions | Production or DEV resources in the delete list |
+
+## Abort / forward-fix / restore-Production
+
+Unchanged from `docs/admin/step-22b-recovery-rehearsal.md`. Restore-Production
+is recorded, not armed. This rehearsal is not a Production apply.
+
+## Owner approval asks
+
+Approve or reject each line:
+
+1. **Reject** `mguynvowyhupycznwbyd` as the Step 22B target; leave it paused
+   pending separately approved retention cleanup.
+2. **Place** `ProfileRelaunch-Restore-22B` in a dedicated recovery-only
+   organisation (or an independently verified project-scoped access
+   boundary). Do **not** approve DEV-org placement solely because
+   `get_cost` is $0/month.
+3. **Quote** `get_cost` on that recovery organisation before provision;
+   confirm least-privilege (DEV MCP/operators cannot read restored
+   Production Auth/case records).
+4. Evidence: **inventory-only** now; **no** unused throwaway bucket or
+   `PutObject` role; nonempty inventory does **not** yield recovered-state
+   PASS and requires a later approved byte-recovery plan. **No byte clone
+   now.**
+5. Restore only after a reviewed source PR **hard-pins** the exact new ref
+   in the script (env var alone is insufficient), eu-west-2 pooler + TLS,
+   denylist and empty-check preserved. First restore: **CloudShell**.
+   `EXPECTED_TARGET_PROJECT_REF` remains `""`.
+6. Do **not** modify DEV, Production SQL, backup schedule, or `main`.
+
+Until those are approved, nothing in this file is authorised to provision or
+restore.

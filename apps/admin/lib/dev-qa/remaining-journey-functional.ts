@@ -50,6 +50,7 @@ function outcomeForStep(step: RemainingJourneyStep, recorded: string | null): st
     || step === "success_verification"
     || step === "conditional_fee_eligibility"
     || step === "simulated_invoicing_and_payment"
+    || step === "customer_receipt"
     || step === "case_closure"
   ) {
     return recorded
@@ -86,6 +87,7 @@ export function remainingJourneyFunctionalState(
   const verificationReady = step === "success_verification"
     || step === "conditional_fee_eligibility"
     || step === "simulated_invoicing_and_payment"
+    || step === "customer_receipt"
     || step === "case_closure"
     ? input.verificationReady
     : false

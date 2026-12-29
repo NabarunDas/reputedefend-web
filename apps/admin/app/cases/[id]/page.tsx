@@ -21,7 +21,7 @@ import { CaseCompletion, CaseNextActionCard } from "./cockpit/next-action"
 import { CaseAttention, CaseBlockers } from "./cockpit/notices"
 import { CasePrerequisites } from "./cockpit/prerequisites"
 import { CaseSnapshot } from "./cockpit/snapshot"
-import { actionTarget } from "./cockpit/presentation"
+import { actionTarget, caseProgressionControlsExpanded } from "./cockpit/presentation"
 import { caseDetailsHref, caseWorkflowHref, caseWorkspaceChoice, devCaseJourneyPreviewEnabled } from "@/lib/case-journey/gate"
 import { isIntakeMailPublicRef } from "@/lib/case-intake-mail/offer"
 import { loadIntakeMailRetryOffer } from "@/lib/case-intake-mail/load"
@@ -143,8 +143,16 @@ export default async function CasePage({ params, searchParams }: { params: Promi
       </section>
       {!closed && <section className="panel" id="case-progress">
         <h3>Progress case</h3>
-        <p className="muted">Moving the stage records where the case has got to. It does not satisfy a prerequisite the database is still waiting for.</p>
-        <details open={openSection === "case-progress"}>
+        {caseProgressionControlsExpanded(flow.primaryAction)
+          ? <p className="muted">Moving the stage records where the case has got to. It does not satisfy a prerequisite the database is still waiting for.</p>
+          : <>
+            <p>CaseFlow is not asking for a stage move{flow.primaryAction ? `: ${flow.primaryAction.label}. ${flow.primaryAction.description}` : "."}</p>
+            {flow.blockers.length > 0
+              ? <ul className="notice-list">{flow.blockers.map(item => <li key={item.code}><strong>{item.title}</strong> {item.explanation}</li>)}</ul>
+              : null}
+            <p className="muted">The stage machine remains. The database still refuses a move whose prerequisites are unmet.</p>
+          </>}
+        <details open={openSection === "case-progress" && caseProgressionControlsExpanded(flow.primaryAction)}>
           <summary>Move to another stage</summary>
           {c.transitions.length ? <TransitionForm key={c.version} c={c} /> : <p>Use the submission or closure action to continue.</p>}
         </details>

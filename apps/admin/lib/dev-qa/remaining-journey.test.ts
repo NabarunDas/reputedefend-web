@@ -25,42 +25,57 @@ describe("remaining journey harness", () => {
     expect(remainingJourneyAllowed("RV-26-ABCDEF").allowed).toBe(false)
   })
 
-  it("walks preparation through simulated invoice states without live effects", () => {
+  it("walks manager access through sandbox payment, receipt and closure without live effects", () => {
     expect(remainingJourneyCoversCatalogue()).toBe(true)
-    expect(remainingJourneyNext([])).toBe("case_preparation")
-    const recorded = [
+    expect(remainingJourneyNext([])).toBe("manager_access_prerequisite")
+    expect(remainingJourneyCanRecord([], "case_preparation").allowed).toBe(false)
+    expect(remainingJourneyCanRecord([], "manager_access_prerequisite").allowed).toBe(true)
+    expect(remainingJourneyCanRecord([], "manager_access_prerequisite").reason).toMatch(/does not write a VERIFIED/)
+    const throughSubmission = [
+      event("manager_access_prerequisite"),
       event("case_preparation"),
       event("internal_review_and_approval"),
       event("simulated_submission"),
-      event("pending_outcome"),
+    ]
+    const pending = [...throughSubmission, event("pending_outcome")]
+    const invoiced = [
+      ...pending,
       event("successful_outcome"),
       event("success_verification"),
       event("conditional_fee_eligibility"),
       event("simulated_invoicing_and_payment"),
-      event("case_closure"),
     ]
-    expect(remainingJourneyNext(recorded.slice(0, 3))).toBe("pending_outcome")
-    expect(remainingJourneyCanRecord(recorded.slice(0, 3), "successful_outcome").allowed).toBe(false)
-    expect(remainingJourneyCanRecord(recorded.slice(0, 3), "unsuccessful_outcome").reason).toMatch(/pending stage/)
-    expect(remainingJourneyCanRecord(recorded.slice(0, 4), "successful_outcome").allowed).toBe(true)
-    expect(remainingJourneyCanRecord(recorded.slice(0, 4), "case_closure").allowed).toBe(false)
-    expect(remainingJourneyNext(recorded)).toBe("complete")
+    expect(remainingJourneyNext(throughSubmission)).toBe("pending_outcome")
+    expect(remainingJourneyCanRecord(throughSubmission, "successful_outcome").allowed).toBe(false)
+    expect(remainingJourneyCanRecord(throughSubmission, "unsuccessful_outcome").reason).toMatch(/pending stage/)
+    expect(remainingJourneyCanRecord(pending, "successful_outcome").allowed).toBe(true)
+    expect(remainingJourneyCanRecord(pending, "case_closure").allowed).toBe(false)
+    expect(remainingJourneyNext(invoiced)).toBe("customer_receipt")
+    expect(remainingJourneyNext([...invoiced, event("customer_receipt")])).toBe("case_closure")
+    expect(remainingJourneyNext([...invoiced, event("customer_receipt"), event("case_closure")])).toBe("complete")
     expect(remainingJourneyBlocksRealEffects("simulated_invoicing_and_payment")).toEqual(expect.arrayContaining([
       "No live Google submission.",
       "No live payment collection.",
-      "Simulated invoice states are not collectible debt.",
+      "Stripe sandbox or test-mode events only. Not a live charge.",
+    ]))
+    expect(remainingJourneyBlocksRealEffects("customer_receipt")).toEqual(expect.arrayContaining([
+      "A sandbox receipt is not a live customer charge.",
     ]))
   })
 
   it("allows an unsuccessful outcome without creating a collectible fee", () => {
     const pending = [
+      event("manager_access_prerequisite"),
       event("case_preparation"),
       event("internal_review_and_approval"),
       event("simulated_submission"),
       event("pending_outcome"),
     ]
     expect(remainingJourneyCanRecord(pending, "unsuccessful_outcome").allowed).toBe(true)
-    expect(remainingJourneyNext([...pending, event("unsuccessful_outcome")])).toBe("case_closure")
+    const unsuccessful = [...pending, event("unsuccessful_outcome")]
+    expect(remainingJourneyNext(unsuccessful)).toBe("case_closure")
+    expect(remainingJourneyCanRecord(unsuccessful, "simulated_invoicing_and_payment").allowed).toBe(false)
+    expect(remainingJourneyCanRecord(unsuccessful, "customer_receipt").allowed).toBe(false)
   })
 
   it("stays closed outside canonical DEV and persists labelled notes", () => {

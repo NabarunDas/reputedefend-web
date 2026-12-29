@@ -72,12 +72,19 @@ describe("remaining journey command", () => {
       if (name === "admin_case_detail_v1") return fixtureDetail
       throw new Error(`unexpected rpc ${name}`)
     })
+    const skipAccess = await remainingJourneyCommand(req({
+      caseId, version: 4, step: "case_preparation", note: "Prepared the isolated pack.", confirmed: true,
+    }))
+    expect(skipAccess.status).toBe(409)
+    expect(await skipAccess.json()).toMatchObject({ message: expect.stringMatching(/manager_access_prerequisite/) })
+
     const premature = await remainingJourneyCommand(req({
       caseId, version: 4, step: "successful_outcome", note: "Claiming success too early.", confirmed: true,
     }))
     expect(premature.status).toBe(409)
     expect(await premature.json()).toMatchObject({ message: expect.stringMatching(/pending stage/) })
     expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_case_command_v1")).toBe(false)
+    expect(mocks.rpc.mock.calls.some(call => call[0] === "admin_manager_access_command_v1")).toBe(false)
   })
 
   it("records a labelled internal note and does not call Google, payment or authorisation RPCs", async () => {
@@ -87,18 +94,23 @@ describe("remaining journey command", () => {
       throw new Error(`unexpected rpc ${name}`)
     })
     const response = await remainingJourneyCommand(req({
-      caseId, version: 4, step: "case_preparation", note: "Prepared the isolated pack.", confirmed: true,
+      caseId, version: 4, step: "manager_access_prerequisite", note: "Rehearsed manager access only.", confirmed: true,
     }))
     expect(response.status).toBe(200)
     const payload = await response.json() as { message: string; events: Array<{ step: string; simulated: true }>; blocks: string[] }
     expect(payload.message).toMatch(/No live Google submission/)
-    expect(payload.events[0]).toMatchObject({ step: "case_preparation", simulated: true })
-    expect(payload.blocks).toEqual(expect.arrayContaining(["No live Google submission.", "No live payment collection."]))
+    expect(payload.events[0]).toMatchObject({ step: "manager_access_prerequisite", simulated: true })
+    expect(payload.blocks).toEqual(expect.arrayContaining([
+      "No live Google submission.",
+      "No live payment collection.",
+      "Simulated manager access is not genuine Google verification and does not write a VERIFIED location_manager_access row.",
+    ]))
     const noteCall = mocks.rpc.mock.calls.find(call => call[0] === "admin_case_command_v1")
     expect(noteCall?.[1]).toMatchObject({
       p_operation: "note",
       p_data: { visibility: "INTERNAL", note: expect.stringContaining("SIMULATED / DEV QA ONLY remaining-journey") },
     })
+    expect(JSON.stringify(noteCall?.[1])).not.toMatch(/writes a VERIFIED/)
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
       "admin_case_detail_v1",
       "admin_case_command_v1",
@@ -108,6 +120,7 @@ describe("remaining journey command", () => {
 
   it("records an unsuccessful outcome only after pending, still without live Google or payment RPCs", async () => {
     const pendingNotes = [
+      "manager_access_prerequisite",
       "case_preparation",
       "internal_review_and_approval",
       "simulated_submission",
@@ -127,6 +140,7 @@ describe("remaining journey command", () => {
     expect(response.status).toBe(200)
     const payload = await response.json() as { events: Array<{ step: string; simulated: true }> }
     expect(payload.events.map(event => event.step)).toEqual([
+      "manager_access_prerequisite",
       "case_preparation",
       "internal_review_and_approval",
       "simulated_submission",
@@ -157,7 +171,7 @@ describe("remaining journey command", () => {
       throw new Error(`unexpected rpc ${name}`)
     })
     const response = await remainingJourneyCommand(req({
-      caseId, version: 4, step: "case_preparation", note: "Prepared the isolated pack.", confirmed: true,
+      caseId, version: 4, step: "manager_access_prerequisite", note: "Rehearsed manager access only.", confirmed: true,
     }))
     expect(response.status).toBe(200)
     const first = await response.json() as { events: Array<{ step: string; note: string }> }

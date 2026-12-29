@@ -52,7 +52,7 @@ vi.mock("@/lib/dev-qa/operational-isolated-staff", () => ({
 }))
 
 import CasePage from "./page"
-import { CASE_ID, caseDetail, cockpitScenarios, componentScenarios, flowFrom, type CockpitScenarioName } from "./cockpit/fixtures"
+import { CASE_ID, caseDetail, cockpitScenarios, componentScenarios, facts, flowFrom, type CockpitScenarioName } from "./cockpit/fixtures"
 
 afterEach(() => cleanup())
 beforeEach(() => {
@@ -379,6 +379,56 @@ describe("the case workspace below the cockpit", () => {
     await show("newCase", { events })
     expect(screen.getByRole("heading", { name: "Case history" })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Older history" })).toHaveAttribute("href", `/cases/${CASE_ID}?before=event-49`)
+  })
+})
+
+describe("Progress case and CaseFlow", () => {
+  it("collapses the stage machine and quotes CaseFlow when the primary action is not a progression", async () => {
+    await show("newCase")
+    const section = document.getElementById("case-progress")!
+    expect(within(section).getByText(/CaseFlow is not asking for a stage move: Review the new case/)).toBeInTheDocument()
+    expect(section.querySelector("details")).not.toHaveAttribute("open")
+    expect(within(section).getByText(/The stage machine remains. The database still refuses a move whose prerequisites are unmet./)).toBeInTheDocument()
+    expect(within(section).getByText("Move to another stage")).toBeInTheDocument()
+  })
+
+  it("surfaces CaseFlow blockers on the collapsed stage machine", async () => {
+    await show("guidedWaitingForPayment")
+    const section = document.getElementById("case-progress")!
+    expect(within(section).getByText(/CaseFlow is not asking for a stage move: Waiting for the upfront payment/)).toBeInTheDocument()
+    expect(within(section).getByText(/The upfront payment has not been collected/)).toBeInTheDocument()
+    expect(section.querySelector("details")).not.toHaveAttribute("open")
+  })
+
+  it("opens the stage machine when CaseFlow's primary action is a progression there", async () => {
+    await showFacts(facts({
+      technicalStage: "EVIDENCE_COLLECTION",
+      evidence: {
+        requests: [{ id: "request-1", status: "FULFILLED", dueAt: null, createdAt: "2026-05-01T12:00:00.000Z" }],
+        versions: [{
+          documentId: "document-1",
+          versionId: "version-1",
+          evidenceRequestId: "request-1",
+          uploadStatus: "UPLOADED",
+          scanStatus: "NO_THREATS_FOUND",
+          validationStatus: "VALID",
+          reviewStatus: "ACCEPTED",
+        }],
+      },
+      communications: [{
+        id: "communication-1",
+        templateKey: "EVIDENCE_REQUEST",
+        lifecycle: "QUEUED",
+        deliveryStatus: "DELIVERED",
+        legacyStatus: null,
+        draftedAt: "2026-05-01T12:00:00.000Z",
+      }],
+    }))
+    const section = document.getElementById("case-progress")!
+    expect(within(section).getByText(/Moving the stage records where the case has got to/)).toBeInTheDocument()
+    expect(section.querySelector("details")).toHaveAttribute("open")
+    expect(within(section).queryByText(/CaseFlow is not asking for a stage move/)).toBeNull()
+    expect(within(section).getByText("Move to another stage")).toBeInTheDocument()
   })
 })
 

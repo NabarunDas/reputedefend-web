@@ -1,7 +1,7 @@
 # Gate C — UX, UI and functionality audit
 
-**Date:** 28 December 2026  
-**Branch:** `cursor/gate-c-ux-audit-8c12`  
+**Date:** 29 December 2026  
+**Branch:** `cursor/gate-c-caseflow-managed-review-8c12`  
 **Base:** `develop`  
 **Status:** `ACTION_REQUIRED`
 
@@ -12,7 +12,8 @@ enquiry enablement, legal publication, or live answering.
 
 Issue #672 Gate A is merged to `develop` on PR #674 and remains
 `ACTION_REQUIRED`. Gate B is merged on PR #675 and remains
-`ACTION_REQUIRED`. This batch does not mark those gates passed.
+`ACTION_REQUIRED`. Gate C source remediations continue after #676. This batch
+does not mark those gates passed.
 
 The machine-readable row is `ux.journey-audit` in
 `apps/admin/lib/release/readiness.ts`. Code inspection alone is not Gate C
@@ -61,6 +62,12 @@ as if those gates were already open.
 | G-C-T3 | high | Compact header CTA visible text is “Request demo”, matching its accessible name and enquire destination. |
 | G-C-T6 | medium | Enquire aside describes email contact when online submission is off. |
 | G-C-T8 | medium | Enquiry retry fingerprint includes Managed Business Number fields. |
+| G-C-A9 | high | Progress case stays collapsed unless CaseFlow’s primary action is a `PROGRESSION` performed in `#case-progress`. The section quotes the CaseFlow label, description and blockers. `TransitionForm` remains; `case_stage_ready_v1` still refuses unmet moves. |
+| G-C-T4 | high | Control renamed to “Transcript status”. Status remains `pending-verified-source`; no verified film transcript is in the repository. |
+
+## Isolated DEV Managed Review simulation
+
+A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.
 
 ## Remaining findings
 
@@ -82,19 +89,7 @@ as if those gates were already open.
 
 ### High — still outstanding after this PR
 
-#### G-C-T4 — Film transcript is a pending stub
-- **area:** accessibility
-- **evidence:** `apps/telloya/lib/telloya-stream.ts` `transcriptStatus: "pending-verified-source"`.
-- **impact:** Caption-dependent users open “Film transcript” and get a missing-transcript note.
-- **remediation:** Publish a verified transcript, or rename the control to “Transcript status” until then.
-- **intentional:** Residual owner item.
-
-#### G-C-A9 — Case cockpit still offers free-form stage moves beside CaseFlow
-- **area:** journey
-- **evidence:** `apps/admin/app/cases/[id]/page.tsx` “Progress case” remains when the case is not closed.
-- **impact:** Operators can move technical stage while CaseFlow still points at evidence/quote/payment work.
-- **remediation:** Keep the stage machine, but collapse it and show CaseFlow blocker text when the primary action is not a progression. Do not remove the database authority in this batch.
-- **intentional:** Dual model is documented; still an operator risk.
+Owner launch gates in the Critical section remain the high blockers. G-C-A9 and G-C-T4 are remediations above. A verified word-for-word film transcript is still not in the repository; the honest “Transcript status” control is the residual.
 
 ### Medium
 
@@ -127,6 +122,7 @@ as if those gates were already open.
 | G-C-T12 | Paid Telloya service agreement unpublished | Marketing notices disclose this. |
 | G-C-T13 | Usage exhaustion / markets owner-confirmed | Copy stays hedged. |
 | G-C-T17 | Cookie banner only when GA is configured | `/cookies` always present. |
+| G-C-T4 residual | Verified film transcript still absent | Control is “Transcript status”; `pending-verified-source` is honest until the owner supplies a verified source. |
 
 ## What PASSES
 
@@ -140,7 +136,7 @@ as if those gates were already open.
 
 1. Signed-in Admin walk: OTP, Business overview, enquiry, case cockpit, Money with payments off, Guard overview KPIs, Telloya overview on a production-lane Preview if available.
 2. Signed-in Customer walk: login, Recovery, Telloya setup/offer, Messages inbox, Account email CTA.
-3. Telloya marketing: compact “Request demo”, enquire prelaunch aside, `/demo` film transcript control.
+3. Telloya marketing: compact “Request demo”, enquire prelaunch aside, `/demo` Transcript status control.
 4. Device pass at ≤480px and ≤900px for Admin shell, Customer setup questionnaire, Telloya pricing table.
 5. Do not enable enquiry, legal publication, Stripe live or live answering from this review.
 

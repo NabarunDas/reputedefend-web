@@ -126,7 +126,7 @@ export function TelloyaStreamPlayer({
       {framed && !active ? <p className={styles.hint}>Click to play the demonstration video</p> : null}
       {descriptionPlacement === "after" ? descriptionNode : null}
       <details className={styles.transcript}>
-        <summary>Film transcript</summary>
+        <summary>{telloyaStreamPlayer.transcriptControlLabel}</summary>
         <p id={transcriptId}>{telloyaStreamPlayer.transcriptNote}</p>
       </details>
     </div>

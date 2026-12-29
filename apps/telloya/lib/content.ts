@@ -31,6 +31,7 @@ export const personalisedDemoOffer = {
   cta: "Request a personalised demo",
   href: "/enquire?intent=personalised-demo",
 } as const
+import { DEV_CUSTOMER_PORTAL_HREF } from "../../../lib/customer-portal-href"
 import { getCustomerPortalHref } from "@/lib/customer-portal"
 import { vatStatement } from "./legal-notices"
 import { managedBusinessNumberExhaustionCopy } from "./managed-business-number"
@@ -1109,7 +1110,7 @@ export const footerContent = {
     {
       title: "Account",
       links: [
-        { label: "Customer Login", href: getCustomerPortalHref() },
+        { label: "Customer Login", href: getCustomerPortalHref() ?? DEV_CUSTOMER_PORTAL_HREF },
       ],
     },
     {

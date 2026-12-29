@@ -1,8 +1,9 @@
 /**
  * The only Customer Portal addresses Marketing navigation may publish.
  *
- * Production is the canonical portal. DEV is the verified develop preview
- * already named by the customer message allowlist. Both URLs end at `/portal`.
+ * Production is the canonical portal and may be published only from
+ * `VERCEL_ENV=production`. DEV is the verified develop preview already named
+ * by the customer message allowlist. Both URLs end at `/portal`.
  * They are not Vercel SSO login pages. Deployment Protection is a platform
  * setting and is not weakened here. A similarly named Vercel hostname is not
  * approved, and nothing here accepts a caller-supplied path or query.

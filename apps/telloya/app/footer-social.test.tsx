@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
-import { afterEach, describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { cleanup, render, screen } from "@testing-library/react"
 import "@testing-library/jest-dom/vitest"
 import { Footer } from "@/components/footer"
@@ -11,12 +11,13 @@ import { telloyaSitemapDocument } from "@/app/sitemap"
 import { telloyaOrganizationJsonLd } from "@/lib/organization-json-ld"
 import { socialLinkLabel, socialPendingLabel, verifiedSocialHrefs } from "@/lib/social-profiles"
 import { footerContent } from "@/lib/content"
-import { PRODUCTION_CUSTOMER_PORTAL_HREF } from "../../../lib/customer-portal-href"
+import { getCustomerPortalHref } from "@/lib/customer-portal"
 
 const verifiedNames = ["YouTube", "Facebook", "LinkedIn", "X"] as const
 
 afterEach(() => {
   cleanup()
+  vi.unstubAllEnvs()
 })
 
 function socialLinks(container: HTMLElement) {
@@ -92,12 +93,20 @@ describe("Follow Telloya footer group", () => {
     const { container } = render(<Footer />)
     expect(container.querySelector('.footer-link[href="/how-it-works"]')).toHaveTextContent("How It Works")
     expect(container.querySelector('.footer-link[href="/how-it-works"]')).toHaveAttribute("href", "/how-it-works")
-    expect(screen.getByRole("link", { name: "Customer Login" })).toHaveAttribute("href", PRODUCTION_CUSTOMER_PORTAL_HREF)
+    expect(screen.getByRole("link", { name: "Customer Login" })).toHaveAttribute("href", getCustomerPortalHref())
     expect(screen.getByRole("link", { name: "Cookies" })).toHaveAttribute("href", "/cookies")
     expect(screen.getByRole("link", { name: "Privacy" })).toHaveAttribute("href", "/privacy")
     expect(screen.getByRole("link", { name: "Terms" })).toHaveAttribute("href", "/terms")
     expect(container.textContent).toContain(footerContent.note)
     expect(container.textContent).toContain("ProfileRelaunch Ltd")
+  })
+
+  it("omits Customer Login on a non-approved preview instead of linking to Production", () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("VERCEL_GIT_COMMIT_REF", "feature/isolation")
+    vi.stubEnv("TELLOYA_LAUNCHED", "true")
+    render(<Footer />)
+    expect(screen.queryByRole("link", { name: "Customer Login" })).toBeNull()
   })
 
   it("covers every shared-footer marketing route through the root layout", () => {

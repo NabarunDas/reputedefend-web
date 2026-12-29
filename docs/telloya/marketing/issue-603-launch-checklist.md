@@ -6,7 +6,7 @@
 
 - Canonical hostname in metadata remains `https://telloya.com`.
 - Robots, sitemap, `X-Robots-Tag` and `noindex` stay closed unless `VERCEL_ENV=production`, `TELLOYA_LAUNCHED=true`, **and** the published legal notices no longer contain draft or non-operating-deletion markers.
-- Customer Login uses the production portal whenever `TELLOYA_LAUNCHED=true`, including on a develop preview host. That portal choice is independent of the legal indexing gate.
+- Customer Login uses the Production portal only when `VERCEL_ENV=production`. Develop Preview always uses the DEV Customer Portal, including when `TELLOYA_LAUNCHED=true`. Non-approved previews omit the login link. Indexing remains a separate legal publication gate.
 - Enquiry submission stays behind `TELLOYA_ENQUIRY_ENABLED` (default off). HTTP smoke asserts the prelaunch panel, not a live form.
 - Analytics stays production-only and consent-gated. Measurement IDs are unchanged.
 - Legal notices remain drafts. Automatic 90-day deletion is still described as not operating.

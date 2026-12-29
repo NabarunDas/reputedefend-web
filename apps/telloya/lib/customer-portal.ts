@@ -1,14 +1,15 @@
 /**
  * Approved customer portal navigation for Telloya marketing.
- * 
- * Reuses the vetted portal URL pattern from root marketing to ensure
- * proper login navigation without exposing secrets or creating invalid
- * preview redirects.
+ *
+ * Reuses the vetted portal URL pattern from root marketing. TELLOYA_LAUNCHED
+ * is an indexing flag and must not choose a portal host. Only
+ * VERCEL_ENV=production may publish the Production Customer Portal.
  */
 
-import { 
+import {
   PRODUCTION_CUSTOMER_PORTAL_HREF,
   DEV_CUSTOMER_PORTAL_HREF,
+  isCustomerPortalHref,
 } from "../../../lib/customer-portal-href"
 
 function trimEnv(value: string | undefined) {
@@ -16,32 +17,31 @@ function trimEnv(value: string | undefined) {
 }
 
 /**
- * Returns the appropriate customer portal URL based on environment.
- * 
- * - Production (VERCEL_ENV=production): Uses canonical production portal
- * - DEV Preview (VERCEL_ENV=preview + VERCEL_GIT_COMMIT_REF=develop): Uses approved DEV portal
- * - Feature branch previews: Use production portal (safest default)
- * - Local development: Uses production portal
- * 
- * No arbitrary destinations are allowed through environment variables or query parameters.
- * This prevents separate Telloya login and preserves existing customer OTP/session implementation.
+ * Returns the Customer Portal URL for this deployment lane, or null when
+ * login must be omitted.
+ *
+ * - Production (`VERCEL_ENV=production`): canonical Production portal
+ * - Develop Preview (`VERCEL_ENV=preview` and `VERCEL_GIT_COMMIT_REF=develop`):
+ *   approved DEV portal, including when `TELLOYA_LAUNCHED=true`
+ * - Vercel development and local (no Vercel lane): approved DEV portal
+ * - Any other preview or unknown lane: fail closed (no login link)
+ *
+ * No caller-supplied destination, query, or launch flag can select Production.
  */
 export function getCustomerPortalHref(
   env: Record<string, string | undefined> = process.env,
-): string {
+): string | null {
   const vercelEnv = trimEnv(env.VERCEL_ENV)
   const gitRef = trimEnv(env.VERCEL_GIT_COMMIT_REF)
 
-  // A launched public site must never expose the DEV portal, even on a preview host.
-  if (trimEnv(env.TELLOYA_LAUNCHED) === "true") {
-    return PRODUCTION_CUSTOMER_PORTAL_HREF
+  let href: string | null = null
+  if (vercelEnv === "production") {
+    href = PRODUCTION_CUSTOMER_PORTAL_HREF
+  } else if (vercelEnv === "preview" && gitRef === "develop") {
+    href = DEV_CUSTOMER_PORTAL_HREF
+  } else if (vercelEnv === "development" || vercelEnv === "") {
+    href = DEV_CUSTOMER_PORTAL_HREF
   }
 
-  // Only the approved develop preview uses DEV portal
-  if (vercelEnv === "preview" && gitRef === "develop") {
-    return DEV_CUSTOMER_PORTAL_HREF
-  }
-
-  // Everything else uses production portal (safest default)
-  return PRODUCTION_CUSTOMER_PORTAL_HREF
+  return isCustomerPortalHref(href) ? href : null
 }

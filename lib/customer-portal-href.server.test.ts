@@ -69,6 +69,18 @@ describe("marketing customer portal destination", () => {
     expect(marketingCustomerPortalHref()).toBeNull()
   })
 
+  it("does not let TELLOYA_LAUNCHED send Preview to the production portal", () => {
+    vi.stubEnv("VERCEL_ENV", "preview")
+    vi.stubEnv("NODE_ENV", "production")
+    vi.stubEnv("TELLOYA_LAUNCHED", "true")
+    vi.stubEnv("CUSTOMER_PORTAL_LINK", "approved")
+    vi.stubEnv("CUSTOMER_ORIGIN", DEV_ORIGIN)
+    expect(marketingCustomerPortalHref()).toBe(DEV_CUSTOMER_PORTAL_HREF)
+
+    vi.stubEnv("CUSTOMER_ORIGIN", PRODUCTION_ORIGIN)
+    expect(marketingCustomerPortalHref()).toBeNull()
+  })
+
   it("fails closed for a missing, malformed, or unverified destination", () => {
     vi.stubEnv("VERCEL_ENV", "preview")
     vi.stubEnv("NODE_ENV", "production")

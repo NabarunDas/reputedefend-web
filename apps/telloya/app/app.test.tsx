@@ -176,50 +176,37 @@ describe("Navigation", () => {
 })
 
 describe("Customer Portal Routing", () => {
-  it("uses production portal by default", () => {
-    const originalEnv = process.env
-    process.env = { ...originalEnv }
-    delete process.env.VERCEL_ENV
-    delete process.env.VERCEL_GIT_COMMIT_REF
-    
-    expect(getCustomerPortalHref()).toBe(PRODUCTION_CUSTOMER_PORTAL_HREF)
-    
-    process.env = originalEnv
+  it("uses the approved DEV portal when the Vercel lane is absent", () => {
+    expect(getCustomerPortalHref({
+      VERCEL_ENV: "",
+      VERCEL_GIT_COMMIT_REF: "",
+    })).toBe(DEV_CUSTOMER_PORTAL_HREF)
   })
 
-  it("uses production portal for production environment", () => {
-    const originalEnv = process.env
-    process.env = { ...originalEnv, VERCEL_ENV: "production" }
-    
-    expect(getCustomerPortalHref()).toBe(PRODUCTION_CUSTOMER_PORTAL_HREF)
-    
-    process.env = originalEnv
+  it("uses production portal only for production environment", () => {
+    expect(getCustomerPortalHref({ VERCEL_ENV: "production" })).toBe(PRODUCTION_CUSTOMER_PORTAL_HREF)
   })
 
-  it("uses DEV portal only for develop preview", () => {
-    const originalEnv = process.env
-    process.env = { ...originalEnv, VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "develop" }
-    
-    expect(getCustomerPortalHref()).toBe(DEV_CUSTOMER_PORTAL_HREF)
-    
-    process.env = originalEnv
+  it("uses DEV portal for develop preview", () => {
+    expect(getCustomerPortalHref({
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "develop",
+    })).toBe(DEV_CUSTOMER_PORTAL_HREF)
   })
 
-  it("uses production portal for feature branch previews", () => {
-    const originalEnv = process.env
-    process.env = { ...originalEnv, VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "feature/test" }
-    
-    expect(getCustomerPortalHref()).toBe(PRODUCTION_CUSTOMER_PORTAL_HREF)
-    
-    process.env = originalEnv
+  it("fails closed for feature branch previews instead of sending them to Production", () => {
+    expect(getCustomerPortalHref({
+      VERCEL_ENV: "preview",
+      VERCEL_GIT_COMMIT_REF: "feature/test",
+    })).toBeNull()
   })
 
-  it("never exposes the DEV portal after launch, even on the develop preview", () => {
+  it("keeps develop Preview on the DEV portal when TELLOYA_LAUNCHED is true", () => {
     expect(getCustomerPortalHref({
       VERCEL_ENV: "preview",
       VERCEL_GIT_COMMIT_REF: "develop",
       TELLOYA_LAUNCHED: "true",
-    })).toBe(PRODUCTION_CUSTOMER_PORTAL_HREF)
+    })).toBe(DEV_CUSTOMER_PORTAL_HREF)
   })
 })
 

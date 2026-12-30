@@ -65,16 +65,38 @@ if [[ ! "$APPROVED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
   echo "STOP: STEP22B_APPROVED_ARCHIVE_SHA256 from reviewed preflight is required" >&2
   exit 2
 fi
-if [[ "${STEP22B_SKIP_SOURCE_CLEAN_CHECK:-}" != "1" ]]; then
-  SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
-    scripts/recovery \
-    .github/workflows/prod-db-restore-rehearsal.yml \
-    docs/admin/step-22b-execution-plan.md \
-    docs/admin/step-22b-recovery-rehearsal.md 2>/dev/null || true)"
-  if [[ -n "$SOURCE_DIRTY" ]]; then
-    echo "STOP: Working tree is dirty; HEAD does not bind reviewed source" >&2
-    exit 2
-  fi
+APPROVED_COMMIT="${STEP22B_APPROVED_SOURCE_COMMIT:-}"
+if [[ ! "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "STOP: STEP22B_APPROVED_SOURCE_COMMIT from reviewed preflight is required" >&2
+  exit 2
+fi
+HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)" || {
+  echo "STOP: git rev-parse HEAD failed" >&2
+  exit 2
+}
+if [[ "$APPROVED_COMMIT" != "$HEAD_COMMIT" ]]; then
+  echo "STOP: HEAD must equal STEP22B_APPROVED_SOURCE_COMMIT from reviewed preflight" >&2
+  exit 2
+fi
+HEAD_NAME="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)" || {
+  echo "STOP: git rev-parse --abbrev-ref HEAD failed" >&2
+  exit 2
+}
+if [[ "$HEAD_NAME" != "HEAD" ]]; then
+  echo "STOP: Restore must run from a clean detached checkout of the reviewed commit" >&2
+  exit 2
+fi
+if ! SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
+  scripts/recovery \
+  .github/workflows/prod-db-restore-rehearsal.yml \
+  docs/admin/step-22b-execution-plan.md \
+  docs/admin/step-22b-recovery-rehearsal.md)"; then
+  echo "STOP: git status failed; cannot bind reviewed source" >&2
+  exit 2
+fi
+if [[ -n "$SOURCE_DIRTY" ]]; then
+  echo "STOP: Working tree is dirty; HEAD does not bind reviewed source" >&2
+  exit 2
 fi
 
 TMP="$(mktemp -d)"

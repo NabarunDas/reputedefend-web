@@ -355,6 +355,8 @@ if [[ ! -d reputedefend-web/.git ]]; then git clone https://github.com/NabarunDa
 cd reputedefend-web
 git fetch origin cursor/step-22b-preflight-8c12
 git checkout --detach origin/cursor/step-22b-preflight-8c12
+git rev-parse HEAD
+git status --porcelain -- scripts/recovery .github/workflows/prod-db-restore-rehearsal.yml docs/admin/step-22b-execution-plan.md docs/admin/step-22b-recovery-rehearsal.md
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
 export STEP22B_REHEARSAL_T0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 bash scripts/recovery/step-22b-preflight.sh
@@ -366,13 +368,16 @@ instead of `origin/cursor/step-22b-preflight-8c12`. Paste the redacted
 pooler hostnames, or evidence object keys.
 
 When restore is separately approved (still CloudShell, not Actions). Use the
-preflight `bound_backup_id` and `bound_archive_sha256`. Detached checkout must
-be clean (`git status --porcelain` empty on recovery scripts):
+preflight `bound_backup_id`, `bound_archive_sha256`, and `bound_source_commit`.
+Detached checkout must be clean (`git status --porcelain` empty on recovery
+scripts). Verify `git rev-parse HEAD` and `git status` manually. Do not skip
+those checks:
 
 ```bash
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
 export STEP22B_APPROVED_BACKUP_ID=<bound_backup_id from reviewed preflight>
 export STEP22B_APPROVED_ARCHIVE_SHA256=<bound_archive_sha256 from reviewed preflight>
+export STEP22B_APPROVED_SOURCE_COMMIT=<bound_source_commit from reviewed preflight>
 bash scripts/recovery/restore-prod-backup-to-sandbox.sh "$STEP22B_APPROVED_BACKUP_ID"
 # Type: RESTORE wuruhkqptsrovzjrygkq
 # Pooler host must match aws-[0-9]+-eu-west-2.pooler.supabase.com

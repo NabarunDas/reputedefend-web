@@ -240,6 +240,37 @@ exec "$@"
 `,
   )
   writeExecutable(
+    path.join(bin, "git"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+while [[ "\${1:-}" == "-C" ]]; do
+  shift 2
+done
+cmd="\${1:-}"
+shift || true
+if [[ "\$cmd" == "rev-parse" ]]; then
+  if [[ "\$*" == *"--abbrev-ref"* ]]; then
+    printf '%s\\n' "\${FAKE_GIT_ABBREV:-HEAD}"
+    exit 0
+  fi
+  printf '%s\\n' "\${FAKE_GIT_HEAD:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
+  exit 0
+fi
+if [[ "\$cmd" == "status" ]]; then
+  if [[ "\${FAKE_GIT_STATUS_FAIL:-}" == "1" ]]; then
+    echo "git status failed" >&2
+    exit 1
+  fi
+  if [[ "\${FAKE_GIT_DIRTY:-}" == "1" ]]; then
+    printf '%s\\n' " M scripts/recovery/step-22b-preflight.sh"
+  fi
+  exit 0
+fi
+echo "unexpected git invocation: \$cmd \$*" >&2
+exit 1
+`,
+  )
+  writeExecutable(
     path.join(bin, "openssl"),
     `#!/usr/bin/env bash
 set -euo pipefail
@@ -389,7 +420,6 @@ function runPreflight(
     FAKE_ACCOUNT: "337909767363",
     FAKE_CALLER_ARN: "arn:aws:sts::337909767363:assumed-role/CloudShellRole/session",
     FAKE_EMPTY_CHECK: "postgres|17|0|0|0|false",
-    STEP22B_SKIP_SOURCE_CLEAN_CHECK: "1",
   } as NodeJS.ProcessEnv
   for (const key of [
     "PGHOSTADDR",
@@ -618,6 +648,8 @@ describe("Step 22B read-only CloudShell preflight", () => {
     expect(preflight).toContain("REVIEW_REQUIRED")
     expect(preflight).toContain("dirty working tree")
     expect(preflight).toContain("status --porcelain")
+    expect(preflight).toContain("detached")
+    expect(preflight).not.toContain("STEP22B_SKIP_SOURCE_CLEAN_CHECK")
     expect(preflight).toContain("inspect-backup-sql.py")
     expect(preflight).not.toContain("start-build")
     expect(preflight).not.toContain("restore-prod-backup-to-sandbox.sh <")
@@ -771,6 +803,27 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(result.output).toContain("inherited-PGHOSTADDR")
       expect(result.psqlLog).not.toContain("SELECT")
       expect(result.opensslLog).toBe("")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks a dirty working tree, a git status failure, and a non-detached HEAD", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const dirty = runPreflight(fixture, { FAKE_GIT_DIRTY: "1" })
+      expect(dirty.status).toBe(2)
+      expect(dirty.stdout).toMatch(/source_commit\s+BLOCKED/)
+      expect(dirty.output).toContain("dirty working tree")
+
+      const statusFail = runPreflight(fixture, { FAKE_GIT_STATUS_FAIL: "1" })
+      expect(statusFail.status).toBe(2)
+      expect(statusFail.output).toContain("git status failed")
+
+      const attached = runPreflight(fixture, { FAKE_GIT_ABBREV: "cursor/step-22b-preflight-8c12" })
+      expect(attached.status).toBe(2)
+      expect(attached.output).toContain("not detached HEAD")
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }

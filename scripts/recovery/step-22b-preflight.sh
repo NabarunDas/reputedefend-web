@@ -132,23 +132,30 @@ echo "=== Step 22B read-only preflight (does not restore) ==="
 
 need_tools || true
 SOURCE_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
+set +e
+SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
+  scripts/recovery \
+  .github/workflows/prod-db-restore-rehearsal.yml \
+  docs/admin/step-22b-execution-plan.md \
+  docs/admin/step-22b-recovery-rehearsal.md)"
+SOURCE_STATUS_RC=$?
+HEAD_NAME="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD 2>/dev/null)"
+HEAD_NAME_RC=$?
+set -e
 if [[ -z "$SOURCE_COMMIT" ]]; then
   fail_closed "Cannot bind preflight to a reviewed source commit"
   gate "source_commit" "BLOCKED" "git rev-parse failed"
-elif [[ "${STEP22B_SKIP_SOURCE_CLEAN_CHECK:-}" != "1" ]]; then
-  SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
-    scripts/recovery \
-    .github/workflows/prod-db-restore-rehearsal.yml \
-    docs/admin/step-22b-execution-plan.md \
-    docs/admin/step-22b-recovery-rehearsal.md 2>/dev/null || true)"
-  if [[ -n "$SOURCE_DIRTY" ]]; then
-    fail_closed "Working tree is dirty; HEAD does not bind reviewed source"
-    gate "source_commit" "BLOCKED" "dirty working tree $SOURCE_COMMIT"
-  else
-    gate "source_commit" "PASS" "$SOURCE_COMMIT clean"
-  fi
+elif [[ "$SOURCE_STATUS_RC" -ne 0 ]]; then
+  fail_closed "git status failed; cannot bind reviewed source"
+  gate "source_commit" "BLOCKED" "git status failed"
+elif [[ -n "$SOURCE_DIRTY" ]]; then
+  fail_closed "Working tree is dirty; HEAD does not bind reviewed source"
+  gate "source_commit" "BLOCKED" "dirty working tree $SOURCE_COMMIT"
+elif [[ "$HEAD_NAME_RC" -ne 0 || "$HEAD_NAME" != "HEAD" ]]; then
+  fail_closed "Preflight must run from a clean detached checkout of the reviewed commit"
+  gate "source_commit" "BLOCKED" "not detached HEAD ($HEAD_NAME)"
 else
-  gate "source_commit" "PASS" "$SOURCE_COMMIT"
+  gate "source_commit" "PASS" "$SOURCE_COMMIT detached clean"
 fi
 
 PIN_OK="no"

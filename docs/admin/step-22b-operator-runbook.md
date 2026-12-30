@@ -106,8 +106,8 @@ the historical restore commit; record both):
     bash scripts/recovery/step-22b-operator.sh validate
 
 This pins the same recovery destination and TLS CA, executes queries within
-read-only transactions, verifies the restored 42-row ledger, counts public/RLS
-tables, verifies the public `admin_*` RPC grants (owner/system ownership excluded
+read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS
+tables, requires all three service_role/anon/authenticated roles to exist, verifies the public `admin_*` RPC grants (owner/system ownership excluded
 from explicit-grant check; remaining scope must be manually reconciled), counts
 visible active cron jobs and pending pg_net requests, and flags enabled direct
 HTTP trigger candidates. This is not a proof of no indirect outbound function
@@ -115,6 +115,10 @@ paths or managed Auth/Vercel/Edge configuration. External inhibition remains a
 manual review. The operator also compares the restored
 `case_document_versions.storage_bucket/storage_key` references to a full
 paginated live S3 `cases/` LIST and counts rows with `content_sha256` present.
+The validator explicitly follows each S3 service continuation token, validates
+page counts and truncation metadata, rejects repeated/missing tokens or keys,
+and will only score a confirmed complete final page. A partial or failed LIST
+never yields PASS_REFERENCE_ONLY.
 No keys, personal data, dump text or evidence bytes are printed. Private
 temporary files are removed on exit. A missing listing, nonzero reference
 mismatch or unexpected bucket/prefix is review-required. Live S3 may have
@@ -129,6 +133,9 @@ no Edge Functions/webhooks/scheduled jobs or Realtime clients, before **and**
 after restoration. Review full Admin RPC scope against source, not just prefix
 test. If there are any unexpected results, stop and review. Record results
 in #672 and the recovery rehearsal runbook before separate cleanup approval.
+The offline regression suite runs as a required step in the existing GitHub
+Actions verify job; it includes missing-role, missing-ledger and multi-page /
+truncated-inventory fail-closed cases.
 
 ## 4. Cleanup after evidence acceptance and separate owner approval
 

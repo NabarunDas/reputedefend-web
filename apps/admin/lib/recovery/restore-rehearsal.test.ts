@@ -41,7 +41,7 @@ describe("SEC-01 isolated restore runbook", () => {
       "ProfileRelaunch-Restore-22B",
     ]
     for (const ref of denied) {
-      const env =
+      const env = (
         ref === undefined
           ? Object.fromEntries(
               Object.entries(process.env).filter(
@@ -49,6 +49,7 @@ describe("SEC-01 isolated restore runbook", () => {
               ),
             )
           : { ...process.env, APPROVED_RESTORE_PROJECT_REF: ref }
+      ) as NodeJS.ProcessEnv
       const result = spawnSync("bash", [scriptPath, "20261230T063910Z"], {
         encoding: "utf8",
         env,

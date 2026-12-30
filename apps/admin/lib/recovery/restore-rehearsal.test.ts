@@ -99,6 +99,10 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain("zxrpyhqjlkkyjphctiam")
     expect(script).toContain('PGUSER="postgres.$RESTORE_REF"')
     expect(script).toContain('PGSSLMODE="verify-full"')
+    expect(script).toContain("STEP22B_SUPABASE_CA_FILE")
+    expect(script).toContain("validate-supabase-ca.py")
+    expect(script).toContain("iam:root")
+    expect(script).toContain("ProfileRelaunchStep22BRecoveryExecution")
     expect(script).toContain("PGHOSTADDR")
     expect(script).toContain("-starttls postgres")
     expect(script).toContain("-verify_hostname")
@@ -140,6 +144,26 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain('sum("log_min_messages" in line.lower() for line in lines) != 1')
     expect(script).toContain("--single-transaction")
     expect(script).toContain("-v ON_ERROR_STOP=1")
+  })
+
+  it("defines a source-only recovery execution role that is not applied", () => {
+    const iam = readFileSync(
+      path.join(repoRoot, "infra/aws/step-22b-recovery-execution-role.yaml"),
+      "utf8",
+    )
+    expect(iam).toContain("SOURCE ONLY")
+    expect(iam).toContain("Do not create, update, or attach this stack without a separate")
+    expect(iam).toContain("RoleName: ProfileRelaunchStep22BRecoveryExecution")
+    expect(iam).toContain("aws:PrincipalType: Account")
+    expect(iam).toContain("s3:ListBucket")
+    expect(iam).toContain("profilerelaunch-prod-db-backups-euw2-20261005")
+    expect(iam).toContain("profilerelaunch-evidence-prod-euw2-337909767363")
+    expect(iam).toContain("DenyEvidenceObjectIO")
+    expect(iam).toContain("s3:GetObject")
+    expect(iam).toContain("s3:GetObjectVersion")
+    expect(iam).toContain("s3:DeleteObject")
+    expect(iam).toContain("codebuild:StartBuild")
+    expect(iam).toContain("source-only-not-applied")
   })
 
   it("documents a non-automated rehearsal and recovery limitations", () => {

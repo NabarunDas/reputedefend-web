@@ -20,6 +20,8 @@ import {
 const repoRoot = path.resolve(new URL("../../../..", import.meta.url).pathname)
 const preflightPath = path.join(repoRoot, "scripts/recovery/step-22b-preflight.sh")
 const inspectPath = path.join(repoRoot, "scripts/recovery/inspect-backup-sql.py")
+const reviewPath = path.join(repoRoot, "scripts/recovery/review-backup-sql-local.py")
+const caValidatePath = path.join(repoRoot, "scripts/recovery/validate-supabase-ca.py")
 const preflight = readFileSync(preflightPath, "utf8")
 const inspect = readFileSync(inspectPath, "utf8")
 
@@ -120,8 +122,39 @@ function packArchive(
   return payload
 }
 
+function mintSupabaseCa(dir: string): { file: string; sha256: string } {
+  mkdirSync(dir, { recursive: true })
+  const key = path.join(dir, "ca-key.pem")
+  const file = path.join(dir, "supabase-ca.pem")
+  const minted = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      file,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=Supabase Root 2021",
+      "-addext",
+      "basicConstraints=critical,CA:TRUE",
+    ],
+    { encoding: "utf8" },
+  )
+  if (minted.status !== 0) throw new Error(minted.stderr)
+  const der = spawnSync("openssl", ["x509", "-in", file, "-outform", "DER"])
+  if (der.status !== 0) throw new Error(String(der.stderr))
+  return { file, sha256: createHash("sha256").update(der.stdout as Buffer).digest("hex") }
+}
+
 function inspectDump(dir: string) {
-  return spawnSync("python3", [inspectPath, "--dir", dir], { encoding: "utf8", cwd: repoRoot })
+  return spawnSync("python3", [inspectPath, "--dir", dir, "--repo", repoRoot], { encoding: "utf8", cwd: repoRoot })
 }
 
 type PreflightResult = {
@@ -275,13 +308,17 @@ exit 1
     `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\n' "\$*" >> "\${FAKE_OPENSSL_LOG:?}"
-if [[ "\${FAKE_TLS_FAIL:-}" == "1" ]]; then
-  echo "verify failed" >&2
-  exit 1
+if [[ "\$*" == *s_client* ]]; then
+  if [[ "\${FAKE_TLS_FAIL:-}" == "1" ]]; then
+    echo "verify error:num=19:self-signed certificate in certificate chain" >&2
+    exit 1
+  fi
+  exit 0
 fi
-exit 0
+exec /usr/bin/openssl "\$@"
 `,
   )
+  mintSupabaseCa(root)
   writeExecutable(
     path.join(bin, "psql"),
     `#!/usr/bin/env bash
@@ -412,6 +449,7 @@ function runPreflight(
     APPROVED_RESTORE_PROJECT_REF: PINNED,
     STEP22B_REHEARSAL_T0: "2026-12-30T08:00:00Z",
     STEP22B_RESTORE_POOLER_HOST: POOLER,
+    STEP22B_SUPABASE_CA_FILE: path.join(fixture.root, "supabase-ca.pem"),
     PGPASSWORD: "fixture-password-not-a-secret-for-prod",
     FAKE_AWS_ROOT: fixture.awsRoot,
     FAKE_AWS_LOG: path.join(fixture.root, "aws.log"),
@@ -586,6 +624,35 @@ describe("Step 22B SQL inspector", () => {
       const dynamicBody = JSON.parse(dynamic.stdout)
       expect(dynamicBody.unreviewed.some((item: { id: string }) => item.id === "dynamic_do" || item.id === "dynamic_execute")).toBe(true)
       expect(dynamic.stdout).not.toContain("SELECT 1")
+
+      writeDump(dir, {
+        schemaExtra: "INSERT INTO public.cases (id) VALUES ('00000000-0000-0000-0000-000000000002') ON CONFLICT DO NOTHING;\n",
+      })
+      const conflict = inspectDump(dir)
+      expect(conflict.status, conflict.stderr).toBe(0)
+      expect(JSON.parse(conflict.stdout).unreviewed).toEqual([])
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const trigger = inspectDump(dir)
+      expect(trigger.status, trigger.stderr).toBe(0)
+      const triggerBody = JSON.parse(trigger.stdout)
+      expect(triggerBody.status).toBe("PASS")
+      expect(triggerBody.reviewed.some((item: { category: string; reviewed: boolean }) => (
+        item.category === "trigger_execute" && item.reviewed
+      ))).toBe(true)
+      expect(trigger.stdout).not.toContain("set_updated_at")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER evil AFTER INSERT ON public.cases FOR EACH ROW EXECUTE FUNCTION public.not_in_overlay();\n",
+      })
+      const unmatched = inspectDump(dir)
+      expect(unmatched.status).toBe(2)
+      expect(JSON.parse(unmatched.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_execute"))).toBe(true)
+      expect(unmatched.stdout).not.toContain("not_in_overlay")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -622,6 +689,17 @@ describe("Step 22B SQL inspector", () => {
       expect(unknown.status).toBe(2)
       const unknownBody = JSON.parse(unknown.stdout)
       expect(unknownBody.review_required.some((item: { id: string }) => item.id === "psql_timing")).toBe(true)
+
+      writeDump(dir)
+      const localReview = spawnSync("python3", [reviewPath, "--dir", dir, "--repo", repoRoot], {
+        encoding: "utf8",
+        cwd: repoRoot,
+      })
+      expect(localReview.status, localReview.stderr).toBe(0)
+      const reviewBody = JSON.parse(localReview.stdout)
+      expect(reviewBody.status).toBe("REVIEW_REQUIRED")
+      expect(reviewBody.inspection_status).toBe("PASS")
+      expect(localReview.stdout).not.toContain("CREATE")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -653,11 +731,15 @@ describe("Step 22B read-only CloudShell preflight", () => {
     expect(preflight).toContain("inspect-backup-sql.py")
     expect(preflight).not.toContain("start-build")
     expect(preflight).not.toContain("restore-prod-backup-to-sandbox.sh <")
-    expect(preflight).not.toContain("--file")
     expect(preflight).not.toMatch(/psql[^\n]*--file/)
     expect(preflight).not.toMatch(/s3api get-object|s3api head-object/)
     expect(preflight).toContain("Never GetObject, HeadObject, or copy evidence object bytes")
     expect(inspect).toContain("Matched text is never printed")
+    expect(preflight).toContain("STEP22B_SUPABASE_CA_FILE")
+    expect(preflight).toContain("iam:root")
+    expect(preflight).toContain("ProfileRelaunchStep22BRecoveryExecution")
+    expect(preflight).not.toContain("PGSSLMODE=disable")
+    expect(preflight).toContain("do not use openssl s_client -showcerts")
   })
 
   it("rejects every restore target except the source-pinned recovery ref", () => {
@@ -789,7 +871,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(result.status).toBe(2)
       expect(result.stdout).toMatch(/tls_endpoint\s+BLOCKED/)
       expect(result.output).toContain("database not contacted")
-      expect(result.opensslLog).toContain("-starttls postgres")
+      expect(result.opensslLog).toContain("s_client")
       expect(result.psqlLog).not.toContain("SELECT")
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
@@ -856,6 +938,87 @@ describe("Step 22B read-only CloudShell preflight", () => {
       const nonempty = runPreflight(fixture, { FAKE_EMPTY_CHECK: "postgres|17|3|1|2|true" })
       expect(nonempty.status).toBe(2)
       expect(nonempty.output).toContain("Target is not empty PostgreSQL 17")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("validates a Supabase CA fingerprint and rejects a non-Supabase certificate", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "step22b-ca-"))
+    try {
+      const ca = mintSupabaseCa(dir)
+      const ok = spawnSync("python3", [caValidatePath, "--file", ca.file], { encoding: "utf8" })
+      expect(ok.status, ok.stderr).toBe(0)
+      const body = JSON.parse(ok.stdout)
+      expect(body.ok).toBe(true)
+      expect(body.sha256).toBe(ca.sha256)
+
+      const other = path.join(dir, "other.pem")
+      const minted = spawnSync(
+        "openssl",
+        [
+          "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+          "-keyout", path.join(dir, "other-key.pem"),
+          "-out", other, "-days", "1",
+          "-subj", "/CN=Example Root",
+          "-addext", "basicConstraints=critical,CA:TRUE",
+        ],
+        { encoding: "utf8" },
+      )
+      expect(minted.status, minted.stderr).toBe(0)
+      const rejected = spawnSync("python3", [caValidatePath, "--file", other], { encoding: "utf8" })
+      expect(rejected.status).toBe(2)
+      expect(JSON.parse(rejected.stdout).reason).toBe("ca-file-not-supabase")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("requires an operator-supplied official Supabase CA and records its fingerprint", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const missing = runPreflight(fixture, { STEP22B_SUPABASE_CA_FILE: undefined })
+      expect(missing.status).toBe(2)
+      expect(missing.output).toContain("Official recovery-project Supabase CA is required")
+      expect(missing.psqlLog).not.toContain("SELECT")
+
+      const mismatch = runPreflight(fixture, { STEP22B_EXPECTED_SUPABASE_CA_SHA256: "a".repeat(64) })
+      expect(mismatch.status).toBe(2)
+      expect(mismatch.output).toContain("ca-fingerprint-mismatch")
+      expect(mismatch.psqlLog).not.toContain("SELECT")
+
+      const ok = runPreflight(fixture)
+      expect(ok.stdout).toMatch(/tls_endpoint\s+PASS/)
+      expect(ok.stdout).toMatch(/tls_ca_sha256: [0-9a-f]{64}/)
+      expect(ok.psqlLog).toContain("pgsslmode=verify-full")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("refuses iam:root and still does not treat a recovery-role simulation as effective PASS", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const root = runPreflight(fixture, {
+        FAKE_CALLER_ARN: "arn:aws:iam::337909767363:root",
+      })
+      expect(root.status).toBe(2)
+      expect(root.output).toContain("iam:root")
+      expect(root.stdout).toMatch(/s3_inventory_effective\s+BLOCKED/)
+      expect(root.awsLog).not.toContain("simulate-principal-policy")
+      expect(root.output).not.toContain(EVIDENCE_KEY)
+
+      const recovery = runPreflight(fixture, {
+        FAKE_CALLER_ARN: "arn:aws:sts::337909767363:assumed-role/ProfileRelaunchStep22BRecoveryExecution/session",
+      })
+      expect(recovery.status).toBe(2)
+      expect(recovery.stdout).toContain("OVERALL: REVIEW_REQUIRED")
+      expect(recovery.stdout).toContain("s3_inventory_iam_simulation: SIMULATION_ONLY")
+      expect(recovery.stdout).toContain("s3_inventory_effective: REVIEW_REQUIRED")
+      expect(recovery.stdout).toMatch(/iam_caller\s+PASS/)
+      expect(recovery.awsLog).not.toContain("get-object")
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }

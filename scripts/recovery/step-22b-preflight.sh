@@ -41,6 +41,7 @@ ARCHIVE_SHA=""
 SOURCE_COMMIT=""
 SQL_STATUS="BLOCKED"
 TLS_STATUS="BLOCKED"
+CA_SHA=""
 EMPTY_STATUS="BLOCKED"
 IAM_SIM_STATUS="BLOCKED"
 IAM_EFFECTIVE_STATUS="BLOCKED"
@@ -135,6 +136,7 @@ SOURCE_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
 set +e
 SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
   scripts/recovery \
+  infra/aws/step-22b-recovery-execution-role.yaml \
   .github/workflows/prod-db-restore-rehearsal.yml \
   docs/admin/step-22b-execution-plan.md \
   docs/admin/step-22b-recovery-rehearsal.md)"
@@ -220,7 +222,8 @@ psql --version 2>/dev/null | grep -Eq '^psql \(PostgreSQL\) 17\.' || {
 }
 if psql --version 2>/dev/null | grep -Eq '^psql \(PostgreSQL\) 17\.'; then
   PSQL_OK="yes"
-  gate "psql_client" "PASS" "psql 17"
+  PSQL_VER="$(psql --version 2>/dev/null | head -n 1)"
+  gate "psql_client" "PASS" "$PSQL_VER"
 fi
 
 ACCOUNT_SEEN=""
@@ -473,12 +476,19 @@ if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$PSQL_OK" == "yes"
       gate "libpq_settings" "BLOCKED" "hostname rejected"
       gate "empty_target" "BLOCKED" "hostname rejected"
     else
-      CA_FILE="$(trusted_ca || true)"
-      if [[ -z "$CA_FILE" ]]; then
-        fail_closed "No trusted CA bundle for TLS verification"
-        gate "tls_endpoint" "BLOCKED" "missing CA bundle"
-        gate "libpq_settings" "BLOCKED" "missing CA bundle"
-        gate "empty_target" "BLOCKED" "TLS not verified"
+      python3 "$SCRIPT_DIR/validate-supabase-ca.py" \
+        --file "${STEP22B_SUPABASE_CA_FILE:-}" \
+        --expected-sha256 "${STEP22B_EXPECTED_SUPABASE_CA_SHA256:-}" \
+        >"$TMP/ca.json" 2>"$TMP/ca.err" || true
+      CA_OK="$(jq -r '.ok // false' "$TMP/ca.json" 2>/dev/null || echo false)"
+      CA_REASON="$(jq -r '.reason // empty' "$TMP/ca.json" 2>/dev/null || true)"
+      CA_SHA="$(jq -r '.sha256 // empty' "$TMP/ca.json" 2>/dev/null || true)"
+      CA_FILE="$(jq -r '.path // empty' "$TMP/ca.json" 2>/dev/null || true)"
+      if [[ "$CA_OK" != "true" || -z "$CA_FILE" ]]; then
+        fail_closed "Official recovery-project Supabase CA is required (system CA is not trusted for this pooler; do not use openssl s_client -showcerts)"
+        gate "tls_endpoint" "BLOCKED" "supabase-ca ${CA_REASON:-missing} STEP22B_SUPABASE_CA_FILE"
+        gate "libpq_settings" "BLOCKED" "supabase CA not validated"
+        gate "empty_target" "BLOCKED" "TLS not verified; database not contacted"
       elif ! timeout 20 openssl s_client \
         -starttls postgres \
         -connect "${RESTORE_HOST}:5432" \
@@ -487,13 +497,14 @@ if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$PSQL_OK" == "yes"
         -verify_return_error \
         -CAfile "$CA_FILE" \
         </dev/null >/dev/null 2>"$TMP/tls.err"; then
+        TLS_ERR="$(tr '\n' ' ' < "$TMP/tls.err" 2>/dev/null | tr -s ' ' | cut -c1-180)"
         fail_closed "TLS endpoint identity check failed"
-        gate "tls_endpoint" "BLOCKED" "openssl starttls postgres verify_hostname"
+        gate "tls_endpoint" "BLOCKED" "openssl starttls postgres verify_hostname ca_sha256=${CA_SHA:-none} ${TLS_ERR}"
         gate "libpq_settings" "BLOCKED" "TLS failed"
         gate "empty_target" "BLOCKED" "TLS failed; database not contacted"
       else
         TLS_STATUS="PASS"
-        gate "tls_endpoint" "PASS" "$RESTORE_HOST:5432 starttls postgres verify_hostname"
+        gate "tls_endpoint" "PASS" "$RESTORE_HOST:5432 starttls postgres verify_hostname verify-full ca_sha256=$CA_SHA"
         export PGHOST="$RESTORE_HOST"
         export PGPORT="5432"
         export PGUSER="postgres.$PINNED_RESTORE_PROJECT_REF"
@@ -506,7 +517,7 @@ if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$PSQL_OK" == "yes"
           gate "libpq_settings" "BLOCKED" "routing leftover"
           gate "empty_target" "BLOCKED" "skipped leftover routing"
         else
-          gate "libpq_settings" "PASS" "PGSSLMODE=verify-full PGSSLROOTCERT=trusted-ca PGPORT=5432 PGUSER=postgres.$PINNED_RESTORE_PROJECT_REF"
+          gate "libpq_settings" "PASS" "PGSSLMODE=verify-full PGSSLROOTCERT=operator-supabase-ca ca_sha256=$CA_SHA PGPORT=5432 PGUSER=postgres.$PINNED_RESTORE_PROJECT_REF"
           CONNECT_OK="yes"
         fi
       fi
@@ -561,6 +572,10 @@ fi
 iam_simulation() {
   local caller_arn policy_arn
   caller_arn="$(aws sts get-caller-identity --query Arn --output text)" || return 1
+  if [[ "$caller_arn" == "arn:aws:iam::${ACCOUNT}:root" ]]; then
+    echo "iam-root"
+    return 1
+  fi
   if [[ "$caller_arn" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/(.+)/([^/]+)$ ]]; then
     policy_arn="arn:aws:iam::${ACCOUNT}:role/${BASH_REMATCH[1]}"
   elif [[ "$caller_arn" =~ ^arn:aws:iam::${ACCOUNT}:user/ ]]; then
@@ -748,6 +763,22 @@ PY
 }
 
 if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
+  CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text 2>/dev/null || true)"
+  if [[ "$CALLER_ARN" == "arn:aws:iam::${ACCOUNT}:root" ]]; then
+    fail_closed "iam:root is refused; use a non-root session assumed into ProfileRelaunchStep22BRecoveryExecution after separate IAM approval"
+    gate "iam_caller" "BLOCKED" "iam:root"
+    IAM_SIM_STATUS="BLOCKED"
+    IAM_EFFECTIVE_STATUS="BLOCKED"
+    gate "s3_inventory_iam_simulation" "BLOCKED" "iam:root"
+    gate "s3_inventory_effective" "BLOCKED" "iam:root is not an inventory-only principal"
+  else
+  if [[ "$CALLER_ARN" == *"/ProfileRelaunchStep22BRecoveryExecution/"* ]]; then
+    gate "iam_caller" "PASS" "assumed ProfileRelaunchStep22BRecoveryExecution; effective inventory-only still REVIEW_REQUIRED"
+  elif [[ -n "$CALLER_ARN" ]]; then
+    gate "iam_caller" "REVIEW_REQUIRED" "non-root caller; dedicated recovery role not assumed"
+  else
+    gate "iam_caller" "BLOCKED" "caller-arn missing"
+  fi
   set +e
   IAM_DETAIL="$(iam_simulation 2>"$TMP/iam.err")"
   IAM_RC=$?
@@ -782,7 +813,9 @@ if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
       fi
     fi
   fi
+  fi
 else
+  gate "iam_caller" "BLOCKED" "skipped wrong account"
   gate "s3_inventory_iam_simulation" "BLOCKED" "skipped wrong account"
   gate "s3_inventory_effective" "BLOCKED" "skipped wrong account"
 fi
@@ -798,6 +831,7 @@ echo "rehearsal_t0: ${T0:-none}"
 echo "rpo_seconds: ${RPO_SECONDS:-none}"
 echo "sql_inspection: $SQL_STATUS"
 echo "tls_endpoint: $TLS_STATUS"
+echo "tls_ca_sha256: ${CA_SHA:-none}"
 echo "empty_target: $EMPTY_STATUS"
 echo "s3_inventory_iam_simulation: $IAM_SIM_STATUS"
 echo "s3_inventory_effective: $IAM_EFFECTIVE_STATUS"

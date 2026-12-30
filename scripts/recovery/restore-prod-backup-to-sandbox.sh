@@ -88,6 +88,7 @@ if [[ "$HEAD_NAME" != "HEAD" ]]; then
 fi
 if ! SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
   scripts/recovery \
+  infra/aws/step-22b-recovery-execution-role.yaml \
   .github/workflows/prod-db-restore-rehearsal.yml \
   docs/admin/step-22b-execution-plan.md \
   docs/admin/step-22b-recovery-rehearsal.md)"; then
@@ -115,6 +116,14 @@ test "$(aws sts get-caller-identity --query Account --output text)" = "$ACCOUNT"
   echo "STOP: Wrong AWS account" >&2
   exit 2
 }
+CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text)" || {
+  echo "STOP: Cannot read caller ARN" >&2
+  exit 2
+}
+if [[ "$CALLER_ARN" == "arn:aws:iam::${ACCOUNT}:root" ]]; then
+  echo "STOP: iam:root is refused; assume ProfileRelaunchStep22BRecoveryExecution from a non-root session after separate IAM approval" >&2
+  exit 2
+fi
 psql --version | grep -Eq '^psql \(PostgreSQL\) 17\.' || {
   echo "STOP: PostgreSQL client 17 required" >&2
   exit 2
@@ -241,15 +250,17 @@ if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; the
   echo "STOP: Unexpected pooler hostname" >&2
   exit 2
 fi
-CA_FILE=""
-for candidate in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
-  if [[ -r "$candidate" ]]; then
-    CA_FILE="$candidate"
-    break
-  fi
-done
-if [[ -z "$CA_FILE" ]]; then
-  echo "STOP: No trusted CA bundle for TLS verification" >&2
+python3 "$SCRIPT_DIR/validate-supabase-ca.py" \
+  --file "${STEP22B_SUPABASE_CA_FILE:-}" \
+  --expected-sha256 "${STEP22B_EXPECTED_SUPABASE_CA_SHA256:-}" \
+  >"$TMP/ca.json" || {
+  echo "STOP: Official recovery-project Supabase CA is required (do not use openssl s_client -showcerts; never disable TLS verification)" >&2
+  exit 2
+}
+CA_FILE="$(jq -r '.path' "$TMP/ca.json")"
+CA_SHA="$(jq -r '.sha256' "$TMP/ca.json")"
+if [[ -z "$CA_FILE" || -z "$CA_SHA" ]]; then
+  echo "STOP: Supabase CA validation produced no fingerprint" >&2
   exit 2
 fi
 if ! timeout 20 openssl s_client \
@@ -270,6 +281,7 @@ export PGDATABASE="postgres"
 export PGSSLMODE="verify-full"
 export PGSSLROOTCERT="$CA_FILE"
 export PGCONNECT_TIMEOUT="15"
+echo "PASS: TLS verify-full with operator-supplied Supabase CA sha256=$CA_SHA"
 if [[ -n "${PGHOSTADDR:-}" || -n "${PGSERVICE:-}" || -n "${PGOPTIONS:-}" ]]; then
   echo "STOP: Inherited libpq routing could redirect the restore" >&2
   exit 2

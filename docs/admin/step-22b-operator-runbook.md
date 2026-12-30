@@ -30,9 +30,10 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
 - Archive identity pin is `scripts/recovery/restore-acl-archive-review.json`
   (`acl_effect_reviewed=false`). Live catalog match is
   `LIVE_BASELINE_MATCH_ONLY`, not backup-time proof. Backup-bound ACL
-  fidelity stays **REVIEW_REQUIRED** until an operator completes a read-only,
-  archive-SHA-bound normalized ACL-effect review of dump `schema.sql` (hash
-  only; no dump or personal data export). Do not auto-ingest that pin as PASS.
+  fidelity stays **REVIEW_REQUIRED** until CloudShell
+  `step-22b-operator.sh archive-review` completes a read-only, archive-SHA-bound
+  normalized ACL-effect review of dump `schema.sql` (hash only; no dump or
+  personal data export). Do not auto-ingest that pin as PASS.
 - Function catalogs in Production and Recovery matched five groups: admin_private
   explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL
   invoker 155 PUBLIC=155 via `acldefault('f')`; public explicit ACL invoker 3
@@ -121,7 +122,7 @@ hosted SQL change. Do **not** restore again.
 ## Setup and source binding
 
 Use the dedicated MFA console operator in eu-west-2 CloudShell, never root for
-preflight, restore or validation. Root/admin may inspect IAM separately read-only.
+preflight, restore, validation or archive-review. Root/admin may inspect IAM separately read-only.
 The operator has no permanent access key. The wrapper obtains temporary credentials
 inside its own shell process, does not print them, and sets a source-pinned ref.
 The operator must use the recovery project's official CA saved to
@@ -158,8 +159,8 @@ permissions; changing an environment variable alone is not enough.
 
 ### Exact CloudShell commands (do not restore again)
 
-Preflight, restore and validate all use the dedicated MFA operator in
-eu-west-2 CloudShell. The wrapper pins
+Preflight, restore, validate and archive-review all use the dedicated MFA
+operator in eu-west-2 CloudShell. The wrapper pins
 `APPROVED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos` and refuses
 `wuruhkqptsrovzjrygkq`. Hosted Actions restore stays disabled.
 
@@ -235,30 +236,47 @@ Do **not** restore again. The committed
 
 ### Archive-SHA-bound ACL-effect review (read-only; does not restore)
 
-Use a private preflight extract of the same archive (checksum already
-verified). Never paste dump SQL or personal data. Redacted/hash-only:
+Reusable CloudShell command. Assumes `ProfileRelaunchStep22BRecoveryExecution`
+from the dedicated MFA operator, downloads only the pinned archive, verifies
+SHA-256 `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1`,
+deletes `data.sql` / `history_data.sql` before parsing, and prints redacted
+JSON. It does **not** restore, contact the recovery database, or require the
+CA file. Bind source first (detached reviewed commit), then:
 
 ```bash
-python3 scripts/recovery/step-22b-score-post-restore.py archive-review-stub \
-  "$TMP/extract/schema.sql" \
-  20261230T183912Z \
-  f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1 \
-  012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d
+bash scripts/recovery/step-22b-operator.sh archive-review
 ```
 
-Expect `diagnostic_only=true`, `claims_backup_fidelity=false`,
-`acl_effect_reviewed=false`. Compare dump `ALTER DEFAULT PRIVILEGES` privately
-against `scripts/recovery/restore-acl-default-baseline.json`. Only after that
-inspection, write an operator-local review file with the exact identity
-bindings (archive ID/SHA, ledger, recovery ref, restore source, private
-invoker digest) and `acl_effect_reviewed=true`, then:
+The command is hard-pinned to backup `20261230T183912Z`, restore source
+`012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d`, recovery ref
+`mwslcylayvqjiwdldwos` and overlay digest `4d5649d3…`. It replays dump
+`ALTER DEFAULT PRIVILEGES` GRANT/REVOKE (including ownership, `WITH GRANT
+OPTION`, and unexpected privileges) against
+`scripts/recovery/restore-acl-default-baseline.json`. Unsupported statements
+(`ON TYPES`/`SCHEMAS`/`ROUTINES`, `GRANT OPTION FOR`, `CASCADE`, missing
+`FOR ROLE`, leftover tokens) fail closed as `BLOCKED`. Output is counts,
+identity pins and `schema_sql_sha256` only. Never paste dump SQL, credentials
+or personal data.
+
+The dump SQL heuristic (`archive-review-stub`) remains diagnostic-only and
+cannot claim backup-bound PASS. If the archive-review command reports
+`status=PASS`, `acl_effect_reviewed=true` and `matches_live_baseline=true`,
+save that JSON privately and:
 
 ```bash
 export STEP22B_ARCHIVE_REVIEW_FILE=/path/to/operator-local-archive-review.json
 ```
 
 Caller-populated booleans without those bindings and live
-private/default/object-ACL fidelity still score `REVIEW_REQUIRED`.
+private/default/object-ACL fidelity still score `REVIEW_REQUIRED`. The
+committed `restore-acl-archive-review.json` identity pin stays
+`REVIEW_REQUIRED` until that operator evidence is supplied.
+
+Outstanding Production residual (not a restore defect): public-table default
+ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` for
+`anon` / `authenticated` / `service_role`. Prefix `admin_*` RPCs are scored
+live; remaining non-admin public RPC scope, recovery provider/Auth/Edge
+bindings and evidence bytes stay `REVIEW_REQUIRED`. See Gate B G-B15.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS

@@ -240,6 +240,30 @@ in this PR unless marked external.
 - **Remediation:** Enable on canonical DEV when convenient. Not a Production
   stop.
 
+### G-B15 — Production public-table default leftovers (TRUNCATE / REFERENCES / TRIGGER / MAINTAIN)
+
+- **Severity:** Medium residual. Restore-fidelity **legitimate leftovers**, not
+  Data API DML. Outstanding Production default-ACL hygiene.
+- **Evidence:** Independent 30 December 2026 `pg_default_acl` snapshot used as
+  `scripts/recovery/restore-acl-default-baseline.json`. Overlay
+  `20261004223358_data_api_default_privileges_hardening_v1` revoked
+  SELECT/INSERT/UPDATE/DELETE (tables), EXECUTE (functions) and USAGE/SELECT
+  (sequences) from `anon` / `authenticated` / `service_role`. It did **not**
+  revoke table `TRUNCATE`, `REFERENCES`, `TRIGGER` or `MAINTAIN`. Those four
+  privileges remain on the live postgres/public table default ACL for the
+  three Data API roles (12 leftover entries) and are required for archive
+  replay to match Production. Direct object DML for those roles remains 0.
+- **Impact:** Future `postgres`-created public tables inherit TRUNCATE /
+  REFERENCES / TRIGGER / MAINTAIN for Data API roles until a later overlay
+  revokes them. TRUNCATE is table-level and is not stopped by RLS. This is
+  not a restore defect.
+- **Remediation:** Track as an outstanding Production security residual. Do
+  **not** GRANT/REVOKE on hosted databases from Step 22B. A future overlay
+  may revoke the four leftovers after a separate owner-approved migration
+  review. Full non-`admin_*` public RPC scope remains REVIEW_REQUIRED.
+- **Owner:** engineering. **Deadline:** not this PR; do not restore again
+  to clear it.
+
 ## Authentication, sessions, CAPTCHA, tenant isolation
 
 Source controls (keep):

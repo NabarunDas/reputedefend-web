@@ -475,6 +475,17 @@ def score(root: Path, bucket: str) -> dict:
             "bytes": "NOT_APPLICABLE" if zero else "NOT_VERIFIED",
         },
         "external_inhibition_and_rpc_scope": "REVIEW_REQUIRED",
+        "production_security_residuals": {
+            "status": "OUTSTANDING",
+            "public_table_default_leftovers": {
+                "privileges": ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"],
+                "grantees": ["anon", "authenticated", "service_role"],
+                "schema": "public",
+                "objtype": "r",
+            },
+            "non_admin_public_rpc_scope": "REVIEW_REQUIRED",
+            "recovery_provider_and_auth_hooks": "REVIEW_REQUIRED",
+        },
         "full_service_rto": "NOT_VERIFIED",
         "database_writes": False,
         "evidence_bytes_read": False,

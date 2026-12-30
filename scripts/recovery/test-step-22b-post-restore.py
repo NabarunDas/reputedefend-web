@@ -90,6 +90,10 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(r["inventory"]["bytes"], "NOT_APPLICABLE")
         self.assertEqual(r["full_service_rto"], "NOT_VERIFIED")
         self.assertEqual(r["overall"], "REVIEW_REQUIRED")
+        leftovers = r["production_security_residuals"]["public_table_default_leftovers"]
+        self.assertEqual(leftovers["privileges"], ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"])
+        self.assertEqual(leftovers["grantees"], ["anon", "authenticated", "service_role"])
+        self.assertEqual(r["external_inhibition_and_rpc_scope"], "REVIEW_REQUIRED")
 
     def test_matching_nonempty_inventory(self):
         self.write("synthetic-evidence,cases/sample-private-key,t\n", ["cases/sample-private-key"])

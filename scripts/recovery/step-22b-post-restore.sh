@@ -94,7 +94,7 @@ SELECT json_build_object(
   'public_function_anon_or_authenticated',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname IN ('public','admin_private') AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
   'public_table_anon_or_authenticated_dml',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind IN ('r','p') AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
   'public_sequence_anon_or_authenticated',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('s',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind='S' AND a.privilege_type IN ('USAGE','SELECT','UPDATE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
-  'postgres_app_default_acl_data_api',(SELECT count(*) FROM pg_default_acl d JOIN pg_roles grantor ON grantor.oid=d.defaclrole LEFT JOIN pg_namespace ns ON ns.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a LEFT JOIN pg_roles g ON g.oid=a.grantee WHERE grantor.rolname='postgres' AND (d.defaclnamespace=0 OR ns.nspname IN ('public','admin_private')) AND (a.grantee=0 OR g.rolname IN ('anon','authenticated','service_role'))),
+  'postgres_app_default_acl_forbidden',(SELECT count(*) FROM pg_default_acl d JOIN pg_roles grantor ON grantor.oid=d.defaclrole LEFT JOIN pg_namespace ns ON ns.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a LEFT JOIN pg_roles g ON g.oid=a.grantee WHERE grantor.rolname='postgres' AND (d.defaclnamespace=0 OR ns.nspname IN ('public','admin_private')) AND ((d.defaclobjtype='r' AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND g.rolname IN ('anon','authenticated','service_role')) OR (d.defaclobjtype='S' AND a.privilege_type IN ('USAGE','SELECT') AND g.rolname IN ('anon','authenticated','service_role')) OR (d.defaclobjtype='f' AND a.privilege_type='EXECUTE' AND (a.grantee=0 OR g.rolname IN ('anon','authenticated','service_role'))))),
   'enabled_direct_http_trigger_candidates',(SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgenabled<>'D' AND (pg_get_triggerdef(t.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))' OR pg_get_functiondef(p.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))'))
 );
 SQL
@@ -108,6 +108,26 @@ case "$(db -c "SELECT to_regclass('net.http_request_queue') IS NOT NULL")" in
   f) printf '0\n' >"$TMP/net.txt" ;;
   *) stop "network queue presence unverified" ;;
 esac
+db >"$TMP/defaults.json" <<'SQL'
+SELECT coalesce(json_agg(json_build_object(
+  'grantor', grantor.rolname,
+  'schema', CASE WHEN d.defaclnamespace = 0 THEN '' ELSE ns.nspname END,
+  'objtype', d.defaclobjtype::text,
+  'entries', (
+    SELECT coalesce(json_agg(json_build_object(
+      'grantor', pg_get_userbyid(a.grantor),
+      'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+      'privilege', a.privilege_type,
+      'grantable', a.is_grantable
+    )), '[]'::json)
+    FROM aclexplode(d.defaclacl) a
+  )
+)), '[]'::json)
+FROM pg_default_acl d
+JOIN pg_roles grantor ON grantor.oid = d.defaclrole
+LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
+WHERE d.defaclacl IS NOT NULL AND d.defaclacl <> '{}'::aclitem[];
+SQL
 # Never print keys or customer data. Read only metadata into private temp files.
 db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"
 unset PGPASSWORD

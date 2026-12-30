@@ -6,6 +6,7 @@ Does not contact hosted databases.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import shutil
@@ -14,12 +15,16 @@ import subprocess
 import tempfile
 import time
 import unittest
+from copy import deepcopy
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 NEUTRALIZE = ROOT / "neutralize-restore-default-acls.sql"
 RESTORE = ROOT / "restore-prod-backup-to-sandbox.sh"
 POST_RESTORE = ROOT / "step-22b-post-restore.sh"
+_scorer_spec = importlib.util.spec_from_file_location("scorer", ROOT / "step-22b-score-post-restore.py")
+scorer = importlib.util.module_from_spec(_scorer_spec)
+_scorer_spec.loader.exec_module(scorer)
 
 # Reviewed backup-shaped baseline: dump-relative ACLs, including the exact
 # admin_identity_id_v1() exception, a legitimate service_role grant with GRANT
@@ -51,6 +56,23 @@ LANGUAGE sql AS $$ SELECT 1; $$;
 ALTER FUNCTION public.admin_revoke_demo() OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.admin_revoke_demo() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_revoke_demo() TO service_role WITH GRANT OPTION;
+
+-- pg_dump emits ALTER DEFAULT PRIVILEGES after objects. Overlay revokes
+-- selected DML/EXECUTE/USAGE+SELECT and leaves legitimate leftovers.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT ALL ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE USAGE, SELECT ON SEQUENCES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 """
 
 SNAPSHOT_SQL = r"""
@@ -61,6 +83,7 @@ SELECT json_build_object(
              pg_get_userbyid(c.relowner) AS owner, (c.relacl IS NULL) AS acl_null,
              (
                SELECT coalesce(json_agg(json_build_object(
+                 'grantor', pg_get_userbyid(a.grantor),
                  'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
                  'privilege', a.privilege_type,
                  'grantable', a.is_grantable
@@ -76,6 +99,7 @@ SELECT json_build_object(
              pg_get_userbyid(p.proowner), p.proacl IS NULL,
              (
                SELECT coalesce(json_agg(json_build_object(
+                 'grantor', pg_get_userbyid(a.grantor),
                  'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
                  'privilege', a.privilege_type,
                  'grantable', a.is_grantable
@@ -94,6 +118,7 @@ SELECT json_build_object(
       'objtype', d.defaclobjtype::text,
       'entries', (
         SELECT coalesce(json_agg(json_build_object(
+          'grantor', pg_get_userbyid(a.grantor),
           'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
           'privilege', a.privilege_type,
           'grantable', a.is_grantable
@@ -104,6 +129,7 @@ SELECT json_build_object(
     FROM pg_default_acl d
     JOIN pg_roles grantor ON grantor.oid = d.defaclrole
     LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
+    WHERE d.defaclacl IS NOT NULL AND d.defaclacl <> '{}'::aclitem[]
   ),
   'effective', json_build_object(
     'anon_cases_select', has_table_privilege('anon', 'public.cases', 'SELECT'),
@@ -250,6 +276,7 @@ def prepare_destination(cluster: PostgresCluster, name: str) -> None:
         """
         CREATE SCHEMA IF NOT EXISTS admin_private;
         CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION supabase_admin;
+        CREATE SCHEMA IF NOT EXISTS storage;
         GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
         ALTER DEFAULT PRIVILEGES FOR ROLE postgres
           GRANT ALL ON TABLES TO anon, authenticated, service_role;
@@ -345,10 +372,15 @@ class RestoreAclFidelityTest(unittest.TestCase):
         self.assertEqual(identity["owner"], "postgres")
         self.assertFalse(any(
             entry["grantee"] == "service_role" for entry in identity["entries"]))
-        self.assertIn(
-            {"grantee": "service_role", "privilege": "EXECUTE", "grantable": True},
-            demo["entries"],
-        )
+        self.assertTrue(any(
+            entry["grantee"] == "service_role" and entry["privilege"] == "EXECUTE" and entry["grantable"] is True
+            for entry in demo["entries"]))
+
+    def application_defaults(self, snap: dict) -> list:
+        return [item for item in snap["defaults"]
+                if item["grantor"] == "postgres"
+                and item["schema"] in ("", "public", "admin_private")
+                and item["entries"]]
 
     def test_normalized_snapshot_matches_backup_baseline(self):
         source = self.snapshot("source")
@@ -356,11 +388,54 @@ class RestoreAclFidelityTest(unittest.TestCase):
         leaky = self.snapshot("leaky")
         self.assertEqual(source["objects"], restored["objects"])
         self.assertEqual(source["effective"], restored["effective"])
+        self.assertEqual(self.application_defaults(source), self.application_defaults(restored))
         self.assertNotEqual(source["objects"], leaky["objects"])
         self.assertNotEqual(source["effective"], leaky["effective"])
+        self.assertNotEqual(self.application_defaults(source), self.application_defaults(leaky))
         null_seq = next(item for item in restored["objects"] if item["identity"] == "null_acl_seq")
         self.assertTrue(null_seq["acl_null"])
         self.assertEqual(null_seq["owner"], "postgres")
+        baseline = self.local_default_acl_baseline()
+        cmp_ok = scorer.compare_default_acls(self.application_defaults(restored), baseline)
+        self.assertEqual((cmp_ok["forbidden"], cmp_ok["missing_legitimate"], cmp_ok["unexpected"]), (0, 0, 0))
+        leftover_privs = {
+            entry["privilege"]
+            for item in self.application_defaults(restored) if item["objtype"] == "r"
+            for entry in item["entries"]
+        }
+        self.assertTrue({"REFERENCES", "TRIGGER", "TRUNCATE"}.issubset(leftover_privs))
+        self.assertNotIn("SELECT", leftover_privs)
+        expanded = scorer.compare_default_acls(self.application_defaults(leaky), baseline)
+        self.assertGreater(expanded["forbidden"], 0)
+        missing_snap = json.loads(json.dumps(self.application_defaults(restored)))
+        for item in missing_snap:
+            item["entries"] = [e for e in item["entries"] if e["privilege"] != "TRUNCATE"]
+        missing = scorer.compare_default_acls(missing_snap, baseline)
+        self.assertGreater(missing["missing_legitimate"], 0)
+        unexpected_snap = json.loads(json.dumps(self.application_defaults(restored)))
+        for item in unexpected_snap:
+            for entry in item["entries"]:
+                if entry["privilege"] == "TRUNCATE":
+                    entry["grantable"] = True
+        unexpected = scorer.compare_default_acls(unexpected_snap, baseline)
+        self.assertGreater(unexpected["unexpected"], 0)
+        self.assertGreater(unexpected["missing_legitimate"], 0)
+
+    def local_default_acl_baseline(self) -> dict:
+        baseline = deepcopy(scorer.load_default_acl_baseline())
+        maintain = self.cluster.sql(
+            """
+            SELECT EXISTS (
+              SELECT 1 FROM aclexplode(acldefault('r', (SELECT oid FROM pg_roles WHERE rolname='postgres'))) a
+              WHERE a.privilege_type = 'MAINTAIN'
+            )
+            """
+        )
+        if maintain != "t":
+            baseline["required_legitimate"] = [
+                entry for entry in baseline["required_legitimate"] if entry["privilege"] != "MAINTAIN"
+            ]
+        return baseline
 
     def test_managed_role_and_schema_defaults_are_untouched(self):
         rows = json.loads(self.cluster.sql(
@@ -398,6 +473,36 @@ class RestoreAclFidelityTest(unittest.TestCase):
         self.assertIn("'public', 'admin_private'", sql)
         self.assertNotIn("grantor.rolname = 'supabase_admin'", sql)
         self.assertNotIn("FOR ROLE supabase_admin", sql)
+
+    def test_global_neutralize_preserves_managed_schema_posture(self):
+        """Global postgres defaults are additive. Neutralize them for restore
+        fidelity, but do not claim every managed schema is unaffected."""
+        self.cluster.sql("CREATE TABLE auth.managed_probe (id int)", db="fixed")
+        self.cluster.sql(
+            "SET SESSION AUTHORIZATION supabase_admin; CREATE TABLE auth.admin_probe (id int); RESET SESSION AUTHORIZATION;",
+            db="fixed",
+        )
+        self.cluster.sql("CREATE TABLE storage.global_probe (id int)", db="fixed")
+        self.cluster.sql("CREATE TABLE storage.leaky_probe (id int)", db="leaky")
+        self.addCleanup(lambda: self.cluster.sql("DROP TABLE IF EXISTS auth.managed_probe, auth.admin_probe", db="fixed"))
+        self.addCleanup(lambda: self.cluster.sql("DROP TABLE IF EXISTS storage.global_probe", db="fixed"))
+        self.addCleanup(lambda: self.cluster.sql("DROP TABLE IF EXISTS storage.leaky_probe", db="leaky"))
+        self.assertEqual(
+            self.cluster.sql("SELECT has_table_privilege('anon', 'auth.managed_probe', 'SELECT')", db="fixed"),
+            "t",
+        )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_table_privilege('anon', 'auth.admin_probe', 'SELECT')", db="fixed"),
+            "t",
+        )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_table_privilege('anon', 'storage.global_probe', 'SELECT')", db="fixed"),
+            "f",
+        )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_table_privilege('anon', 'storage.leaky_probe', 'SELECT')", db="leaky"),
+            "t",
+        )
 
     def test_restore_script_applies_neutralize_before_schema(self):
         text = RESTORE.read_text()

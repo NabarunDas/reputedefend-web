@@ -8,9 +8,14 @@
 --
 -- Scope: reviewed restore creator `postgres` only, and only application
 -- schemas `public` and `admin_private`, plus postgres global defaults
--- (defaclnamespace=0) because those inherit into application CREATE.
--- Do not modify Supabase-managed role or schema default ACLs
--- (supabase_admin, authenticator, auth, storage, ...).
+-- (defaclnamespace=0). Global defaults are additive with schema-specific
+-- defaults, so they must be revoked or public CREATE still inherits dest
+-- Data API grants. That also changes postgres-created objects in schemas
+-- that have no schema-specific default. Destination GRANT ALL can leave an
+-- owner-only default ACL row after Data API roles are revoked; revoke that
+-- residue too so restored defaults match the backup overlay, not dest
+-- self-grants. Schema-specific managed defaults (postgres IN SCHEMA auth,
+-- supabase_admin anywhere) are not modified.
 --
 -- Apply as postgres in the restore transaction after roles.sql and before
 -- schema.sql. Does not modify Production or DEV. Object ACLs in schema.sql
@@ -43,6 +48,7 @@ BEGIN
       AND grantor.rolname = 'postgres'
       AND (
         a.grantee = 0
+        OR grantee.oid = d.defaclrole
         OR grantee.rolname IN ('anon', 'authenticated', 'service_role')
       )
       AND (

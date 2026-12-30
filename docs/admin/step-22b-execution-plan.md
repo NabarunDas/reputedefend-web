@@ -303,10 +303,14 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    rows may re-enable database-side side effects).
 6. Operator types `RESTORE <pinned-ref>`.
 7. Transaction 1: roles + neutralize destination `ALTER DEFAULT PRIVILEGES`
-   for restore creator `postgres` in `public`/`admin_private` (and postgres
-   global defaults that inherit into those schemas) via
+   for restore creator `postgres` in `public`/`admin_private` **and** postgres
+   global defaults (`defaclnamespace=0`) via
    `scripts/recovery/neutralize-restore-default-acls.sql` + schema + data.
-   Do not alter Supabase-managed role/schema defaults.
+   Global defaults are additive: neutralizing them is required so public CREATE
+   does not inherit dest Data API grants, and it also changes postgres-created
+   objects in schemas that have no schema-specific default. Schema-specific
+   managed defaults (`postgres` IN SCHEMA `auth`, `supabase_admin` anywhere)
+   are not modified. Do not claim managed schemas are universally unaffected.
    Transaction 2: migration history. Do not retry a half-applied restore.
    Do not restore again without owner approval. The 30 Dec 2026 sandbox still
    carries destination-inherited Data API grants until a separately approved
@@ -326,6 +330,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |
 | Direct anon/authenticated privileges on public sequences | 0 |
+| Postgres application default ACLs | Match `scripts/recovery/restore-acl-default-baseline.json`: overlay-revoked DML/EXECUTE/USAGE+SELECT must be absent; hosted leftover MAINTAIN/REFERENCES/TRIGGER/TRUNCATE (tables) and UPDATE (sequences) must remain; missing or unexpected grants fail |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

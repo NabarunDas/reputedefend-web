@@ -1,0 +1,39 @@
+{
+  "policy": "overlay_20261004223358_plus_hosted_leftovers",
+  "overlay": "20261004223358_data_api_default_privileges_hardening_v1",
+  "inspection": "Hosted Production catalog 30 Dec 2026: public table default leftovers MAINTAIN/REFERENCES/TRIGGER/TRUNCATE. Overlay revokes selected DML/EXECUTE/USAGE+SELECT only, not ALL privileges.",
+  "grantor": "postgres",
+  "application_schemas": ["public", "admin_private"],
+  "include_global": true,
+  "forbidden": {
+    "r": {
+      "grantees": ["anon", "authenticated", "service_role"],
+      "privileges": ["SELECT", "INSERT", "UPDATE", "DELETE"]
+    },
+    "S": {
+      "grantees": ["anon", "authenticated", "service_role"],
+      "privileges": ["USAGE", "SELECT"]
+    },
+    "f": {
+      "grantees": ["PUBLIC", "anon", "authenticated", "service_role"],
+      "privileges": ["EXECUTE"]
+    }
+  },
+  "required_legitimate": [
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "anon", "privilege": "MAINTAIN", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "anon", "privilege": "REFERENCES", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "anon", "privilege": "TRIGGER", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "anon", "privilege": "TRUNCATE", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "authenticated", "privilege": "MAINTAIN", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "authenticated", "privilege": "REFERENCES", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "authenticated", "privilege": "TRIGGER", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "authenticated", "privilege": "TRUNCATE", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "service_role", "privilege": "MAINTAIN", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "service_role", "privilege": "REFERENCES", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "service_role", "privilege": "TRIGGER", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "r", "grantee": "service_role", "privilege": "TRUNCATE", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "S", "grantee": "anon", "privilege": "UPDATE", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "S", "grantee": "authenticated", "privilege": "UPDATE", "grantable": false},
+    {"grantor": "postgres", "schema": "public", "objtype": "S", "grantee": "service_role", "privilege": "UPDATE", "grantable": false}
+  ]
+}

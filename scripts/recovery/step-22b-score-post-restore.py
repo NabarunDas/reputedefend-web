@@ -8,6 +8,87 @@ from pathlib import Path
 
 LEDGER = "4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
 HEAD = "20261017114946|get_help_legacy_country_match_prod_v1"
+BASELINE_PATH = Path(__file__).with_name("restore-acl-default-baseline.json")
+APP_SCHEMAS = ("", "public", "admin_private")
+
+
+def load_default_acl_baseline() -> dict:
+    baseline = json.loads(BASELINE_PATH.read_text())
+    if not isinstance(baseline, dict) or baseline.get("policy") != "overlay_20261004223358_plus_hosted_leftovers":
+        raise ValueError("reviewed default-ACL baseline missing")
+    if not isinstance(baseline.get("required_legitimate"), list) or not isinstance(baseline.get("forbidden"), dict):
+        raise ValueError("invalid default-ACL baseline")
+    return baseline
+
+
+def _entry_tuple(schema: str, objtype: str, entry: dict) -> tuple:
+    return (
+        entry["grantor"], schema, objtype,
+        entry["grantee"], entry["privilege"], bool(entry["grantable"]),
+    )
+
+
+def application_default_entries(snapshot) -> set[tuple]:
+    if not isinstance(snapshot, list):
+        raise ValueError("invalid default-ACL snapshot")
+    rows: set[tuple] = set()
+    for item in snapshot:
+        if not isinstance(item, dict) or item.get("grantor") != "postgres":
+            continue
+        schema = item.get("schema")
+        objtype = item.get("objtype")
+        entries = item.get("entries")
+        if schema not in APP_SCHEMAS or objtype not in ("r", "S", "f") or not isinstance(entries, list) or not entries:
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                raise ValueError("invalid default-ACL entry")
+            rows.add(_entry_tuple(schema, objtype, entry))
+    return rows
+
+
+def compare_default_acls(snapshot, baseline: dict) -> dict:
+    """Distinguish forbidden expanded grants from reviewed leftover privileges."""
+    actual = application_default_entries(snapshot)
+    forbidden_spec = baseline["forbidden"]
+    forbidden = 0
+    non_forbidden: set[tuple] = set()
+    for grantor, schema, objtype, grantee, privilege, grantable in actual:
+        spec = forbidden_spec.get(objtype, {})
+        if grantee in spec.get("grantees", []) and privilege in spec.get("privileges", []):
+            forbidden += 1
+        else:
+            non_forbidden.add((grantor, schema, objtype, grantee, privilege, grantable))
+    legitimate = set()
+    for entry in baseline["required_legitimate"]:
+        if not isinstance(entry, dict):
+            raise ValueError("invalid legitimate default-ACL entry")
+        legitimate.add(_entry_tuple(entry["schema"], entry["objtype"], entry))
+    missing = sorted(legitimate - actual)
+    unexpected = sorted(non_forbidden - legitimate)
+    return {
+        "forbidden": forbidden,
+        "missing_legitimate": len(missing),
+        "unexpected": len(unexpected),
+        "missing": missing,
+        "extra": unexpected,
+    }
+
+
+def defaults_snapshot_from_baseline(baseline: dict) -> list[dict]:
+    grouped: dict[tuple, list] = {}
+    for entry in baseline["required_legitimate"]:
+        key = (entry["grantor"], entry["schema"], entry["objtype"])
+        grouped.setdefault(key, []).append({
+            "grantor": entry["grantor"],
+            "grantee": entry["grantee"],
+            "privilege": entry["privilege"],
+            "grantable": entry["grantable"],
+        })
+    return [
+        {"grantor": grantor, "schema": schema, "objtype": objtype, "entries": entries}
+        for (grantor, schema, objtype), entries in grouped.items()
+    ]
 
 
 def collect_inventory(fetch_page) -> dict:
@@ -77,7 +158,7 @@ def score(root: Path, bucket: str) -> dict:
               "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
               "admin_rpc_unexpected_acl_grantee", "public_function_public_execute",
               "public_function_anon_or_authenticated", "public_table_anon_or_authenticated_dml",
-              "public_sequence_anon_or_authenticated", "postgres_app_default_acl_data_api",
+              "public_sequence_anon_or_authenticated", "postgres_app_default_acl_forbidden",
               "enabled_direct_http_trigger_candidates"}
     if not isinstance(db, dict) or set(db) != fields or any(type(v) is not int or v < 0 for v in db.values()):
         raise ValueError("invalid aggregate response")
@@ -111,14 +192,24 @@ def score(root: Path, bucket: str) -> dict:
             "admin_rpc_anon_or_authenticated", "admin_rpc_unexpected_acl_grantee",
             "public_function_public_execute", "public_function_anon_or_authenticated",
             "public_table_anon_or_authenticated_dml", "public_sequence_anon_or_authenticated",
-            "postgres_app_default_acl_data_api", "enabled_direct_http_trigger_candidates"))
+            "postgres_app_default_acl_forbidden", "enabled_direct_http_trigger_candidates"))
         and cron == 0 and net == 0
     )
+    defaults = json.loads((root / "defaults.json").read_text())
+    default_acl = compare_default_acls(defaults, load_default_acl_baseline())
+    default_ok = default_acl["forbidden"] == 0 and default_acl["missing_legitimate"] == 0 and default_acl["unexpected"] == 0
+    db_ok = db_ok and default_ok
     inventory_ok = not (invalid or missing or extra or db["storage_metadata"])
     zero = not rows and not objects and db["storage_metadata"] == 0
     return {
         "database_automatic_checks": "PASS" if db_ok else "REVIEW_REQUIRED",
         "restored_ledger": "PASS",
+        "default_acl": {
+            "status": "PASS" if default_ok else "REVIEW_REQUIRED",
+            "forbidden": default_acl["forbidden"],
+            "missing_legitimate": default_acl["missing_legitimate"],
+            "unexpected": default_acl["unexpected"],
+        },
         "database": db,
         "visible_active_cron_jobs": cron,
         "visible_pending_pg_net_requests": net,

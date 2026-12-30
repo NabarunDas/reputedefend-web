@@ -29,13 +29,16 @@ class ValidationTest(unittest.TestCase):
             "admin_rpc_anon_or_authenticated": 0, "admin_rpc_unexpected_acl_grantee": 0,
             "public_function_public_execute": 0, "public_function_anon_or_authenticated": 0,
             "public_table_anon_or_authenticated_dml": 0, "public_sequence_anon_or_authenticated": 0,
-            "postgres_app_default_acl_data_api": 0,
+            "postgres_app_default_acl_forbidden": 0,
             "enabled_direct_http_trigger_candidates": 0,
         }
         self.write()
 
-    def write(self, refs="", keys=None, cron=0, net=0):
+    def write(self, refs="", keys=None, cron=0, net=0, defaults=None):
         (self.root / "db.json").write_text(json.dumps(self.aggregates))
+        if defaults is None:
+            defaults = scorer.defaults_snapshot_from_baseline(scorer.load_default_acl_baseline())
+        (self.root / "defaults.json").write_text(json.dumps(defaults))
         (self.root / "refs.csv").write_text(refs)
         (self.root / "objects.json").write_text(json.dumps(
             {"complete": True, "page_count": 1, "keys": [] if keys is None else keys}))
@@ -81,7 +84,7 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(self.result()["inventory"]["bytes"], "NOT_VERIFIED")
 
     def test_security_and_ledger_counts(self):
-        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_data_api","enabled_direct_http_trigger_candidates"):
+        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_forbidden","enabled_direct_http_trigger_candidates"):
             with self.subTest(key=key):
                 self.aggregates[key] = 1
                 self.write()
@@ -125,6 +128,42 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("acldefault('s'", shell)
         self.assertNotIn("acldefault('S'", shell)
 
+    def test_default_acl_baseline_detects_missing_and_expanded_grants(self):
+        baseline = scorer.load_default_acl_baseline()
+        matching = scorer.defaults_snapshot_from_baseline(baseline)
+        self.assertEqual(self.result()["default_acl"]["status"], "PASS")
+        expanded = json.loads(json.dumps(matching))
+        expanded[0]["entries"].append({
+            "grantor": "postgres", "grantee": "anon", "privilege": "SELECT", "grantable": False,
+        })
+        self.write(defaults=expanded)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["forbidden"], 0)
+        missing = json.loads(json.dumps(matching))
+        missing[0]["entries"] = [e for e in missing[0]["entries"] if e["privilege"] != "TRUNCATE"]
+        self.write(defaults=missing)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["missing_legitimate"], 0)
+        leftover_privs = {e["privilege"] for item in matching for e in item["entries"]}
+        self.assertTrue({"MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE", "UPDATE"}.issubset(leftover_privs))
+        unexpected = json.loads(json.dumps(matching))
+        for entry in unexpected[0]["entries"]:
+            if entry["privilege"] == "TRUNCATE":
+                entry["grantable"] = True
+        self.write(defaults=unexpected)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertEqual(got["forbidden"], 0)
+        self.assertGreater(got["unexpected"], 0)
+        self.assertGreater(got["missing_legitimate"], 0)
+
+    def test_missing_defaults_snapshot_fails_closed(self):
+        (self.root / "defaults.json").unlink()
+        with self.assertRaises(OSError):
+            self.result()
+
     def test_post_restore_sql_counts_direct_object_acls(self):
         shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()
         for key in (
@@ -132,8 +171,13 @@ class ValidationTest(unittest.TestCase):
             "public_function_anon_or_authenticated",
             "public_table_anon_or_authenticated_dml",
             "public_sequence_anon_or_authenticated",
+            "postgres_app_default_acl_forbidden",
         ):
             self.assertIn(key, shell)
+        self.assertNotIn("postgres_app_default_acl_data_api", shell)
+        self.assertIn("defaults.json", shell)
+        self.assertIn("SELECT','INSERT','UPDATE','DELETE'", shell)
+        self.assertNotIn("'TRUNCATE'", shell.split("postgres_app_default_acl_forbidden")[1].split("enabled_direct_http")[0])
         self.assertGreater(shell.count("aclexplode"), 3)
 
     def test_operator_role_guard_stops_on_false_or_missing_result(self):

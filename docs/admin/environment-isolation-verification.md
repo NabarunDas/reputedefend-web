@@ -25,10 +25,19 @@ blocker. Resend key-to-environment identity, Retell credential binding and
 Production credential ownership remain outstanding.
 `isolation.infra-verification` stays `ACTION_REQUIRED`.
 
+30 December issue #672 (dated observation, not a future guarantee):
+replacement recovery `mwslcylayvqjiwdldwos` was not visible to the
+DEV-scoped MCP credential. Readable Vercel develop-preview `SUPABASE_URL`
+values were canonical DEV. Encrypted Production and generic-preview
+bindings were not independently verified. Recovery dashboard Auth/Edge
+controls were observed disabled after restore. Stripe live onboarding,
+Retell credential binding and Production credential ownership remain
+outstanding.
+
 | ID | Component | Result | Why |
 | --- | --- | --- | --- |
-| vercel.apps | Vercel apps and hosts | PARTIAL | All four develop Preview projects point `SUPABASE_URL` at canonical DEV. Stripe/AWS variable names are environment-scoped. `dev-hooks.profilerelaunch.com` is Admin develop. Telloya custom production domain is pending. Values were not inspected. |
-| supabase.projects | Supabase projects | PARTIAL | Production is a separate org/project (`cxwwekdzkkjjbiyofrov`). Production Cron is not installed. Production Auth Site URL was `http://localhost:3000` on 28 December and was corrected to `https://admin.profilerelaunch.com` on 29 December (G-B3). Redirect URLs remain empty. Advisors: 0 errors / 0 warnings. |
+| vercel.apps | Vercel apps and hosts | PARTIAL | All four develop Preview projects point `SUPABASE_URL` at canonical DEV. Observed 30 Dec: readable develop-preview values did not name recovery `mwslcylayvqjiwdldwos`; Production/generic-preview URLs were encrypted. Stripe/AWS variable names are environment-scoped. `dev-hooks.profilerelaunch.com` is Admin develop. Telloya custom production domain is pending. |
+| supabase.projects | Supabase projects | PARTIAL | Production is a separate org/project (`cxwwekdzkkjjbiyofrov`). Dedicated recovery org `ProfileRelaunch-Recovery` holds `mwslcylayvqjiwdldwos` and is not listed by the DEV MCP credential. Production Cron is not installed. Production Auth Site URL was `http://localhost:3000` on 28 December and was corrected to `https://admin.profilerelaunch.com` on 29 December (G-B3). Redirect URLs remain empty. Advisors: 0 errors / 0 warnings. |
 | aws.evidence | Evidence S3 / IAM / OIDC | PASS | Independent review accepts operator CloudShell configuration evidence as PASS with residuals, not a live STS/object cross-access test. Residuals triaged in Gate B: scan-gating parity, DEV versioning, CORS `AllowedHeaders: *`. |
 | aws.inbound-mail | Inbound mail storage | PASS | Source still returns null in every environment until a pinned inbound identity exists. No hosted inbound bucket was enabled. |
 | stripe | Stripe keys, webhooks, cadence | PARTIAL | Separate sandbox `acct_1UGQgBBq7gpSHBmB` with test endpoint on `dev-hooks.profilerelaunch.com`. Live `acct_1UGQfzBfWVcp5azv` is still Activate Payments onboarding. Owner deferred live credential/webhook setup. Production webhook route remains 503 disabled. |

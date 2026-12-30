@@ -154,6 +154,27 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(archiveReview).toContain("extracted directory bypass is not permitted")
     expect(archiveReview).not.toContain("extractall")
     expect(archiveReview).not.toContain("psql")
+    const operatorRunbook = readFileSync(
+      path.join(repoRoot, "docs/admin/step-22b-operator-runbook.md"),
+      "utf8",
+    )
+    expect(operatorRunbook).toContain("Cleanup checklist (not approved")
+    expect(operatorRunbook).toContain("Delete recovery project `ProfileRelaunch-Restore-22B`")
+    expect(operatorRunbook).toContain("Archive-bound ACL fidelity **PASS**")
+    expect(operatorRunbook).toContain("555a39c8b3d4107eda2e50df826a6e1d74ae48d002f26e8efc07a1960bca5158")
+    expect(operatorRunbook).toContain("That **narrow check is PASS")
+    expect(operatorRunbook).toContain("Effective inherited grants and per-function RPC purpose/allowlist")
+    expect(operatorRunbook).toContain("**Observed 30 Dec 2026**")
+    expect(operatorRunbook).toContain("not a future guarantee")
+    expect(operatorRunbook).toContain("Gate B **G-B15** remains an outstanding Production security finding")
+    expect(operatorRunbook).not.toContain("RESTORE Production")
+    const rehearsal = readFileSync(
+      path.join(repoRoot, "docs/admin/step-22b-recovery-rehearsal.md"),
+      "utf8",
+    )
+    expect(rehearsal).toContain("archive-bound ACL fidelity PASS")
+    expect(rehearsal).toContain("Outcome | Database recovery and scoped ACL fidelity recorded")
+    expect(rehearsal).toContain("Cleanup not approved")
   })
 
   it("checks checksum and metadata before any SQL restore", () => {

@@ -131,8 +131,11 @@ checklist as an authorisation to apply.
 
 The 29 December 2026 Production release candidate derived from this
 manifest is `docs/admin/production-release-candidate.md`. It still does
-not authorise a hosted apply. Step 22B preparation is
-`docs/admin/step-22b-recovery-rehearsal.md` and remains unexecuted.
+not authorise a hosted apply. Isolated Step 22B logical restore and
+archive-bound ACL review are recorded in
+`docs/admin/step-22b-recovery-rehearsal.md` and issue #672. Evidence-byte
+recovery, full-service RTO and cleanup remain outstanding. Do not restore
+again from this reconciliation.
 
 ## Automation that stays disabled
 

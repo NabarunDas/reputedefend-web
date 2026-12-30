@@ -21,30 +21,52 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
   with RLS, 1 Auth user, 0 storage metadata, 42 migrations and matching ledger.
   ACL neutralisation applied in the same transaction before schema; known
   managed-role grant omission only. TLS verify-full, PostgreSQL 17.12.
-- Post-restore: 91 admin RPCs, 0 anon/authenticated effective RPC access, 0
-  unexpected ACL grantees, correct `admin_identity_id_v1` service_role
-  exception, 0 direct Data API function/table/sequence grants, 0 forbidden
-  default ACLs, 0 cron/pg_net/HTTP trigger candidates. Inventory
-  `PASS_REFERENCE_ONLY` (0 references, 0 live keys). Default ACL live baseline
-  match. Overall `REVIEW_REQUIRED`; full-service RTO `NOT_VERIFIED`.
-- Archive identity pin is `scripts/recovery/restore-acl-archive-review.json`
-  (`acl_effect_reviewed=false`). Live catalog match is
-  `LIVE_BASELINE_MATCH_ONLY`, not backup-time proof. Backup-bound ACL
-  fidelity stays **REVIEW_REQUIRED** until CloudShell
-  `step-22b-operator.sh archive-review` completes a read-only, archive-SHA-bound
-  normalized ACL-effect review of the pinned tar.gz (`--archive`; hash
-  verified bytes, DDL members in memory only; no dump or personal data
-  export). Do not auto-ingest that pin as PASS.
-- Function catalogs in Production and Recovery matched five groups: admin_private
-  explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL
-  invoker 155 PUBLIC=155 via `acldefault('f')`; public explicit ACL invoker 3
-  PUBLIC=0; public explicit ACL definer 196 PUBLIC=0. The 155 private
-  invoker-only identities digest `177e7b3dde0d79a26d3d7382c59ff6cd` with **zero
-  effective** anon/authenticated access (schema USAGE **and** function EXECUTE).
-  Public-schema PUBLIC EXECUTE stays required 0. Do **not** whitelist a count
-  of 155. Do **not** REVOKE or restore again to force PASS.
-- Evidence bytes and full-service RTO remain **not verified**. Do not infer
-  them from the 41-second database duration.
+- Isolated logical database recovery **VERIFIED** (issue #672, 30 Dec 2026).
+  Do **not** restore again.
+- Post-restore validate on reviewed develop `b687992807a6d74cccfbb6577af22f39558d807c`
+  with saved verified-archive evidence: `database_automatic_checks=PASS`,
+  `restored_ledger=PASS`, `private_invoker.status=PASS` (digest
+  `177e7b3dde0d79a26d3d7382c59ff6cd`), `default_acl.backup_bound_fidelity=PASS`.
+  91 admin RPCs, 0 anon/authenticated effective RPC access, 0 unexpected ACL
+  grantees, correct `admin_identity_id_v1` service_role exception, 0 direct
+  Data API function/table/sequence grants, 0 forbidden default ACLs, 0
+  recovery-catalog existing-table anon/auth non-DML rows, 0 cron/pg_net/HTTP
+  trigger candidates. Inventory `PASS_REFERENCE_ONLY` (0 references, 0 live
+  keys, bytes `NOT_APPLICABLE`). `database_writes=false`,
+  `evidence_bytes_read=false`.
+- Archive-bound ACL fidelity **PASS** from CloudShell
+  `step-22b-operator.sh archive-review` (issue #672): `review_mode=verified_archive`,
+  `archive_bytes_verified=true`, six scoped statements, forbidden/unexpected/
+  missing/grant-option/unsupported all 0. DDL SHA-256 only:
+  schema.sql `555a39c8b3d4107eda2e50df826a6e1d74ae48d002f26e8efc07a1960bca5158`,
+  roles.sql `168a95a9c745af5ed4679751f90419ac9dc434240a213b03e32a06d5664c2308`,
+  history_schema.sql `ae56295c7e66a8b46ab50df6f00cf57f7866f2478a17fbe3910d9def39e836ab`.
+  Data/history_data were not extracted. The committed
+  `scripts/recovery/restore-acl-archive-review.json` identity pin stays
+  `acl_effect_reviewed=false` and is **not** auto-ingested as PASS.
+- Non-admin **direct** PUBLIC EXECUTE and direct anon/authenticated EXECUTE
+  counters were 0 on 30 Dec 2026 (issue #672). That **narrow check is PASS
+  only**. Effective inherited grants and per-function RPC purpose/allowlist
+  remain `REVIEW_REQUIRED`. A five-group Production/Recovery catalog match
+  (admin_private explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19
+  PUBLIC=0; NULL ACL invoker 155 PUBLIC=155 via `acldefault('f')`; public
+  explicit ACL invoker 3 PUBLIC=0; public explicit ACL definer 196 PUBLIC=0)
+  is aggregate only, not a full RPC inventory. Admin prefix 91 is live-scored.
+  Do **not** whitelist a count of 155. Do **not** REVOKE or restore again.
+- External inhibition remains `REVIEW_REQUIRED`. **Observed 30 Dec 2026**
+  (not a future guarantee): recovery dashboard Data API disabled; sign-up /
+  anonymous / sign-in providers disabled; no Auth hooks, custom SMTP or
+  deployed Edge Functions; integrations are disabled Data API and Vault only;
+  DEV-scoped MCP did not list the recovery ref; readable Vercel
+  develop-preview `SUPABASE_URL` values were canonical DEV
+  `zxrpyhqjlkkyjphctiam`. Encrypted Production/generic-preview bindings were
+  **not independently verified**. Stripe/Retell/Resend recovery bindings stay
+  `REVIEW_REQUIRED`, separate from G-B15, evidence bytes and RTO.
+- Gate B **G-B15** remains an outstanding Production security finding
+  (default leftovers `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN`; recovery
+  existing-table metric 0 is not live Production proof). Evidence bytes and
+  full-service RTO remain **not verified**. Cleanup is **not approved**.
+  Overall `REVIEW_REQUIRED`.
 
 ### Previous exercise (30 Dec 2026, 12:39 UTC backup)
 
@@ -279,17 +301,19 @@ export STEP22B_ARCHIVE_REVIEW_FILE=/path/to/operator-local-archive-review.json
 Caller-populated booleans without those bindings and live
 private/default/object-ACL fidelity still score `REVIEW_REQUIRED`. The
 committed `restore-acl-archive-review.json` identity pin stays
-`REVIEW_REQUIRED` until that operator evidence is supplied.
+`acl_effect_reviewed=false`. Operator PASS for this exercise is recorded in
+issue #672 (30 Dec 2026); do not copy that private JSON into the repository.
 
-Outstanding Production residual (not a restore defect): public-table default
-ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` for
-`anon` / `authenticated` / `service_role`, plus existing-table effective
-privileges of those four (live metric
-`public_table_anon_or_authenticated_non_dml`, not zero-required). Prefix
-`admin_*` RPCs are scored live; remaining non-admin public RPC scope,
-recovery provider/Auth/Edge bindings and evidence bytes stay
-`REVIEW_REQUIRED`. See Gate B G-B15. Do not infer severity from the default
-snapshot alone.
+Outstanding Production residual (Gate B **G-B15**, not a restore defect):
+public-table default ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and
+`MAINTAIN` for `anon` / `authenticated` / `service_role`. Recovery-catalog
+existing-table metric `public_table_anon_or_authenticated_non_dml` was 0 and
+is not independent live Production proof. Do not infer severity from the
+default snapshot. Direct PUBLIC/anon/authenticated EXECUTE counters 0 is a
+narrow dated check only. Effective inherited grants and per-function RPC
+scope remain `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
+encrypted Vercel Production/generic-preview URLs, evidence bytes and
+full-service RTO stay separate `REVIEW_REQUIRED` / `NOT_VERIFIED` items.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS
@@ -324,24 +348,59 @@ No byte checksum can be verified from a LIST; nonempty inventory is
 reference-only, never a byte-recovery PASS.
 
 The report retains `external_inhibition_and_rpc_scope=REVIEW_REQUIRED` and
-`full_service_rto=NOT_VERIFIED` by design. Manually confirm no recovery project
-bindings to Vercel/Stripe/Retell/Resend, no Auth redirects/signups/SMTP/hooks,
-no Edge Functions/webhooks/scheduled jobs or Realtime clients, before **and**
-after restoration. Review full Admin RPC scope against source, not just prefix
-test. If there are any unexpected results, stop and review. Record results
-in #672 and the recovery rehearsal runbook before separate cleanup approval.
+`full_service_rto=NOT_VERIFIED` by design. Those reusable validators do not
+ingest dated #672 observations. Issue #672 (30 Dec 2026) records, as
+documentation only: recovery dashboard Auth/Edge disabled or absent that
+day; readable develop-preview Supabase canonical DEV; Production/generic-preview
+Vercel values and Stripe/Retell/Resend recovery bindings unverified.
+Direct `public_function_public_execute` and
+`public_function_anon_or_authenticated` counters 0 is the narrow EXECUTE
+check only — not prefix `admin_*` alone, not inherited grants, and not a
+per-function allowlist. If there are any unexpected results, stop and
+review. Record results in #672 before separate cleanup approval. Do not
+restore again.
 The offline regression suite runs as a required step in the existing GitHub
 Actions verify job; it includes missing-role, missing-ledger, destination
 default-ACL inheritance vs dump object ACLs (local PostgreSQL), and multi-page /
 truncated-inventory fail-closed cases.
 
-## 4. Cleanup after evidence acceptance and separate owner approval
+## 4. Cleanup checklist (not approved — do not execute)
 
-Delete only the explicitly provisioned recovery project, temporary recovery role
-stack/operator (including their exercise-only access), and private local logs
-under the retention policy. Keep the old inactive restore target untouched.
-Do not delete or update Production or DEV buckets, backup runner, EventBridge,
-or IAM roles. Record cleanup evidence and leave the recovery org only if desired.
+Separate owner approval is required. This list does **not** authorise
+deletion. Do not restore again, modify hosted Production/DEV SQL, change AWS
+backup/IAM infrastructure, or merge to `main` as part of cleanup.
+
+Before approval, confirm:
+
+- [ ] Isolated logical restore and archive-bound ACL evidence recorded in
+      issue #672 and this runbook (done 30 Dec 2026).
+- [ ] No Vercel develop-preview `SUPABASE_URL` points at recovery
+      `mwslcylayvqjiwdldwos` (readable Preview values were canonical DEV).
+- [ ] Encrypted Production/generic-preview bindings reviewed or accepted as
+      residual before deleting the recovery project.
+- [ ] Stripe, Retell and Resend have no recovery-project webhook, key or
+      workspace binding (still `REVIEW_REQUIRED` until observed).
+- [ ] Private CloudShell `STEP22B_ARCHIVE_REVIEW_FILE` and 0600 diagnostic
+      logs identified for retention-policy deletion.
+
+When owner-approved, and only then:
+
+- [ ] Delete recovery project `ProfileRelaunch-Restore-22B`
+      (`mwslcylayvqjiwdldwos`) only. Do not delete canonical DEV, rollback
+      DEV, Production, or inactive historical `mguynvowyhupycznwbyd`.
+- [ ] Do not retarget refused refs `wuruhkqptsrovzjrygkq` or
+      `mguynvowyhupycznwbyd`.
+- [ ] Remove exercise-only operator session credentials and private local
+      logs under the retention policy. Do not paste dump SQL, passwords or
+      personal data into tickets.
+- [ ] Keep Production/DEV evidence buckets, backup runner, EventBridge
+      schedule and standing IAM roles. Do not delete
+      `ProfileRelaunchStep22BRecoveryExecution` until cleanup evidence is
+      recorded, then only if a later exercise will mint a replacement.
+- [ ] Leave organisation `ProfileRelaunch-Recovery` (`bcvazinlyggivnbehova`)
+      unless the owner separately asks to close it.
+- [ ] Record deletion evidence on issue #672 (project ref, time, operator).
+      Cleanup is not a recovered-state PASS and does not close Gate A/B.
 
 Related: [execution plan](step-22b-execution-plan.md),
 [rehearsal runbook](step-22b-recovery-rehearsal.md), issue #672.

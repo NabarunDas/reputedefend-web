@@ -1,6 +1,6 @@
 # Step 22B recovery rehearsal runbook
 
-**CURRENT EXECUTION STATUS (30 Dec 2026): replacement database restore SUCCESS in 41s; RPO 524s (8m44s); live catalog match LIVE_BASELINE_MATCH_ONLY; archive-bound ACL fidelity REVIEW_REQUIRED pending CloudShell `archive-review` of SHA-verified tar.gz bytes; cleanup not approved.** Pinned source `012d69ea` (#691 including #690) restored backup `20261230T183912Z` (SHA-256 `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1`) to `mwslcylayvqjiwdldwos`. Overlay ledger matched; 102 public tables (102 RLS), 1 Auth user, 0 storage metadata, 42 migrations. Public-schema PUBLIC EXECUTE remains required 0. Private `admin_private` NULL-ACL invoker identities must match digest `177e7b3dde0d79a26d3d7382c59ff6cd` with zero effective unauthorised access; do not whitelist a count of 155. Any unexpected `admin_private` extension-member function fails closed. Do not REVOKE or restore again. `scripts/recovery/step-22b-operator.sh archive-review` is the read-only SHA-bound dump ACL-effect review (`--archive` only; fail closed on unsupported statements including global defaults; redacted JSON). `--sql`/`--dir` fixtures are diagnostic-only and cannot emit PASS. `scripts/recovery/restore-acl-archive-review.json` pins archive identity with `acl_effect_reviewed=false`; it is not auto-ingested as PASS. Public-table default leftovers and existing-table TRUNCATE/REFERENCES/TRIGGER/MAINTAIN remain an outstanding Production residual (Gate B G-B15); do not infer severity from the default snapshot. Overall REVIEW_REQUIRED; full-service RTO NOT_VERIFIED. Historical 12:39 UTC restore to deleted `wuruhkqptsrovzjrygkq` (59s, RPO 9673s) remains on the refused-target list. See the [repeatable CloudShell operator runbook](step-22b-operator-runbook.md). No Production apply, hosted restore, provider activation or cleanup is approved by this documentation.
+**CURRENT EXECUTION STATUS (30 Dec 2026, issue #672): isolated logical database restore SUCCESS in 41s; RPO 524s (8m44s); archive-bound ACL fidelity PASS (`review_mode=verified_archive`); combined validate PASS for automatic checks, private invoker digest `177e7b3dde0d79a26d3d7382c59ff6cd` and backup-bound default ACLs; direct PUBLIC/anon/auth EXECUTE counters 0 (narrow check PASS); inherited/per-function RPC still REVIEW_REQUIRED; G-B15 outstanding; cleanup not approved.** Pinned source `012d69ea` (#691 including #690) restored backup `20261230T183912Z` (SHA-256 `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1`) to `mwslcylayvqjiwdldwos`. Overlay ledger matched; 102 public tables (102 RLS), 1 Auth user, 0 storage metadata, 42 migrations. Public-schema PUBLIC EXECUTE 0; five-group Production/Recovery function catalog match is aggregate only. Committed `restore-acl-archive-review.json` stays `acl_effect_reviewed=false` and is not auto-ingested PASS. External inhibition still REVIEW_REQUIRED. Dashboard/Vercel observations below are dated 30 Dec, not future guarantees. Encrypted Vercel Production/generic-preview bindings and Stripe/Retell/Resend recovery bindings stay REVIEW_REQUIRED, separate from G-B15, evidence bytes and RTO. Evidence bytes NOT_VERIFIED; full-service RTO NOT_VERIFIED. Do not restore again. Historical 12:39 UTC restore to deleted `wuruhkqptsrovzjrygkq` (59s, RPO 9673s) remains on the refused-target list. See the [repeatable CloudShell operator runbook](step-22b-operator-runbook.md). No Production apply, hosted restore, provider activation or cleanup is approved by this documentation.
 
 The preparation-only text below preserves the original scope and historical evidence; earlier DEFERRED references are pre-execution records, not today's database-restore status. Future rehearsals still require their own approvals and reviewed target pin.
 
@@ -272,28 +272,28 @@ metadata. Treat it as Production data:
 There is no Production apply in this preparation. The restore-Production
 path is recorded so Step 22B evidence includes it; it is not armed.
 
-## Evidence checklist (blank until an approved operator run)
+## Evidence checklist (issue #672, 30 Dec 2026)
 
 | Item | Record |
 | --- | --- |
-| Operator | |
-| Date and time (Europe/London) | |
-| Backup ID | |
-| Archive checksum verified | |
-| Manifest overlay `20261017114946` present | |
-| Restore project ref (not DEV, not Production, not unapproved inactive) | |
-| Isolated evidence bucket (only if byte-recovery later approved) | |
-| Outbound/webhook/worker/Auth/DB-hook inhibition confirmed | |
-| Database restore duration | |
-| RPO (backup created_at vs rehearsal T0) | |
-| Backup age at validation | |
-| Full service RTO (only if service and evidence bytes available) | |
-| `schema_migrations` count / latest / previous canonical | |
-| Public tables / RLS-enabled tables | |
-| Evidence reconciliation status | |
-| Rehearsal execution | |
-| Recovered-state verification | |
-| Outcome | not performed |
+| Operator | Owner/operator CloudShell; independently reviewed on issue #672 |
+| Date and time (Europe/London) | 30 December 2026 (replacement restore and same-day archive-review / validate) |
+| Backup ID | `20261230T183912Z` |
+| Archive checksum verified | `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1` (`review_mode=verified_archive`) |
+| Manifest overlay `20261017114946` present | Yes; 42-row digest `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2` |
+| Restore project ref (not DEV, not Production, not unapproved inactive) | `mwslcylayvqjiwdldwos` (`ProfileRelaunch-Restore-22B`) |
+| Isolated evidence bucket (only if byte-recovery later approved) | Not created; inventory-only |
+| Outbound/webhook/worker/Auth/DB-hook inhibition confirmed | Observed 30 Dec 2026 (not a future guarantee): recovery dashboard Data API/Auth/Edge disabled or absent; readable develop-preview Vercel canonical DEV. Encrypted Production/generic-preview Vercel and Stripe/Retell/Resend recovery bindings REVIEW_REQUIRED |
+| Database restore duration | 41 seconds |
+| RPO (backup created_at vs rehearsal T0) | 524 seconds (8m44s) |
+| Backup age at validation | Same exercise; overlay identity matched |
+| Full service RTO (only if service and evidence bytes available) | `NOT_VERIFIED` |
+| `schema_migrations` count / latest / previous canonical | 42 / `20261017114946\|get_help_legacy_country_match_prod_v1` / `20261014170000` |
+| Public tables / RLS-enabled tables | 102 / 102 |
+| Evidence reconciliation status | `PASS_REFERENCE_ONLY` (0 refs, 0 live keys); bytes `NOT_APPLICABLE` / `NOT_VERIFIED` |
+| Rehearsal execution | Isolated logical restore SUCCESS |
+| Recovered-state verification | Automatic checks PASS; private invoker PASS; backup-bound ACL PASS; overall REVIEW_REQUIRED |
+| Outcome | Database recovery and scoped ACL fidelity recorded. Not recovered-state PASS. Cleanup not approved. |
 
 ## Related records
 
@@ -302,4 +302,4 @@ path is recorded so Step 22B evidence includes it; it is not armed.
 - `docs/admin/production-migration-reconciliation.md` — Batch 2B classification
 - `docs/admin/production-db-restore-rehearsal.md` — historical isolated restore utility
 - `docs/admin/database-restore-runbook.md` — Step 22A written procedure
-- `docs/admin/production-cutover-readiness.md` — `supabase.recovery-rehearsal` stays `DEFERRED`
+- `docs/admin/production-cutover-readiness.md` — `supabase.recovery-rehearsal` is `ACTION_REQUIRED` until evidence-byte recovery and full-service RTO are verified

@@ -165,7 +165,10 @@ still `20261014170000` and omits the overlay.
    current overlay backup, set the parameter to
    `20261017114946_get_help_legacy_country_match_prod_v1`. This package
    does not deploy that change.
-7. Gates A, B and C stay `ACTION_REQUIRED`. Step 22B stays `DEFERRED`.
+7. Gates A, B and C stay `ACTION_REQUIRED`. Step 22B isolated logical restore
+   and archive-bound ACL review are recorded on issue #672; evidence-byte
+   recovery, full-service RTO and cleanup stay outstanding. Do not restore
+   again from this candidate.
 
 ## Ordered apply path
 

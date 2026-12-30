@@ -227,10 +227,11 @@ describe("Production release candidate", () => {
     expect(runbook).toContain("Preflight is not a restore")
   })
 
-  it("keeps the Step 22B execution plan unexecuted and refuses the inactive restore project", () => {
+  it("records executed isolated restore on the Step 22B plan and refuses the inactive restore project", () => {
     const plan = readFileSync(new URL("../../../../docs/admin/step-22b-execution-plan.md", import.meta.url), "utf8")
-    expect(plan).toContain("PREPARED FOR OWNER APPROVAL")
-    expect(plan).toContain("Not executed")
+    expect(plan).toContain("ISOLATED LOGICAL RESTORE AND ARCHIVE-BOUND ACL REVIEW EXECUTED")
+    expect(plan).toContain("Not a recovered-state PASS")
+    expect(plan).toContain("Do not restore")
     expect(plan).toContain("20261230T013339Z")
     expect(plan).toContain("20261230T063910Z")
     expect(plan).toContain("20261230T033845Z")

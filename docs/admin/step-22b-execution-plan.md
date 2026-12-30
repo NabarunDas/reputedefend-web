@@ -1,14 +1,17 @@
 # Step 22B Production recovery rehearsal — execution plan
 
-**Status: PREPARED FOR OWNER APPROVAL. Not executed.**
+**Status: ISOLATED LOGICAL RESTORE AND ARCHIVE-BOUND ACL REVIEW EXECUTED
+(issue #672, 30 Dec 2026). Evidence-byte recovery, full-service RTO and
+cleanup remain outstanding. Not a recovered-state PASS.**
 
 This plan is source-only. It does not create Supabase organisations or
 projects, AWS buckets, IAM roles, paid resources, backups, restores,
 Production SQL, DEV changes, or a merge to `main`. Issue #672 remains
-open. `supabase.recovery-rehearsal` stays **DEFERRED** until an approved
-operator run produces evidence. A correctly executed rehearsal that
-reports `BLOCKED` or `PARTIALLY_VERIFIED` is a valid Step 22B result. It
-is not a recovered-state **PASS**.
+open. `supabase.recovery-rehearsal` is **ACTION_REQUIRED**: the isolated
+database restore and archive-bound ACL review produced evidence; evidence
+objects recovered together and core-service RTO are still unproven. A
+correctly executed rehearsal that reports `BLOCKED` or `REVIEW_REQUIRED`
+is a valid Step 22B result. It is not a recovered-state **PASS**.
 
 Coupled wait: the AWS-native backup runner-only update (PR #682, commit
 `0ae62cde8d3906aac7cfc19a8a0ecbff8e8c9956`) reached `UPDATE_COMPLETE` on
@@ -18,11 +21,11 @@ Coupled wait: the AWS-native backup runner-only update (PR #682, commit
 those live pins.
 
 **Scheduled backup acceptance: PASS** for independently verified
-overlay-complete EventBridge backup `20261230T063910Z`. Restore remains
-**DEFERRED**. This PR hard-pins the restore ref in source; it does **not**
-execute a restore, change live AWS pins, or modify DEV or Production.
-Remaining owner-approval asks (inventory-only, no byte clone, no `main`)
-remain outstanding.
+overlay-complete EventBridge backup `20261230T063910Z`. Replacement restore
+of `20261230T183912Z` to `mwslcylayvqjiwdldwos` is **VERIFIED** (41s, RPO
+524s) with archive-bound ACL **PASS**. This source does **not** execute a
+further restore, change live AWS pins, or modify DEV or Production.
+Cleanup, evidence-byte recovery and full-service RTO remain outstanding.
 
 ### Backup evidence (30 December 2026)
 
@@ -343,7 +346,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |
 | Direct anon/authenticated privileges on public sequences | 0 |
-| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers including TRUNCATE/REFERENCES/TRIGGER/MAINTAIN). Dump SQL heuristic and `--sql`/`--dir` fixtures are diagnostic only and never backup-time proof. Archive-bound fidelity for `20261230T183912Z` is `scripts/recovery/step-22b-operator.sh archive-review` (SHA-verified tar.gz bytes + restore source `012d69ea`; `review_mode=verified_archive`). `restore-acl-archive-review.json` is an identity pin with `acl_effect_reviewed=false`, not auto-ingested PASS. Default leftovers and existing-table TRUNCATE/REFERENCES/TRIGGER/MAINTAIN (`public_table_anon_or_authenticated_non_dml`, not zero-required) remain an outstanding Production security residual (Gate B G-B15). Do not infer severity from the default snapshot. |
+| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers including TRUNCATE/REFERENCES/TRIGGER/MAINTAIN). Dump SQL heuristic and `--sql`/`--dir` fixtures are diagnostic only. Issue #672 records operator archive-review PASS for `20261230T183912Z` (`review_mode=verified_archive`, six scoped statements). Combined validate then scored `backup_bound_fidelity=PASS`. `restore-acl-archive-review.json` remains an identity pin with `acl_effect_reviewed=false`, not auto-ingested PASS. Default leftovers remain outstanding Production security residual Gate B G-B15. Recovery existing-table non-DML count 0 is not live Production proof. |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

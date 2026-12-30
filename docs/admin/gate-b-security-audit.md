@@ -17,8 +17,10 @@ No secret values are recorded here.
 Gate B is **not complete**. This document is the findings register, version
 inventory and proposed remediation list. Critical/high production-runtime
 dependency pins in this PR are source-only. Hosted Auth URL cutover is observed complete (G-B3, 29 December 2026).
-Stripe live onboarding, Retell credential binding, restore rehearsal and
-residual AWS controls remain external.
+Isolated restore and archive-bound ACL review are recorded on issue #672.
+G-B13 evidence-byte recovery and full-service RTO, G-B15 leftover table
+privileges, Stripe live onboarding, Retell credential binding and residual
+AWS controls remain outstanding.
 
 | Area | Result | Why |
 | --- | --- | --- |
@@ -27,7 +29,7 @@ residual AWS controls remain external.
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
 | CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
-| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B restore rehearsal remains DEFERRED. |
+| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and G-B15 remain outstanding. |
 | Recurring checks | PARTIAL | Isolation, secrets-shape and RLS tests already run in CI. This PR adds production `npm audit` and Dependabot. SAST/secret-scanning products are not installed. |
 
 ## Method
@@ -220,17 +222,22 @@ in this PR unless marked external.
   calls. 29 December: Production workspace `org_ac0HdsWQidq2UTNC` exists
   empty and unbound; DEV workspace `org_uHC8IrjtrZ0Xk4Dl` unchanged.
 
-### G-B13 — Step 22B restore rehearsal still DEFERRED
+### G-B13 — Step 22B isolated restore executed; evidence bytes and RTO outstanding
 
 - **Severity:** Medium for launch RPO/RTO proof, not an active vuln.
-- **Evidence:** `supabase.recovery-rehearsal` is DEFERRED. Backups exist
+- **Evidence:** Issue #672 (30 Dec 2026). Isolated restore of
+  `20261230T183912Z` to `mwslcylayvqjiwdldwos` SUCCESS in 41s, RPO 524s.
+  Combined validate PASS for automatic checks, private invoker digest
+  `177e7b3dde0d79a26d3d7382c59ff6cd`, and archive-bound default ACL fidelity
+  (`review_mode=verified_archive`). Inventory `PASS_REFERENCE_ONLY`; evidence
+  bytes `NOT_VERIFIED`; full-service RTO `NOT_VERIFIED`.
+  `supabase.recovery-rehearsal` is ACTION_REQUIRED. Backups exist
   (three-hour AWS-native path, seven-day retention, separate backup bucket
   observed in Gate A).
-- **Remediation:** Run the throwaway restore rehearsal before claiming RTO.
-  `docs/admin/step-22b-recovery-rehearsal.md` is the 29 December 2026
-  preparation runbook. It has not been executed. Existing restore project
-  `mguynvowyhupycznwbyd` is INACTIVE and is not an approved target. Not
-  this PR.
+- **Remediation:** Do not restore again. Do not claim recovered-state PASS
+  or core-service RTO from the 41-second database duration. Cleanup needs
+  separate owner approval. Historical inactive
+  `mguynvowyhupycznwbyd` is not an approved target. Not this PR.
 
 ### G-B14 — DEV Auth leaked-password protection disabled
 
@@ -257,7 +264,11 @@ in this PR unless marked external.
   `DELETE`) for those roles remains 0. Existing-table
   `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN` are live-scored as
   `public_table_anon_or_authenticated_non_dml` and are **not** zero-required;
-  the count is reported, not treated as restore failure.
+  the count is reported, not treated as restore failure. Issue #672 combined
+  validate recorded recovery-catalog count 0; that is **not** independent live
+  Production proof. Direct PUBLIC/anon/authenticated EXECUTE counters 0 on
+  30 Dec is a **narrow dated check**, not a complete RPC review, and is
+  separate from this leftover finding.
 - **Impact:** Future `postgres`-created public tables inherit TRUNCATE /
   REFERENCES / TRIGGER / MAINTAIN for Data API roles until a later overlay
   revokes them. TRUNCATE is table-level and is not stopped by RLS. Existing
@@ -267,8 +278,10 @@ in this PR unless marked external.
   existing-table effective privileges before assigning a Medium/High label.
   Do **not** GRANT/REVOKE on hosted databases from Step 22B. A future overlay
   may revoke the four leftovers after a separate owner-approved migration
-  review. Full non-`admin_*` public RPC scope, recovery provider/Auth/Edge
-  bindings and evidence bytes remain REVIEW_REQUIRED.
+  review. Effective inherited grants and per-function RPC scope remain
+  `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings, encrypted
+  Vercel Production/generic-preview URLs, evidence bytes and RTO remain
+  separate REVIEW_REQUIRED / NOT_VERIFIED items.
 - **Owner:** engineering. **Deadline:** not this PR; do not restore again
   to clear it.
 
@@ -331,9 +344,13 @@ is appropriate. Confirm the backup role cannot write evidence buckets
    Preview or `dev-hooks`.
 4. **Before Production evidence acceptance:** decide G-B5 (IAM scan-gate)
    vs accept application-layer residual in writing.
-5. **Before launch RTO claim:** Step 22B restore rehearsal (G-B13).
+5. **Before launch RTO claim:** evidence-byte recovery and full-service RTO
+   (G-B13). Isolated logical restore is recorded; do not restore again.
 6. **Before telephony activation:** Retell segregation (G-B12).
-7. **Later / residual:** DEV versioning, CORS headers, DEV Customer
+7. **Outstanding Production security:** G-B15 leftover
+   TRUNCATE/REFERENCES/TRIGGER/MAINTAIN. Assess existing-table privileges
+   before assigning severity. Not this PR.
+8. **Later / residual:** DEV versioning, CORS headers, DEV Customer
    scan-gate, DEV leaked-password advisor, Vite/jsdom toolchain.
 
 Do not mark Gate B passed from this PR. Independent review must confirm

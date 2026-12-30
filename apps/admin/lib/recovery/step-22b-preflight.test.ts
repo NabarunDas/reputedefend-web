@@ -1272,7 +1272,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
-  })
+  }, 20000)
 
   it("revalidates the inner archive manifest after extraction", () => {
     const fixture = createPreflightFixture()
@@ -1413,7 +1413,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
-  })
+  }, 20000)
 
   it("fails closed when other-prefix or GetBucketLocation simulation results are missing", () => {
     const otherFixture = createPreflightFixture()

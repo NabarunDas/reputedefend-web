@@ -58,6 +58,9 @@ The 00:38 UTC scheduled build failed. **RPO corrected:** 01:33→03:38 ≈ 2.08h
 `wuruhkqptsrovzjrygkq`. Restore remains **DEFERRED**. Use the latest
 independently verified overlay-complete backup at rehearsal execution
 time (last archive-verified: `20261230T063910Z`). Do not restore from this runbook.
+Read-only CloudShell preflight is `scripts/recovery/step-22b-preflight.sh`
+(one copy-paste command in `docs/admin/step-22b-execution-plan.md`).
+Preflight is not a restore.
 
 ## What this rehearsal must prove
 

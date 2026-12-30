@@ -25,6 +25,10 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "prod-db-backup-verify-source.sh",
     REPO / "scripts" / "recovery" / "restore-prod-backup-to-sandbox.sh",
     REPO / "scripts" / "recovery" / "step-22b-preflight.sh",
+    REPO / "scripts" / "recovery" / "step-22b-operator.sh",
+    REPO / "scripts" / "recovery" / "step-22b-post-restore.sh",
+    REPO / "scripts" / "recovery" / "step-22b-score-post-restore.py",
+    REPO / "scripts" / "recovery" / "test-step-22b-post-restore.py",
     REPO / "scripts" / "recovery" / "classify-production-ledger.py",
     REPO / "scripts" / "recovery" / "inspect-backup-sql.py",
 ]
@@ -82,3 +86,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+

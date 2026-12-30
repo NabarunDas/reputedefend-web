@@ -53,7 +53,7 @@ decision is unresolved; `DEFERRED` postponed to a named later step.
 | `supabase.legacy-objects` | Supabase | READY | Production inspection confirms public.set_case_public_ref and public.rls_auto_enable are absent; neither is created by the canonical chain. |
 | `supabase.rls-and-grants` | Supabase | READY | Every table carries row-level security, every function pins an empty search_path, and service_role is the only role that can execute an Admin RPC. |
 | `supabase.leaked-password-protection` | Supabase | READY | Leaked-password protection is enabled on the Supabase project as a project-level hardening measure. |
-| `supabase.recovery-rehearsal` | Supabase | DEFERRED | A recovery rehearsal against a real restored project proves the database and its evidence objects can be recovered together. |
+| `supabase.recovery-rehearsal` | Supabase | ACTION_REQUIRED | A recovery rehearsal against a real restored project proves the database and its evidence objects can be recovered together. |
 | `aws.evidence-role-and-bucket` | AWS evidence | ACTION_REQUIRED | The evidence bucket exists, is private, and the Admin and Customer runtimes reach it through two separate assumed roles scoped to what each one needs. |
 | `aws.evidence-scan-boundary` | AWS evidence | READY | An uploaded file is reviewable only after a clean scan result is recorded. |
 | `email.auth-otp` | Email — Supabase Auth OTP | ACTION_REQUIRED | Supabase Auth can deliver a one-time code to admin@profilerelaunch.com. This is the only email path Admin sign-in depends on, and it is not the transactional mail path. |
@@ -82,12 +82,14 @@ decision is unresolved; `DEFERRED` postponed to a named later step.
 | `security.source-runtime-audit` | Security review | ACTION_REQUIRED | Gate B of issue #672 — source, dependency, runtime and infrastructure security review — is completed by independent review with pass/fail evidence. Code inspection alone does not pass the gate. |
 | `ux.journey-audit` | UX review | ACTION_REQUIRED | Gate C — user journeys, UI consistency, accessibility, empty/error/loading states, desktop and mobile presentation, and functional completeness versus intended product behaviour — is completed by independent review with pass/fail evidence. Code inspection and this repository's remediations do not pass the gate. |
 
-Nineteen items are `READY`, eight are `READY_DISABLED`, ten are
-`ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED` — the Step 22B
-recovery rehearsal, the two mail activations, and Production payment-scheduler
-Batch 2, each deferred to its own phase. Issue #672 Gate A hosted observation,
-Gate B security review and Gate C UX review remain `ACTION_REQUIRED` and are
-not passed from this repository.
+Nineteen items are `READY`, eight are `READY_DISABLED`, eleven are
+`ACTION_REQUIRED`, two are `BLOCKED` and three are `DEFERRED` — the two mail
+activations and Production payment-scheduler Batch 2, each deferred to its
+own phase. Isolated Step 22B logical restore and archive-bound ACL review
+are recorded; evidence-byte recovery, full-service RTO and cleanup remain
+outstanding. Issue #672 Gate A hosted observation, Gate B security review
+and Gate C UX review remain `ACTION_REQUIRED` and are not passed from this
+repository.
 
 Each item also carries evidence, the code action, the external action, whether
 it blocks Admin production access, which capability activations it gates, how
@@ -779,33 +781,31 @@ No secret value appears in a release record. Record presence, not content.
 
 ## Step 22B
 
-**DEFERRED — CLOUD RECOVERY REHEARSAL REQUIRED BEFORE FINAL PRODUCTION
-SIGN-OFF.**
+**ACTION_REQUIRED — ISOLATED LOGICAL RESTORE RECORDED; EVIDENCE BYTES AND
+FULL-SERVICE RTO STILL WITHHOLD FINAL PRODUCTION SIGN-OFF.**
 
 Step 22A is complete: the chain rebuilds from zero and upgrades from the Step
 10 checkpoint under test, and the rehearsal reports execution and verified
 recovery as separate statuses so a correctly executed rehearsal can still read
-`BLOCKED`.
+`BLOCKED` or `REVIEW_REQUIRED`.
 
-Step 22B is the rehearsal against a real restored project, and it has not been
-performed. Nothing in Step 24A performs it: no Supabase branch or project is
-created, no restore or point-in-time recovery is run, and no AWS evidence
-object is touched.
+Issue #672 (30 December 2026) records isolated logical restore SUCCESS of
+backup `20261230T183912Z` to `mwslcylayvqjiwdldwos` (41s, RPO 524s) and
+archive-bound ACL fidelity PASS. Inventory is reference-only. Evidence
+bytes and full-service RTO are not verified. Cleanup is not approved.
+Nothing in Step 24A performs a further restore: no Production project is
+created or overwritten, and no AWS evidence object is read.
 
-The 29 December 2026 preparation package is
-`docs/admin/step-22b-recovery-rehearsal.md`. It records backup verification,
-restore, migration validation, rollback and data-handling steps. It does not
-execute them. Hosted restore stays disabled until a separately approved
-empty target is provisioned. Existing restore project
-`mguynvowyhupycznwbyd` is INACTIVE and is not an approved Step 22B target;
-matching its ref does not re-enable it. Canonical DEV and rollback DEV must
-not be restore targets. Overlay hosted-byte identity and non-empty data
-validation on a protected rehearsal target remain blockers. The Production
-release candidate
+The operational record is `docs/admin/step-22b-recovery-rehearsal.md` and
+`docs/admin/step-22b-operator-runbook.md`. Hosted restore stays disabled.
+Existing restore project `mguynvowyhupycznwbyd` is INACTIVE and is not an
+approved Step 22B target; matching its ref does not re-enable it.
+Permanently deleted `wuruhkqptsrovzjrygkq` is refused. Canonical DEV and
+rollback DEV must not be restore targets. The Production release candidate
 (`docs/admin/production-release-candidate.md`) is an internally constructed
 in-memory PGlite rehearsal against the overlay-equivalent baseline, not
 Step 22B and not a hosted apply. Current restore eligibility is the
-42-row overlay ledger, not repository HEAD.
+42-row overlay ledger, not repository HEAD. Do not restore again.
 
 Admin code readiness can complete with Step 22B outstanding, and it has. Final
 production sign-off cannot, and it has not been given. Noting that the

@@ -142,14 +142,16 @@ describe("readiness model", () => {
 
   it("withholds final sign-off on Step 22B while allowing Admin code readiness", () => {
     const rehearsal = item("supabase.recovery-rehearsal")
-    expect(rehearsal?.status).toBe("DEFERRED")
+    expect(rehearsal?.status).toBe("ACTION_REQUIRED")
     expect(rehearsal?.requiredBeforeAdminProductionAccess).toBe(false)
     expect(rehearsal?.stopCondition).toContain("Final production sign-off cannot")
     expect(rehearsal?.evidence).toContain("step-22b-recovery-rehearsal.md")
-    expect(rehearsal?.evidence).toContain("has not been executed")
+    expect(rehearsal?.evidence).toContain("NOT_VERIFIED")
     expect(rehearsal?.evidence).toContain("mguynvowyhupycznwbyd")
     expect(rehearsal?.evidence).toContain("mwslcylayvqjiwdldwos")
     expect(rehearsal?.evidence).toContain("wuruhkqptsrovzjrygkq")
+    expect(rehearsal?.evidence).toContain("20261230T183912Z")
+    expect(rehearsal?.evidence).toContain("review_mode=verified_archive")
   })
 
   it("blocks Stripe and Guard activation on their unresolved decisions", () => {
@@ -348,9 +350,9 @@ describe("the cutover document matches the model", () => {
 
   it("reports the status counts the model actually holds", () => {
     const counts = statusCounts()
-    expect(counts).toEqual({ READY: 19, READY_DISABLED: 8, ACTION_REQUIRED: 10, BLOCKED: 2, DEFERRED: 4 })
+    expect(counts).toEqual({ READY: 19, READY_DISABLED: 8, ACTION_REQUIRED: 11, BLOCKED: 2, DEFERRED: 3 })
     expect(doc).toContain(
-      "Nineteen items are `READY`, eight are `READY_DISABLED`, ten are\n`ACTION_REQUIRED`, two are `BLOCKED` and four are `DEFERRED`",
+      "Nineteen items are `READY`, eight are `READY_DISABLED`, eleven are\n`ACTION_REQUIRED`, two are `BLOCKED` and three are `DEFERRED`",
     )
     expect(item("email.dev-mail-schedule")?.status).toBe("READY")
     expect(item("email.dev-mail-schedule")?.requirement).toBe(CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT)

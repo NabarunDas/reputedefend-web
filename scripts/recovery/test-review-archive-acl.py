@@ -92,7 +92,14 @@ class ArchiveAclReviewTest(unittest.TestCase):
         self.assertTrue(report["claims_backup_fidelity"])
         leftovers = report["external_inhibition_and_rpc_scope"]["production_default_acl_leftovers"]
         self.assertEqual(leftovers["status"], "OUTSTANDING")
+        self.assertEqual(leftovers["finding"], "G-B15")
         self.assertEqual(leftovers["privileges"], ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"])
+        scope = report["external_inhibition_and_rpc_scope"]
+        self.assertEqual(scope["status"], "REVIEW_REQUIRED")
+        self.assertEqual(scope["non_admin_public_rpc_grants"], "PASS")
+        self.assertEqual(scope["non_admin_public_rpc_inventory"], "ISSUE_672_FIVE_GROUP_MATCH")
+        self.assertEqual(scope["recovery_dashboard_auth_edge"], "DISABLED_OR_ABSENT")
+        self.assertEqual(scope["cleanup"], "NOT_APPROVED")
 
     def test_owner_only_missing_leftovers(self):
         report = review.review_sql(OWNER_ONLY)

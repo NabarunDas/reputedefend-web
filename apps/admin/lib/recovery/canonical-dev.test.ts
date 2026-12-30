@@ -212,7 +212,7 @@ describe("production release controls stay fail-closed", () => {
     ])
     expect(item("stripe.commercial-decisions")?.status).toBe("BLOCKED")
     expect(item("guard.operating-decisions")?.status).toBe("BLOCKED")
-    expect(item("supabase.recovery-rehearsal")?.status).toBe("DEFERRED")
+    expect(item("supabase.recovery-rehearsal")?.status).toBe("ACTION_REQUIRED")
     expect(activationBlockers("outgoing_mail").map(entry => entry.id)).not.toContain("email.dev-mail-schedule")
     expect(item("email.dev-mail-schedule")?.requiredBeforeAdminProductionAccess).toBe(false)
     expect(item("supabase.applied-head")?.stopCondition).toContain("Never replay an applied migration")

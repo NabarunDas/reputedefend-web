@@ -90,7 +90,24 @@ describe("Production ledger classifier helper", () => {
       expect(result.status, result.stderr).toBe(0)
       expect(JSON.parse(result.stdout).digest).toBe(PRODUCTION_BASELINE_LEDGER_DIGEST)
 
-      writeFileSync(file, pgDump17QuotedCopy(overlayLines))
+      writeFileSync(file, "fixture dump\n")
+      const invalid = classify(["copy", file])
+      expect(invalid.status).toBe(2)
+      expect(invalid.stderr).toContain("not a schema_migrations COPY")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("accepts PostgreSQL 17 quoted COPY and preserves the 42-row overlay digest", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "ledger-pg17-"))
+    try {
+      const file = path.join(dir, "history_data.sql")
+      const quotedDump = pgDump17QuotedCopy(overlayLines)
+      expect(quotedDump).toContain(
+        'COPY "supabase_migrations"."schema_migrations" ("version", "statements", "name", "created_by", "idempotency_key", "rollback") FROM stdin;',
+      )
+      writeFileSync(file, quotedDump)
       const quoted = classify([
         "copy",
         file,
@@ -100,13 +117,73 @@ describe("Production ledger classifier helper", () => {
         PRODUCTION_BASELINE_LEDGER_DIGEST,
       ])
       expect(quoted.status, quoted.stderr).toBe(0)
-      expect(JSON.parse(quoted.stdout).digest).toBe(PRODUCTION_BASELINE_LEDGER_DIGEST)
-      expect(JSON.parse(quoted.stdout).migration_aligned).toBe(true)
+      const parsed = JSON.parse(quoted.stdout)
+      expect(parsed.digest).toBe(PRODUCTION_BASELINE_LEDGER_DIGEST)
+      expect(parsed.digest).toBe("4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2")
+      expect(parsed.row_count).toBe(42)
+      expect(parsed.migration_aligned).toBe(true)
+      expect(parsed.policy).toBe("current_overlay_baseline")
+      expect(parsed.head).toBe("20261017114946|get_help_legacy_country_match_prod_v1")
 
-      writeFileSync(file, "fixture dump\n")
-      const invalid = classify(["copy", file])
-      expect(invalid.status).toBe(2)
-      expect(invalid.stderr).toContain("not a schema_migrations COPY")
+      const withOtherTable = [
+        quotedDump.trimEnd(),
+        'COPY public.unrelated (id) FROM stdin;',
+        "1",
+        "\\.",
+        "",
+      ].join("\n")
+      writeFileSync(file, withOtherTable)
+      const extraTable = classify([
+        "copy",
+        file,
+        "--require-digest",
+        PRODUCTION_BASELINE_LEDGER_DIGEST,
+      ])
+      expect(extraTable.status, extraTable.stderr).toBe(0)
+      expect(JSON.parse(extraTable.stdout).digest).toBe(PRODUCTION_BASELINE_LEDGER_DIGEST)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("rejects multiple schema_migrations COPY blocks including after a valid ledger", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "ledger-multi-copy-"))
+    try {
+      const file = path.join(dir, "history_data.sql")
+      const quoted = pgDump17QuotedCopy(overlayLines)
+      const extraQuoted = [
+        'COPY "supabase_migrations"."schema_migrations" ("version", "statements", "name", "created_by", "idempotency_key", "rollback") FROM stdin;',
+        ["20261017114946", "\\N", "get_help_legacy_country_match_prod_v1", "\\N", "\\N", "\\N"].join("\t"),
+        "\\.",
+        "",
+      ].join("\n")
+
+      writeFileSync(file, `${quoted.trimEnd()}\n${extraQuoted}`)
+      const afterValid = classify(["copy", file])
+      expect(afterValid.status).toBe(2)
+      expect(afterValid.stderr).toContain("multiple schema_migrations COPY blocks")
+      expect(afterValid.stdout).toBe("")
+
+      writeFileSync(file, quoted + quoted)
+      const duplicatedQuoted = classify(["copy", file])
+      expect(duplicatedQuoted.status).toBe(2)
+      expect(duplicatedQuoted.stderr).toContain("multiple schema_migrations COPY blocks")
+
+      writeFileSync(file, copyDump(overlayLines) + copyDump(overlayLines))
+      const duplicatedUnquoted = classify(["copy", file])
+      expect(duplicatedUnquoted.status).toBe(2)
+      expect(duplicatedUnquoted.stderr).toContain("multiple schema_migrations COPY blocks")
+
+      const publicThenQuoted = [
+        "COPY public.schema_migrations (version, name) FROM stdin;",
+        "20261017114946\tget_help_legacy_country_match_prod_v1",
+        "\\.",
+        quoted,
+      ].join("\n")
+      writeFileSync(file, publicThenQuoted)
+      const twoSchemas = classify(["copy", file])
+      expect(twoSchemas.status).toBe(2)
+      expect(twoSchemas.stderr).toContain("multiple schema_migrations COPY blocks")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

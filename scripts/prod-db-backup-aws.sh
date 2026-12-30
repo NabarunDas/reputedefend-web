@@ -18,7 +18,7 @@ export DOCKER_CLI_HINTS=false
 : "${APPROVED_BACKUP_CLI_LOCK_SHA256:?Missing APPROVED_BACKUP_CLI_LOCK_SHA256}"
 
 CLASSIFY_HELPER="scripts/recovery/classify-production-ledger.py"
-CLASSIFY_HELPER_SHA256="880d505a935af7ed2b35e6b4177fd03e604806a3506580ac7fd0dc0d3c5d6bd1"
+CLASSIFY_HELPER_SHA256="73834490c333a473e42e1b5490281f0feacf0ecb79698d96ece9e2d2d856b4b7"
 
 if [[ ! "$APPROVED_MIGRATION_HEAD" =~ ^[0-9]{14}_[a-z0-9_]+$ ]]; then
   echo "ERROR: APPROVED_MIGRATION_HEAD must be a version_name migration id."

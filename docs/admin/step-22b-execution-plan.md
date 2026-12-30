@@ -10,14 +10,38 @@ operator run produces evidence. A correctly executed rehearsal that
 reports `BLOCKED` or `PARTIALLY_VERIFIED` is a valid Step 22B result. It
 is not a recovered-state **PASS**.
 
-Coupled wait: the AWS-native backup runner-only update reached
-`UPDATE_COMPLETE` on 29 December 2026. The next EventBridge-scheduled backup
-(about 00:39 UTC on 30 December) must still prove
-`ledger_policy=current_overlay_baseline`, digest
-`4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`, 42 rows,
-and `migration_aligned=true`. Step 22B restore must not start until that
-backup (or a later overlay-complete backup) is accepted **and** the
-owner-approval asks at the end of this file are accepted.
+Coupled wait: the AWS-native backup runner-only update (PR #682, commit
+`0ae62cde8d3906aac7cfc19a8a0ecbff8e8c9956`) reached `UPDATE_COMPLETE` on
+30 December 2026. Live AWS pins stay on that commit and runner script SHA
+`e33862c82a5b78af436a9a2d31e5f3b2de249c48aaf967b3339aaf8ee8d8001c` until a
+**later approved** runner-only update. This source PR does **not** change
+those live pins.
+
+Proven overlay-complete **manual** backup `20261230T013339Z` (CodeBuild
+`ProfileRelaunchProdDbBackupAwsNative:3349a41d-c115-4867-9755-53ff88a4d6ec`)
+**SUCCEEDED** at 01:33–01:34 UTC on 30 December 2026:
+
+- archive checksum OK; completed marker matches manifest; six archive members
+- source `cxwwekdzkkjjbiyofrov`
+- `ledger_policy=current_overlay_baseline`; digest
+  `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`; 42 rows;
+  `migration_aligned=true`; head
+  `20261017114946|get_help_legacy_country_match_prod_v1`
+- one PostgreSQL 17 quoted `schema_migrations` COPY block
+- previous completed marker `20261229T213916Z` age 14024s (3.90h);
+  `previous_backup_gap_over_rpo=false` (not a 4h breach)
+
+The 00:38 UTC scheduled build `aa52c7a1-8a5c-43ad-bac4-37f8a6ac80b7`
+**FAILED** (quoted pg_dump 17 COPY vs the previous unquoted classifier). That
+classifier gap is closed in source by PR #682. Independent verification of
+the next EventBridge slot (~03:38 UTC on 30 December) is **still
+outstanding**. This source PR additionally rejects multiple
+`schema_migrations` COPY blocks, including unexpected blocks after a valid
+ledger.
+
+Step 22B restore must not start until that scheduled overlay-complete backup
+(or a later accepted overlay-complete backup) is independently verified
+**and** the owner-approval asks at the end of this file are accepted.
 
 Related: `docs/admin/step-22b-recovery-rehearsal.md` (runbook),
 `scripts/recovery/restore-prod-backup-to-sandbox.sh` (CloudShell restore),
@@ -324,7 +348,7 @@ Operator checklist, names only. Missing Vercel flags are not sufficient.
 
 | Phase | Who | Action | Stop if |
 | --- | --- | --- | --- |
-| 0 | Already in flight | Overlay-complete scheduled backup after runner update | Manifest lacks 42-row overlay digest |
+| 0 | Manual backup proven; scheduled slot outstanding | Overlay-complete backup `20261230T013339Z` accepted as a recovery point; independently verify the next EventBridge run (~03:38 UTC 30 December) | Manifest lacks 42-row overlay digest; scheduled verification missing |
 | 1 | Owner | Approve this plan, including **dedicated recovery org** (or evidenced project-scoped boundary) and **inventory-only / no unused bucket** | DEV-org placement chosen only because $0; cost or boundary rejected |
 | 2 | Owner | Create dedicated recovery org if needed; fresh `get_cost` on **that** id; confirm least-privilege | Quote missing; DEV MCP can still list the new org |
 | 3 | Owner | Create empty eu-west-2 project; record ref; do not attach Vercel | Project not empty or wrong org/region |

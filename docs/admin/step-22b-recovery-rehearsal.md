@@ -35,6 +35,17 @@ placement is not approved solely because create cost is $0), inventory-only
 evidence without an unused throwaway bucket, and a later source PR that
 hard-pins the restore ref. Not reactivation of `mguynvowyhupycznwbyd`.
 
+Proven recovery point (backup only; restore still **DEFERRED**): manual
+AWS-native backup **`20261230T013339Z`** (30 December 2026 01:33 UTC,
+CodeBuild `3349a41d-c115-4867-9755-53ff88a4d6ec`) is overlay-complete —
+42-row digest
+`4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`,
+`migration_aligned=true`, source Production `cxwwekdzkkjjbiyofrov`, one
+quoted PostgreSQL 17 `schema_migrations` COPY. The 00:38 UTC scheduled
+build failed; independent EventBridge verification (~03:38 UTC) remains
+outstanding. Owner-approval asks, dedicated recovery org, and the restore
+ref pin PR remain outstanding. Do not restore from this runbook.
+
 ## What this rehearsal must prove
 
 Approved launch objectives remain RPO ≤ 4 hours and core-service RTO ≤ 4

@@ -10,8 +10,11 @@ scope, function, arguments). Function-name matching alone is not sufficient.
 Overloaded functions are keyed by exact signature. Constraint triggers,
 REFERENCING, FROM-referenced tables, and INITIALLY IMMEDIATE/DEFERRED are
 unsupported and fail closed; they are not encoded into identity.
-pg_dump formatting candidates are classified by hash for CloudShell review
-and are not a blanket allowlist.
+Trigger OR-event order is canonicalised to pg_dump order (INSERT, DELETE,
+UPDATE, TRUNCATE). UPDATE OF column sets stay distinct from UPDATE.
+WHEN clauses are compared after an independently verified pg_dump
+pretty=false deparse of AND/OR, IS DISTINCT FROM, IN/ANY-ARRAY text
+literals, and simple equality. Unknown WHEN expressions are not rewritten.
 """
 
 from __future__ import annotations
@@ -106,6 +109,216 @@ def qualify_relation(name: str) -> str:
 
 def event_set(events: str) -> list[str]:
     return sorted(part.strip() for part in (events or "").split(" or ") if part.strip())
+
+
+def _event_rank(event: str) -> tuple[int, str]:
+    # pg_get_triggerdef / pg_dump emit INSERT, DELETE, UPDATE, TRUNCATE.
+    if event == "insert":
+        return (0, event)
+    if event == "delete":
+        return (1, event)
+    if event == "update" or event.startswith("update of "):
+        return (2, event)
+    if event == "truncate":
+        return (3, event)
+    return (9, event)
+
+
+def canonical_trigger_events(events: list[str]) -> str:
+    return " or ".join(sorted(events, key=_event_rank))
+
+
+def _when_tokens(text: str) -> list[str]:
+    tokens: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch.isspace():
+            i += 1
+            continue
+        if ch == "'" :
+            j = skip_quoted(text, i, "'")
+            tokens.append(text[i:j])
+            i = j
+            continue
+        if ch == '"' :
+            j = skip_quoted(text, i, '"')
+            tokens.append(text[i:j])
+            i = j
+            continue
+        if text.startswith("::", i):
+            tokens.append("::")
+            i += 2
+            continue
+        if ch.isalnum() or ch == "_" or ch == ".":
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] in "._"):
+                j += 1
+            tokens.append(text[i:j])
+            i = j
+            continue
+        tokens.append(ch)
+        i += 1
+    return tokens
+
+
+class _WhenParseError(Exception):
+    pass
+
+
+def _parse_when_tokens(tokens: list[str]):
+    i = 0
+
+    def peek() -> str | None:
+        return tokens[i] if i < len(tokens) else None
+
+    def take(expected: str | None = None) -> str:
+        nonlocal i
+        if i >= len(tokens):
+            raise _WhenParseError("eof")
+        token = tokens[i]
+        if expected is not None and token != expected:
+            raise _WhenParseError("token")
+        i += 1
+        return token
+
+    def parse_operand() -> dict[str, object]:
+        token = peek()
+        if token is None:
+            raise _WhenParseError("operand")
+        if token in ("true", "false"):
+            take()
+            return {"kind": "bool", "value": token}
+        if token.startswith("'"):
+            take()
+            return {"kind": "string", "value": token}
+        if token.startswith("new.") or token.startswith("old."):
+            take()
+            return {"kind": "ref", "value": token}
+        raise _WhenParseError("operand")
+
+    def parse_primary() -> dict[str, object]:
+        if peek() == "(":
+            take("(")
+            node = parse_or()
+            take(")")
+            return node
+        left = parse_operand()
+        if peek() == "is" and i + 2 < len(tokens) and tokens[i + 1] == "distinct" and tokens[i + 2] == "from":
+            take("is")
+            take("distinct")
+            take("from")
+            right = parse_operand()
+            return {"kind": "distinct", "left": left, "right": right}
+        if peek() == "in":
+            take("in")
+            take("(")
+            values = [parse_operand()]
+            while peek() == ",":
+                take(",")
+                values.append(parse_operand())
+            take(")")
+            if any(item["kind"] != "string" for item in values):
+                raise _WhenParseError("in-list")
+            return {"kind": "in", "left": left, "values": values}
+        if peek() == "=":
+            take("=")
+            if peek() == "any":
+                take("any")
+                take("(")
+                if peek() != "array":
+                    raise _WhenParseError("any")
+                take("array")
+                take("[")
+                values = []
+                while True:
+                    item = parse_operand()
+                    if item["kind"] != "string":
+                        raise _WhenParseError("array")
+                    if peek() == "::":
+                        take("::")
+                        typ = take()
+                        if typ != "text":
+                            raise _WhenParseError("cast")
+                    values.append(item)
+                    if peek() == ",":
+                        take(",")
+                        continue
+                    break
+                take("]")
+                take(")")
+                return {"kind": "in", "left": left, "values": values}
+            right = parse_operand()
+            return {"kind": "eq", "left": left, "right": right}
+        return left
+
+    def parse_and() -> dict[str, object]:
+        nodes = [parse_primary()]
+        while peek() == "and":
+            take("and")
+            nodes.append(parse_primary())
+        if len(nodes) == 1:
+            return nodes[0]
+        return {"kind": "and", "items": nodes}
+
+    def parse_or() -> dict[str, object]:
+        nodes = [parse_and()]
+        while peek() == "or":
+            take("or")
+            nodes.append(parse_and())
+        if len(nodes) == 1:
+            return nodes[0]
+        return {"kind": "or", "items": nodes}
+
+    tree = parse_or()
+    if i != len(tokens):
+        raise _WhenParseError("trailing")
+    return tree
+
+
+def _emit_when_operand(node: dict[str, object]) -> str:
+    kind = node["kind"]
+    if kind in ("bool", "string", "ref"):
+        return str(node["value"])
+    raise _WhenParseError("emit-operand")
+
+
+def _emit_when_node(node: dict[str, object]) -> str:
+    kind = node["kind"]
+    if kind in ("bool", "string", "ref"):
+        return _emit_when_operand(node)
+    if kind == "distinct":
+        return f"{_emit_when_operand(node['left'])} is distinct from {_emit_when_operand(node['right'])}"
+    if kind == "eq":
+        return f"{_emit_when_operand(node['left'])} = {_emit_when_operand(node['right'])}"
+    if kind == "in":
+        values = node["values"]
+        inner = ", ".join(f"{item['value']}::text" for item in values)
+        return f"{_emit_when_operand(node['left'])} = any (array[{inner}])"
+    if kind in ("and", "or"):
+        joiner = f" {kind} "
+        parts = [f"({_emit_when_node(item)})" for item in node["items"]]
+        return f"({joiner.join(parts)})"
+    raise _WhenParseError("emit")
+
+
+def canonicalize_when_clause(when_clause: str) -> str:
+    """Map overlay WHEN SQL to pg_dump pretty=false form when independently verified.
+
+    Restricted to AND/OR, IS DISTINCT FROM, IN/ANY-ARRAY of text literals, and
+    simple equality. Unknown expressions are left unchanged (fail closed).
+    """
+    if not when_clause:
+        return when_clause
+    normalized = normalize_sql_fragment(when_clause)
+    try:
+        tokens = _when_tokens(normalized)
+        tree = _parse_when_tokens(tokens)
+        emitted = _emit_when_node(tree)
+        return f"({emitted})"
+    except (_WhenParseError, IndexError, KeyError, TypeError):
+        return normalized
 
 
 def trigger_record(item: dict[str, str]) -> dict[str, str]:
@@ -515,7 +728,7 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
         taken = take_paren_list(statement, when_kw)
         if taken is None:
             return None
-        when_clause = normalize_sql_fragment(taken[0])
+        when_clause = canonicalize_when_clause(taken[0])
         i = taken[1]
     execute = _match_keyword(statement, i, "EXECUTE")
     if execute is None:
@@ -531,13 +744,14 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
     if args_taken is None:
         return None
     args = normalize_args(args_taken[0])
+    events_clause = canonical_trigger_events(events)
     identity = "|".join(
-        [trigger, timing, " or ".join(events), table, scope, function, args, when_clause]
+        [trigger, timing, events_clause, table, scope, function, args, when_clause]
     )
     return {
         "trigger": trigger,
         "timing": timing,
-        "events": " or ".join(events),
+        "events": events_clause,
         "table": table,
         "scope": scope,
         "function": function,

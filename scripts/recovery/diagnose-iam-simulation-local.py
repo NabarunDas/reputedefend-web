@@ -22,6 +22,16 @@ APPROVED_RECOVERY_ROLE = "ProfileRelaunchStep22BRecoveryExecution"
 EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
 EVIDENCE_PREFIX = "cases/"
 BACKUP_BUCKET = "profilerelaunch-prod-db-backups-euw2-20261005"
+OBJECT_ACTIONS = (
+    "s3:GetObject",
+    "s3:GetObjectVersion",
+    "s3:PutObject",
+    "s3:DeleteObject",
+    "s3:DeleteObjectVersion",
+    "s3:RestoreObject",
+    "s3:ReplicateObject",
+    "s3:PutObjectAcl",
+)
 
 
 def fail(reason: str, extra: dict[str, object] | None = None) -> None:
@@ -42,27 +52,25 @@ def caller_identity() -> str:
 
 
 def simulate(policy_arn: str, action: str, resource: str, context: list[tuple[str, str]] | None) -> dict[str, object]:
+    payload: dict[str, object] = {
+        "PolicySourceArn": policy_arn,
+        "ActionNames": [action],
+        "ResourceArns": [resource],
+    }
+    if context:
+        payload["ContextEntries"] = [
+            {"ContextKeyName": key, "ContextKeyValues": [value], "ContextKeyType": "string"}
+            for key, value in context
+        ]
     cmd = [
         "aws",
         "iam",
         "simulate-principal-policy",
-        "--policy-source-arn",
-        policy_arn,
-        "--action-names",
-        action,
-        "--resource-arns",
-        resource,
+        "--cli-input-json",
+        json.dumps(payload, separators=(",", ":")),
         "--output",
         "json",
     ]
-    if context:
-        for key, value in context:
-            cmd.extend(
-                [
-                    "--context-entries",
-                    f"ContextKeyName={key},ContextKeyValues={value},ContextKeyType=string",
-                ]
-            )
     raw = subprocess.check_output(cmd, text=True)
     return json.loads(raw or "{}")
 
@@ -175,6 +183,7 @@ def main() -> None:
     backup_bucket = os.environ.get("STEP22B_BACKUP_BUCKET", BACKUP_BUCKET)
     evidence_arn = f"arn:aws:s3:::{evidence_bucket}"
     backup_arn = f"arn:aws:s3:::{backup_bucket}"
+    object_resources = [f"{evidence_arn}/*", f"{evidence_arn}/{evidence_prefix}*"]
     probes = [
         ("evidence-list-no-context", "s3:ListBucket", evidence_arn, None),
         ("evidence-list-cases", "s3:ListBucket", evidence_arn, [("s3:prefix", evidence_prefix)]),
@@ -183,11 +192,14 @@ def main() -> None:
         ("evidence-list-cases-delimiter", "s3:ListBucket", evidence_arn, [("s3:prefix", evidence_prefix), ("s3:delimiter", "/")]),
         ("evidence-list-other", "s3:ListBucket", evidence_arn, [("s3:prefix", "other/")]),
         ("evidence-location", "s3:GetBucketLocation", evidence_arn, None),
-        ("evidence-get-object", "s3:GetObject", f"{evidence_arn}/{evidence_prefix}*", None),
         ("backup-list-completed", "s3:ListBucket", backup_arn, [("s3:prefix", "completed/")]),
         ("backup-list-backups", "s3:ListBucket", backup_arn, [("s3:prefix", "backups/")]),
         ("backup-location", "s3:GetBucketLocation", backup_arn, None),
     ]
+    for action in OBJECT_ACTIONS:
+        for resource in object_resources:
+            suffix = "star" if resource.endswith("/*") and not resource.endswith(f"/{evidence_prefix}*") else "prefix"
+            probes.append((f"evidence-{action.split(':', 1)[1].lower()}-{suffix}", action, resource, None))
     results = []
     for name, action, resource, context in probes:
         try:

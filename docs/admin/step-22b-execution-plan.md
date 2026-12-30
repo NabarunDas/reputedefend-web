@@ -369,8 +369,8 @@ set -euo pipefail
 cd ~
 if [[ ! -d reputedefend-web/.git ]]; then git clone https://github.com/NabarunDas/reputedefend-web.git reputedefend-web; fi
 cd reputedefend-web
-git fetch origin cursor/step-22b-preflight-diagnostics-8c12
-git checkout --detach origin/cursor/step-22b-preflight-diagnostics-8c12
+git fetch origin cursor/step-22b-trigger-when-iam-context-8c12
+git checkout --detach origin/cursor/step-22b-trigger-when-iam-context-8c12
 git rev-parse HEAD
 git status --porcelain -- scripts/recovery infra/aws/step-22b-recovery-execution-role.yaml .github/workflows/prod-db-restore-rehearsal.yml docs/admin/step-22b-execution-plan.md docs/admin/step-22b-recovery-rehearsal.md
 # Caller must be assumed-role/ProfileRelaunchStep22BRecoveryExecution from the
@@ -389,9 +389,15 @@ bash scripts/recovery/step-22b-preflight.sh
 ```
 
 After this PR merges, the same command may use `origin/develop` instead of
-`origin/cursor/step-22b-preflight-diagnostics-8c12`. Paste the redacted
+`origin/cursor/step-22b-trigger-when-iam-context-8c12`. Paste the redacted
 **OVERALL** line plus gate names and `tls_ca_sha256` into #672. Do not paste
 dump SQL, passwords, pooler hostnames, CA files, or evidence object keys.
+
+Trigger inspection canonicalises equivalent `OR` event order (`INSERT`,
+`DELETE`, `UPDATE`, `TRUNCATE`) and independently verified pg_dump
+`WHEN` deparse for overlay `IN` / `IS DISTINCT FROM` / `AND` / `OR`
+expressions. `UPDATE OF` column sets stay distinct from `UPDATE`. Unknown
+WHEN expressions are not rewritten.
 
 If `sql_inspection` is BLOCKED with `dynamic_execute` / unmatched trigger
 functions, on CloudShell only:
@@ -403,9 +409,9 @@ python3 scripts/recovery/review-trigger-definitions-local.py --archive "$HOME/pr
 
 Those print MATCH/MISMATCH hashes, trigger identities, and mismatch
 categories. They never print dump SQL. Format candidates
-(`format_schema_qualification`, `format_event_order`) are **not** an
-allowlist and **not** a restore authorisation. `when_expression_unverified`
-and `dump_only` stay BLOCKED until independently reviewed.
+(`format_schema_qualification`) are **not** an allowlist and **not** a
+restore authorisation. `when_expression_unverified` and `dump_only` stay
+BLOCKED until independently reviewed.
 
 If `s3_inventory_iam_simulation` is BLOCKED with `list-not-allowed`, on
 CloudShell only, already assumed as `ProfileRelaunchStep22BRecoveryExecution`:

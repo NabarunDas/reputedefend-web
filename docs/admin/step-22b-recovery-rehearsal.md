@@ -28,12 +28,14 @@ protected target remain Step 22B blockers.
 The in-memory PGlite Production candidate in
 `docs/admin/production-release-candidate.md` is not Step 22B.
 
-Execution-ready plan for owner approval (not executed; no paid resources
-created): `docs/admin/step-22b-execution-plan.md`. That plan recommends a
-**new empty eu-west-2 throwaway in a dedicated recovery organisation** (DEV-org
-placement is not approved solely because create cost is $0), inventory-only
-evidence without an unused throwaway bucket, and a later source PR that
-hard-pins the restore ref. Not reactivation of `mguynvowyhupycznwbyd`.
+Execution-ready plan for owner approval (restore **not executed**):
+`docs/admin/step-22b-execution-plan.md`. Restore script hard-pins
+`ProfileRelaunch-Restore-22B` (`wuruhkqptsrovzjrygkq`) in org
+`ProfileRelaunch-Recovery`, eu-west-2, PostgreSQL 17.12. GitHub-hosted
+restore stays disabled (`EXPECTED_TARGET_PROJECT_REF` remains `""`).
+DEV-org placement is not approved solely because create cost is $0.
+Inventory-only evidence; no unused throwaway bucket. Not reactivation of
+`mguynvowyhupycznwbyd`.
 
 Proven recovery points (backup only; restore still **DEFERRED**).
 **Scheduled backup acceptance: PASS** for independently verified
@@ -52,8 +54,10 @@ independently archive-verified scheduled PASS.
 Approved manual overlay-complete backup **`20261230T013339Z`** (01:33 UTC,
 CodeBuild `3349a41d-c115-4867-9755-53ff88a4d6ec`) remains a recovery point.
 The 00:38 UTC scheduled build failed. **RPO corrected:** 01:33→03:38 ≈ 2.08h;
-03:38→06:39 = 10778s (2.99h); no 4h breach. Owner-approval asks, dedicated
-recovery org, and the restore ref pin PR remain outstanding. Do not restore from this runbook.
+03:38→06:39 = 10778s (2.99h); no 4h breach. Restore-ref pin is
+`wuruhkqptsrovzjrygkq`. Restore remains **DEFERRED**. Use the latest
+independently verified overlay-complete backup at rehearsal execution
+time (last archive-verified: `20261230T063910Z`). Do not restore from this runbook.
 
 ## What this rehearsal must prove
 
@@ -146,14 +150,17 @@ for the current Production ledger.
 
 Use `scripts/recovery/restore-prod-backup-to-sandbox.sh` only after:
 
-- an independent empty restore project is approved in a dedicated recovery
-  organisation (or an independently verified project-scoped boundary)
-- a reviewed source PR has **hard-pinned** that exact ref in the restore
-  script (the `APPROVED_RESTORE_PROJECT_REF` environment variable alone is
-  not sufficient)
+- the independent empty restore project `wuruhkqptsrovzjrygkq`
+  (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`, eu-west-2)
+  is confirmed still empty
+- `PINNED_RESTORE_PROJECT_REF` in the restore script equals
+  `wuruhkqptsrovzjrygkq` and `APPROVED_RESTORE_PROJECT_REF` matches it
+  (the environment variable alone is not a sufficient control)
 - `.github/workflows/prod-db-restore-rehearsal.yml`
   `EXPECTED_TARGET_PROJECT_REF` remains `""`
-- the operator confirms the project ID interactively
+- the operator confirms `RESTORE wuruhkqptsrovzjrygkq` interactively
+- the backup ID is the latest independently verified overlay-complete
+  completed marker at execution time
 - evidence procedure is inventory-only unless a later byte-recovery stream
   is approved (do not provision an unused throwaway bucket)
 

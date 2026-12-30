@@ -19,8 +19,10 @@ those live pins.
 
 **Scheduled backup acceptance: PASS** for independently verified
 overlay-complete EventBridge backup `20261230T063910Z`. Restore remains
-**DEFERRED**. Owner-approval asks at the end of this file remain
-outstanding.
+**DEFERRED**. This PR hard-pins the restore ref in source; it does **not**
+execute a restore, change live AWS pins, or modify DEV or Production.
+Remaining owner-approval asks (inventory-only, no byte clone, no `main`)
+remain outstanding.
 
 ### Backup evidence (30 December 2026)
 
@@ -120,18 +122,27 @@ below; it is non-binding.
 
 Do not create the organisation or project in this preparation. Do not
 provision, purchase, or confirm a hosted project from this environment.
+This pin PR records an owner-provisioned target; it does not restore.
 
-### Recommended new target (after boundary + cost + overlay backup)
+### Approved restore target (pinned in source; restore not executed)
 
-- Name: `ProfileRelaunch-Restore-22B` (exact ref assigned at create time)
-- Region: **eu-west-2**
-- Organisation: dedicated recovery-only (preferred), not Production
-  `cxwwekdzkkjjbiyofrov`'s org, not Vercel-linked
-- Postgres 17. Empty: 0 public tables, 0 Auth users, 0 Storage objects, no
-  `supabase_migrations.schema_migrations`
+Owner-provisioned. Hard-pinned in `scripts/recovery/restore-prod-backup-to-sandbox.sh`.
+Not Production, not either DEV project, not `mguynvowyhupycznwbyd`.
+
+| Field | Value |
+| --- | --- |
+| Name | `ProfileRelaunch-Restore-22B` |
+| Project ref | `wuruhkqptsrovzjrygkq` |
+| Organisation | `ProfileRelaunch-Recovery` |
+| Region | **eu-west-2** |
+| PostgreSQL | **17.12** (client 17.x required; empty-check `postgres\|17\|0\|0\|0\|false`) |
+| Hosted restore | `.github/workflows/prod-db-restore-rehearsal.yml` `EXPECTED_TARGET_PROJECT_REF` remains `""` |
+
 - No custom domain, no Cron, no Auth Site URL on `profilerelaunch.com` /
   `telloya.com`, no SMTP, no third-party secrets, Data API restricted to
   operator network if the platform allows
+- Confirm empty immediately before restore: 0 public tables, 0 Auth users,
+  0 Storage objects, no `supabase_migrations.schema_migrations`
 
 ## Estimated cost (quoted, not incurred)
 
@@ -168,7 +179,7 @@ Treat the restore project as **Production data in a disposable cell**.
 | Boundary | Required setting |
 | --- | --- |
 | Supabase org | Dedicated recovery-only org, or independently verified project-scoped access. DEV org is not approved by the $0 quote. |
-| Supabase project | New ref only. Never DEV `zxrpyhqjlkkyjphctiam` / `rmzozuiamjcclvtgutgd`, never Production `cxwwekdzkkjjbiyofrov`, never `mguynvowyhupycznwbyd`. |
+| Supabase project | Only `wuruhkqptsrovzjrygkq`. Never DEV `zxrpyhqjlkkyjphctiam` / `rmzozuiamjcclvtgutgd`, never Production `cxwwekdzkkjjbiyofrov`, never `mguynvowyhupycznwbyd`. |
 | Vercel | **No** project, Preview, or Production env var points at the restore URL or service role. |
 | Auth | Site URL `http://127.0.0.1:9` (or leave default localhost). Redirect URLs empty. Sign-ups disabled. Confirm **before and after** restore: no SMTP, no Auth hooks, no Production/DEV redirect allowlist, sign-in delivery inhibited. |
 | Email | No custom SMTP. Do not put Resend keys on this project. |
@@ -179,8 +190,8 @@ Treat the restore project as **Production data in a disposable cell**.
 | Network | Operator-only CloudShell. No public app. Restore DB URL is never stored in GitHub secrets. |
 | AWS evidence | **No new bucket for inventory-only.** Do not reuse Production or DEV evidence buckets as write targets. |
 | GitHub restore workflow | Keep `EXPECTED_TARGET_PROJECT_REF: ""`. First rehearsal is CloudShell, not Actions. |
-| Source pin | Restore is forbidden until a **separate reviewed source PR** hard-pins the exact new ref **in the restore script**. The caller environment variable `APPROVED_RESTORE_PROJECT_REF` alone can today accept any non-denylisted empty project and is **not** a sufficient control. |
-| Pooler hostname | After that source PR: `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=require`, TLS endpoint verified. Preserve the denylist and empty-target check. |
+| Source pin | `PINNED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq` (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`). `APPROVED_RESTORE_PROJECT_REF` must equal that constant and is **not** a sufficient control alone. |
+| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=require`, TLS required. Denylist and empty-target check preserved. |
 
 ## Evidence outcomes (distinct; neither is a full PASS by itself)
 
@@ -242,23 +253,28 @@ stream. No byte clone now.
 ## Restore validation and data integrity
 
 Restore is **not** authorised by this document. Sequence after overlay
-backup acceptance, org/cost/least-privilege approval, and the pin PR:
+backup acceptance, org/cost/least-privilege approval, and this pin PR:
 
-1. Separate reviewed source PR **hard-pins** the exact new project ref in
-   `scripts/recovery/restore-prod-backup-to-sandbox.sh` (constant, not only
-   `APPROVED_RESTORE_PROJECT_REF`). Update the pooler regex to **eu-west-2**.
-   Keep `PGSSLMODE=require`. Preserve denylist
+1. This source PR **hard-pins** `wuruhkqptsrovzjrygkq` in
+   `scripts/recovery/restore-prod-backup-to-sandbox.sh` (constant
+   `PINNED_RESTORE_PROJECT_REF`, not only
+   `APPROVED_RESTORE_PROJECT_REF`). Pooler regex is **eu-west-2**.
+   `PGSSLMODE=require`. Denylist
    (`cxwwekdzkkjjbiyofrov`, `zxrpyhqjlkkyjphctiam`, `rmzozuiamjcclvtgutgd`,
-   `mguynvowyhupycznwbyd`) and the empty-target check
-   `postgres|17|0|0|0|false`. Do **not** set
+   `mguynvowyhupycznwbyd`) and empty-target check
+   `postgres|17|0|0|0|false` are preserved. Do **not** set
    `.github/workflows/prod-db-restore-rehearsal.yml`
    `EXPECTED_TARGET_PROJECT_REF`; it remains `""`.
 2. Private dump review (CloudShell, not chat): `roles.sql` / `schema.sql`
    for triggers, `pg_cron`, `pg_net`, http, Database Webhooks, extensions,
    and secret-shaped literals. If `roles.sql` is no longer 15 lines, **stop**
    for a reviewed workaround. Do not improvise. Do not paste the dump.
-3. Backup ID must be the accepted overlay-complete backup (not
-   `20261011T183908Z`, not a 41-row historical archive).
+3. Backup ID must be the **latest independently verified eligible**
+   overlay-complete completed marker **at rehearsal execution time** (not
+   `20261011T183908Z`, not a 41-row historical archive). Last independently
+   archive-verified recovery point is `20261230T063910Z`; re-list `completed/`
+   immediately before restore and use a newer overlay-complete marker if one
+   exists.
 4. Script checks: account `337909767363`, PostgreSQL 17 client, archive
    SHA-256, completed marker = manifest, six members, `history_data.sql`
    COPY digest `4d5649d3…`, source `cxwwekdzkkjjbiyofrov`.
@@ -286,6 +302,47 @@ backup acceptance, org/cost/least-privilege approval, and the pin PR:
 
 `validateProductionBaseline` against the transcribed ledger. `clean` does
 not authorise a Production apply.
+
+## CloudShell preflight (read-only; does not restore)
+
+Operator CloudShell, account `337909767363`, region `eu-west-2`. Do **not**
+run the restore script until restore is separately approved. Do not
+`start-build`, update the backup stack, or paste dump SQL.
+
+```bash
+aws sts get-caller-identity --query Account --output text
+# expect 337909767363
+
+git -C /path/to/reputedefend-web grep PINNED_RESTORE_PROJECT_REF scripts/recovery/restore-prod-backup-to-sandbox.sh
+# expect PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
+
+git -C /path/to/reputedefend-web grep EXPECTED_TARGET_PROJECT_REF .github/workflows/prod-db-restore-rehearsal.yml
+# expect EXPECTED_TARGET_PROJECT_REF: ""
+
+aws s3api list-objects-v2 \
+  --bucket profilerelaunch-prod-db-backups-euw2-20261005 \
+  --prefix completed/ \
+  --query 'sort_by(Contents,&LastModified)[-1].Key' --output text
+
+# Inspect the latest marker. Restore only if overlay-complete:
+aws s3 cp s3://profilerelaunch-prod-db-backups-euw2-20261005/completed/<BACKUP_ID>.json - \
+  | python3 -c 'import json,sys; m=json.load(sys.stdin); print(json.dumps({k:m.get(k) for k in ["created_at_utc","source_project_ref","ledger_digest","ledger_row_count","migration_aligned","previous_backup_gap_over_rpo"]}, indent=2))'
+```
+
+Eligible restore identity: `source_project_ref=cxwwekdzkkjjbiyofrov`,
+digest `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`,
+42 rows, `migration_aligned=true`, `previous_backup_gap_over_rpo=false`.
+Last independently archive-verified backup is `20261230T063910Z`. Use that
+ID **or a newer overlay-complete completed marker** at execution time.
+
+When restore is separately approved (still CloudShell, not Actions):
+
+```bash
+export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
+bash scripts/recovery/restore-prod-backup-to-sandbox.sh <ELIGIBLE_BACKUP_ID>
+# Type: RESTORE wuruhkqptsrovzjrygkq
+# Pooler host must match aws-[0-9]+-eu-west-2.pooler.supabase.com
+```
 
 ## RPO / RTO measurement
 
@@ -354,7 +411,7 @@ Operator checklist, names only. Missing Vercel flags are not sufficient.
 | 1 | Owner | Approve this plan, including **dedicated recovery org** (or evidenced project-scoped boundary) and **inventory-only / no unused bucket** | DEV-org placement chosen only because $0; cost or boundary rejected |
 | 2 | Owner | Create dedicated recovery org if needed; fresh `get_cost` on **that** id; confirm least-privilege | Quote missing; DEV MCP can still list the new org |
 | 3 | Owner | Create empty eu-west-2 project; record ref; do not attach Vercel | Project not empty or wrong org/region |
-| 4 | Source PR | Hard-pin that exact ref in the restore script; eu-west-2 pooler regex; TLS remain required; denylist + empty-check preserved; **do not** set GitHub `EXPECTED_TARGET_PROJECT_REF` | Regex would also accept DEV/PROD hosts; pin is env-only |
+| 4 | This source PR | Hard-pin `wuruhkqptsrovzjrygkq` in the restore script; eu-west-2 pooler; TLS; denylist + empty-check preserved; GitHub `EXPECTED_TARGET_PROJECT_REF` remains `""` | Env-only pin; eu-west-1 pooler; hosted workflow enabled |
 | 5 | Operator CloudShell | Private dump review, then restore with the pinned script | Empty-check fail; overlay digest fail; roles.sql shape change; executable side effects unreviewed |
 | 6 | Operator | Aggregates, inventory listing, RPO vs T0, restore duration, inhibition re-check | Any outbound path found; inventory treated as full PASS |
 | 7 | Operator | Fill the evidence table in `step-22b-recovery-rehearsal.md`; comment on #672 | Secrets or dump SQL in the comment; single PASS covering bytes + RTO |
@@ -382,9 +439,10 @@ Approve or reject each line:
    `PutObject` role; nonempty inventory does **not** yield recovered-state
    PASS and requires a later approved byte-recovery plan. **No byte clone
    now.**
-5. Restore only after a reviewed source PR **hard-pins** the exact new ref
-   in the script (env var alone is insufficient), eu-west-2 pooler + TLS,
-   denylist and empty-check preserved. First restore: **CloudShell**.
+5. Restore only with the source-pinned ref `wuruhkqptsrovzjrygkq` (env var
+   alone is insufficient), eu-west-2 pooler + TLS, denylist and empty-check
+   preserved. First restore: **CloudShell**. Use the latest independently
+   verified overlay-complete backup at execution time.
    `EXPECTED_TARGET_PROJECT_REF` remains `""`.
 6. Do **not** modify DEV, Production SQL, backup schedule, or `main`.
 

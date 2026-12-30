@@ -11,6 +11,7 @@ describe("production database restore rehearsal policy", () => {
     expect(workflow).toContain("workflow_dispatch:")
     expect(workflow).not.toContain("schedule:")
     expect(workflow).toContain("EXPECTED_TARGET_PROJECT_REF: \"\"")
+    expect(workflow).not.toMatch(/EXPECTED_TARGET_PROJECT_REF: "wuruhkqptsrovzjrygkq"/)
     expect(workflow).toContain("INACTIVE_RESTORE_PROJECT_REF: mguynvowyhupycznwbyd")
     expect(workflow).toContain("PRODUCTION_PROJECT_REF: cxwwekdzkkjjbiyofrov")
     expect(workflow).toContain("Hosted restore is disabled until a separately approved empty target")

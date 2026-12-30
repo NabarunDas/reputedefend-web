@@ -31,10 +31,11 @@ The in-memory PGlite Production candidate in
 
 Execution-ready plan for owner approval (restore **not executed**):
 `docs/admin/step-22b-execution-plan.md`. Restore script hard-pins
-`ProfileRelaunch-Restore-22B` (`wuruhkqptsrovzjrygkq`) in org
-`ProfileRelaunch-Recovery`, eu-west-2, PostgreSQL 17.12. GitHub-hosted
-restore stays disabled (`EXPECTED_TARGET_PROJECT_REF` remains `""`).
-DEV-org placement is not approved solely because create cost is $0.
+`ProfileRelaunch-Restore-22B` (`mwslcylayvqjiwdldwos`) in org
+`ProfileRelaunch-Recovery`, eu-west-2. Historical first pin
+`wuruhkqptsrovzjrygkq` was permanently deleted and is denylisted.
+GitHub-hosted restore stays disabled (`EXPECTED_TARGET_PROJECT_REF` remains
+`""`). DEV-org placement is not approved solely because create cost is $0.
 Inventory-only evidence; no unused throwaway bucket. Not reactivation of
 `mguynvowyhupycznwbyd`.
 
@@ -56,7 +57,8 @@ Approved manual overlay-complete backup **`20261230T013339Z`** (01:33 UTC,
 CodeBuild `3349a41d-c115-4867-9755-53ff88a4d6ec`) remains a recovery point.
 The 00:38 UTC scheduled build failed. **RPO corrected:** 01:33→03:38 ≈ 2.08h;
 03:38→06:39 = 10778s (2.99h); no 4h breach. Restore-ref pin is
-`wuruhkqptsrovzjrygkq`. Restore remains **DEFERRED**. Use the latest
+`mwslcylayvqjiwdldwos` (deleted previous pin `wuruhkqptsrovzjrygkq` is
+refused). Restore remains **DEFERRED**. Use the latest
 independently verified overlay-complete backup at rehearsal execution
 time (last archive-verified: `20261230T063910Z`). Do not restore from this runbook.
 Read-only CloudShell preflight is `scripts/recovery/step-22b-preflight.sh`
@@ -169,15 +171,17 @@ for the current Production ledger.
 
 Use `scripts/recovery/restore-prod-backup-to-sandbox.sh` only after:
 
-- the independent empty restore project `wuruhkqptsrovzjrygkq`
+- the independent empty restore project `mwslcylayvqjiwdldwos`
   (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`, eu-west-2)
   is confirmed still empty
 - `PINNED_RESTORE_PROJECT_REF` in the restore script equals
-  `wuruhkqptsrovzjrygkq` and `APPROVED_RESTORE_PROJECT_REF` matches it
+  `mwslcylayvqjiwdldwos` and `APPROVED_RESTORE_PROJECT_REF` matches it
   (the environment variable alone is not a sufficient control)
+- deleted previous pin `wuruhkqptsrovzjrygkq` remains on the refused-target
+  list and is never retargeted
 - `.github/workflows/prod-db-restore-rehearsal.yml`
   `EXPECTED_TARGET_PROJECT_REF` remains `""`
-- the operator confirms `RESTORE wuruhkqptsrovzjrygkq` interactively
+- the operator confirms `RESTORE mwslcylayvqjiwdldwos` interactively
 - the backup ID is the latest independently verified overlay-complete
   completed marker at execution time
 - evidence procedure is inventory-only unless a later byte-recovery stream

@@ -17,13 +17,15 @@ ACCOUNT="337909767363"
 BUCKET="profilerelaunch-prod-db-backups-euw2-20261005"
 SOURCE_REF="cxwwekdzkkjjbiyofrov"
 INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"
+DELETED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
 CANONICAL_DEV_PROJECT_REF="zxrpyhqjlkkyjphctiam"
 LEGACY_DEV_PROJECT_REF="rmzozuiamjcclvtgutgd"
 # Hard-pin. Env APPROVED_RESTORE_PROJECT_REF must equal this constant; env
 # alone is not a sufficient control. Do not restore to Production, either
-# DEV project, or the inactive historical restore project.
+# DEV project, the inactive historical restore project, or the permanently
+# deleted previous Restore-22B project.
 PINNED_RESTORE_PROJECT_NAME="ProfileRelaunch-Restore-22B"
-PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
+PINNED_RESTORE_PROJECT_REF="mwslcylayvqjiwdldwos"
 PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
 PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
@@ -52,10 +54,10 @@ fi
 
 APPROVED="${APPROVED_RESTORE_PROJECT_REF:-}"
 if [[ "$APPROVED" != "$PINNED_RESTORE_PROJECT_REF" ]]; then
-  echo "STOP: APPROVED_RESTORE_PROJECT_REF must equal the source-pinned restore ref $PINNED_RESTORE_PROJECT_REF. Env var alone is not a sufficient control. $INACTIVE_RESTORE_PROJECT_REF is not approved." >&2
+  echo "STOP: APPROVED_RESTORE_PROJECT_REF must equal the source-pinned restore ref $PINNED_RESTORE_PROJECT_REF. Env var alone is not a sufficient control. $INACTIVE_RESTORE_PROJECT_REF and $DELETED_RESTORE_PROJECT_REF are not approved." >&2
   exit 2
 fi
-for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_REF" "$INACTIVE_RESTORE_PROJECT_REF"; do
+for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_REF" "$INACTIVE_RESTORE_PROJECT_REF" "$DELETED_RESTORE_PROJECT_REF"; do
   if [[ "$PINNED_RESTORE_PROJECT_REF" == "$denied" || "$APPROVED" == "$denied" ]]; then
     echo "STOP: Restore target is not an approved empty throwaway project" >&2
     exit 2

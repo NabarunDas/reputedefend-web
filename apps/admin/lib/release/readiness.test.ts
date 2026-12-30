@@ -148,6 +148,8 @@ describe("readiness model", () => {
     expect(rehearsal?.evidence).toContain("step-22b-recovery-rehearsal.md")
     expect(rehearsal?.evidence).toContain("has not been executed")
     expect(rehearsal?.evidence).toContain("mguynvowyhupycznwbyd")
+    expect(rehearsal?.evidence).toContain("mwslcylayvqjiwdldwos")
+    expect(rehearsal?.evidence).toContain("wuruhkqptsrovzjrygkq")
   })
 
   it("blocks Stripe and Guard activation on their unresolved decisions", () => {

@@ -31,6 +31,8 @@ APPROVED_RECOVERY_ROLE="ProfileRelaunchStep22BRecoveryExecution"
 PINNED_SUPABASE_CA_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLASSIFY_HELPER="$SCRIPT_DIR/classify-production-ledger.py"
+SCORE_HELPER="$SCRIPT_DIR/step-22b-score-post-restore.py"
+NEUTRALIZE_DEFAULT_ACLS="$SCRIPT_DIR/neutralize-restore-default-acls.sql"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ID="$1"
 BACKUP_DAY="$(printf '%s' "$ID" | cut -c1-4)/$(printf '%s' "$ID" | cut -c5-6)/$(printf '%s' "$ID" | cut -c7-8)"
@@ -43,6 +45,10 @@ for tool in aws jq tar sha256sum python3 psql openssl timeout git; do
     exit 2
   }
 done
+if [[ ! -f "$NEUTRALIZE_DEFAULT_ACLS" ]]; then
+  echo "STOP: Missing destination default-ACL neutralization SQL" >&2
+  exit 2
+fi
 
 APPROVED="${APPROVED_RESTORE_PROJECT_REF:-}"
 if [[ "$APPROVED" != "$PINNED_RESTORE_PROJECT_REF" ]]; then
@@ -211,6 +217,8 @@ if [[ "$copy_digest" != "$manifest_digest" ]]; then
   exit 2
 fi
 echo "PASS: SHA-256, six archive members, overlay ledger, manifest and source verified"
+python3 "$SCORE_HELPER" dump-acl "$TMP/schema.sql" >>"$LOG" || true
+echo "REVIEW_REQUIRED: dump default-ACL heuristic is diagnostic only and is not backup-time proof. Manual review of the selected archive ID, checksum and normalized ACL effect against the live Production catalog snapshot is required before backup-bound fidelity PASS."
 
 echo "=== 4. Apply reviewed managed-role workaround in temporary copy ==="
 python3 - "$TMP/roles.sql" "$TMP/roles-restore.sql" <<'PY'
@@ -326,9 +334,10 @@ if [[ "$CONFIRM" != "RESTORE $RESTORE_REF" ]]; then
   exit 2
 fi
 
-echo "=== 7. Restore roles, schema and data in one transaction ==="
+echo "=== 7. Restore roles, neutralize destination default ACLs, schema and data in one transaction ==="
 if ! psql -X -q -v ON_ERROR_STOP=1 --single-transaction \
   --file "$TMP/roles-restore.sql" \
+  --file "$NEUTRALIZE_DEFAULT_ACLS" \
   --file "$TMP/schema.sql" \
   --command 'SET session_replication_role = replica' \
   --file "$TMP/data.sql" > "$LOG" 2>&1; then

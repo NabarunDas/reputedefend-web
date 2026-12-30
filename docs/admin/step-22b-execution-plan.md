@@ -302,8 +302,26 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    Cron, extensions as above) **and** re-check **after** restore (restored
    rows may re-enable database-side side effects).
 6. Operator types `RESTORE <pinned-ref>`.
-7. Transaction 1: roles + schema + data. Transaction 2: migration history.
-   Do not retry a half-applied restore.
+7. Transaction 1: roles + neutralize destination `ALTER DEFAULT PRIVILEGES`
+   for restore creator `postgres` in `public`/`admin_private` **and** postgres
+   global defaults (`defaclnamespace=0`) via
+   `scripts/recovery/neutralize-restore-default-acls.sql` + schema + data.
+   Reset dest extras relative to acldefault: REVOKE PUBLIC and Data API roles
+   only. Never REVOKE ALL FROM the postgres owner/grantor just to erase a
+   catalog row; dump replay keeps owner grants. Empty dest `{}` rows stay
+   visible. Global defaults are additive: neutralizing Data API globals is
+   required so public CREATE does not inherit dest grants, and it also changes
+   postgres-created objects in schemas with no schema-specific default.
+   Schema-specific managed defaults (`postgres` IN SCHEMA `auth`,
+   `supabase_admin` anywhere) are not modified. Do not claim managed schemas
+   are universally unaffected. Dump SQL inspection is diagnostic only. A live
+   catalog match is `LIVE_BASELINE_MATCH_ONLY`. Backup-bound fidelity stays
+   REVIEW_REQUIRED until documented manual review of the selected archive ID,
+   checksum and normalized ACL effect.
+   Transaction 2: migration history. Do not retry a half-applied restore.
+   Do not restore again without owner approval. The 30 Dec 2026 sandbox still
+   carries destination-inherited Data API grants until a separately approved
+   re-restore with this correction.
 8. Post-restore aggregates only (no row dumps, no emails, no tokens):
 
 | Check | Pass condition |
@@ -314,7 +332,12 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | `20261223232003` | absent |
 | Ledger digest | `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2` |
 | Public tables vs RLS-enabled public tables | counts equal |
-| Admin RPC execute | `service_role` only (aggregate grant counts) |
+| Admin RPC execute | `service_role` on every public `admin_*` function except exact `admin_identity_id_v1()` (must not gain EXECUTE) |
+| PUBLIC EXECUTE on public functions (`aclexplode`) | 0 |
+| Direct anon/authenticated EXECUTE on public functions | 0 |
+| Direct anon/authenticated DML on public tables | 0 |
+| Direct anon/authenticated privileges on public sequences | 0 |
+| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers). Dump SQL heuristic is diagnostic only and never backup-time proof. Backup-bound fidelity stays REVIEW_REQUIRED until documented manual review of the selected archive ID, checksum and normalized ACL effect; a matching live catalog never implies backup-time proof |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

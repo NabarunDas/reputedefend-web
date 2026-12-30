@@ -198,9 +198,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Production has opted out of Supabase's legacy automatic Data API grants.
-          # Apply that default-privilege posture before recreating application objects so
-          # newly restored tables/functions/sequences do not inherit anon/authenticated grants.
+          # pg_dump emits ACLs relative to acldefault(), not destination
+          # ALTER DEFAULT PRIVILEGES. Neutralize inherited Data API grants
+          # before CREATE so dump object ACLs are the restored grants.
           docker run --rm \
             -v "$PWD:/repo:ro" \
             -e DB_URL="$RESTORE_DB_URL" \
@@ -208,7 +208,7 @@ jobs:
             sh -c 'psql \
               --single-transaction \
               --variable ON_ERROR_STOP=1 \
-              --file /repo/supabase/migrations/20261004223358_data_api_default_privileges_hardening_v1.sql \
+              --file /repo/scripts/recovery/neutralize-restore-default-acls.sql \
               --dbname "$DB_URL"'
 
       - name: Restore schema and data

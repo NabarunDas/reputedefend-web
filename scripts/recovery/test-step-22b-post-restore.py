@@ -23,14 +23,22 @@ class ValidationTest(unittest.TestCase):
         self.aggregates = {
             "public_tables": 102, "public_tables_with_rls": 102,
             "auth_users": 1, "storage_metadata": 0, "migration_records": 42,
-            "admin_required_roles_present": 3, "admin_prefixed_rpc_count": 20, "admin_rpc_service_role_missing": 0,
+            "admin_required_roles_present": 3, "admin_prefixed_rpc_count": 91,
+            "admin_identity_id_v1_present": 1, "admin_identity_id_v1_service_role": 0,
+            "admin_rpc_service_role_missing": 0,
             "admin_rpc_anon_or_authenticated": 0, "admin_rpc_unexpected_acl_grantee": 0,
+            "public_function_public_execute": 0, "public_function_anon_or_authenticated": 0,
+            "public_table_anon_or_authenticated_dml": 0, "public_sequence_anon_or_authenticated": 0,
+            "postgres_app_default_acl_forbidden": 0,
             "enabled_direct_http_trigger_candidates": 0,
         }
         self.write()
 
-    def write(self, refs="", keys=None, cron=0, net=0):
+    def write(self, refs="", keys=None, cron=0, net=0, defaults=None):
         (self.root / "db.json").write_text(json.dumps(self.aggregates))
+        if defaults is None:
+            defaults = scorer.defaults_snapshot_from_baseline(scorer.load_default_acl_baseline())
+        (self.root / "defaults.json").write_text(json.dumps(defaults))
         (self.root / "refs.csv").write_text(refs)
         (self.root / "objects.json").write_text(json.dumps(
             {"complete": True, "page_count": 1, "keys": [] if keys is None else keys}))
@@ -76,7 +84,7 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(self.result()["inventory"]["bytes"], "NOT_VERIFIED")
 
     def test_security_and_ledger_counts(self):
-        for key in ("admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","enabled_direct_http_trigger_candidates"):
+        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_forbidden","enabled_direct_http_trigger_candidates"):
             with self.subTest(key=key):
                 self.aggregates[key] = 1
                 self.write()
@@ -102,6 +110,158 @@ class ValidationTest(unittest.TestCase):
         self.aggregates["admin_required_roles_present"] = 2
         self.write()
         self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+
+    def test_identity_exception_is_required_and_must_not_gain_service_role(self):
+        r = self.result()
+        self.assertEqual(r["database_automatic_checks"], "PASS")
+        self.assertEqual(self.aggregates["admin_prefixed_rpc_count"], 91)
+        self.assertEqual(self.aggregates["admin_rpc_service_role_missing"], 0)
+        self.aggregates["admin_identity_id_v1_present"] = 0
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        self.aggregates["admin_identity_id_v1_present"] = 1
+        self.aggregates["admin_identity_id_v1_service_role"] = 1
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()
+        self.assertIn("admin_identity_id_v1", shell)
+        self.assertIn("acldefault('s'", shell)
+        self.assertNotIn("acldefault('S'", shell)
+
+    def test_default_acl_baseline_detects_missing_and_expanded_grants(self):
+        baseline = scorer.load_default_acl_baseline()
+        matching = scorer.defaults_snapshot_from_baseline(baseline)
+        self.assertEqual(len(baseline["required_legitimate"]), 24)
+        owner = [e for e in baseline["required_legitimate"] if e["grantee"] == "postgres"]
+        leftovers = [e for e in baseline["required_legitimate"] if e["grantee"] != "postgres"]
+        self.assertEqual(len(owner), 12)
+        self.assertEqual(len(leftovers), 12)
+        self.assertTrue(all(e["objtype"] == "r" for e in leftovers))
+        self.assertFalse(any(e["objtype"] == "S" and e["grantee"] != "postgres" for e in baseline["required_legitimate"]))
+        self.assertEqual(self.result()["default_acl"]["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        self.assertEqual(self.result()["default_acl"]["unexpected_empty"], 0)
+        expanded = json.loads(json.dumps(matching))
+        table_leftover = next(item for item in expanded if item["objtype"] == "r" and item["entries"][0]["grantee"] == "anon")
+        table_leftover["entries"].append({
+            "grantor": "postgres", "grantee": "anon", "privilege": "SELECT", "grantable": False,
+        })
+        self.write(defaults=expanded)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["forbidden"], 0)
+        missing = json.loads(json.dumps(matching))
+        for item in missing:
+            item["entries"] = [e for e in item["entries"] if e["privilege"] != "TRUNCATE"]
+        self.write(defaults=missing)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["missing_legitimate"], 0)
+        leftover_privs = {e["privilege"] for item in matching for e in item["entries"]}
+        self.assertTrue({"MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE", "SELECT", "USAGE", "EXECUTE"}.issubset(leftover_privs))
+        unexpected = json.loads(json.dumps(matching))
+        for item in unexpected:
+            for entry in item["entries"]:
+                if entry["privilege"] == "TRUNCATE" and entry["grantee"] != "postgres":
+                    entry["grantable"] = True
+        self.write(defaults=unexpected)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertEqual(got["forbidden"], 0)
+        self.assertGreater(got["unexpected"], 0)
+        self.assertGreater(got["missing_legitimate"], 0)
+        empty = json.loads(json.dumps(matching))
+        empty.append({"grantor": "postgres", "schema": "", "objtype": "r", "entries": []})
+        self.write(defaults=empty)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["unexpected_empty"], 0)
+        missing_owner = json.loads(json.dumps(matching))
+        missing_owner = [item for item in missing_owner if not (
+            item["objtype"] == "f" and item["entries"] and item["entries"][0]["grantee"] == "postgres")]
+        self.write(defaults=missing_owner)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["missing_legitimate"], 0)
+        seq_update = json.loads(json.dumps(matching))
+        seq_update.append({
+            "grantor": "postgres", "schema": "public", "objtype": "S",
+            "entries": [{"grantor": "postgres", "grantee": "anon", "privilege": "UPDATE", "grantable": False}],
+        })
+        self.write(defaults=seq_update)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertEqual(got["forbidden"], 0)
+        self.assertGreater(got["unexpected"], 0)
+
+    def test_backup_bound_fidelity_requires_reviewed_archive_evidence(self):
+        selected = {
+            "archive_id": "20261230T123911Z",
+            "archive_sha256": "a" * 64,
+        }
+        review = {
+            "policy": scorer.LIVE_POLICY,
+            "archive_id": selected["archive_id"],
+            "archive_sha256": selected["archive_sha256"],
+            "acl_effect_reviewed": True,
+            "matches_live_baseline": True,
+        }
+        r = self.result()
+        self.assertEqual(r["default_acl"]["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(r["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        matched = self.result()["default_acl"]
+        self.assertEqual(matched["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(matched["backup_bound_fidelity"], "PASS")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "archive_id": "19990101T000000Z"}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "archive_sha256": "b" * 64}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "acl_effect_reviewed": False}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "matches_live_baseline": False}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        (self.root / "selected_archive.json").unlink()
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        missing = json.loads(json.dumps(scorer.defaults_snapshot_from_baseline(scorer.load_default_acl_baseline())))
+        for item in missing:
+            item["entries"] = [e for e in item["entries"] if e["privilege"] != "TRUNCATE"]
+        self.write(defaults=missing)
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        mismatched = self.result()["default_acl"]
+        self.assertEqual(mismatched["status"], "REVIEW_REQUIRED")
+        self.assertEqual(mismatched["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
+    def test_missing_defaults_snapshot_fails_closed(self):
+        (self.root / "defaults.json").unlink()
+        with self.assertRaises(OSError):
+            self.result()
+
+    def test_post_restore_sql_counts_direct_object_acls(self):
+        shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()
+        for key in (
+            "public_function_public_execute",
+            "public_function_anon_or_authenticated",
+            "public_table_anon_or_authenticated_dml",
+            "public_sequence_anon_or_authenticated",
+            "postgres_app_default_acl_forbidden",
+        ):
+            self.assertIn(key, shell)
+        self.assertNotIn("postgres_app_default_acl_data_api", shell)
+        self.assertIn("defaults.json", shell)
+        self.assertIn("SELECT','INSERT','UPDATE','DELETE'", shell)
+        self.assertNotIn("'TRUNCATE'", shell.split("postgres_app_default_acl_forbidden")[1].split("enabled_direct_http")[0])
+        self.assertGreater(shell.count("aclexplode"), 3)
+        self.assertNotIn("defaclacl <> '{}'", shell)
+        self.assertIn("selected_archive.json", shell)
+        self.assertIn("archive_review.json", shell)
+        self.assertIn("STEP22B_ARCHIVE_REVIEW_FILE", shell)
 
     def test_operator_role_guard_stops_on_false_or_missing_result(self):
         shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()

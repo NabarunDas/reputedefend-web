@@ -26,8 +26,28 @@ Owner/operator terminal evidence, reviewed independently:
   Auth users 1, storage metadata 0, migration rows 42 and exact overlay identity.
   Main and history transactions succeeded. One known unsupported managed-role
   grant omitted in temporary copy. Original S3 archive unchanged.
-- **Database restoration execution: VERIFIED.** Post-restore RPC/metadata checks,
-  reference inventory, and manual inhibition confirmation are pending.
+- **Database restoration execution: VERIFIED.** First post-restore pass is
+  **REVIEW_REQUIRED** for ACL fidelity. Independent hosted SQL (not PUBLIC
+  EXECUTE) showed Production vs Recovery: PUBLIC EXECUTE 0/0; direct anon RPC
+  ACL 0/91; direct authenticated RPC ACL 0/91; service_role EXECUTE 90/91;
+  tables with anon/authenticated DML 0/102; sequences with anon/authenticated
+  privileges 0/15. Cause: empty-Supabase `ALTER DEFAULT PRIVILEGES` at CREATE
+  time; `pg_dump` emits ACLs relative to `acldefault()`, so it never REVOKE
+  those destination grants. Overlay `20261004223358` only changes future
+  defaults. Do not GRANT/REVOKE on the live sandbox to force PASS. Source-only
+  correction is `scripts/recovery/neutralize-restore-default-acls.sql` applied
+  after roles and before schema. Neutralize revokes dest Data API/PUBLIC
+  defaults only; never REVOKE ALL FROM postgres owner just to drop a row.
+  Post-restore scoring may report `LIVE_BASELINE_MATCH_ONLY` when restored
+  defaults match
+  `scripts/recovery/restore-acl-default-baseline.json` (24 entries: 12 owner
+  grants, 12 Data API table leftovers). That is not backup-time proof. The
+  dump SQL heuristic is diagnostic only. Backup-bound ACL fidelity stays
+  REVIEW_REQUIRED until documented manual review of the selected archive ID,
+  checksum and normalized ACL effect against that live snapshot. Do **not**
+  restore again without owner approval. The restored copy stays
+  REVIEW_REQUIRED until a separately approved re-restore with that
+  correction.
 - Evidence bytes and full-service RTO are **not verified**. Do not infer them
   from the 59-second database duration. Do not delete recovery resources before
   final evidence is recorded and cleanup is separately approved.
@@ -108,7 +128,13 @@ the historical restore commit; record both):
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS
 tables, requires all three service_role/anon/authenticated roles to exist, verifies the public `admin_*` RPC grants (owner/system ownership excluded
-from explicit-grant check; remaining scope must be manually reconciled), counts
+from explicit-grant check; remaining scope must be manually reconciled). Public
+`admin_*` RPCs must grant EXECUTE to `service_role` except the exact
+`public.admin_identity_id_v1()` exception, which must remain revoked from
+`service_role` and must not receive additional access. Counts
+direct PUBLIC EXECUTE, anon/authenticated function ACLs, table DML, and
+sequence privileges via `aclexplode` (sequence fallback `acldefault('s', ...)`,
+destination default-privilege inheritance, not only PUBLIC EXECUTE), counts
 visible active cron jobs and pending pg_net requests, and flags enabled direct
 HTTP trigger candidates. This is not a proof of no indirect outbound function
 paths or managed Auth/Vercel/Edge configuration. External inhibition remains a
@@ -134,7 +160,8 @@ after restoration. Review full Admin RPC scope against source, not just prefix
 test. If there are any unexpected results, stop and review. Record results
 in #672 and the recovery rehearsal runbook before separate cleanup approval.
 The offline regression suite runs as a required step in the existing GitHub
-Actions verify job; it includes missing-role, missing-ledger and multi-page /
+Actions verify job; it includes missing-role, missing-ledger, destination
+default-ACL inheritance vs dump object ACLs (local PostgreSQL), and multi-page /
 truncated-inventory fail-closed cases.
 
 ## 4. Cleanup after evidence acceptance and separate owner approval

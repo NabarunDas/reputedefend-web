@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -20,8 +21,14 @@ import {
 const repoRoot = path.resolve(new URL("../../../..", import.meta.url).pathname)
 const preflightPath = path.join(repoRoot, "scripts/recovery/step-22b-preflight.sh")
 const inspectPath = path.join(repoRoot, "scripts/recovery/inspect-backup-sql.py")
+const reviewPath = path.join(repoRoot, "scripts/recovery/review-backup-sql-local.py")
+const caValidatePath = path.join(repoRoot, "scripts/recovery/validate-supabase-ca.py")
+const officialCaPath = path.join(repoRoot, "scripts/recovery/supabase-prod-ca-2021.crt")
+const PINNED_CA_SHA256 = "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
 const preflight = readFileSync(preflightPath, "utf8")
 const inspect = readFileSync(inspectPath, "utf8")
+const APPROVED_CALLER_ARN =
+  "arn:aws:sts::337909767363:assumed-role/ProfileRelaunchStep22BRecoveryExecution/session"
 
 const PINNED = "wuruhkqptsrovzjrygkq"
 const DIGEST = PRODUCTION_BASELINE_LEDGER_DIGEST
@@ -120,8 +127,39 @@ function packArchive(
   return payload
 }
 
+function mintSupabaseCa(dir: string): { file: string; sha256: string } {
+  mkdirSync(dir, { recursive: true })
+  const key = path.join(dir, "ca-key.pem")
+  const file = path.join(dir, "supabase-ca.pem")
+  const minted = spawnSync(
+    "openssl",
+    [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      key,
+      "-out",
+      file,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=Supabase Root 2021",
+      "-addext",
+      "basicConstraints=critical,CA:TRUE",
+    ],
+    { encoding: "utf8" },
+  )
+  if (minted.status !== 0) throw new Error(minted.stderr)
+  const der = spawnSync("openssl", ["x509", "-in", file, "-outform", "DER"])
+  if (der.status !== 0) throw new Error(String(der.stderr))
+  return { file, sha256: createHash("sha256").update(der.stdout as Buffer).digest("hex") }
+}
+
 function inspectDump(dir: string) {
-  return spawnSync("python3", [inspectPath, "--dir", dir], { encoding: "utf8", cwd: repoRoot })
+  return spawnSync("python3", [inspectPath, "--dir", dir, "--repo", repoRoot], { encoding: "utf8", cwd: repoRoot })
 }
 
 type PreflightResult = {
@@ -153,7 +191,7 @@ if [[ "\$cmd" == "sts" && "\${1:-}" == "get-caller-identity" ]]; then
     exit 0
   fi
   if [[ "\$*" == *Arn* ]]; then
-    printf '%s\\n' "\${FAKE_CALLER_ARN:-arn:aws:sts::337909767363:assumed-role/CloudShellRole/session}"
+    printf '%s\\n' "\${FAKE_CALLER_ARN:-arn:aws:sts::337909767363:assumed-role/ProfileRelaunchStep22BRecoveryExecution/session}"
     exit 0
   fi
   exit 1
@@ -201,8 +239,20 @@ fi
 if [[ "\$cmd" == "iam" ]]; then
   sub="\${1:-}"
   if [[ "\$sub" == "simulate-principal-policy" ]]; then
-    cat "\$FAKE_AWS_ROOT/iam-sim.json"
-    exit 0
+    if [[ "\$*" == *GetBucketLocation* && "\$*" != *ListBucket* ]]; then
+      cat "\$FAKE_AWS_ROOT/iam-sim-location.json"
+      exit 0
+    fi
+    if [[ "\$*" == *ContextKeyValues=other/* ]]; then
+      cat "\$FAKE_AWS_ROOT/iam-sim-other.json"
+      exit 0
+    fi
+    if [[ "\$*" == *ContextKeyValues=cases/* ]]; then
+      cat "\$FAKE_AWS_ROOT/iam-sim-cases.json"
+      exit 0
+    fi
+    echo "simulate missing s3:prefix context" >&2
+    exit 1
   fi
   if [[ "\$sub" == "list-attached-role-policies" ]]; then
     cat "\$FAKE_AWS_ROOT/iam-attached.json"
@@ -275,13 +325,17 @@ exit 1
     `#!/usr/bin/env bash
 set -euo pipefail
 printf '%s\\n' "\$*" >> "\${FAKE_OPENSSL_LOG:?}"
-if [[ "\${FAKE_TLS_FAIL:-}" == "1" ]]; then
-  echo "verify failed" >&2
-  exit 1
+if [[ "\$*" == *s_client* ]]; then
+  if [[ "\${FAKE_TLS_FAIL:-}" == "1" ]]; then
+    echo "verify error:num=19:self-signed certificate in certificate chain" >&2
+    exit 1
+  fi
+  exit 0
 fi
-exit 0
+exec /usr/bin/openssl "\$@"
 `,
   )
+  copyFileSync(officialCaPath, path.join(root, "supabase-ca.pem"))
   writeExecutable(
     path.join(bin, "psql"),
     `#!/usr/bin/env bash
@@ -317,6 +371,8 @@ function seedBackup(
     dataExtra?: string
     iamGetObject?: string
     identityAllowsGetObject?: boolean
+    iamOtherList?: "implicitDeny" | "allowed" | "missing"
+    iamLocation?: "allowed" | "implicitDeny" | "missing"
   },
 ) {
   const createdAt = options?.createdAt ?? "2026-12-30T06:39:10Z"
@@ -367,17 +423,45 @@ function seedBackup(
     "s3:ReplicateObject",
     "s3:PutObjectAcl",
   ]
-  const evaluationResults = [
+  const objectResults = objectActions.flatMap(action =>
+    objectResources.map(resource => ({
+      EvalActionName: action,
+      EvalResourceName: resource,
+      EvalDecision: action.startsWith("s3:Get") ? getDecision : "implicitDeny",
+    })),
+  )
+  const casesResults = [
     { EvalActionName: "s3:ListBucket", EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`, EvalDecision: "allowed" },
-    ...objectActions.flatMap(action =>
-      objectResources.map(resource => ({
-        EvalActionName: action,
-        EvalResourceName: resource,
-        EvalDecision: action.startsWith("s3:Get") ? getDecision : "implicitDeny",
-      })),
-    ),
+    ...objectResults,
   ]
-  writeFileSync(path.join(fixture.awsRoot, "iam-sim.json"), `${JSON.stringify({ EvaluationResults: evaluationResults })}\n`)
+  const otherListDecision = options?.iamOtherList ?? "implicitDeny"
+  const otherResults = [
+    ...(otherListDecision === "missing"
+      ? []
+      : [{
+          EvalActionName: "s3:ListBucket",
+          EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`,
+          EvalDecision: otherListDecision,
+        }]),
+    ...objectResults,
+  ]
+  writeFileSync(path.join(fixture.awsRoot, "iam-sim-cases.json"), `${JSON.stringify({ EvaluationResults: casesResults })}\n`)
+  writeFileSync(path.join(fixture.awsRoot, "iam-sim-other.json"), `${JSON.stringify({ EvaluationResults: otherResults })}\n`)
+  const locationDecision = options?.iamLocation ?? "allowed"
+  writeFileSync(
+    path.join(fixture.awsRoot, "iam-sim-location.json"),
+    `${JSON.stringify({
+      EvaluationResults: locationDecision === "missing"
+        ? []
+        : [
+            {
+              EvalActionName: "s3:GetBucketLocation",
+              EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`,
+              EvalDecision: locationDecision,
+            },
+          ],
+    })}\n`,
+  )
   writeFileSync(
     path.join(fixture.awsRoot, "iam-attached.json"),
     `${JSON.stringify({
@@ -412,13 +496,14 @@ function runPreflight(
     APPROVED_RESTORE_PROJECT_REF: PINNED,
     STEP22B_REHEARSAL_T0: "2026-12-30T08:00:00Z",
     STEP22B_RESTORE_POOLER_HOST: POOLER,
+    STEP22B_SUPABASE_CA_FILE: path.join(fixture.root, "supabase-ca.pem"),
     PGPASSWORD: "fixture-password-not-a-secret-for-prod",
     FAKE_AWS_ROOT: fixture.awsRoot,
     FAKE_AWS_LOG: path.join(fixture.root, "aws.log"),
     FAKE_OPENSSL_LOG: path.join(fixture.root, "openssl.log"),
     FAKE_PSQL_LOG: path.join(fixture.root, "psql.log"),
     FAKE_ACCOUNT: "337909767363",
-    FAKE_CALLER_ARN: "arn:aws:sts::337909767363:assumed-role/CloudShellRole/session",
+    FAKE_CALLER_ARN: APPROVED_CALLER_ARN,
     FAKE_EMPTY_CHECK: "postgres|17|0|0|0|false",
   } as NodeJS.ProcessEnv
   for (const key of [
@@ -586,10 +671,204 @@ describe("Step 22B SQL inspector", () => {
       const dynamicBody = JSON.parse(dynamic.stdout)
       expect(dynamicBody.unreviewed.some((item: { id: string }) => item.id === "dynamic_do" || item.id === "dynamic_execute")).toBe(true)
       expect(dynamic.stdout).not.toContain("SELECT 1")
+
+      writeDump(dir, {
+        schemaExtra: "INSERT INTO public.cases (id) VALUES ('00000000-0000-0000-0000-000000000002') ON CONFLICT DO NOTHING;\n",
+      })
+      const conflict = inspectDump(dir)
+      expect(conflict.status, conflict.stderr).toBe(0)
+      expect(JSON.parse(conflict.stdout).unreviewed).toEqual([])
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const trigger = inspectDump(dir)
+      expect(trigger.status, trigger.stderr).toBe(0)
+      const triggerBody = JSON.parse(trigger.stdout)
+      expect(triggerBody.status).toBe("PASS")
+      expect(triggerBody.reviewed.some((item: { category: string; reviewed: boolean }) => (
+        item.category === "trigger_execute" && item.reviewed
+      ))).toBe(true)
+      expect(trigger.stdout).not.toContain("set_updated_at")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER evil AFTER INSERT ON public.cases FOR EACH ROW EXECUTE FUNCTION public.not_in_overlay();\n",
+      })
+      const unmatched = inspectDump(dir)
+      expect(unmatched.status).toBe(2)
+      expect(JSON.parse(unmatched.stdout).unreviewed.some((item: { id: string }) => (
+        item.id.startsWith("unmatched_trigger_definition") || item.id.startsWith("unmatched_trigger_execute")
+      ))).toBe(true)
+      expect(unmatched.stdout).not.toContain("not_in_overlay")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 15000)
+
+  it("blocks segmented anonymous DO and incomplete overlay trigger identities", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-do-trigger-"))
+    try {
+      writeDump(dir, { schemaExtra: "DO $$ BEGIN PERFORM 1; END $$;\n" })
+      const doOnly = inspectDump(dir)
+      expect(doOnly.status).toBe(2)
+      expect(JSON.parse(doOnly.stdout).unreviewed.some((item: { id: string }) => item.id === "dynamic_do")).toBe(true)
+      expect(doOnly.stdout).not.toContain("PERFORM")
+
+      writeDump(dir, { schemaExtra: "DO LANGUAGE plpgsql $$ BEGIN NULL; END $$;\n" })
+      const doLanguage = inspectDump(dir)
+      expect(doLanguage.status).toBe(2)
+      expect(JSON.parse(doLanguage.stdout).unreviewed.some((item: { id: string }) => item.id === "dynamic_do")).toBe(true)
+
+      writeDump(dir, { schemaExtra: "SELECT 'DO $$ BEGIN NULL; END $$';\n" })
+      const quotedDo = inspectDump(dir)
+      expect(quotedDo.status).toBe(2)
+      expect(JSON.parse(quotedDo.stdout).unreviewed.some((item: { id: string }) => item.id === "dynamic_do")).toBe(true)
+      expect(quotedDo.stdout).not.toContain("BEGIN NULL")
+
+      writeDump(dir, { schemaExtra: 'CREATE TABLE public."DO" (id uuid);\n' })
+      const quotedIdent = inspectDump(dir)
+      expect(quotedIdent.status, quotedIdent.stderr).toBe(0)
+      expect(JSON.parse(quotedIdent.stdout).unreviewed).toEqual([])
+
+      writeDump(dir, {
+        schemaExtra:
+          "INSERT INTO public.cases (id) VALUES ('00000000-0000-0000-0000-000000000002') ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;\n",
+      })
+      const conflictUpdate = inspectDump(dir)
+      expect(conflictUpdate.status, conflictUpdate.stderr).toBe(0)
+      expect(JSON.parse(conflictUpdate.stdout).unreviewed).toEqual([])
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at AFTER UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const wrongTiming = inspectDump(dir)
+      expect(wrongTiming.status).toBe(2)
+      expect(JSON.parse(wrongTiming.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+      expect(wrongTiming.stdout).not.toContain("set_updated_at")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.not_an_overlay_table FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const wrongTable = inspectDump(dir)
+      expect(wrongTable.status).toBe(2)
+      expect(JSON.parse(wrongTable.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at('unexpected');\n",
+      })
+      const wrongArgs = inspectDump(dir)
+      expect(wrongArgs.status).toBe(2)
+      expect(JSON.parse(wrongArgs.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15000)
+
+  it("preserves string and quoted-identifier case and blocks event triggers", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-case-event-"))
+    try {
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.\"SET_UPDATED_AT\"();\n",
+      })
+      const quotedFn = inspectDump(dir)
+      expect(quotedFn.status).toBe(2)
+      expect(JSON.parse(quotedFn.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+      expect(quotedFn.stdout).not.toContain("SET_UPDATED_AT")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.status IN ('CLOSED','CANCELLED') AND OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const whenExact = inspectDump(dir)
+      expect(whenExact.status, whenExact.stderr).toBe(0)
+      expect(JSON.parse(whenExact.stdout).status).toBe("PASS")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.status IN ('closed','CANCELLED') AND OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const whenCase = inspectDump(dir)
+      expect(whenCase.status).toBe(2)
+      expect(JSON.parse(whenCase.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+      expect(whenCase.stdout).not.toContain("CLOSED")
+
+      const ident = spawnSync(
+        "python3",
+        ["-c", [
+          "import sys",
+          "sys.path.insert(0, 'scripts/recovery')",
+          "from overlay_sql_catalog import parse_create_trigger",
+          "a = parse_create_trigger(\"CREATE TRIGGER t BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.foo('UPPER');\");",
+          "b = parse_create_trigger(\"CREATE TRIGGER t BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.foo('upper');\");",
+          "assert a and b and a['id'] != b['id'] and a['args'] != b['args']",
+          "print('distinct')",
+        ].join("\n")],
+        { encoding: "utf8", cwd: repoRoot },
+      )
+      expect(ident.status, ident.stderr).toBe(0)
+      expect(ident.stdout).toContain("distinct")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE EVENT TRIGGER reject_drop ON sql_drop EXECUTE FUNCTION public.abort_any_command();\n",
+      })
+      const eventTrigger = inspectDump(dir)
+      expect(eventTrigger.status).toBe(2)
+      expect(JSON.parse(eventTrigger.stdout).unreviewed.some((item: { id: string }) => (
+        item.id.startsWith("unmatched_event_trigger") || item.id === "ambiguous_event_trigger"
+      ))).toBe(true)
+      expect(eventTrigger.stdout).not.toContain("abort_any_command")
+      expect(eventTrigger.stdout).not.toContain("sql_drop")
+
+      writeDump(dir, { schemaExtra: "CREATE TRIGGER incomplete BEFORE UPDATE ON public.cases;\n" })
+      const ambiguous = inspectDump(dir)
+      expect(ambiguous.status).toBe(2)
+      expect(JSON.parse(ambiguous.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE CONSTRAINT TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const constraint = inspectDump(dir)
+      expect(constraint.status).toBe(2)
+      expect(JSON.parse(constraint.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+      expect(constraint.stdout).not.toContain("CONSTRAINT")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const deferred = inspectDump(dir)
+      expect(deferred.status).toBe(2)
+      expect(JSON.parse(deferred.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+      expect(deferred.stdout).not.toContain("INITIALLY")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const immediate = inspectDump(dir)
+      expect(immediate.status).toBe(2)
+      expect(JSON.parse(immediate.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases REFERENCING OLD TABLE AS old_rows FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const referencing = inspectDump(dir)
+      expect(referencing.status).toBe(2)
+      expect(JSON.parse(referencing.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+      expect(referencing.stdout).not.toContain("old_rows")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 20000)
 
   it("labels outbound tokens hidden in comments or strings as REVIEW_REQUIRED and BLOCKED", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-hidden-"))
@@ -622,6 +901,17 @@ describe("Step 22B SQL inspector", () => {
       expect(unknown.status).toBe(2)
       const unknownBody = JSON.parse(unknown.stdout)
       expect(unknownBody.review_required.some((item: { id: string }) => item.id === "psql_timing")).toBe(true)
+
+      writeDump(dir)
+      const localReview = spawnSync("python3", [reviewPath, "--dir", dir, "--repo", repoRoot], {
+        encoding: "utf8",
+        cwd: repoRoot,
+      })
+      expect(localReview.status, localReview.stderr).toBe(0)
+      const reviewBody = JSON.parse(localReview.stdout)
+      expect(reviewBody.status).toBe("REVIEW_REQUIRED")
+      expect(reviewBody.inspection_status).toBe("PASS")
+      expect(localReview.stdout).not.toContain("CREATE")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -653,11 +943,21 @@ describe("Step 22B read-only CloudShell preflight", () => {
     expect(preflight).toContain("inspect-backup-sql.py")
     expect(preflight).not.toContain("start-build")
     expect(preflight).not.toContain("restore-prod-backup-to-sandbox.sh <")
-    expect(preflight).not.toContain("--file")
     expect(preflight).not.toMatch(/psql[^\n]*--file/)
     expect(preflight).not.toMatch(/s3api get-object|s3api head-object/)
     expect(preflight).toContain("Never GetObject, HeadObject, or copy evidence object bytes")
     expect(inspect).toContain("Matched text is never printed")
+    expect(preflight).toContain("STEP22B_SUPABASE_CA_FILE")
+    expect(preflight).toContain(`PINNED_SUPABASE_CA_SHA256="${PINNED_CA_SHA256}"`)
+    expect(preflight).toContain("iam:root")
+    expect(preflight).toContain("ProfileRelaunchStep22BRecoveryExecution")
+    expect(preflight).toContain("ContextKeyName=")
+    expect(preflight).toContain('"s3:prefix"')
+    expect(preflight).toContain("ContextKeyValues=")
+    expect(preflight).toContain('("s3:prefix", prefix)')
+    expect(preflight).toContain('("s3:prefix", "other/")')
+    expect(preflight).not.toContain("PGSSLMODE=disable")
+    expect(preflight).toContain("do not use openssl s_client -showcerts")
   })
 
   it("rejects every restore target except the source-pinned recovery ref", () => {
@@ -700,6 +1000,10 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(result.output).not.toContain(EVIDENCE_KEY)
       expect(result.output).not.toContain(SECRET)
       expect(result.awsLog).toContain("simulate-principal-policy")
+      expect(result.awsLog).toContain("ContextKeyName=s3:prefix")
+      expect(result.awsLog).toContain("ContextKeyValues=cases/")
+      expect(result.awsLog).toContain("ContextKeyValues=other/")
+      expect(result.awsLog).toContain("s3:GetBucketLocation")
       expect(result.awsLog).toContain("list-attached-role-policies")
       expect(result.awsLog).toContain("list-objects-v2")
       expect(result.awsLog).not.toContain("get-object")
@@ -789,7 +1093,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(result.status).toBe(2)
       expect(result.stdout).toMatch(/tls_endpoint\s+BLOCKED/)
       expect(result.output).toContain("database not contacted")
-      expect(result.opensslLog).toContain("-starttls postgres")
+      expect(result.opensslLog).toContain("s_client")
       expect(result.psqlLog).not.toContain("SELECT")
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
@@ -860,4 +1164,134 @@ describe("Step 22B read-only CloudShell preflight", () => {
       rmSync(fixture.root, { recursive: true, force: true })
     }
   })
+
+  it("validates the official Supabase CA fingerprint and rejects a counterfeit Supabase-named CA", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "step22b-ca-"))
+    try {
+      const ok = spawnSync("python3", [caValidatePath, "--file", officialCaPath], { encoding: "utf8" })
+      expect(ok.status, ok.stderr).toBe(0)
+      const body = JSON.parse(ok.stdout)
+      expect(body.ok).toBe(true)
+      expect(body.sha256).toBe(PINNED_CA_SHA256)
+      expect(body.pin).toBe(PINNED_CA_SHA256)
+
+      const counterfeit = mintSupabaseCa(dir)
+      expect(counterfeit.sha256).not.toBe(PINNED_CA_SHA256)
+      const fake = spawnSync("python3", [caValidatePath, "--file", counterfeit.file], { encoding: "utf8" })
+      expect(fake.status).toBe(2)
+      expect(JSON.parse(fake.stdout).reason).toBe("ca-fingerprint-mismatch")
+      expect(JSON.parse(fake.stdout).ok).toBe(false)
+
+      const other = path.join(dir, "other.pem")
+      const minted = spawnSync(
+        "openssl",
+        [
+          "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+          "-keyout", path.join(dir, "other-key.pem"),
+          "-out", other, "-days", "1",
+          "-subj", "/CN=Example Root",
+          "-addext", "basicConstraints=critical,CA:TRUE",
+        ],
+        { encoding: "utf8" },
+      )
+      expect(minted.status, minted.stderr).toBe(0)
+      const rejected = spawnSync("python3", [caValidatePath, "--file", other], { encoding: "utf8" })
+      expect(rejected.status).toBe(2)
+      expect(JSON.parse(rejected.stdout).reason).toBe("ca-fingerprint-mismatch")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("requires an operator-supplied official Supabase CA and records its fingerprint", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const missing = runPreflight(fixture, { STEP22B_SUPABASE_CA_FILE: undefined })
+      expect(missing.status).toBe(2)
+      expect(missing.output).toContain("Official recovery-project Supabase CA is required")
+      expect(missing.psqlLog).not.toContain("SELECT")
+
+      const mismatch = runPreflight(fixture, { STEP22B_EXPECTED_SUPABASE_CA_SHA256: "a".repeat(64) })
+      expect(mismatch.status).toBe(2)
+      expect(mismatch.output).toContain("ca-fingerprint-mismatch")
+      expect(mismatch.psqlLog).not.toContain("SELECT")
+
+      const ok = runPreflight(fixture)
+      expect(ok.stdout).toMatch(/tls_endpoint\s+PASS/)
+      expect(ok.stdout).toContain(`tls_ca_sha256: ${PINNED_CA_SHA256}`)
+      expect(ok.psqlLog).toContain("pgsslmode=verify-full")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("refuses iam:root and unapproved callers before archive download or recovery DB contact", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const root = runPreflight(fixture, {
+        FAKE_CALLER_ARN: "arn:aws:iam::337909767363:root",
+      })
+      expect(root.status).toBe(2)
+      expect(root.output).toContain("iam:root")
+      expect(root.stdout).toMatch(/iam_caller\s+BLOCKED/)
+      expect(root.stdout).toMatch(/s3_inventory_effective\s+BLOCKED/)
+      expect(root.awsLog).not.toContain("simulate-principal-policy")
+      expect(root.awsLog).not.toContain("s3 cp")
+      expect(root.awsLog).not.toContain("list-objects-v2")
+      expect(root.psqlLog).not.toContain("SELECT")
+      expect(root.opensslLog).toBe("")
+      expect(root.output).not.toContain(EVIDENCE_KEY)
+
+      const cloudshell = runPreflight(fixture, {
+        FAKE_CALLER_ARN: "arn:aws:sts::337909767363:assumed-role/CloudShellRole/session",
+      })
+      expect(cloudshell.status).toBe(2)
+      expect(cloudshell.stdout).toMatch(/iam_caller\s+BLOCKED/)
+      expect(cloudshell.output).toContain("unapproved-caller")
+      expect(cloudshell.awsLog).not.toContain("s3 cp")
+      expect(cloudshell.awsLog).not.toContain("list-objects-v2")
+      expect(cloudshell.psqlLog).not.toContain("SELECT")
+      expect(cloudshell.opensslLog).toBe("")
+
+      const recovery = runPreflight(fixture, {
+        FAKE_CALLER_ARN: APPROVED_CALLER_ARN,
+      })
+      expect(recovery.status).toBe(2)
+      expect(recovery.stdout).toContain("OVERALL: REVIEW_REQUIRED")
+      expect(recovery.stdout).toContain("s3_inventory_iam_simulation: SIMULATION_ONLY")
+      expect(recovery.stdout).toContain("s3_inventory_effective: REVIEW_REQUIRED")
+      expect(recovery.stdout).toMatch(/iam_caller\s+PASS/)
+      expect(recovery.awsLog).toContain("ContextKeyValues=cases/")
+      expect(recovery.awsLog).toContain("ContextKeyValues=other/")
+      expect(recovery.awsLog).toContain("s3:GetBucketLocation")
+      expect(recovery.awsLog).not.toContain("get-object")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("fails closed when other-prefix or GetBucketLocation simulation results are missing", () => {
+    const otherFixture = createPreflightFixture()
+    const locationFixture = createPreflightFixture()
+    try {
+      seedBackup(otherFixture, { iamOtherList: "missing" })
+      const missingOther = runPreflight(otherFixture)
+      expect(missingOther.status).toBe(2)
+      expect(missingOther.stdout).toContain("s3_inventory_iam_simulation: BLOCKED")
+      expect(missingOther.output).toContain("other-prefix-not-denied")
+      expect(missingOther.awsLog).not.toContain("get-object")
+
+      seedBackup(locationFixture, { iamLocation: "missing" })
+      const missingLocation = runPreflight(locationFixture)
+      expect(missingLocation.status).toBe(2)
+      expect(missingLocation.stdout).toContain("s3_inventory_iam_simulation: BLOCKED")
+      expect(missingLocation.output).toContain("get-bucket-location-not-allowed")
+      expect(missingLocation.awsLog).not.toContain("get-object")
+    } finally {
+      rmSync(otherFixture.root, { recursive: true, force: true })
+      rmSync(locationFixture.root, { recursive: true, force: true })
+    }
+  }, 20000)
 })

@@ -61,12 +61,21 @@ time (last archive-verified: `20261230T063910Z`). Do not restore from this runbo
 Read-only CloudShell preflight is `scripts/recovery/step-22b-preflight.sh`
 (one copy-paste command in `docs/admin/step-22b-execution-plan.md`).
 TLS uses `openssl s_client -starttls postgres -verify_hostname` and
-`PGSSLMODE=verify-full`. IAM simulator results are `SIMULATION_ONLY`.
-Identity-policy explicit deny plus ListBucket is `REVIEW_REQUIRED`, not
-effective PASS. Restore requires the preflight-bound backup ID, archive
-SHA-256, and source commit, plus a clean detached checkout. Verify
-`git status` manually. Do not skip source-clean checks.
-Preflight is not a restore.
+`PGSSLMODE=verify-full` with `STEP22B_SUPABASE_CA_FILE`. The official
+Supabase prod-ca-2021 fingerprint
+`807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa` is
+mandatory; a subject containing "Supabase" is not authenticity proof.
+Never `s_client -showcerts`. `iam:root` and any caller other than
+`assumed-role/ProfileRelaunchStep22BRecoveryExecution` are refused before
+archive download or recovery DB contact. IAM simulator results are
+`SIMULATION_ONLY` and include `s3:prefix` context for `cases/` vs other
+prefixes. Identity-policy explicit deny plus ListBucket is
+`REVIEW_REQUIRED`, not effective PASS. The dedicated recovery role is
+source-only until separately approved; trust is one approved operator
+principal, not every non-root account principal.
+Restore requires the preflight-bound backup ID, archive SHA-256, and source
+commit, plus a clean detached checkout. Verify `git status` manually. Do
+not skip source-clean checks. Preflight is not a restore.
 
 ## What this rehearsal must prove
 

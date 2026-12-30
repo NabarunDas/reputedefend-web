@@ -1,0 +1,170 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  SOURCE ONLY. Do not create, update, or attach this stack without a separate
+  owner IAM approval. Step 22B least-privilege recovery execution role for a
+  non-root CloudShell session. Backup archive read + evidence inventory listing
+  only. Explicit deny of evidence object Get/Head/Put/Delete. Not applied by
+  this repository change. Trust is restricted to one explicitly approved
+  operator principal, not every non-root account principal.
+
+Parameters:
+  ApprovedOperatorPrincipalArn:
+    Type: String
+    AllowedPattern: "^arn:aws:iam::337909767363:(user|role)/.+"
+    ConstraintDescription: Explicit IAM user or role ARN in this account. Account root is not permitted.
+    Description: Sole principal allowed to assume ProfileRelaunchStep22BRecoveryExecution. No default.
+  BackupBucketName:
+    Type: String
+    Default: profilerelaunch-prod-db-backups-euw2-20261005
+  EvidenceBucketName:
+    Type: String
+    Default: profilerelaunch-evidence-prod-euw2-337909767363
+  EvidencePrefix:
+    Type: String
+    Default: cases/
+
+Resources:
+  Step22BRecoveryExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: ProfileRelaunchStep22BRecoveryExecution
+      Description: Step 22B recovery preflight/restore operator. Inventory-only on evidence. Do not use iam:root.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ApprovedOperatorPrincipalOnly
+            Effect: Allow
+            Principal:
+              AWS: !Ref ApprovedOperatorPrincipalArn
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:PrincipalAccount: "337909767363"
+              StringNotEquals:
+                aws:PrincipalType: Account
+              ArnEquals:
+                aws:PrincipalArn: !Ref ApprovedOperatorPrincipalArn
+      Policies:
+        - PolicyName: Step22BBackupArchiveRead
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: GetBackupBucketLocation
+                Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                Resource: !Sub "arn:aws:s3:::${BackupBucketName}"
+              - Sid: ListBackupPrefixes
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::${BackupBucketName}"
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - completed/*
+                      - backups/*
+              - Sid: GetBackupArchiveObjects
+                Effect: Allow
+                Action:
+                  - s3:GetObject
+                Resource:
+                  - !Sub "arn:aws:s3:::${BackupBucketName}/backups/*"
+                  - !Sub "arn:aws:s3:::${BackupBucketName}/completed/*"
+              - Sid: DenyBackupMutation
+                Effect: Deny
+                Action:
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:DeleteObjectVersion
+                  - s3:PutObjectAcl
+                  - s3:RestoreObject
+                  - s3:ReplicateObject
+                Resource:
+                  - !Sub "arn:aws:s3:::${BackupBucketName}"
+                  - !Sub "arn:aws:s3:::${BackupBucketName}/*"
+        - PolicyName: Step22BEvidenceInventoryOnly
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: GetEvidenceBucketLocation
+                Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                Resource: !Sub "arn:aws:s3:::${EvidenceBucketName}"
+              - Sid: ListEvidenceCasesPrefix
+                Effect: Allow
+                Action:
+                  - s3:ListBucket
+                Resource: !Sub "arn:aws:s3:::${EvidenceBucketName}"
+                Condition:
+                  StringLike:
+                    s3:prefix:
+                      - !Ref EvidencePrefix
+                      - !Sub "${EvidencePrefix}*"
+              - Sid: DenyEvidenceObjectIO
+                Effect: Deny
+                Action:
+                  - s3:GetObject
+                  - s3:GetObjectVersion
+                  - s3:PutObject
+                  - s3:DeleteObject
+                  - s3:DeleteObjectVersion
+                  - s3:RestoreObject
+                  - s3:ReplicateObject
+                  - s3:PutObjectAcl
+                Resource:
+                  - !Sub "arn:aws:s3:::${EvidenceBucketName}/*"
+                  - !Sub "arn:aws:s3:::${EvidenceBucketName}/${EvidencePrefix}*"
+        - PolicyName: Step22BSelfPolicyRead
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadOwnIdentityPolicy
+                Effect: Allow
+                Action:
+                  - iam:GetRole
+                  - iam:ListAttachedRolePolicies
+                  - iam:ListRolePolicies
+                  - iam:GetRolePolicy
+                  - iam:GetPolicy
+                  - iam:GetPolicyVersion
+                  - iam:SimulatePrincipalPolicy
+                Resource:
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:role/ProfileRelaunchStep22BRecoveryExecution"
+                  - !Sub "arn:aws:iam::${AWS::AccountId}:policy/*"
+              - Sid: DenyIamMutation
+                Effect: Deny
+                Action:
+                  - iam:Create*
+                  - iam:Delete*
+                  - iam:Put*
+                  - iam:Attach*
+                  - iam:Detach*
+                  - iam:Update*
+                  - iam:Tag*
+                  - iam:Untag*
+                Resource: "*"
+              - Sid: DenyInfrastructureMutation
+                Effect: Deny
+                Action:
+                  - cloudformation:*
+                  - codebuild:StartBuild
+                  - codebuild:RetryBuild
+                  - codebuild:StopBuild
+                  - codebuild:UpdateProject
+                Resource: "*"
+      Tags:
+        - Key: Application
+          Value: ProfileRelaunch
+        - Key: Environment
+          Value: production
+        - Key: Purpose
+          Value: step-22b-recovery-execution
+        - Key: Provision
+          Value: source-only-not-applied
+
+Outputs:
+  RecoveryExecutionRoleArn:
+    Value: !GetAtt Step22BRecoveryExecutionRole.Arn
+    Description: Assume this role from the approved operator principal after separate IAM approval. Not created by this PR.

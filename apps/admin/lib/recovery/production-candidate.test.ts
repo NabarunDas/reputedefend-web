@@ -281,6 +281,9 @@ describe("Production release candidate", () => {
     expect(plan).toContain("all object versions and delete markers")
     expect(plan).toContain("eu-west-2")
     expect(plan).toContain("PGSSLMODE=verify-full")
+    expect(plan).toContain("STEP22B_SUPABASE_CA_FILE")
+    expect(plan).toContain("iam:root")
+    expect(plan).toContain("ProfileRelaunchStep22BRecoveryExecution")
   })
 
   it("fails closed for hosted projects and does not accept a caller-supplied executor", () => {

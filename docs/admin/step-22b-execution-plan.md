@@ -192,7 +192,7 @@ Treat the restore project as **Production data in a disposable cell**.
 | AWS evidence | **No new bucket for inventory-only.** Do not reuse Production or DEV evidence buckets as write targets. |
 | GitHub restore workflow | Keep `EXPECTED_TARGET_PROJECT_REF: ""`. First rehearsal is CloudShell, not Actions. |
 | Source pin | `PINNED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq` (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`). `APPROVED_RESTORE_PROJECT_REF` must equal that constant and is **not** a sufficient control alone. |
-| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=verify-full`, TLS `starttls postgres` + hostname verification. Denylist and empty-target check preserved. |
+| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=verify-full`, TLS `starttls postgres` + hostname verification with an operator-supplied official Supabase CA from **ProfileRelaunch-Restore-22B** Database Settings SSL (`STEP22B_SUPABASE_CA_FILE`). The DER SHA-256 must equal the independently verified official pin `807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa`. A subject containing "Supabase" is not proof of authenticity. Missing or mismatched fingerprints are rejected. System CA bundle is not sufficient (certificate error 19). Never disable verification or trust a cert taken from `openssl s_client -showcerts`. Denylist and empty-target check preserved. Caller must be `assumed-role/ProfileRelaunchStep22BRecoveryExecution` from the approved operator principal before any Production archive download or recovery DB contact. |
 
 ## Evidence outcomes (distinct; neither is a full PASS by itself)
 
@@ -223,24 +223,29 @@ this rehearsal. There is no destination for bytes.
 
 Operator-only CloudShell in account `337909767363`:
 
-- `s3:ListBucket` on `profilerelaunch-evidence-prod-euw2-337909767363` prefix
-  used by case objects (keys, sizes, ETags from listing)
+- **Refuse `iam:root`.** Preflight and restore fail closed if the caller ARN
+  is `arn:aws:iam::337909767363:root`.
+- Dedicated role (source only, **not created by this PR**):
+  `infra/aws/step-22b-recovery-execution-role.yaml` →
+  `ProfileRelaunchStep22BRecoveryExecution`. After **separate IAM approval**,
+  create the role and assume it from a non-root session. Do not apply the
+  template until that approval exists.
+- Backup: `s3:ListBucket` + `s3:GetObject` on
+  `profilerelaunch-prod-db-backups-euw2-20261005` `backups/` and `completed/`
+  only. Backup Put/Delete denied.
+- Evidence: `s3:ListBucket` on
+  `profilerelaunch-evidence-prod-euw2-337909767363` prefix `cases/` only.
+  Unconditional explicit **Deny** of Get/Head/Put/Delete (and versioned
+  equivalents) on evidence objects.
 - IAM `simulate-principal-policy` is **SIMULATION_ONLY**, not effective
-  least-privilege proof. Effective inventory-only is proven from identity-policy
-  documents (`list-attached-role-policies` / `get-policy-version` / inline
-  role policies), then a `ListBucket` KeyCount only
-- **No** `s3:GetObject` (that permission also covers payload reads; AWS
-  `HeadObject` requires it). Do not attach payload-read for inventory-only.
-  Never Get/Head/Put/Delete objects to test permissions
-- Optional `s3:GetObjectTagging` if `content_sha256` lives in tags; document
-  whether it was needed
-- **No** Vercel OIDC, **no** `s3:DeleteObject`, **no** write on Production or
-  DEV evidence, **no** write on the backup bucket beyond the existing
-  backup-restore read path
+  least-privilege proof. Effective inventory-only stays **REVIEW_REQUIRED**
+  until independently evidenced (identity documents, ListBucket KeyCount,
+  plus resource/session/SCP/access-point review). Never Get/Head/Put/Delete
+  objects to test permissions.
+- **No** Vercel OIDC, **no** write on Production or DEV evidence.
 
-If listing IAM does not already exist, add a **list-only** operator policy
-in the same later AWS change that is approved for this rehearsal — still
-no bucket create.
+If listing IAM does not already exist, add that **list-only** operator role
+in a separately approved AWS change — still no bucket create.
 
 ### Byte-recovery / hash validation (prepared, not approved, not executed)
 
@@ -265,7 +270,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    `scripts/recovery/restore-prod-backup-to-sandbox.sh` (constant
    `PINNED_RESTORE_PROJECT_REF`, not only
    `APPROVED_RESTORE_PROJECT_REF`). Pooler regex is **eu-west-2**.
-   `PGSSLMODE=verify-full`. Denylist
+   `PGSSLMODE=verify-full` with `STEP22B_SUPABASE_CA_FILE`. Denylist
    (`cxwwekdzkkjjbiyofrov`, `zxrpyhqjlkkyjphctiam`, `rmzozuiamjcclvtgutgd`,
    `mguynvowyhupycznwbyd`) and empty-target check
    `postgres|17|0|0|0|false` are preserved. Do **not** set
@@ -273,8 +278,17 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    `EXPECTED_TARGET_PROJECT_REF`; it remains `""`.
 2. Private dump review (CloudShell, not chat): `roles.sql` / `schema.sql`
    for triggers, `pg_cron`, `pg_net`, http, Database Webhooks, extensions,
-   and secret-shaped literals. If `roles.sql` is no longer 15 lines, **stop**
-   for a reviewed workaround. Do not improvise. Do not paste the dump.
+   and secret-shaped literals. Overlay source comparison classifies
+   `CREATE TRIGGER … EXECUTE FUNCTION` against the 42-row overlay catalog
+   (97 trigger function identities; 0 overlay `CREATE FUNCTION` bodies with
+   plpgsql `EXECUTE`). Apply-time `DO $$` blocks are not expected in the
+   dump. Unmatched trigger functions and plpgsql `EXECUTE` stay **BLOCKED**.
+   Constraint triggers, `REFERENCING`, `FROM`-referenced tables, and
+   `INITIALLY IMMEDIATE`/`DEFERRED` stay **BLOCKED** for manual review.
+   Do not blanket-allowlist dynamic SQL. If plpgsql `EXECUTE` remains, run
+   `scripts/recovery/review-backup-sql-local.py` on CloudShell only (hashes
+   and function identities; never paste dump SQL). If `roles.sql` is no
+   longer 15 lines, **stop** for a reviewed workaround. Do not improvise.
 3. Backup ID must be the **latest independently verified eligible**
    overlay-complete completed marker **at rehearsal execution time** (not
    `20261011T183908Z`, not a 41-row historical archive). Last independently
@@ -324,15 +338,17 @@ and RPO versus rehearsal T0 (≤ 4 hours), inspects dump SQL privately with
 (redacted findings only; fail closed on unreviewed outbound calls, scheduled
 jobs and provider secrets), verifies recovery project
 `wuruhkqptsrovzjrygkq`, TLS endpoint identity (`-starttls postgres`,
-`-verify_hostname`, trusted CA), clean `PGSSLMODE=verify-full` libpq
-settings, empty PostgreSQL 17 target `postgres|17|0|0|0|false`, and
-inventory-only evidence IAM. IAM simulator results are labelled
-`SIMULATION_ONLY` and are not effective least-privilege proof. Identity-policy
-unconditional explicit deny plus ListBucket is `REVIEW_REQUIRED`, not PASS:
-resource/session/SCP/access-point grants are unproven and need a separately
-evidenced restricted principal. No evidence object Get/Head/Put/Delete. It prints
-one consolidated **PASS** / **BLOCKED** report. **BLOCKED** is a valid
-preflight result. It is not a restore and not a recovered-state PASS.
+`-verify_hostname`, operator-supplied official Supabase CA,
+`PGSSLMODE=verify-full`), empty PostgreSQL 17 target
+`postgres|17|0|0|0|false`, and inventory-only evidence IAM. `iam:root` is
+refused. IAM simulator results are labelled `SIMULATION_ONLY` and are not
+effective least-privilege proof. Identity-policy unconditional explicit deny
+plus ListBucket is `REVIEW_REQUIRED`, not PASS: resource/session/SCP/access-point
+grants are unproven and need a separately evidenced restricted principal
+(`ProfileRelaunchStep22BRecoveryExecution` after separate IAM approval). No
+evidence object Get/Head/Put/Delete. It prints one consolidated **PASS** /
+**BLOCKED** report. **BLOCKED** is a valid preflight result. It is not a
+restore and not a recovered-state PASS.
 
 Eligible restore identity: `source_project_ref=cxwwekdzkkjjbiyofrov`,
 digest `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`,
@@ -353,19 +369,39 @@ set -euo pipefail
 cd ~
 if [[ ! -d reputedefend-web/.git ]]; then git clone https://github.com/NabarunDas/reputedefend-web.git reputedefend-web; fi
 cd reputedefend-web
-git fetch origin cursor/step-22b-preflight-8c12
-git checkout --detach origin/cursor/step-22b-preflight-8c12
+git fetch origin cursor/step-22b-preflight-remediation-8c12
+git checkout --detach origin/cursor/step-22b-preflight-remediation-8c12
 git rev-parse HEAD
-git status --porcelain -- scripts/recovery .github/workflows/prod-db-restore-rehearsal.yml docs/admin/step-22b-execution-plan.md docs/admin/step-22b-recovery-rehearsal.md
+git status --porcelain -- scripts/recovery infra/aws/step-22b-recovery-execution-role.yaml .github/workflows/prod-db-restore-rehearsal.yml docs/admin/step-22b-execution-plan.md docs/admin/step-22b-recovery-rehearsal.md
+# Caller must be assumed-role/ProfileRelaunchStep22BRecoveryExecution from the
+# approved operator principal. iam:root and CloudShellRole are refused before
+# any Production archive download. After separate IAM approval:
+# aws sts assume-role --role-arn arn:aws:iam::337909767363:role/ProfileRelaunchStep22BRecoveryExecution --role-session-name step22b-preflight
+# Download the official SSL certificate from ProfileRelaunch-Restore-22B
+# (wuruhkqptsrovzjrygkq) Database Settings → SSL. Do not use s_client -showcerts.
+export STEP22B_SUPABASE_CA_FILE="$HOME/prod-ca-2021.crt"
+# The independently verified official Supabase prod-ca-2021 fingerprint is
+# mandatory. A subject containing "Supabase" is not proof of authenticity.
+export STEP22B_EXPECTED_SUPABASE_CA_SHA256=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
 export STEP22B_REHEARSAL_T0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 bash scripts/recovery/step-22b-preflight.sh
 ```
 
-After this preflight PR merges, the same command may use `origin/develop`
-instead of `origin/cursor/step-22b-preflight-8c12`. Paste the redacted
-**OVERALL** line plus gate names into #672. Do not paste dump SQL, passwords,
-pooler hostnames, or evidence object keys.
+After this PR merges, the same command may use `origin/develop` instead of
+`origin/cursor/step-22b-preflight-remediation-8c12`. Paste the redacted
+**OVERALL** line plus gate names and `tls_ca_sha256` into #672. Do not paste
+dump SQL, passwords, pooler hostnames, CA files, or evidence object keys.
+
+If `sql_inspection` is BLOCKED with `dynamic_execute` / unmatched trigger
+functions, on CloudShell only:
+
+```bash
+python3 scripts/recovery/review-backup-sql-local.py --archive "$HOME/private-extract-do-not-commit.tar.gz"
+```
+
+That prints MATCH/MISMATCH hashes and function identities. It never prints
+dump SQL. MATCH is not a restore authorisation.
 
 When restore is separately approved (still CloudShell, not Actions). Use the
 preflight `bound_backup_id`, `bound_archive_sha256`, and `bound_source_commit`.
@@ -375,6 +411,8 @@ those checks:
 
 ```bash
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
+export STEP22B_SUPABASE_CA_FILE="$HOME/prod-ca-2021.crt"
+export STEP22B_EXPECTED_SUPABASE_CA_SHA256=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
 export STEP22B_APPROVED_BACKUP_ID=<bound_backup_id from reviewed preflight>
 export STEP22B_APPROVED_ARCHIVE_SHA256=<bound_archive_sha256 from reviewed preflight>
 export STEP22B_APPROVED_SOURCE_COMMIT=<bound_source_commit from reviewed preflight>

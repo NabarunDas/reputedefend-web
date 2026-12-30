@@ -15,6 +15,28 @@ import re
 import sys
 from pathlib import Path
 
+SCRIPT_DIR = Path(__file__).resolve().parent
+if str(SCRIPT_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPT_DIR))
+
+from overlay_sql_catalog import (  # noqa: E402
+    CREATE_FUNCTION_RE,
+    DYNAMIC_DO_BLOCK_RE,
+    DYNAMIC_EXECUTE_RE,
+    catalog_id,
+    execute_kind,
+    function_signature,
+    load_overlay_catalog,
+    parse_create_event_trigger,
+    parse_create_trigger,
+    quoted_do_body,
+    relation_name,
+    skip_dollar_quote,
+    sql_opens_anonymous_do,
+    take_paren_list,
+    unquote_ident,
+)
+
 REQUIRED_FILES = (
     "roles.sql",
     "schema.sql",
@@ -143,22 +165,6 @@ EXTENSION_RE = re.compile(
 )
 PSQL_META_RE = re.compile(r"^\\([A-Za-z!]+)")
 INLINE_PSQL_META_RE = re.compile(r"(?:^|[;\s])\\+([A-Za-z!]+)", re.MULTILINE)
-DYNAMIC_DO_RE = re.compile(r"\bDO\b", re.IGNORECASE)
-DYNAMIC_EXECUTE_RE = re.compile(r"\bEXECUTE\b", re.IGNORECASE)
-IDENT_UNQUOTE = re.compile(r'^"(.*)"$')
-
-
-def unquote_ident(value: str) -> str:
-    value = value.strip()
-    match = IDENT_UNQUOTE.fullmatch(value)
-    if match:
-        return match.group(1).replace('""', '"').lower()
-    return value.lower()
-
-
-def relation_name(raw: str) -> str:
-    parts = [unquote_ident(part) for part in re.split(r"\s*\.\s*", raw)]
-    return ".".join(parts)
 
 
 def line_of(text: str, index: int) -> int:
@@ -181,19 +187,6 @@ def finding(
         "reviewed": reviewed,
         "certainty": certainty,
     }
-
-
-def skip_dollar_quote(text: str, start: int) -> int | None:
-    if start >= len(text) or text[start] != "$":
-        return None
-    end_tag = text.find("$", start + 1)
-    if end_tag == -1:
-        return None
-    tag = text[start : end_tag + 1]
-    close = text.find(tag, end_tag + 1)
-    if close == -1:
-        return None
-    return close + len(tag)
 
 
 def iter_sql_segments(text: str) -> list[tuple[str, int, str]]:
@@ -362,13 +355,15 @@ def note_copy_findings(
         hits.append(finding(file, line, "external_execution", "copy_program", False))
 
 
-def has_dynamic_execute(sql: str) -> bool:
-    for match in DYNAMIC_EXECUTE_RE.finditer(sql):
-        before = re.sub(r"\s+", " ", sql[: match.start()]).rstrip().lower()
-        if before.endswith("grant"):
+def current_function_name(sql_before: str) -> str | None:
+    last = None
+    for match in CREATE_FUNCTION_RE.finditer(sql_before):
+        args_taken = take_paren_list(sql_before, match.end())
+        if args_taken is None:
+            last = relation_name(match.group("name"))
             continue
-        return True
-    return False
+        last = function_signature(match.group("name"), args_taken[0])
+    return last
 
 
 def note_dynamic_execution(
@@ -376,14 +371,132 @@ def note_dynamic_execution(
     file: str,
     line: int,
     sql: str,
+    *,
+    kind: str,
+    catalog: dict[str, object] | None,
+    function_name: str | None,
 ) -> None:
-    if DYNAMIC_DO_RE.search(sql):
+    plpgsql_functions = set(catalog.get("plpgsql_execute_functions") or []) if catalog else set()
+    if kind == "sql" and DYNAMIC_DO_BLOCK_RE.search(sql):
         hits.append(finding(file, line, "dynamic_execution", "dynamic_do", False))
-    if has_dynamic_execute(sql):
+    for match in DYNAMIC_EXECUTE_RE.finditer(sql):
+        classified = execute_kind(sql, match)
+        if classified is None:
+            continue
+        if classified == "trigger_execute":
+            continue
+        if function_name and function_name in plpgsql_functions:
+            hits.append(
+                finding(
+                    file,
+                    line,
+                    "dynamic_execution",
+                    f"source_plpgsql_execute:{catalog_id(function_name)}",
+                    False,
+                    "review_required",
+                )
+            )
+            continue
         hits.append(finding(file, line, "dynamic_execution", "dynamic_execute", False))
 
 
-def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
+def note_anonymous_do(
+    hits: list[dict[str, object]],
+    file: str,
+    line: int,
+    sql_before: str,
+    string_content: str,
+) -> None:
+    if sql_opens_anonymous_do(sql_before) or quoted_do_body(string_content):
+        hits.append(finding(file, line, "dynamic_execution", "dynamic_do", False))
+
+
+def note_triggers(
+    hits: list[dict[str, object]],
+    file: str,
+    line: int,
+    statement: str,
+    catalog: dict[str, object] | None,
+) -> None:
+    if re.search(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?EVENT\s+TRIGGER\b", statement, re.I):
+        parsed = parse_create_event_trigger(statement)
+        event_ids = catalog.get("event_trigger_ids") if catalog else {}
+        if parsed is None:
+            hits.append(finding(file, line, "trigger_execute", "ambiguous_event_trigger", False))
+            return
+        digest = parsed["id"]
+        if digest in (event_ids or {}):
+            hits.append(
+                finding(
+                    file,
+                    line,
+                    "trigger_execute",
+                    f"event_trigger:{digest}",
+                    True,
+                    "source_matched",
+                )
+            )
+            return
+        hits.append(
+            finding(
+                file,
+                line,
+                "trigger_execute",
+                f"unmatched_event_trigger:{digest}",
+                False,
+            )
+        )
+        return
+    if not re.search(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\b", statement, re.I):
+        return
+    parsed = parse_create_trigger(statement)
+    trigger_ids = catalog.get("trigger_ids") if catalog else {}
+    if parsed is None:
+        hits.append(finding(file, line, "trigger_execute", "ambiguous_trigger", False))
+        return
+    digest = parsed["id"]
+    if digest in (trigger_ids or {}):
+        hits.append(
+            finding(
+                file,
+                line,
+                "trigger_execute",
+                f"trigger_execute:{digest}",
+                True,
+                "source_matched",
+            )
+        )
+        return
+    hits.append(
+        finding(
+            file,
+            line,
+            "trigger_execute",
+            f"unmatched_trigger_definition:{digest}",
+            False,
+        )
+    )
+
+
+def bucket_dynamic(
+    reviewed: list[dict[str, object]],
+    unreviewed: list[dict[str, object]],
+    required: list[dict[str, object]],
+    hits: list[dict[str, object]],
+) -> None:
+    for item in hits:
+        if item.get("reviewed"):
+            reviewed.append(item)
+        elif item.get("certainty") == "review_required":
+            required.append(item)
+        else:
+            unreviewed.append(item)
+
+
+def scan_file(
+    path: Path,
+    catalog: dict[str, object] | None,
+) -> tuple[list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
     reviewed: list[dict[str, object]] = []
     unreviewed: list[dict[str, object]] = []
     required: list[dict[str, object]] = []
@@ -401,12 +514,46 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
 
     segments = iter_sql_segments(raw)
     sql_parts: list[tuple[int, str]] = []
+    sql_so_far = ""
+    current_fn: str | None = None
+    last_sql = ""
+    stmt_buf = ""
+    stmt_line = 1
     for kind, start, content in segments:
         line = line_of(raw, start)
+        dynamic_hits: list[dict[str, object]] = []
         if kind == "sql":
             sql_parts.append((line, content))
+            sql_so_far += content
+            last_sql += content
+            current_fn = current_function_name(sql_so_far) or current_fn
             note_copy_findings(unreviewed, path.name, line, content)
-            note_dynamic_execution(unreviewed, path.name, line, content)
+            note_dynamic_execution(
+                dynamic_hits,
+                path.name,
+                line,
+                content,
+                kind="sql",
+                catalog=catalog,
+                function_name=current_fn,
+            )
+            offset = 0
+            while True:
+                semi = content.find(";", offset)
+                if semi == -1:
+                    if not stmt_buf:
+                        stmt_line = line
+                    stmt_buf += content[offset:]
+                    break
+                piece = content[offset:semi]
+                statement = stmt_buf + piece
+                trigger_hits: list[dict[str, object]] = []
+                note_triggers(trigger_hits, path.name, stmt_line if stmt_buf else line, statement, catalog)
+                bucket_dynamic(reviewed, unreviewed, required, trigger_hits)
+                stmt_buf = ""
+                stmt_line = line
+                offset = semi + 1
+            bucket_dynamic(reviewed, unreviewed, required, dynamic_hits)
             for match in INLINE_PSQL_META_RE.finditer(content):
                 note_psql_meta(unreviewed, required, path.name, line, match.group(1))
             for ext in EXTENSION_RE.findall(content):
@@ -420,14 +567,31 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
                     )
             add_outbound(unreviewed, path.name, line, normalize_idents(content), "blocked")
         elif kind == "string":
+            if not stmt_buf:
+                stmt_line = line
+            stmt_buf += content
             normalized = normalize_idents(content)
             if path.name in DDL_FILES:
                 add_outbound(required, path.name, line, normalized, "review_required")
-            note_dynamic_execution(unreviewed, path.name, line, content)
+            note_anonymous_do(dynamic_hits, path.name, line, last_sql, content)
+            note_dynamic_execution(
+                dynamic_hits,
+                path.name,
+                line,
+                content,
+                kind="string",
+                catalog=catalog,
+                function_name=current_fn,
+            )
+            bucket_dynamic(reviewed, unreviewed, required, dynamic_hits)
+            last_sql = ""
             for ident, pattern in SECRET_PATTERNS:
                 if re.search(pattern, content):
                     unreviewed.append(finding(path.name, line, "provider_secrets", ident, False))
         elif kind == "copy_data":
+            current_fn = None
+            last_sql = ""
+            stmt_buf = ""
             for ident, pattern in SECRET_PATTERNS:
                 if re.search(pattern, content):
                     unreviewed.append(
@@ -438,10 +602,25 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
             if path.name in DDL_FILES:
                 add_outbound(required, path.name, line, normalized, "review_required")
 
+    if stmt_buf.strip():
+        leftover_hits: list[dict[str, object]] = []
+        note_triggers(leftover_hits, path.name, stmt_line, stmt_buf, catalog)
+        bucket_dynamic(reviewed, unreviewed, required, leftover_hits)
+
     joined_sql = normalize_idents(" ".join(part for _, part in sql_parts))
     add_outbound(unreviewed, path.name, 1, joined_sql, "blocked")
     note_copy_findings(unreviewed, path.name, 1, joined_sql)
-    note_dynamic_execution(unreviewed, path.name, 1, joined_sql)
+    joined_hits: list[dict[str, object]] = []
+    note_dynamic_execution(
+        joined_hits,
+        path.name,
+        1,
+        joined_sql,
+        kind="sql",
+        catalog=catalog,
+        function_name=None,
+    )
+    bucket_dynamic(reviewed, unreviewed, required, joined_hits)
     return reviewed, unreviewed, required
 
 
@@ -457,10 +636,13 @@ def dedupe(items: list[dict[str, object]]) -> list[dict[str, object]]:
     return out
 
 
-def inspect_dir(directory: Path) -> dict[str, object]:
+def inspect_dir(directory: Path, repo_root: Path | None = None) -> dict[str, object]:
     reviewed: list[dict[str, object]] = []
     unreviewed: list[dict[str, object]] = []
     required: list[dict[str, object]] = []
+    catalog: dict[str, object] | None = None
+    if repo_root is not None:
+        catalog = load_overlay_catalog(repo_root)
     missing = [name for name in REQUIRED_FILES if not (directory / name).is_file()]
     if missing:
         unreviewed.append(finding(missing[0], 1, "archive_members", "missing_" + missing[0], False))
@@ -468,7 +650,7 @@ def inspect_dir(directory: Path) -> dict[str, object]:
         path = directory / name
         if not path.is_file():
             continue
-        file_reviewed, file_unreviewed, file_required = scan_file(path)
+        file_reviewed, file_unreviewed, file_required = scan_file(path, catalog)
         reviewed.extend(file_reviewed)
         unreviewed.extend(file_unreviewed)
         required.extend(file_required)
@@ -481,12 +663,18 @@ def inspect_dir(directory: Path) -> dict[str, object]:
         "reviewed": reviewed,
         "unreviewed": unreviewed,
         "review_required": required,
+        "catalog_trigger_functions": len((catalog or {}).get("trigger_functions") or []),
     }
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dir", required=True, help="Directory containing extracted dump members")
+    parser.add_argument(
+        "--repo",
+        default=str(SCRIPT_DIR.parents[1]),
+        help="Repository root for overlay source comparison",
+    )
     args = parser.parse_args()
     directory = Path(args.dir)
     if not directory.is_dir():
@@ -501,7 +689,7 @@ def main() -> None:
             )
         )
         raise SystemExit(2)
-    result = inspect_dir(directory)
+    result = inspect_dir(directory, Path(args.repo))
     json.dump(result, sys.stdout, sort_keys=True)
     sys.stdout.write("\n")
     raise SystemExit(0 if result["status"] == "PASS" else 2)

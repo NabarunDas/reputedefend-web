@@ -99,6 +99,14 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain("zxrpyhqjlkkyjphctiam")
     expect(script).toContain('PGUSER="postgres.$RESTORE_REF"')
     expect(script).toContain('PGSSLMODE="verify-full"')
+    expect(script).toContain("STEP22B_SUPABASE_CA_FILE")
+    expect(script).toContain("validate-supabase-ca.py")
+    expect(script).toContain("iam:root")
+    expect(script).toContain("ProfileRelaunchStep22BRecoveryExecution")
+    expect(script).toContain('PINNED_SUPABASE_CA_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"')
+    expect(script.indexOf("assumed-role/${APPROVED_RECOVERY_ROLE}")).toBeLessThan(
+      script.indexOf("=== 2. Download original backup"),
+    )
     expect(script).toContain("PGHOSTADDR")
     expect(script).toContain("-starttls postgres")
     expect(script).toContain("-verify_hostname")
@@ -140,6 +148,39 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain('sum("log_min_messages" in line.lower() for line in lines) != 1')
     expect(script).toContain("--single-transaction")
     expect(script).toContain("-v ON_ERROR_STOP=1")
+  })
+
+  it("defines a source-only recovery execution role that is not applied", () => {
+    const iam = readFileSync(
+      path.join(repoRoot, "infra/aws/step-22b-recovery-execution-role.yaml"),
+      "utf8",
+    )
+    expect(iam).toContain("SOURCE ONLY")
+    expect(iam).toContain("Do not create, update, or attach this stack without a separate")
+    expect(iam).toContain("RoleName: ProfileRelaunchStep22BRecoveryExecution")
+    expect(iam).toContain("ApprovedOperatorPrincipalArn")
+    expect(iam).not.toMatch(/ApprovedOperatorPrincipalArn[\s\S]{0,200}Default:/)
+    expect(iam).toContain("!Ref ApprovedOperatorPrincipalArn")
+    expect(iam).not.toContain("NonRootAccountPrincipalsOnly")
+    expect(iam).toContain("aws:PrincipalType: Account")
+    expect(iam).toContain("GetBackupBucketLocation")
+    expect(iam).toContain("GetEvidenceBucketLocation")
+    const backupLocation = iam.split("Sid: GetBackupBucketLocation")[1].split("Sid: ListBackupPrefixes")[0]
+    expect(backupLocation).toContain("s3:GetBucketLocation")
+    expect(backupLocation).not.toContain("s3:prefix")
+    const listBackup = iam.split("Sid: ListBackupPrefixes")[1].split("Sid: GetBackupArchiveObjects")[0]
+    expect(listBackup).toContain("s3:ListBucket")
+    expect(listBackup).toContain("s3:prefix")
+    expect(listBackup).not.toContain("s3:GetBucketLocation")
+    expect(iam).toContain("s3:ListBucket")
+    expect(iam).toContain("profilerelaunch-prod-db-backups-euw2-20261005")
+    expect(iam).toContain("profilerelaunch-evidence-prod-euw2-337909767363")
+    expect(iam).toContain("DenyEvidenceObjectIO")
+    expect(iam).toContain("s3:GetObject")
+    expect(iam).toContain("s3:GetObjectVersion")
+    expect(iam).toContain("s3:DeleteObject")
+    expect(iam).toContain("codebuild:StartBuild")
+    expect(iam).toContain("source-only-not-applied")
   })
 
   it("documents a non-automated rehearsal and recovery limitations", () => {

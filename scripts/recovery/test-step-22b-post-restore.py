@@ -28,7 +28,9 @@ class ValidationTest(unittest.TestCase):
             "admin_rpc_service_role_missing": 0,
             "admin_rpc_anon_or_authenticated": 0, "admin_rpc_unexpected_acl_grantee": 0,
             "public_function_public_execute": 0, "public_function_anon_or_authenticated": 0,
-            "public_table_anon_or_authenticated_dml": 0, "public_sequence_anon_or_authenticated": 0,
+            "public_table_anon_or_authenticated_dml": 0,
+            "public_table_anon_or_authenticated_non_dml": 0,
+            "public_sequence_anon_or_authenticated": 0,
             "postgres_app_default_acl_forbidden": 0,
             "enabled_direct_http_trigger_candidates": 0,
             "admin_private_explicit_public_execute": 0,
@@ -93,6 +95,10 @@ class ValidationTest(unittest.TestCase):
         leftovers = r["production_security_residuals"]["public_table_default_leftovers"]
         self.assertEqual(leftovers["privileges"], ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"])
         self.assertEqual(leftovers["grantees"], ["anon", "authenticated", "service_role"])
+        existing = r["production_security_residuals"]["public_table_existing_non_dml"]
+        self.assertEqual(existing["count"], 0)
+        self.assertIs(existing["zero_required"], False)
+        self.assertEqual(existing["privileges"], ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"])
         self.assertEqual(r["external_inhibition_and_rpc_scope"], "REVIEW_REQUIRED")
 
     def test_matching_nonempty_inventory(self):
@@ -246,6 +252,12 @@ class ValidationTest(unittest.TestCase):
             "acl_effect_reviewed": True,
             "matches_live_baseline": True,
             "private_invoker_digest": scorer.PRIVATE_INVOKER_DIGEST,
+            "review_mode": "verified_archive",
+            "archive_bytes_verified": True,
+            "archive_bytes_sha256": selected["archive_sha256"],
+            "diagnostic_only": False,
+            "schema_sql_sha256": "c" * 64,
+            "extracted_members": ["history_schema.sql", "roles.sql", "schema.sql"],
         }
 
     def test_backup_bound_fidelity_requires_reviewed_archive_evidence(self):
@@ -267,6 +279,28 @@ class ValidationTest(unittest.TestCase):
         (self.root / "archive_review.json").write_text(json.dumps({**review, "acl_effect_reviewed": False}))
         self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
         (self.root / "archive_review.json").write_text(json.dumps({**review, "matches_live_baseline": False}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        boolean_only = {
+            **selected,
+            "policy": scorer.LIVE_POLICY,
+            "acl_effect_reviewed": True,
+            "matches_live_baseline": True,
+            "private_invoker_digest": scorer.PRIVATE_INVOKER_DIGEST,
+        }
+        (self.root / "archive_review.json").write_text(json.dumps(boolean_only))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "review_mode": "unbound_fixture", "diagnostic_only": True,
+            "archive_bytes_verified": False,
+        }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "archive_bytes_sha256": "d" * 64,
+        }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "extracted_members": ["schema.sql"],
+        }))
         self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
         (self.root / "archive_review.json").write_text(json.dumps(review))
         (self.root / "selected_archive.json").unlink()
@@ -296,6 +330,7 @@ class ValidationTest(unittest.TestCase):
             "admin_private_explicit_public_execute",
             "admin_private_effective_unauthorised",
             "public_table_anon_or_authenticated_dml",
+            "public_table_anon_or_authenticated_non_dml",
             "public_sequence_anon_or_authenticated",
             "postgres_app_default_acl_forbidden",
         ):
@@ -310,6 +345,11 @@ class ValidationTest(unittest.TestCase):
         self.assertNotIn("postgres_app_default_acl_data_api", shell)
         self.assertIn("defaults.json", shell)
         self.assertIn("SELECT','INSERT','UPDATE','DELETE'", shell)
+        non_dml = shell.split("'public_table_anon_or_authenticated_non_dml'")[1].split("'public_sequence_anon_or_authenticated'")[0]
+        self.assertIn("'TRUNCATE'", non_dml)
+        self.assertIn("'REFERENCES'", non_dml)
+        self.assertIn("'TRIGGER'", non_dml)
+        self.assertIn("'MAINTAIN'", non_dml)
         self.assertNotIn("'TRUNCATE'", shell.split("postgres_app_default_acl_forbidden")[1].split("enabled_direct_http")[0])
         self.assertGreater(shell.count("aclexplode"), 3)
         self.assertNotIn("defaclacl <> '{}'", shell)
@@ -519,6 +559,16 @@ class ValidationTest(unittest.TestCase):
         (self.root / "selected_archive.json").write_text(json.dumps(selected))
         (self.root / "archive_review.json").write_text(json.dumps(stub))
         self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
+    def test_existing_table_non_dml_is_scored_not_zero_required(self):
+        self.aggregates["public_table_anon_or_authenticated_non_dml"] = 12
+        self.write()
+        r = self.result()
+        self.assertEqual(r["database_automatic_checks"], "PASS")
+        existing = r["production_security_residuals"]["public_table_existing_non_dml"]
+        self.assertEqual(existing["count"], 12)
+        self.assertIs(existing["zero_required"], False)
+        self.assertEqual(existing["status"], "LIVE_SCORED")
 
     def test_public_rpc_public_execute_still_fail_closed(self):
         self.aggregates["public_function_public_execute"] = 1

@@ -150,7 +150,10 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(archiveReview).toContain("ProfileRelaunchStep22BRecoveryExecution")
     expect(archiveReview).not.toContain("RESTORE ")
     expect(archiveReview).toContain("review-archive-acl.py")
-    expect(archiveReview).toContain('rm -f -- "$EXTRACT/data.sql"')
+    expect(archiveReview).toContain('--archive "$TMP/$archive"')
+    expect(archiveReview).toContain("extracted directory bypass is not permitted")
+    expect(archiveReview).not.toContain("extractall")
+    expect(archiveReview).not.toContain("psql")
   })
 
   it("checks checksum and metadata before any SQL restore", () => {

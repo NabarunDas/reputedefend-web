@@ -12,9 +12,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import importlib.util
+import io
 import json
 import re
 import sys
+import tarfile
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
@@ -46,7 +48,17 @@ load_default_acl_baseline = scorer.load_default_acl_baseline
 
 PINNED_ARCHIVE_ID = "20261230T183912Z"
 PINNED_ARCHIVE_SHA256 = "f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1"
-DDL_FILES = ("roles.sql", "schema.sql", "history_schema.sql")
+ARCHIVE_MEMBERS = (
+    "data.sql",
+    "history_data.sql",
+    "history_schema.sql",
+    "manifest.json",
+    "roles.sql",
+    "schema.sql",
+)
+DDL_FILES = ("history_schema.sql", "roles.sql", "schema.sql")
+ALLOWED_PSQL_META = frozenset({"restrict", "unrestrict"})
+PSQL_META_RE = re.compile(r"^\\([A-Za-z!]+)(?:\s+(\S+))?\s*$")
 IDENT_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 KEYWORDS = frozenset(
     {
@@ -87,6 +99,48 @@ def skip_quoted(text: str, start: int, quote: str) -> int:
     raise UnsupportedAcl("unterminated_quote")
 
 
+def skip_e_string(text: str, start: int) -> int:
+    j = start + 2
+    n = len(text)
+    while j < n:
+        ch = text[j]
+        if ch == "\\":
+            if j + 1 >= n:
+                raise UnsupportedAcl("unterminated_e_string")
+            j += 2
+            continue
+        if ch == "'" and j + 1 < n and text[j + 1] == "'":
+            j += 2
+            continue
+        if ch == "'":
+            return j + 1
+        j += 1
+    raise UnsupportedAcl("unterminated_e_string")
+
+
+def skip_block_comment(text: str, start: int) -> int:
+    depth = 1
+    i = start + 2
+    n = len(text)
+    while i < n and depth:
+        if text.startswith("/*", i):
+            depth += 1
+            i += 2
+            continue
+        if text.startswith("*/", i):
+            depth -= 1
+            i += 2
+            continue
+        i += 1
+    if depth:
+        raise UnsupportedAcl("unterminated_block_comment")
+    return i
+
+
+def line_start(text: str, index: int) -> bool:
+    return index == 0 or text[index - 1] == "\n"
+
+
 def skip_dollar_quote(text: str, start: int) -> int | None:
     if start >= len(text) or text[start] != "$":
         return None
@@ -96,11 +150,26 @@ def skip_dollar_quote(text: str, start: int) -> int | None:
         j += 1
     if j >= n or text[j] != "$":
         return None
-    tag = text[start:j + 1]
+    tag = text[start : j + 1]
     end = text.find(tag, j + 1)
     if end < 0:
         raise UnsupportedAcl("unterminated_dollar_quote")
     return end + len(tag)
+
+
+def skip_psql_meta(text: str, start: int) -> int:
+    nl = text.find("\n", start)
+    end = len(text) if nl == -1 else nl
+    line = text[start:end].rstrip("\r")
+    match = PSQL_META_RE.fullmatch(line)
+    if not match:
+        raise UnsupportedAcl("unsupported_psql_meta")
+    command = match.group(1).lower()
+    if command not in ALLOWED_PSQL_META:
+        raise UnsupportedAcl("unsupported_psql_meta")
+    if not match.group(2):
+        raise UnsupportedAcl("unsupported_psql_meta")
+    return end
 
 
 def iter_sql_segments(text: str) -> list[tuple[str, str]]:
@@ -109,6 +178,14 @@ def iter_sql_segments(text: str) -> list[tuple[str, str]]:
     n = len(text)
     sql_start = 0
     while i < n:
+        if line_start(text, i) and text[i] == "\\":
+            if i > sql_start:
+                segments.append(("sql", text[sql_start:i]))
+            end = skip_psql_meta(text, i)
+            segments.append(("meta", text[i:end]))
+            sql_start = end
+            i = end
+            continue
         dollar = skip_dollar_quote(text, i)
         if dollar is not None:
             if i > sql_start:
@@ -119,6 +196,16 @@ def iter_sql_segments(text: str) -> list[tuple[str, str]]:
             continue
         ch = text[i]
         nxt = text[i + 1] if i + 1 < n else ""
+        if ch in ("E", "e") and nxt == "'" and (i == 0 or not (text[i - 1].isalnum() or text[i - 1] == "_")):
+            if i > sql_start:
+                segments.append(("sql", text[sql_start:i]))
+            end = skip_e_string(text, i)
+            segments.append(("string", text[i:end]))
+            sql_start = end
+            i = end
+            continue
+        if ch == "U" and i + 1 < n and text[i + 1] == "&":
+            raise UnsupportedAcl("unicode_escape_string")
         if ch == "-" and nxt == "-":
             if i > sql_start:
                 segments.append(("sql", text[sql_start:i]))
@@ -131,10 +218,7 @@ def iter_sql_segments(text: str) -> list[tuple[str, str]]:
         if ch == "/" and nxt == "*":
             if i > sql_start:
                 segments.append(("sql", text[sql_start:i]))
-            close = text.find("*/", i + 2)
-            if close < 0:
-                raise UnsupportedAcl("unterminated_block_comment")
-            end = close + 2
+            end = skip_block_comment(text, i)
             segments.append(("comment", text[i:end]))
             sql_start = end
             i = end
@@ -148,7 +232,12 @@ def iter_sql_segments(text: str) -> list[tuple[str, str]]:
             i = end
             continue
         if ch == '"':
-            i = skip_quoted(text, i, '"')
+            if i > sql_start:
+                segments.append(("sql", text[sql_start:i]))
+            end = skip_quoted(text, i, '"')
+            segments.append(("ident", text[i:end]))
+            sql_start = end
+            i = end
             continue
         i += 1
     if sql_start < n:
@@ -160,6 +249,9 @@ def split_sql_statements(text: str) -> list[str]:
     statements: list[str] = []
     buf: list[str] = []
     for kind, content in iter_sql_segments(text):
+        if kind in ("string", "ident"):
+            buf.append(content)
+            continue
         if kind != "sql":
             buf.append(" ")
             continue
@@ -396,6 +488,8 @@ def replay_default_acls(statements: list[dict]) -> tuple[list[dict], int]:
     for item in statements:
         schema = item["schema"]
         grantor = item["grantor"]
+        if schema == "":
+            raise UnsupportedAcl("unsupported_global_default")
         if schema in APP_SCHEMAS:
             if grantor != "postgres":
                 unexpected_grantors += 1
@@ -462,6 +556,13 @@ def remaining_scope() -> dict:
             "privileges": list(LEFTOVER_PRIVS),
             "note": "Overlay 20261004223358 revoked Data API DML defaults only. TRUNCATE, REFERENCES, TRIGGER and MAINTAIN remain on the live Production public-table default ACL and in the restore baseline leftovers.",
         },
+        "production_existing_table_privileges": {
+            "status": "OUTSTANDING",
+            "metric": "public_table_anon_or_authenticated_non_dml",
+            "zero_required": False,
+            "privileges": list(LEFTOVER_PRIVS),
+            "note": "Existing-table TRUNCATE/REFERENCES/TRIGGER/MAINTAIN are live-scored separately from default ACL leftovers. Do not infer severity from the default snapshot alone.",
+        },
     }
 
 
@@ -486,6 +587,39 @@ def bind_identity(archive_id: str, archive_sha: str, source_commit: str) -> dict
     }
 
 
+def blocked_review(reason: str, *, schema_sha: str | None = None) -> dict:
+    return {
+        "acl_effect_reviewed": False,
+        "matches_live_baseline": False,
+        "status": "BLOCKED",
+        "unsupported_statements": 1,
+        "unsupported_reason": redacted_reason(reason),
+        "statement_count": 0,
+        "forbidden": None,
+        "missing_legitimate": None,
+        "unexpected": None,
+        "unexpected_empty": None,
+        "missing_empty": None,
+        "grant_option": None,
+        "unexpected_grantors": None,
+        "schema_sql_sha256": schema_sha,
+        "review_mode": "unbound_fixture",
+        "diagnostic_only": True,
+        "diagnostic_matches_baseline": False,
+        "claims_backup_fidelity": False,
+        "archive_bytes_verified": False,
+        "archive_bytes_sha256": None,
+        "external_inhibition_and_rpc_scope": remaining_scope(),
+    }
+
+
+def decode_utf8(data: bytes) -> str:
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise UnsupportedAcl("invalid_utf8") from exc
+
+
 def review_sql(sql: str, *, schema_sha: str | None = None) -> dict:
     baseline = load_default_acl_baseline()
     try:
@@ -494,25 +628,7 @@ def review_sql(sql: str, *, schema_sha: str | None = None) -> dict:
         snapshot, unexpected_grantors = replay_default_acls(parsed)
         compared = compare_default_acls(snapshot, baseline)
     except UnsupportedAcl as exc:
-        return {
-            "acl_effect_reviewed": False,
-            "matches_live_baseline": False,
-            "status": "BLOCKED",
-            "unsupported_statements": 1,
-            "unsupported_reason": redacted_reason(exc.reason),
-            "statement_count": 0,
-            "forbidden": None,
-            "missing_legitimate": None,
-            "unexpected": None,
-            "unexpected_empty": None,
-            "missing_empty": None,
-            "grant_option": None,
-            "unexpected_grantors": None,
-            "schema_sql_sha256": schema_sha,
-            "diagnostic_only": False,
-            "claims_backup_fidelity": False,
-            "external_inhibition_and_rpc_scope": remaining_scope(),
-        }
+        return blocked_review(exc.reason, schema_sha=schema_sha)
     grant_option = 0
     for item in snapshot:
         for entry in item.get("entries") or []:
@@ -549,10 +665,30 @@ def review_sql(sql: str, *, schema_sha: str | None = None) -> dict:
         "grant_option": grant_option,
         "unexpected_grantors": unexpected_grantors,
         "schema_sql_sha256": schema_sha,
+        "review_mode": "replay_engine",
         "diagnostic_only": False,
+        "diagnostic_matches_baseline": False,
         "claims_backup_fidelity": matched,
+        "archive_bytes_verified": False,
+        "archive_bytes_sha256": None,
         "external_inhibition_and_rpc_scope": remaining_scope(),
     }
+
+
+def mark_unbound_diagnostic(review: dict) -> dict:
+    review = dict(review)
+    matched = review.get("status") == "PASS" and review.get("matches_live_baseline") is True
+    review["review_mode"] = "unbound_fixture"
+    review["diagnostic_only"] = True
+    review["claims_backup_fidelity"] = False
+    review["acl_effect_reviewed"] = False
+    review["matches_live_baseline"] = False
+    review["archive_bytes_verified"] = False
+    review["archive_bytes_sha256"] = None
+    review["diagnostic_matches_baseline"] = matched
+    if review.get("status") == "PASS":
+        review["status"] = "DIAGNOSTIC"
+    return review
 
 
 def review_dir(directory: Path) -> dict:
@@ -564,11 +700,62 @@ def review_dir(directory: Path) -> dict:
             raise UnsupportedAcl("missing_ddl")
         data = path.read_bytes()
         hashes[name] = hashlib.sha256(data).hexdigest()
-        texts.append(data.decode("utf-8", errors="replace"))
+        texts.append(decode_utf8(data))
     joined = "\n".join(texts)
     report = review_sql(joined, schema_sha=hashes.get("schema.sql"))
     report["ddl_sha256"] = hashes
     return report
+
+
+def review_archive_bytes(data: bytes, *, expected_sha: str) -> dict:
+    actual_sha = hashlib.sha256(data).hexdigest()
+    if actual_sha != expected_sha:
+        raise UnsupportedAcl("archive_sha256_mismatch")
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        names: list[str] = []
+        for member in tar.getmembers():
+            if member.issym() or member.islnk() or not member.isfile():
+                raise UnsupportedAcl("unexpected_archive_member")
+            if (
+                member.name not in ARCHIVE_MEMBERS
+                or "/" in member.name
+                or "\\" in member.name
+                or member.name.startswith(".")
+            ):
+                raise UnsupportedAcl("unexpected_archive_member")
+            names.append(member.name)
+        if sorted(names) != sorted(ARCHIVE_MEMBERS):
+            raise UnsupportedAcl("unexpected_archive_member")
+        texts: list[str] = []
+        hashes: dict[str, str] = {}
+        for name in DDL_FILES:
+            extracted = tar.extractfile(name)
+            if extracted is None:
+                raise UnsupportedAcl("missing_ddl")
+            blob = extracted.read()
+            hashes[name] = hashlib.sha256(blob).hexdigest()
+            texts.append(decode_utf8(blob))
+    report = review_sql("\n".join(texts), schema_sha=hashes.get("schema.sql"))
+    report["ddl_sha256"] = hashes
+    report["review_mode"] = "verified_archive"
+    report["diagnostic_only"] = False
+    report["diagnostic_matches_baseline"] = False
+    report["archive_bytes_verified"] = True
+    report["archive_bytes_sha256"] = actual_sha
+    report["extracted_members"] = list(DDL_FILES)
+    report["required_members"] = list(ARCHIVE_MEMBERS)
+    report["never_extracted"] = ["data.sql", "history_data.sql"]
+    if report.get("status") != "PASS":
+        report["claims_backup_fidelity"] = False
+        report["acl_effect_reviewed"] = False
+        report["matches_live_baseline"] = False
+    return report
+
+
+def review_archive(archive_path: Path) -> dict:
+    if archive_path.is_symlink() or not archive_path.is_file():
+        raise UnsupportedAcl("missing_archive")
+    return review_archive_bytes(archive_path.read_bytes(), expected_sha=PINNED_ARCHIVE_SHA256)
 
 
 def evidence_payload(review: dict, identity: dict | None) -> dict:
@@ -583,11 +770,15 @@ def evidence_payload(review: dict, identity: dict | None) -> dict:
         "ledger_digest": LEDGER,
         "recovery_ref": RECOVERY_REF,
         "source_commit": identity["source_commit"] if identity else None,
-        "diagnostic_only": False,
+        "review_mode": "unbound_fixture",
+        "diagnostic_only": True,
+        "diagnostic_matches_baseline": False,
         "claims_backup_fidelity": False,
+        "archive_bytes_verified": False,
+        "archive_bytes_sha256": None,
         "notes": [
             "Redacted archive ACL-effect review. Dump SQL, credentials and personal data are omitted.",
-            "Caller-populated booleans are not proof. Identity pins must match the approved archive.",
+            "Caller-populated booleans are not proof. Only SHA-verified archive bytes can claim backup-bound PASS.",
         ],
     }
     if identity is None:
@@ -603,9 +794,36 @@ def evidence_payload(review: dict, identity: dict | None) -> dict:
     payload["recovery_ref"] = RECOVERY_REF
     payload["ledger_digest"] = LEDGER
     payload["private_invoker_digest"] = PRIVATE_INVOKER_DIGEST
+    verified = (
+        review.get("review_mode") == "verified_archive"
+        and review.get("diagnostic_only") is False
+        and review.get("archive_bytes_verified") is True
+        and review.get("archive_bytes_sha256") == identity["archive_sha256"]
+        and identity["archive_sha256"] == PINNED_ARCHIVE_SHA256
+        and isinstance(review.get("schema_sql_sha256"), str)
+        and ARCHIVE_SHA_RE.fullmatch(review.get("schema_sql_sha256") or "")
+        and sorted(review.get("extracted_members") or []) == sorted(DDL_FILES)
+    )
+    if not verified:
+        payload["review_mode"] = review.get("review_mode") or "unbound_fixture"
+        payload["diagnostic_only"] = True
+        payload["claims_backup_fidelity"] = False
+        payload["acl_effect_reviewed"] = False
+        payload["matches_live_baseline"] = False
+        payload["archive_bytes_verified"] = False
+        if review.get("status") == "BLOCKED":
+            payload["status"] = "BLOCKED"
+        elif review.get("status") in ("PASS", "DIAGNOSTIC") or review.get("diagnostic_matches_baseline") is True:
+            payload["status"] = "DIAGNOSTIC"
+            payload["diagnostic_matches_baseline"] = True
+        else:
+            payload["status"] = "REVIEW_REQUIRED"
+            payload["diagnostic_matches_baseline"] = False
+        return payload
     if review.get("status") != "PASS":
         payload["claims_backup_fidelity"] = False
         payload["matches_live_baseline"] = False
+        payload["acl_effect_reviewed"] = False
         if review.get("status") != "BLOCKED":
             payload["status"] = "REVIEW_REQUIRED"
     return payload
@@ -622,51 +840,46 @@ def sql_contains_forbidden_output(text: str) -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--dir", help="Extracted dump directory (roles/schema/history_schema.sql)")
-    parser.add_argument("--sql", help="Single DDL file for local regression")
+    parser.add_argument("--archive", help="Pinned tar.gz whose SHA-256 must match the approved archive")
+    parser.add_argument("--dir", help="Unbound extracted dump directory (diagnostic only)")
+    parser.add_argument("--sql", help="Unbound DDL file for local regression (diagnostic only)")
     parser.add_argument("--archive-id", default=PINNED_ARCHIVE_ID)
     parser.add_argument("--archive-sha256", default=PINNED_ARCHIVE_SHA256)
     parser.add_argument("--source-commit", default=REVIEWED_RESTORE_SOURCE)
     args = parser.parse_args()
     identity = bind_identity(args.archive_id, args.archive_sha256, args.source_commit)
     try:
-        if args.dir:
-            review = review_dir(Path(args.dir))
+        supplied = [flag for flag in (args.archive, args.dir, args.sql) if flag]
+        if len(supplied) > 1:
+            review = blocked_review("conflicting_inputs")
+        elif args.archive:
+            review = review_archive(Path(args.archive))
+        elif args.dir:
+            review = mark_unbound_diagnostic(review_dir(Path(args.dir)))
         elif args.sql:
             path = Path(args.sql)
             data = path.read_bytes()
-            review = review_sql(
-                data.decode("utf-8", errors="replace"),
-                schema_sha=hashlib.sha256(data).hexdigest(),
+            review = mark_unbound_diagnostic(
+                review_sql(decode_utf8(data), schema_sha=hashlib.sha256(data).hexdigest())
             )
         else:
-            review = {
-                "acl_effect_reviewed": False,
-                "matches_live_baseline": False,
-                "status": "BLOCKED",
-                "unsupported_reason": "supply_dir_or_sql",
-                "diagnostic_only": False,
-                "claims_backup_fidelity": False,
-                "external_inhibition_and_rpc_scope": remaining_scope(),
-            }
+            review = blocked_review("supply_archive")
+            review["unsupported_reason"] = "supply_archive"
     except UnsupportedAcl as exc:
-        review = {
-            "acl_effect_reviewed": False,
-            "matches_live_baseline": False,
-            "status": "BLOCKED",
-            "unsupported_statements": 1,
-            "unsupported_reason": redacted_reason(exc.reason),
-            "diagnostic_only": False,
-            "claims_backup_fidelity": False,
-            "external_inhibition_and_rpc_scope": remaining_scope(),
-        }
+        review = blocked_review(exc.reason)
     payload = evidence_payload(review, identity)
     encoded = json.dumps(payload, indent=2, sort_keys=True)
     if sql_contains_forbidden_output(encoded):
         print("STOP: redacted review output failed closed", file=sys.stderr)
         return 2
     sys.stdout.write(encoded + "\n")
-    if payload.get("status") == "PASS" and payload.get("claims_backup_fidelity") is True:
+    if (
+        payload.get("status") == "PASS"
+        and payload.get("claims_backup_fidelity") is True
+        and payload.get("review_mode") == "verified_archive"
+        and payload.get("archive_bytes_verified") is True
+        and payload.get("diagnostic_only") is False
+    ):
         return 0
     return 2
 

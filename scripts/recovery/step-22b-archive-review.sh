@@ -34,61 +34,25 @@ SOURCE_COMMIT="${STEP22B_APPROVED_SOURCE_COMMIT:-$PINNED_RESTORE_SOURCE}"
 [[ "$ARCHIVE_SHA" == "$PINNED_ARCHIVE_SHA256" ]] || stop "archive SHA-256 pin mismatch"
 [[ "$SOURCE_COMMIT" == "$PINNED_RESTORE_SOURCE" ]] || stop "restore source pin mismatch"
 [[ "${APPROVED_RESTORE_PROJECT_REF:-$PINNED_RESTORE_PROJECT_REF}" == "$PINNED_RESTORE_PROJECT_REF" ]] || stop "wrong recovery ref"
+[[ -z "${STEP22B_ARCHIVE_REVIEW_DIR:-}" ]] || stop "extracted directory bypass is not permitted"
 
 TMP="$(mktemp -d)"
 cleanup() { rm -rf -- "$TMP"; }
 trap cleanup EXIT
 
-if [[ -n "${STEP22B_ARCHIVE_REVIEW_DIR:-}" ]]; then
-  [[ -d "$STEP22B_ARCHIVE_REVIEW_DIR" ]] || stop "archive review directory missing"
-  EXTRACT="$STEP22B_ARCHIVE_REVIEW_DIR"
-else
-  day="$(printf '%s' "$BACKUP_ID" | cut -c1-4)/$(printf '%s' "$BACKUP_ID" | cut -c5-6)/$(printf '%s' "$BACKUP_ID" | cut -c7-8)"
-  prefix="backups/$day/$BACKUP_ID"
-  archive="profilerelaunch-prod-db-$BACKUP_ID.tar.gz"
-  aws s3 cp "s3://$BUCKET/$prefix/$archive" "$TMP/$archive" --region "$REGION" --only-show-errors \
-    || stop "archive download failed"
-  aws s3 cp "s3://$BUCKET/$prefix/$archive.sha256" "$TMP/expected.sha256" --region "$REGION" --only-show-errors \
-    || stop "checksum download failed"
-  expected="$(tr -d '[:space:]' < "$TMP/expected.sha256")"
-  actual="$(sha256sum "$TMP/$archive" | awk '{print $1}')"
-  [[ "$expected" == "$PINNED_ARCHIVE_SHA256" && "$actual" == "$PINNED_ARCHIVE_SHA256" ]] || stop "archive checksum mismatch"
-  python3 - "$TMP/$archive" "$TMP/extract" <<'PY' || stop "unsafe archive members"
-import tarfile, sys
-from pathlib import Path
-archive, dest = sys.argv[1], Path(sys.argv[2])
-allowed = {
-    "roles.sql", "schema.sql", "data.sql",
-    "history_schema.sql", "history_data.sql", "manifest.json",
-}
-dest.mkdir(parents=True, exist_ok=True)
-with tarfile.open(archive, "r:gz") as tar:
-    names = []
-    for member in tar.getmembers():
-        if (
-            member.name not in allowed
-            or member.issym()
-            or member.islnk()
-            or not member.isfile()
-            or "/" in member.name
-            or member.name.startswith(".")
-        ):
-            raise SystemExit("unsafe-member")
-        names.append(member.name)
-    if sorted(names) != sorted(allowed):
-        raise SystemExit("members")
-    try:
-        tar.extractall(dest, filter="data")
-    except TypeError:
-        tar.extractall(dest)
-PY
-  EXTRACT="$TMP/extract"
-  rm -f -- "$TMP/$archive" "$TMP/expected.sha256"
-  rm -f -- "$EXTRACT/data.sql" "$EXTRACT/history_data.sql"
-fi
+day="$(printf '%s' "$BACKUP_ID" | cut -c1-4)/$(printf '%s' "$BACKUP_ID" | cut -c5-6)/$(printf '%s' "$BACKUP_ID" | cut -c7-8)"
+prefix="backups/$day/$BACKUP_ID"
+archive="profilerelaunch-prod-db-$BACKUP_ID.tar.gz"
+aws s3 cp "s3://$BUCKET/$prefix/$archive" "$TMP/$archive" --region "$REGION" --only-show-errors \
+  || stop "archive download failed"
+aws s3 cp "s3://$BUCKET/$prefix/$archive.sha256" "$TMP/expected.sha256" --region "$REGION" --only-show-errors \
+  || stop "checksum download failed"
+expected="$(tr -d '[:space:]' < "$TMP/expected.sha256")"
+actual="$(sha256sum "$TMP/$archive" | awk '{print $1}')"
+[[ "$expected" == "$PINNED_ARCHIVE_SHA256" && "$actual" == "$PINNED_ARCHIVE_SHA256" ]] || stop "archive checksum mismatch"
 
 python3 "$REVIEW_HELPER" \
-  --dir "$EXTRACT" \
+  --archive "$TMP/$archive" \
   --archive-id "$BACKUP_ID" \
   --archive-sha256 "$ARCHIVE_SHA" \
   --source-commit "$SOURCE_COMMIT"

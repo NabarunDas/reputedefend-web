@@ -32,8 +32,9 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
   `LIVE_BASELINE_MATCH_ONLY`, not backup-time proof. Backup-bound ACL
   fidelity stays **REVIEW_REQUIRED** until CloudShell
   `step-22b-operator.sh archive-review` completes a read-only, archive-SHA-bound
-  normalized ACL-effect review of dump `schema.sql` (hash only; no dump or
-  personal data export). Do not auto-ingest that pin as PASS.
+  normalized ACL-effect review of the pinned tar.gz (`--archive`; hash
+  verified bytes, DDL members in memory only; no dump or personal data
+  export). Do not auto-ingest that pin as PASS.
 - Function catalogs in Production and Recovery matched five groups: admin_private
   explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL
   invoker 155 PUBLIC=155 via `acldefault('f')`; public explicit ACL invoker 3
@@ -239,9 +240,13 @@ Do **not** restore again. The committed
 Reusable CloudShell command. Assumes `ProfileRelaunchStep22BRecoveryExecution`
 from the dedicated MFA operator, downloads only the pinned archive, verifies
 SHA-256 `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1`,
-deletes `data.sql` / `history_data.sql` before parsing, and prints redacted
-JSON. It does **not** restore, contact the recovery database, or require the
-CA file. Bind source first (detached reviewed commit), then:
+and passes the tar.gz to `review-archive-acl.py --archive`. Python hashes
+those bytes against the pin and reads only `roles.sql` / `schema.sql` /
+`history_schema.sql` in memory. It never extracts `data.sql`, never accepts
+an extracted-directory bypass, and prints redacted JSON. `--sql` / `--dir`
+are local diagnostics and cannot emit backup-bound PASS. The command does
+**not** restore, contact the recovery database, or require the CA file. Bind
+source first (detached reviewed commit), then:
 
 ```bash
 bash scripts/recovery/step-22b-operator.sh archive-review
@@ -254,14 +259,18 @@ The command is hard-pinned to backup `20261230T183912Z`, restore source
 OPTION`, and unexpected privileges) against
 `scripts/recovery/restore-acl-default-baseline.json`. Unsupported statements
 (`ON TYPES`/`SCHEMAS`/`ROUTINES`, `GRANT OPTION FOR`, `CASCADE`, missing
-`FOR ROLE`, leftover tokens) fail closed as `BLOCKED`. Output is counts,
-identity pins and `schema_sql_sha256` only. Never paste dump SQL, credentials
-or personal data.
+`FOR ROLE`, leftover tokens, global defaults without `IN SCHEMA`, nested
+comments that cannot be modelled, disallowed psql meta-commands) fail closed
+as `BLOCKED`. Output is counts, identity pins, `schema_sql_sha256`,
+`review_mode=verified_archive` and `archive_bytes_sha256` only. Never paste
+dump SQL, credentials or personal data.
 
 The dump SQL heuristic (`archive-review-stub`) remains diagnostic-only and
-cannot claim backup-bound PASS. If the archive-review command reports
-`status=PASS`, `acl_effect_reviewed=true` and `matches_live_baseline=true`,
-save that JSON privately and:
+cannot claim backup-bound PASS. Caller-supplied `--sql` / `--dir` fixtures
+are also diagnostic-only (`status=DIAGNOSTIC`). If the archive-review
+command reports `status=PASS`, `review_mode=verified_archive`,
+`archive_bytes_verified=true`, `acl_effect_reviewed=true` and
+`matches_live_baseline=true`, save that JSON privately and:
 
 ```bash
 export STEP22B_ARCHIVE_REVIEW_FILE=/path/to/operator-local-archive-review.json
@@ -274,9 +283,13 @@ committed `restore-acl-archive-review.json` identity pin stays
 
 Outstanding Production residual (not a restore defect): public-table default
 ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and `MAINTAIN` for
-`anon` / `authenticated` / `service_role`. Prefix `admin_*` RPCs are scored
-live; remaining non-admin public RPC scope, recovery provider/Auth/Edge
-bindings and evidence bytes stay `REVIEW_REQUIRED`. See Gate B G-B15.
+`anon` / `authenticated` / `service_role`, plus existing-table effective
+privileges of those four (live metric
+`public_table_anon_or_authenticated_non_dml`, not zero-required). Prefix
+`admin_*` RPCs are scored live; remaining non-admin public RPC scope,
+recovery provider/Auth/Edge bindings and evidence bytes stay
+`REVIEW_REQUIRED`. See Gate B G-B15. Do not infer severity from the default
+snapshot alone.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS

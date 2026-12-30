@@ -40,7 +40,8 @@ DB_FIELDS = {
     "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
     "admin_rpc_unexpected_acl_grantee", "public_function_public_execute",
     "public_function_anon_or_authenticated", "public_table_anon_or_authenticated_dml",
-    "public_sequence_anon_or_authenticated", "postgres_app_default_acl_forbidden",
+    "public_table_anon_or_authenticated_non_dml", "public_sequence_anon_or_authenticated",
+    "postgres_app_default_acl_forbidden",
     "enabled_direct_http_trigger_candidates", "admin_private_explicit_public_execute",
     "admin_private_null_acl_non_invoker", "admin_private_null_acl_non_postgres",
     "admin_private_effective_unauthorised", "admin_private_schema_usage_anon",
@@ -278,11 +279,13 @@ def archive_identity_bindings(payload: dict) -> dict | None:
 
 
 def backup_bound_acl_status(root: Path, *, default_ok: bool, private_ok: bool, db_ok: bool) -> str:
-    """PASS only with live ACL fidelity and SHA-bound reviewed archive evidence.
+    """PASS only with live ACL fidelity and SHA-verified archive-byte evidence.
 
-    Caller-populated booleans are not proof. Missing digest, ledger, recovery
-    ref, restore source, archive identity, or any live security/private/default
-    mismatch stays REVIEW_REQUIRED.
+    Caller-populated booleans are not proof. Review must be
+    review_mode=verified_archive with archive_bytes_verified, matching
+    archive_bytes_sha256, schema_sql_sha256 and extracted DDL members.
+    Missing digest, ledger, recovery ref, restore source, archive identity,
+    or any live security/private/default mismatch stays REVIEW_REQUIRED.
     """
     if not (default_ok and private_ok and db_ok):
         return "REVIEW_REQUIRED"
@@ -309,7 +312,16 @@ def backup_bound_acl_status(root: Path, *, default_ok: bool, private_ok: bool, d
     if (review.get("policy") != LIVE_POLICY
             or review.get("private_invoker_digest") != PRIVATE_INVOKER_DIGEST
             or review.get("acl_effect_reviewed") is not True
-            or review.get("matches_live_baseline") is not True):
+            or review.get("matches_live_baseline") is not True
+            or review.get("review_mode") != "verified_archive"
+            or review.get("archive_bytes_verified") is not True
+            or review.get("diagnostic_only") is not False
+            or review.get("archive_bytes_sha256") != review_bind["archive_sha256"]
+            or not isinstance(review.get("schema_sql_sha256"), str)
+            or not ARCHIVE_SHA_RE.fullmatch(review.get("schema_sql_sha256") or "")
+            or sorted(review.get("extracted_members") or []) != [
+                "history_schema.sql", "roles.sql", "schema.sql",
+            ]):
         return "REVIEW_REQUIRED"
     return "PASS"
 
@@ -482,6 +494,14 @@ def score(root: Path, bucket: str) -> dict:
                 "grantees": ["anon", "authenticated", "service_role"],
                 "schema": "public",
                 "objtype": "r",
+            },
+            "public_table_existing_non_dml": {
+                "status": "LIVE_SCORED",
+                "metric": "public_table_anon_or_authenticated_non_dml",
+                "count": db["public_table_anon_or_authenticated_non_dml"],
+                "zero_required": False,
+                "privileges": ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"],
+                "note": "Existing-table privileges are scored separately from default ACL leftovers. Do not infer severity from the default snapshot.",
             },
             "non_admin_public_rpc_scope": "REVIEW_REQUIRED",
             "recovery_provider_and_auth_hooks": "REVIEW_REQUIRED",

@@ -20,10 +20,12 @@ HISTORICAL_CANONICAL_DIGEST = "0cda43e307616842bef9d2301fa2e9d893f3c2e55015ae27b
 OVERLAY_HEAD = "20261017114946|get_help_legacy_country_match_prod_v1"
 PREVIOUS_HEAD = "20261014170000|evidence_content_sha256_v1"
 ROW_RE = re.compile(r"^([0-9]{14})\|([A-Za-z0-9_-]+)$")
+_IDENT = r'(?:"[^"]+"|[A-Za-z_][A-Za-z0-9_]*)'
 COPY_RE = re.compile(
-    r"^COPY\s+(?:public\.)?(?:supabase_migrations\.)?schema_migrations\s*\(([^)]+)\)\s+FROM\s+stdin\s*;\s*$",
+    rf"^COPY\s+(?P<name>(?:{_IDENT}\.){{0,2}}{_IDENT})\s*\((?P<cols>[^)]+)\)\s+FROM\s+stdin\s*;\s*$",
     re.IGNORECASE,
 )
+ALLOWED_COPY_SCHEMAS = {"public", "supabase_migrations"}
 
 
 def fail(message: str, code: int = 2) -> None:
@@ -44,6 +46,13 @@ def parse_lines(text: str) -> list[tuple[str, str]]:
     if not rows:
         fail("ledger is empty")
     return rows
+
+
+def unquote_ident(value: str) -> str:
+    value = value.strip()
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        return value[1:-1].replace('""', '"')
+    return value.lower()
 
 
 def unescape_copy_field(value: str) -> str:
@@ -69,10 +78,16 @@ def parse_copy(text: str) -> list[tuple[str, str]]:
     columns: list[str] = []
     for index, line in enumerate(lines):
         match = COPY_RE.match(line.strip())
-        if match:
-            start = index + 1
-            columns = [part.strip().strip('"') for part in match.group(1).split(",")]
-            break
+        if not match:
+            continue
+        parts = [unquote_ident(part) for part in match.group("name").split(".")]
+        if parts[-1] != "schema_migrations":
+            continue
+        if len(parts) > 1 and parts[-2] not in ALLOWED_COPY_SCHEMAS:
+            continue
+        start = index + 1
+        columns = [unquote_ident(part) for part in match.group("cols").split(",")]
+        break
     if start is None:
         fail("history dump is not a schema_migrations COPY")
     try:

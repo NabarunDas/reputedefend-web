@@ -556,15 +556,28 @@ class RestoreAclFidelityTest(unittest.TestCase):
             "f",
         )
 
-    def test_archive_dump_must_replay_live_owner_grants(self):
-        replay = scorer.dump_replays_live_default_acls(BASELINE_DUMP)
-        self.assertTrue(replay["consistent"], replay)
+    def test_dump_acl_heuristic_never_claims_backup_fidelity(self):
+        owner_only = """
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO postgres;
+"""
+        seq_update = owner_only + """
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT UPDATE ON SEQUENCES TO anon;
+"""
+        table_select = owner_only + """
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABLES TO anon;
+"""
         overlay = (ROOT.parents[1] / "supabase/migrations/20261004223358_data_api_default_privileges_hardening_v1.sql").read_text()
-        overlay_report = scorer.dump_replays_live_default_acls(overlay)
-        self.assertFalse(overlay_report["consistent"])
-        self.assertIn("missing_owner_table_grant", overlay_report["reasons"])
+        for sql in (owner_only, seq_update, table_select, BASELINE_DUMP, overlay):
+            report = scorer.diagnose_dump_default_acls(sql)
+            self.assertTrue(report["diagnostic_only"])
+            self.assertFalse(report["claims_backup_fidelity"])
+            self.assertIsNot(report.get("consistent"), True)
         restore = RESTORE.read_text()
         self.assertIn('dump-acl "$TMP/schema.sql"', restore)
+        self.assertNotIn("PASS: Archive ALTER DEFAULT PRIVILEGES", restore)
+        self.assertIn("diagnostic only", restore)
 
     def test_global_neutralize_preserves_managed_schema_posture(self):
         """Global postgres defaults are additive. Neutralize them for restore

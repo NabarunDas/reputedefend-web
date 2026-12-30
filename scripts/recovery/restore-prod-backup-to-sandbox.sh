@@ -217,11 +217,8 @@ if [[ "$copy_digest" != "$manifest_digest" ]]; then
   exit 2
 fi
 echo "PASS: SHA-256, six archive members, overlay ledger, manifest and source verified"
-if python3 "$SCORE_HELPER" dump-acl "$TMP/schema.sql" >>"$LOG"; then
-  echo "PASS: Archive ALTER DEFAULT PRIVILEGES replays the live Production default-ACL snapshot"
-else
-  echo "REVIEW_REQUIRED: Archive default ACLs are not consistent with the live Production snapshot. Do not score restored defaults as PASS against that snapshot; reconcile privately."
-fi
+python3 "$SCORE_HELPER" dump-acl "$TMP/schema.sql" >>"$LOG" || true
+echo "REVIEW_REQUIRED: dump default-ACL heuristic is diagnostic only and is not backup-time proof. Manual review of the selected archive ID, checksum and normalized ACL effect against the live Production catalog snapshot is required before backup-bound fidelity PASS."
 
 echo "=== 4. Apply reviewed managed-role workaround in temporary copy ==="
 python3 - "$TMP/roles.sql" "$TMP/roles-restore.sql" <<'PY'

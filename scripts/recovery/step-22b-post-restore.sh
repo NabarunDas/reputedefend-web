@@ -129,6 +129,12 @@ LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace;
 SQL
 # Never print keys or customer data. Read only metadata into private temp files.
 db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"
+if [[ "${STEP22B_APPROVED_BACKUP_ID:-}" =~ ^[0-9]{8}T[0-9]{6}Z$ && "${STEP22B_APPROVED_ARCHIVE_SHA256:-}" =~ ^[a-f0-9]{64}$ ]]; then
+  printf '{"archive_id":"%s","archive_sha256":"%s"}\n' "$STEP22B_APPROVED_BACKUP_ID" "$STEP22B_APPROVED_ARCHIVE_SHA256" >"$TMP/selected_archive.json"
+fi
+if [[ -n "${STEP22B_ARCHIVE_REVIEW_FILE:-}" ]]; then
+  cp -- "$STEP22B_ARCHIVE_REVIEW_FILE" "$TMP/archive_review.json" || stop "archive review evidence unreadable"
+fi
 unset PGPASSWORD
 # Explicit service pagination; drop no truncation metadata and never score
 # a partial list. The helper writes keys only to the private temporary file.

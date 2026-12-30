@@ -70,9 +70,10 @@ the approved current recovery point when actually running the utility.
    migration schema/history in a second transaction. Stop at the first error.
    `pg_dump` object ACLs are relative to `acldefault()`, not destination
    `ALTER DEFAULT PRIVILEGES`; neutralization must precede CREATE. Restored
-   postgres application default ACLs must match the live Production catalog
-   snapshot in `scripts/recovery/restore-acl-default-baseline.json` after the
-   chosen archive dump is confirmed to replay that snapshot. Owner grants
+   postgres application default ACLs. A live catalog match is
+   `LIVE_BASELINE_MATCH_ONLY`, not backup-time proof. Dump SQL inspection is
+   diagnostic only. Backup-bound fidelity requires documented manual review of
+   the selected archive ID, checksum and normalized ACL effect. Owner grants
    stay; empty `{}` overrides are not filtered. Do not force defaults to zero.
 7. Compare resulting migration head to the manifest; report only aggregate
    counts (public tables, RLS-enabled tables, Auth users, Storage metadata,

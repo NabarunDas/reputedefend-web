@@ -129,39 +129,68 @@ def defaults_snapshot_from_baseline(baseline: dict) -> list[dict]:
     return rows
 
 
-def dump_replays_live_default_acls(sql: str) -> dict:
-    """Confirm dump ALTER DEFAULT PRIVILEGES can replay the live snapshot.
+BACKUP_ID_RE = re.compile(r"^[0-9]{8}T[0-9]{6}Z$")
+ARCHIVE_SHA_RE = re.compile(r"^[a-f0-9]{64}$")
 
-    Live catalog is not backup-time proof. Missing owner GRANTs or leftover
-    Data API sequence grants mean the archive is not consistent with this
-    rehearsal baseline.
+
+def diagnose_dump_default_acls(sql: str) -> dict:
+    """Diagnostic-only dump text notes. Never backup-bound fidelity proof.
+
+    Do not extend this into a SQL parser. Owner-grant substrings may be
+    present while leftovers or forbidden grants are missing or extra.
     """
     if not isinstance(sql, str) or not sql.strip():
         raise ValueError("invalid dump SQL")
     text = re.sub(r"\s+", " ", sql).lower()
-    public = r"alter default privileges for role postgres in schema public"
-    owner_tables = bool(re.search(public + r" grant all on tables to postgres\b", text))
-    owner_seqs = bool(re.search(public + r" grant all on sequences to postgres\b", text))
-    owner_fns = bool(re.search(
-        public + r" grant (?:all on functions|execute on functions) to postgres\b", text))
-    seq_to_data_api = bool(re.search(
-        public + r" grant all on sequences to [^;]*\b(anon|authenticated|service_role)\b", text))
-    seq_revoke_update = bool(re.search(
-        public + r" revoke [^;]*\bupdate\b[^;]* on sequences from [^;]*\b(anon|authenticated|service_role)\b", text))
-    reasons = []
-    if not owner_tables:
-        reasons.append("missing_owner_table_grant")
-    if not owner_seqs:
-        reasons.append("missing_owner_sequence_grant")
-    if not owner_fns:
-        reasons.append("missing_owner_function_grant")
-    if seq_to_data_api and not seq_revoke_update:
-        reasons.append("data_api_sequence_update_leftover")
+    notes = ["heuristic_cannot_prove_leftover_or_forbidden_grants"]
+    if "grant all on tables to postgres" in text:
+        notes.append("owner_table_grant_text_present")
+    else:
+        notes.append("owner_table_grant_text_absent")
+    if "grant all on sequences to postgres" in text:
+        notes.append("owner_sequence_grant_text_present")
+    else:
+        notes.append("owner_sequence_grant_text_absent")
+    if "grant execute on functions to postgres" in text or "grant all on functions to postgres" in text:
+        notes.append("owner_function_grant_text_present")
+    else:
+        notes.append("owner_function_grant_text_absent")
     return {
-        "consistent": not reasons,
+        "diagnostic_only": True,
+        "claims_backup_fidelity": False,
         "policy": LIVE_POLICY,
-        "reasons": reasons,
+        "notes": notes,
     }
+
+
+dump_replays_live_default_acls = diagnose_dump_default_acls
+
+
+def backup_bound_acl_status(root: Path, live_match: bool) -> str:
+    """PASS only with reviewed archive ID, checksum and ACL-effect evidence."""
+    if not live_match:
+        return "REVIEW_REQUIRED"
+    selected_path = root / "selected_archive.json"
+    review_path = root / "archive_review.json"
+    if not selected_path.exists() or not review_path.exists():
+        return "REVIEW_REQUIRED"
+    selected = json.loads(selected_path.read_text())
+    review = json.loads(review_path.read_text())
+    if not isinstance(selected, dict) or not isinstance(review, dict):
+        raise ValueError("invalid archive review evidence")
+    selected_id, selected_sha = selected.get("archive_id"), selected.get("archive_sha256")
+    review_id, review_sha = review.get("archive_id"), review.get("archive_sha256")
+    if not (isinstance(selected_id, str) and BACKUP_ID_RE.fullmatch(selected_id)
+            and isinstance(selected_sha, str) and ARCHIVE_SHA_RE.fullmatch(selected_sha)):
+        raise ValueError("invalid selected archive identity")
+    if (review.get("policy") != LIVE_POLICY
+            or not isinstance(review_id, str) or not BACKUP_ID_RE.fullmatch(review_id)
+            or not isinstance(review_sha, str) or not ARCHIVE_SHA_RE.fullmatch(review_sha)
+            or review_id != selected_id or review_sha != selected_sha
+            or review.get("acl_effect_reviewed") is not True
+            or review.get("matches_live_baseline") is not True):
+        return "REVIEW_REQUIRED"
+    return "PASS"
 
 
 def collect_inventory(fetch_page) -> dict:
@@ -278,13 +307,15 @@ def score(root: Path, bucket: str) -> dict:
         and default_acl["missing_empty"] == 0
     )
     db_ok = db_ok and default_ok
+    backup_bound = backup_bound_acl_status(root, default_ok)
     inventory_ok = not (invalid or missing or extra or db["storage_metadata"])
     zero = not rows and not objects and db["storage_metadata"] == 0
     return {
         "database_automatic_checks": "PASS" if db_ok else "REVIEW_REQUIRED",
         "restored_ledger": "PASS",
         "default_acl": {
-            "status": "PASS" if default_ok else "REVIEW_REQUIRED",
+            "status": "LIVE_BASELINE_MATCH_ONLY" if default_ok else "REVIEW_REQUIRED",
+            "backup_bound_fidelity": backup_bound,
             "forbidden": default_acl["forbidden"],
             "missing_legitimate": default_acl["missing_legitimate"],
             "unexpected": default_acl["unexpected"],
@@ -320,9 +351,9 @@ def main():
             Path(sys.argv[2]).write_text(json.dumps(result))
             return 0
         if len(sys.argv) == 3 and sys.argv[1] == "dump-acl":
-            report = dump_replays_live_default_acls(Path(sys.argv[2]).read_text())
+            report = diagnose_dump_default_acls(Path(sys.argv[2]).read_text())
             print(json.dumps(report, indent=2, sort_keys=True))
-            return 0 if report["consistent"] else 2
+            return 0
         if len(sys.argv) != 3:
             raise ValueError("wrong arguments")
         report = score(Path(sys.argv[1]), sys.argv[2])

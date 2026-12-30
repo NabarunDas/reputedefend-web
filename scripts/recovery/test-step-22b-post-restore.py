@@ -138,7 +138,8 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(len(leftovers), 12)
         self.assertTrue(all(e["objtype"] == "r" for e in leftovers))
         self.assertFalse(any(e["objtype"] == "S" and e["grantee"] != "postgres" for e in baseline["required_legitimate"]))
-        self.assertEqual(self.result()["default_acl"]["status"], "PASS")
+        self.assertEqual(self.result()["default_acl"]["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
         self.assertEqual(self.result()["default_acl"]["unexpected_empty"], 0)
         expanded = json.loads(json.dumps(matching))
         table_leftover = next(item for item in expanded if item["objtype"] == "r" and item["entries"][0]["grantee"] == "anon")
@@ -193,6 +194,50 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(got["forbidden"], 0)
         self.assertGreater(got["unexpected"], 0)
 
+    def test_backup_bound_fidelity_requires_reviewed_archive_evidence(self):
+        selected = {
+            "archive_id": "20261230T123911Z",
+            "archive_sha256": "a" * 64,
+        }
+        review = {
+            "policy": scorer.LIVE_POLICY,
+            "archive_id": selected["archive_id"],
+            "archive_sha256": selected["archive_sha256"],
+            "acl_effect_reviewed": True,
+            "matches_live_baseline": True,
+        }
+        r = self.result()
+        self.assertEqual(r["default_acl"]["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(r["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        matched = self.result()["default_acl"]
+        self.assertEqual(matched["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(matched["backup_bound_fidelity"], "PASS")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "archive_id": "19990101T000000Z"}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "archive_sha256": "b" * 64}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "acl_effect_reviewed": False}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({**review, "matches_live_baseline": False}))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        (self.root / "selected_archive.json").unlink()
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        missing = json.loads(json.dumps(scorer.defaults_snapshot_from_baseline(scorer.load_default_acl_baseline())))
+        for item in missing:
+            item["entries"] = [e for e in item["entries"] if e["privilege"] != "TRUNCATE"]
+        self.write(defaults=missing)
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        mismatched = self.result()["default_acl"]
+        self.assertEqual(mismatched["status"], "REVIEW_REQUIRED")
+        self.assertEqual(mismatched["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
     def test_missing_defaults_snapshot_fails_closed(self):
         (self.root / "defaults.json").unlink()
         with self.assertRaises(OSError):
@@ -214,6 +259,9 @@ class ValidationTest(unittest.TestCase):
         self.assertNotIn("'TRUNCATE'", shell.split("postgres_app_default_acl_forbidden")[1].split("enabled_direct_http")[0])
         self.assertGreater(shell.count("aclexplode"), 3)
         self.assertNotIn("defaclacl <> '{}'", shell)
+        self.assertIn("selected_archive.json", shell)
+        self.assertIn("archive_review.json", shell)
+        self.assertIn("STEP22B_ARCHIVE_REVIEW_FILE", shell)
 
     def test_operator_role_guard_stops_on_false_or_missing_result(self):
         shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()

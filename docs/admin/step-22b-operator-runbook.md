@@ -38,15 +38,16 @@ Owner/operator terminal evidence, reviewed independently:
   correction is `scripts/recovery/neutralize-restore-default-acls.sql` applied
   after roles and before schema. Neutralize revokes dest Data API/PUBLIC
   defaults only; never REVOKE ALL FROM postgres owner just to drop a row.
-  Post-restore scoring compares application default ACLs to the live
-  Production catalog snapshot in
+  Post-restore scoring may report `LIVE_BASELINE_MATCH_ONLY` when restored
+  defaults match
   `scripts/recovery/restore-acl-default-baseline.json` (24 entries: 12 owner
-  grants, 12 Data API table leftovers; no sequence Data API grants). Explicit
-  empty `{}` overrides are not filtered. Use that snapshot only after the
-  chosen archive dump replays it; otherwise leave default-ACL fidelity
-  REVIEW_REQUIRED and reconcile privately. Do **not** restore again without
-  owner approval. The restored copy stays REVIEW_REQUIRED until a separately
-  approved re-restore with that correction.
+  grants, 12 Data API table leftovers). That is not backup-time proof. The
+  dump SQL heuristic is diagnostic only. Backup-bound ACL fidelity stays
+  REVIEW_REQUIRED until documented manual review of the selected archive ID,
+  checksum and normalized ACL effect against that live snapshot. Do **not**
+  restore again without owner approval. The restored copy stays
+  REVIEW_REQUIRED until a separately approved re-restore with that
+  correction.
 - Evidence bytes and full-service RTO are **not verified**. Do not infer them
   from the 59-second database duration. Do not delete recovery resources before
   final evidence is recorded and cleanup is separately approved.

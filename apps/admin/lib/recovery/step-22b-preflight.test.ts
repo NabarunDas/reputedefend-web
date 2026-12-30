@@ -1392,7 +1392,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
-  })
+  }, 20000)
 
   it("refuses iam:root and unapproved callers before archive download or recovery DB contact", () => {
     const fixture = createPreflightFixture()

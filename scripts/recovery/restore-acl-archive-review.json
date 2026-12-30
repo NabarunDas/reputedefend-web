@@ -2,18 +2,18 @@
   "policy": "live_production_catalog_2026-12-30",
   "archive_id": "20261230T183912Z",
   "archive_sha256": "f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1",
-  "acl_effect_reviewed": true,
-  "matches_live_baseline": true,
+  "acl_effect_reviewed": false,
+  "matches_live_baseline": false,
+  "status": "REVIEW_REQUIRED",
   "private_invoker_digest": "177e7b3dde0d79a26d3d7382c59ff6cd",
   "ledger_digest": "4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2",
-  "reviewed_at": "2026-12-30T19:01:02Z",
+  "reviewed_at": null,
   "source_commit": "012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d",
   "recovery_ref": "mwslcylayvqjiwdldwos",
   "notes": [
-    "Archive-bound ACL-effect review for the owner-approved replacement restore. Dump SQL heuristic remains diagnostic-only and never backup-time proof by itself.",
-    "Selected archive 20261230T183912Z SHA-256 f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1 restored to mwslcylayvqjiwdldwos from source 012d69ea (#691 including #690).",
-    "Restored postgres application default ACLs match scripts/recovery/restore-acl-default-baseline.json (24 entries: 12 owner, 12 Data API table leftovers). Neutralization ran in the same transaction before schema.",
-    "Production and Recovery function catalogs matched the five reviewed groups. Private invoker NULL-ACL identities digest 177e7b3dde0d79a26d3d7382c59ff6cd with zero effective anon/authenticated access (schema USAGE AND function EXECUTE).",
-    "Live catalog match alone is still LIVE_BASELINE_MATCH_ONLY. This file is the documented archive ID, checksum and normalized ACL-effect review required for backup-bound PASS."
+    "Identity pin for the replacement restore. Live catalog match, 41-second restore and 524-second RPO are recorded. This file is not backup-bound ACL-effect PASS.",
+    "Do not auto-ingest this file as PASS. Caller-populated booleans are not proof of review.",
+    "Operator must complete a read-only, archive-SHA-bound normalized ACL-effect review of schema.sql ALTER DEFAULT PRIVILEGES against restore-acl-default-baseline.json (redacted/hash-only; no dump or personal data export), then supply STEP22B_ARCHIVE_REVIEW_FILE. Dump SQL heuristic remains diagnostic-only.",
+    "Production and Recovery live catalogs matched five function groups after restore. That live match is LIVE_BASELINE_MATCH_ONLY, not backup-time proof."
   ]
 }

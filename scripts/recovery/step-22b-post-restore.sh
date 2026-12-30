@@ -98,6 +98,7 @@ SELECT json_build_object(
   'admin_private_effective_unauthorised',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='admin_private' AND p.prokind='f' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e') AND ((coalesce(has_schema_privilege(to_regrole('anon')::oid,n.oid,'USAGE'),true) AND coalesce(has_function_privilege(to_regrole('anon')::oid,p.oid,'EXECUTE'),true)) OR (coalesce(has_schema_privilege(to_regrole('authenticated')::oid,n.oid,'USAGE'),true) AND coalesce(has_function_privilege(to_regrole('authenticated')::oid,p.oid,'EXECUTE'),true)))),
   'admin_private_schema_usage_anon',(SELECT CASE WHEN coalesce(has_schema_privilege(to_regrole('anon')::oid,'admin_private','USAGE'),true) THEN 1 ELSE 0 END),
   'admin_private_schema_usage_authenticated',(SELECT CASE WHEN coalesce(has_schema_privilege(to_regrole('authenticated')::oid,'admin_private','USAGE'),true) THEN 1 ELSE 0 END),
+  'admin_private_extension_functions',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='admin_private' AND p.prokind='f' AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')),
   'public_table_anon_or_authenticated_dml',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind IN ('r','p') AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
   'public_sequence_anon_or_authenticated',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('s',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind='S' AND a.privilege_type IN ('USAGE','SELECT','UPDATE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
   'postgres_app_default_acl_forbidden',(SELECT count(*) FROM pg_default_acl d JOIN pg_roles grantor ON grantor.oid=d.defaclrole LEFT JOIN pg_namespace ns ON ns.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a LEFT JOIN pg_roles g ON g.oid=a.grantee WHERE grantor.rolname='postgres' AND (d.defaclnamespace=0 OR ns.nspname IN ('public','admin_private')) AND ((d.defaclobjtype='r' AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND g.rolname IN ('anon','authenticated','service_role')) OR (d.defaclobjtype='S' AND a.privilege_type IN ('USAGE','SELECT') AND g.rolname IN ('anon','authenticated','service_role')) OR (d.defaclobjtype='f' AND a.privilege_type='EXECUTE' AND (a.grantee=0 OR g.rolname IN ('anon','authenticated','service_role'))))),
@@ -160,27 +161,19 @@ SQL
 # Never print keys or customer data. Read only metadata into private temp files.
 db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"
 if [[ "${STEP22B_APPROVED_BACKUP_ID:-}" =~ ^[0-9]{8}T[0-9]{6}Z$ && "${STEP22B_APPROVED_ARCHIVE_SHA256:-}" =~ ^[a-f0-9]{64}$ ]]; then
-  printf '{"archive_id":"%s","archive_sha256":"%s"}\n' "$STEP22B_APPROVED_BACKUP_ID" "$STEP22B_APPROVED_ARCHIVE_SHA256" >"$TMP/selected_archive.json"
+  python3 - "$TMP/selected_archive.json" "$STEP22B_APPROVED_BACKUP_ID" "$STEP22B_APPROVED_ARCHIVE_SHA256" \
+    "$REF" "$LEDGER" "${STEP22B_APPROVED_SOURCE_COMMIT:-}" <<'PY' || stop "selected archive identity unwritable"
+import json, sys
+path, archive_id, archive_sha, recovery_ref, ledger, source = sys.argv[1:]
+selected = {"archive_id": archive_id, "archive_sha256": archive_sha,
+            "recovery_ref": recovery_ref, "ledger_digest": ledger}
+if source:
+    selected["source_commit"] = source
+open(path, "w").write(json.dumps(selected))
+PY
 fi
 if [[ -n "${STEP22B_ARCHIVE_REVIEW_FILE:-}" ]]; then
   cp -- "$STEP22B_ARCHIVE_REVIEW_FILE" "$TMP/archive_review.json" || stop "archive review evidence unreadable"
-elif [[ -f "$DIR/restore-acl-archive-review.json" && -f "$TMP/selected_archive.json" ]]; then
-  python3 - "$DIR/restore-acl-archive-review.json" "$TMP/selected_archive.json" "$TMP/archive_review.json" <<'PY' \
-    || stop "committed archive review unreadable"
-import json, sys
-review = json.loads(open(sys.argv[1]).read())
-selected = json.loads(open(sys.argv[2]).read())
-ok = (
-    isinstance(review, dict) and isinstance(selected, dict)
-    and review.get("archive_id") == selected.get("archive_id")
-    and review.get("archive_sha256") == selected.get("archive_sha256")
-    and review.get("policy") == "live_production_catalog_2026-12-30"
-    and review.get("acl_effect_reviewed") is True
-    and review.get("matches_live_baseline") is True
-)
-if ok:
-    open(sys.argv[3], "w").write(json.dumps(review))
-PY
 fi
 unset PGPASSWORD
 # Explicit service pagination; drop no truncation metadata and never score

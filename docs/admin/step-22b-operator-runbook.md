@@ -27,10 +27,12 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
   default ACLs, 0 cron/pg_net/HTTP trigger candidates. Inventory
   `PASS_REFERENCE_ONLY` (0 references, 0 live keys). Default ACL live baseline
   match. Overall `REVIEW_REQUIRED`; full-service RTO `NOT_VERIFIED`.
-- **Archive-bound ACL review completed** for this archive in
-  `scripts/recovery/restore-acl-archive-review.json`. Dump SQL remains
-  diagnostic-only. A live catalog match is still `LIVE_BASELINE_MATCH_ONLY`
-  without that reviewed archive ID, checksum and ACL-effect evidence.
+- Archive identity pin is `scripts/recovery/restore-acl-archive-review.json`
+  (`acl_effect_reviewed=false`). Live catalog match is
+  `LIVE_BASELINE_MATCH_ONLY`, not backup-time proof. Backup-bound ACL
+  fidelity stays **REVIEW_REQUIRED** until an operator completes a read-only,
+  archive-SHA-bound normalized ACL-effect review of dump `schema.sql` (hash
+  only; no dump or personal data export). Do not auto-ingest that pin as PASS.
 - Function catalogs in Production and Recovery matched five groups: admin_private
   explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL
   invoker 155 PUBLIC=155 via `acldefault('f')`; public explicit ACL invoker 3
@@ -223,13 +225,40 @@ from the historical restore commit; record both). Does **not** restore.
 ```bash
 export STEP22B_APPROVED_BACKUP_ID=20261230T183912Z
 export STEP22B_APPROVED_ARCHIVE_SHA256=f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1
+export STEP22B_APPROVED_SOURCE_COMMIT=012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d
 bash scripts/recovery/step-22b-operator.sh validate
 ```
 
-When those values match `scripts/recovery/restore-acl-archive-review.json`,
-the wrapper binds that committed archive-bound ACL review. A different archive
-stays `REVIEW_REQUIRED` until a new source-controlled review. Do **not**
-restore again to collect that evidence.
+Do **not** restore again. The committed
+`scripts/recovery/restore-acl-archive-review.json` is an identity pin
+(`REVIEW_REQUIRED`). It is not auto-ingested as PASS.
+
+### Archive-SHA-bound ACL-effect review (read-only; does not restore)
+
+Use a private preflight extract of the same archive (checksum already
+verified). Never paste dump SQL or personal data. Redacted/hash-only:
+
+```bash
+python3 scripts/recovery/step-22b-score-post-restore.py archive-review-stub \
+  "$TMP/extract/schema.sql" \
+  20261230T183912Z \
+  f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1 \
+  012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d
+```
+
+Expect `diagnostic_only=true`, `claims_backup_fidelity=false`,
+`acl_effect_reviewed=false`. Compare dump `ALTER DEFAULT PRIVILEGES` privately
+against `scripts/recovery/restore-acl-default-baseline.json`. Only after that
+inspection, write an operator-local review file with the exact identity
+bindings (archive ID/SHA, ledger, recovery ref, restore source, private
+invoker digest) and `acl_effect_reviewed=true`, then:
+
+```bash
+export STEP22B_ARCHIVE_REVIEW_FILE=/path/to/operator-local-archive-review.json
+```
+
+Caller-populated booleans without those bindings and live
+private/default/object-ACL fidelity still score `REVIEW_REQUIRED`.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS

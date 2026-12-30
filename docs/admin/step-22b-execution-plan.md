@@ -319,8 +319,10 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    Schema-specific managed defaults (`postgres` IN SCHEMA `auth`,
    `supabase_admin` anywhere) are not modified. Do not claim managed schemas
    are universally unaffected. Dump SQL inspection is diagnostic only. A live
-   catalog match is `LIVE_BASELINE_MATCH_ONLY`. Archive-bound review for
-   `20261230T183912Z` is `scripts/recovery/restore-acl-archive-review.json`.
+   catalog match is `LIVE_BASELINE_MATCH_ONLY`. Archive-bound fidelity for
+   `20261230T183912Z` stays REVIEW_REQUIRED until an operator completes a
+   read-only SHA-bound dump ACL-effect review. The committed identity pin is
+   not PASS.
    Transaction 2: migration history. Do not retry a half-applied restore.
    Do not restore again without owner approval. The replacement restore of
    `20261230T183912Z` applied neutralization before schema.
@@ -340,7 +342,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |
 | Direct anon/authenticated privileges on public sequences | 0 |
-| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers). Dump SQL heuristic is diagnostic only and never backup-time proof. Archive-bound review for `20261230T183912Z` / SHA-256 `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1` is `scripts/recovery/restore-acl-archive-review.json`. A matching live catalog never implies backup-time proof by itself |
+| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers). Dump SQL heuristic is diagnostic only and never backup-time proof. Archive-bound fidelity for `20261230T183912Z` stays REVIEW_REQUIRED until SHA-bound dump ACL-effect review; `restore-acl-archive-review.json` is an identity pin with `acl_effect_reviewed=false`, not auto-ingested PASS |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

@@ -18,7 +18,10 @@ EXPECTED_LEGITIMATE = 24
 EXPECTED_OWNER = 12
 EXPECTED_TABLE_LEFTOVERS = 12
 PRIVATE_INVOKER_DIGEST = "177e7b3dde0d79a26d3d7382c59ff6cd"
+RECOVERY_REF = "mwslcylayvqjiwdldwos"
+REVIEWED_RESTORE_SOURCE = "012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d"
 IDENTITY_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+SOURCE_COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 ZERO_REQUIRED = (
     "admin_identity_id_v1_service_role", "admin_rpc_service_role_missing",
     "admin_rpc_anon_or_authenticated", "admin_rpc_unexpected_acl_grantee",
@@ -28,6 +31,7 @@ ZERO_REQUIRED = (
     "admin_private_explicit_public_execute", "admin_private_null_acl_non_invoker",
     "admin_private_null_acl_non_postgres", "admin_private_effective_unauthorised",
     "admin_private_schema_usage_anon", "admin_private_schema_usage_authenticated",
+    "admin_private_extension_functions",
 )
 DB_FIELDS = {
     "public_tables", "public_tables_with_rls", "auth_users", "storage_metadata",
@@ -40,7 +44,7 @@ DB_FIELDS = {
     "enabled_direct_http_trigger_candidates", "admin_private_explicit_public_execute",
     "admin_private_null_acl_non_invoker", "admin_private_null_acl_non_postgres",
     "admin_private_effective_unauthorised", "admin_private_schema_usage_anon",
-    "admin_private_schema_usage_authenticated",
+    "admin_private_schema_usage_authenticated", "admin_private_extension_functions",
 }
 
 
@@ -250,9 +254,37 @@ def diagnose_dump_default_acls(sql: str) -> dict:
 dump_replays_live_default_acls = diagnose_dump_default_acls
 
 
-def backup_bound_acl_status(root: Path, live_match: bool) -> str:
-    """PASS only with reviewed archive ID, checksum and ACL-effect evidence."""
-    if not live_match:
+def archive_identity_bindings(payload: dict) -> dict | None:
+    """Return pinned identity fields, or None when any required binding is missing."""
+    if not isinstance(payload, dict):
+        return None
+    archive_id, archive_sha = payload.get("archive_id"), payload.get("archive_sha256")
+    recovery_ref, ledger = payload.get("recovery_ref"), payload.get("ledger_digest")
+    source = payload.get("source_commit")
+    if not (isinstance(archive_id, str) and BACKUP_ID_RE.fullmatch(archive_id)
+            and isinstance(archive_sha, str) and ARCHIVE_SHA_RE.fullmatch(archive_sha)
+            and recovery_ref == RECOVERY_REF
+            and ledger == LEDGER
+            and isinstance(source, str) and SOURCE_COMMIT_RE.fullmatch(source)
+            and source == REVIEWED_RESTORE_SOURCE):
+        return None
+    return {
+        "archive_id": archive_id,
+        "archive_sha256": archive_sha,
+        "recovery_ref": recovery_ref,
+        "ledger_digest": ledger,
+        "source_commit": source,
+    }
+
+
+def backup_bound_acl_status(root: Path, *, default_ok: bool, private_ok: bool, db_ok: bool) -> str:
+    """PASS only with live ACL fidelity and SHA-bound reviewed archive evidence.
+
+    Caller-populated booleans are not proof. Missing digest, ledger, recovery
+    ref, restore source, archive identity, or any live security/private/default
+    mismatch stays REVIEW_REQUIRED.
+    """
+    if not (default_ok and private_ok and db_ok):
         return "REVIEW_REQUIRED"
     selected_path = root / "selected_archive.json"
     review_path = root / "archive_review.json"
@@ -260,24 +292,49 @@ def backup_bound_acl_status(root: Path, live_match: bool) -> str:
         return "REVIEW_REQUIRED"
     selected = json.loads(selected_path.read_text())
     review = json.loads(review_path.read_text())
-    if not isinstance(selected, dict) or not isinstance(review, dict):
-        raise ValueError("invalid archive review evidence")
-    selected_id, selected_sha = selected.get("archive_id"), selected.get("archive_sha256")
-    review_id, review_sha = review.get("archive_id"), review.get("archive_sha256")
-    if not (isinstance(selected_id, str) and BACKUP_ID_RE.fullmatch(selected_id)
-            and isinstance(selected_sha, str) and ARCHIVE_SHA_RE.fullmatch(selected_sha)):
-        raise ValueError("invalid selected archive identity")
+    selected_bind = archive_identity_bindings(selected)
+    review_bind = archive_identity_bindings(review)
+    if selected_bind is None or review_bind is None:
+        if isinstance(selected, dict) and isinstance(review, dict):
+            selected_id, selected_sha = selected.get("archive_id"), selected.get("archive_sha256")
+            if selected_id is not None and not (
+                    isinstance(selected_id, str) and BACKUP_ID_RE.fullmatch(selected_id)
+                    and isinstance(selected_sha, str) and ARCHIVE_SHA_RE.fullmatch(selected_sha)):
+                raise ValueError("invalid selected archive identity")
+        elif not isinstance(selected, dict) or not isinstance(review, dict):
+            raise ValueError("invalid archive review evidence")
+        return "REVIEW_REQUIRED"
+    if selected_bind != review_bind:
+        return "REVIEW_REQUIRED"
     if (review.get("policy") != LIVE_POLICY
-            or not isinstance(review_id, str) or not BACKUP_ID_RE.fullmatch(review_id)
-            or not isinstance(review_sha, str) or not ARCHIVE_SHA_RE.fullmatch(review_sha)
-            or review_id != selected_id or review_sha != selected_sha
+            or review.get("private_invoker_digest") != PRIVATE_INVOKER_DIGEST
             or review.get("acl_effect_reviewed") is not True
             or review.get("matches_live_baseline") is not True):
         return "REVIEW_REQUIRED"
-    review_digest = review.get("private_invoker_digest")
-    if review_digest is not None and review_digest != PRIVATE_INVOKER_DIGEST:
-        return "REVIEW_REQUIRED"
     return "PASS"
+
+
+def archive_acl_review_stub(sql: str, archive_id: str, archive_sha: str, source_commit: str) -> dict:
+    """Hash-only dump diagnostic stub. Never backup-bound PASS."""
+    if not (BACKUP_ID_RE.fullmatch(archive_id) and ARCHIVE_SHA_RE.fullmatch(archive_sha)
+            and SOURCE_COMMIT_RE.fullmatch(source_commit)):
+        raise ValueError("invalid archive review identity")
+    diagnostic = diagnose_dump_default_acls(sql)
+    return {
+        "policy": LIVE_POLICY,
+        "archive_id": archive_id,
+        "archive_sha256": archive_sha,
+        "acl_effect_reviewed": False,
+        "matches_live_baseline": False,
+        "status": "REVIEW_REQUIRED",
+        "private_invoker_digest": PRIVATE_INVOKER_DIGEST,
+        "ledger_digest": LEDGER,
+        "recovery_ref": RECOVERY_REF,
+        "source_commit": source_commit,
+        "diagnostic_only": True,
+        "claims_backup_fidelity": False,
+        "dump_acl": diagnostic,
+    }
 
 
 def collect_inventory(fetch_page) -> dict:
@@ -362,7 +419,7 @@ def score(root: Path, bucket: str) -> dict:
     refs = {r[1] for r in rows if r[0] == bucket and r[1].startswith("cases/")}
     invalid = sum(r[0] != bucket or not r[1].startswith("cases/") for r in rows)
     missing, extra = len(refs - objects), len(objects - refs)
-    db_ok = (
+    security_ok = (
         db["public_tables"] > 0 and db["public_tables"] == db["public_tables_with_rls"]
         and db["migration_records"] == 42
         and db["admin_required_roles_present"] == 3
@@ -372,7 +429,7 @@ def score(root: Path, bucket: str) -> dict:
         and cron == 0 and net == 0
     )
     private_invoker = score_private_invokers(root, load_private_invoker_baseline())
-    db_ok = db_ok and private_invoker["matched"]
+    private_ok = private_invoker["matched"]
     defaults = json.loads((root / "defaults.json").read_text())
     default_acl = compare_default_acls(defaults, load_default_acl_baseline())
     default_ok = (
@@ -382,8 +439,10 @@ def score(root: Path, bucket: str) -> dict:
         and default_acl["unexpected_empty"] == 0
         and default_acl["missing_empty"] == 0
     )
-    db_ok = db_ok and default_ok
-    backup_bound = backup_bound_acl_status(root, default_ok)
+    db_ok = security_ok and private_ok and default_ok
+    backup_bound = backup_bound_acl_status(
+        root, default_ok=default_ok, private_ok=private_ok, db_ok=db_ok,
+    )
     inventory_ok = not (invalid or missing or extra or db["storage_metadata"])
     zero = not rows and not objects and db["storage_metadata"] == 0
     return {
@@ -432,6 +491,12 @@ def main():
             return 0
         if len(sys.argv) == 3 and sys.argv[1] == "dump-acl":
             report = diagnose_dump_default_acls(Path(sys.argv[2]).read_text())
+            print(json.dumps(report, indent=2, sort_keys=True))
+            return 0
+        if len(sys.argv) == 6 and sys.argv[1] == "archive-review-stub":
+            report = archive_acl_review_stub(
+                Path(sys.argv[2]).read_text(), sys.argv[3], sys.argv[4], sys.argv[5],
+            )
             print(json.dumps(report, indent=2, sort_keys=True))
             return 0
         if len(sys.argv) != 3:

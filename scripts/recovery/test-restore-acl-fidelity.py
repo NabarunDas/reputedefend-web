@@ -710,11 +710,59 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABL
             db="fnacl",
         ))
         self.assertGreater(after, 0)
+        self.cluster.sql(
+            """
+            CREATE FUNCTION admin_private.ext_probe() RETURNS int LANGUAGE sql AS $$ SELECT 1; $$;
+            INSERT INTO pg_depend (classid, objid, objsubid, refclassid, refobjid, refobjsubid, deptype)
+            SELECT 'pg_proc'::regclass, p.oid, 0, 'pg_extension'::regclass, e.oid, 0, 'e'
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            CROSS JOIN pg_extension e
+            WHERE n.nspname = 'admin_private' AND p.proname = 'ext_probe'
+            LIMIT 1;
+            """,
+            db="fnacl",
+        )
+        extension_count = int(self.cluster.sql(
+            """
+            SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='admin_private' AND p.prokind='f'
+              AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass
+                          AND d.objid=p.oid AND d.deptype='e')
+            """,
+            db="fnacl",
+        ))
+        self.assertGreater(extension_count, 0)
+        excluded = json.loads(self.cluster.sql(
+            """
+            WITH private_invokers AS (
+              SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS ident
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              JOIN pg_roles o ON o.oid = p.proowner
+              WHERE n.nspname = 'admin_private'
+                AND p.prokind = 'f'
+                AND p.proacl IS NULL
+                AND NOT p.prosecdef
+                AND o.rolname = 'postgres'
+                AND p.proname IN ('hidden_invoker','alpha_helper','ext_probe')
+                AND NOT EXISTS (
+                  SELECT 1 FROM pg_depend d
+                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+                )
+            )
+            SELECT coalesce(json_agg(ident ORDER BY ident), '[]'::json) FROM private_invokers;
+            """,
+            db="fnacl",
+        ))
+        self.assertEqual(excluded, ["alpha_helper(integer)", "hidden_invoker()"])
+        self.assertNotIn("ext_probe()", excluded)
         shell = POST_RESTORE.read_text()
         public_execute = shell.split("'public_function_public_execute'")[1].split("'public_function_anon_or_authenticated'")[0]
         self.assertIn("n.nspname='public'", public_execute)
         self.assertNotIn("admin_private", public_execute)
         self.assertIn("admin_private_effective_unauthorised", shell)
+        self.assertIn("admin_private_extension_functions", shell)
         self.assertIn("has_schema_privilege", shell)
         self.assertIn("private_invoker.json", shell)
 

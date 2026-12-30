@@ -37,6 +37,7 @@ class ValidationTest(unittest.TestCase):
             "admin_private_effective_unauthorised": 0,
             "admin_private_schema_usage_anon": 0,
             "admin_private_schema_usage_authenticated": 0,
+            "admin_private_extension_functions": 0,
         }
         self.private_identities = ["helper(integer)", "other(text)"]
         self.private_digest = scorer.private_invoker_digest(self.private_identities)
@@ -115,7 +116,7 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(self.result()["inventory"]["bytes"], "NOT_VERIFIED")
 
     def test_security_and_ledger_counts(self):
-        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_forbidden","enabled_direct_http_trigger_candidates","admin_private_explicit_public_execute","admin_private_null_acl_non_invoker","admin_private_null_acl_non_postgres","admin_private_effective_unauthorised","admin_private_schema_usage_anon","admin_private_schema_usage_authenticated"):
+        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_forbidden","enabled_direct_http_trigger_candidates","admin_private_explicit_public_execute","admin_private_null_acl_non_invoker","admin_private_null_acl_non_postgres","admin_private_effective_unauthorised","admin_private_schema_usage_anon","admin_private_schema_usage_authenticated","admin_private_extension_functions"):
             with self.subTest(key=key):
                 self.aggregates[key] = 1
                 self.write()
@@ -225,18 +226,27 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(got["forbidden"], 0)
         self.assertGreater(got["unexpected"], 0)
 
-    def test_backup_bound_fidelity_requires_reviewed_archive_evidence(self):
-        selected = {
-            "archive_id": "20261230T123911Z",
-            "archive_sha256": "a" * 64,
+    def archive_bindings(self, archive_id="20261230T183912Z", archive_sha=None):
+        return {
+            "archive_id": archive_id,
+            "archive_sha256": archive_sha or ("a" * 64),
+            "recovery_ref": scorer.RECOVERY_REF,
+            "ledger_digest": scorer.LEDGER,
+            "source_commit": scorer.REVIEWED_RESTORE_SOURCE,
         }
-        review = {
+
+    def complete_review(self, selected):
+        return {
+            **selected,
             "policy": scorer.LIVE_POLICY,
-            "archive_id": selected["archive_id"],
-            "archive_sha256": selected["archive_sha256"],
             "acl_effect_reviewed": True,
             "matches_live_baseline": True,
+            "private_invoker_digest": scorer.PRIVATE_INVOKER_DIGEST,
         }
+
+    def test_backup_bound_fidelity_requires_reviewed_archive_evidence(self):
+        selected = self.archive_bindings()
+        review = self.complete_review(selected)
         r = self.result()
         self.assertEqual(r["default_acl"]["status"], "LIVE_BASELINE_MATCH_ONLY")
         self.assertEqual(r["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
@@ -302,7 +312,11 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("selected_archive.json", shell)
         self.assertIn("archive_review.json", shell)
         self.assertIn("STEP22B_ARCHIVE_REVIEW_FILE", shell)
-        self.assertIn("restore-acl-archive-review.json", shell)
+        self.assertIn("admin_private_extension_functions", shell)
+        self.assertIn("STEP22B_APPROVED_SOURCE_COMMIT", shell)
+        operator = Path(__file__).with_name("step-22b-operator.sh").read_text()
+        self.assertNotIn("acl_effect_reviewed == true", operator)
+        self.assertNotIn("STEP22B_ARCHIVE_REVIEW_FILE=", operator)
         self.assertIn("REF=mwslcylayvqjiwdldwos", shell)
         self.assertNotIn("REF=wuruhkqptsrovzjrygkq", shell)
 
@@ -396,29 +410,110 @@ class ValidationTest(unittest.TestCase):
         finally:
             self._invoker_patch.start()
 
-    def test_committed_archive_review_binds_replacement_restore(self):
+    def test_committed_archive_review_is_not_backup_bound_pass(self):
         review = json.loads(Path(__file__).with_name("restore-acl-archive-review.json").read_text())
         self.assertEqual(review["archive_id"], "20261230T183912Z")
         self.assertEqual(
             review["archive_sha256"],
             "f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1",
         )
-        self.assertTrue(review["acl_effect_reviewed"])
-        self.assertTrue(review["matches_live_baseline"])
+        self.assertIs(review["acl_effect_reviewed"], False)
+        self.assertIs(review["matches_live_baseline"], False)
+        self.assertEqual(review["status"], "REVIEW_REQUIRED")
         self.assertEqual(review["policy"], scorer.LIVE_POLICY)
         self.assertEqual(review["private_invoker_digest"], scorer.PRIVATE_INVOKER_DIGEST)
+        self.assertEqual(review["ledger_digest"], scorer.LEDGER)
+        self.assertEqual(review["recovery_ref"], scorer.RECOVERY_REF)
+        self.assertEqual(review["source_commit"], scorer.REVIEWED_RESTORE_SOURCE)
         selected = {
             "archive_id": review["archive_id"],
             "archive_sha256": review["archive_sha256"],
+            "recovery_ref": review["recovery_ref"],
+            "ledger_digest": review["ledger_digest"],
+            "source_commit": review["source_commit"],
         }
         (self.root / "selected_archive.json").write_text(json.dumps(selected))
         (self.root / "archive_review.json").write_text(json.dumps(review))
-        matched = self.result()["default_acl"]
-        self.assertEqual(matched["status"], "LIVE_BASELINE_MATCH_ONLY")
-        self.assertEqual(matched["backup_bound_fidelity"], "PASS")
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
+    def test_backup_bound_requires_digest_source_target_and_ledger(self):
+        selected = self.archive_bindings()
+        review = self.complete_review(selected)
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        missing_digest = {k: v for k, v in review.items() if k != "private_invoker_digest"}
+        (self.root / "archive_review.json").write_text(json.dumps(missing_digest))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
         (self.root / "archive_review.json").write_text(json.dumps({
             **review, "private_invoker_digest": "0" * 32,
         }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "source_commit": "b" * 40,
+        }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "recovery_ref": "wuruhkqptsrovzjrygkq",
+        }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "ledger_digest": "0" * 64,
+        }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "PASS")
+
+    def test_backup_bound_fails_closed_on_private_or_security_mismatch(self):
+        selected = self.archive_bindings()
+        review = self.complete_review(selected)
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        identities = ["zzz_other()"]
+        self.write(private_invoker={
+            "digest": scorer.private_invoker_digest(identities),
+            "identities": identities,
+        })
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        mismatched = self.result()
+        self.assertEqual(mismatched["private_invoker"]["status"], "REVIEW_REQUIRED")
+        self.assertEqual(mismatched["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+        self.write()
+        self.aggregates["public_function_public_execute"] = 1
+        self.write()
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
+    def test_extension_member_cannot_bypass_private_invoker_gate(self):
+        selected = self.archive_bindings()
+        review = self.complete_review(selected)
+        self.aggregates["admin_private_extension_functions"] = 1
+        self.write()
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        r = self.result()
+        self.assertEqual(r["database_automatic_checks"], "REVIEW_REQUIRED")
+        self.assertEqual(r["private_invoker"]["status"], "PASS")
+        self.assertEqual(r["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
+    def test_archive_review_stub_never_claims_pass(self):
+        stub = scorer.archive_acl_review_stub(
+            "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO postgres;",
+            "20261230T183912Z",
+            "f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1",
+            scorer.REVIEWED_RESTORE_SOURCE,
+        )
+        self.assertTrue(stub["diagnostic_only"])
+        self.assertFalse(stub["claims_backup_fidelity"])
+        self.assertIs(stub["acl_effect_reviewed"], False)
+        self.assertIs(stub["matches_live_baseline"], False)
+        self.assertEqual(stub["status"], "REVIEW_REQUIRED")
+        selected = self.archive_bindings(
+            stub["archive_id"], stub["archive_sha256"],
+        )
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(stub))
         self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
 
     def test_public_rpc_public_execute_still_fail_closed(self):

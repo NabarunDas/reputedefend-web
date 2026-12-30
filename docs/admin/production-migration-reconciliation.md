@@ -24,13 +24,13 @@ migration.
 
 `validateMigrationHistory` remains DEV-chain shaped. A correct 42-row
 Production transcription is therefore `diverged` there
-(`applied_not_in_remote` for the 158 missing canonical versions). A complete
+(`applied_not_in_remote` for the 159 missing canonical versions). A complete
 DEV ledger plus the Production overlay is also `diverged`
 (`production_apply_not_authorised`). `mayApplyMigrations` is false whenever
 `environmentKind` is `production`. Use `validateProductionBaseline` for this
 ledger. `mayApplyProductionMigrations` always returns false.
 
-## Classification of the 199 canonical versions
+## Classification of the 200 canonical versions
 
 Every repository version is classified exactly once. None is authorised to
 apply in this change.
@@ -124,7 +124,7 @@ These checks confirm Production is unchanged by this source-only change:
 - `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` is false and no Production payment cron exists.
 - Production outbound mail remains disabled: `COMMUNICATIONS_SEND_ENABLED` unset, no Production mail cron.
 - Billing and other automation flags remain off.
-- `pendingMigrations()` in the repository remains empty.
+- `pendingMigrations()` contains only `20261230120000_public_table_privilege_hardening_v1.sql` (source overlay, not applied to hosted DEV or Production).
 
 A later apply would need a new checklist. This change does not write that
 checklist as an authorisation to apply.
@@ -134,7 +134,10 @@ manifest is `docs/admin/production-release-candidate.md`. It still does
 not authorise a hosted apply. Isolated Step 22B logical restore and
 archive-bound ACL review are recorded in
 `docs/admin/step-22b-recovery-rehearsal.md` and issue #672. Evidence-byte
-recovery, full-service RTO and cleanup remain outstanding. Do not restore
+recovery, full-service RTO and cleanup remain outstanding. G-B15 source overlay
+`20261230120000_public_table_privilege_hardening_v1.sql` is prepared and is not
+applied to hosted Production. Historical
+`scripts/recovery/restore-acl-default-baseline.json` is unchanged. Do not restore
 again from this reconciliation.
 
 ## Automation that stays disabled

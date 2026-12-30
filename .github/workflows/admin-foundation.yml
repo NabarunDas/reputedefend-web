@@ -45,6 +45,14 @@ jobs:
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/msprod.list /etc/apt/sources.list.d/microsoft*.list
           sudo apt-get update
           sudo apt-get install -y postgresql poppler-utils python3-yaml
+          # PostgreSQL 17 for G-B15 MAINTAIN / inherited-grant regression.
+          sudo install -d /usr/share/postgresql-common/pgdg
+          curl -fsSL -o /tmp/ACCC4CF8.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          sudo cp /tmp/ACCC4CF8.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
+          . /etc/os-release
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update
+          sudo apt-get install -y postgresql-17
           # GitHub release downloads occasionally return transient 5xx/618; retry before failing the job.
           for attempt in 1 2 3 4 5; do
             if curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
@@ -63,6 +71,8 @@ jobs:
           find /usr/lib/postgresql -name initdb
       - name: Step 22B restore ACL fidelity regression
         run: python3 scripts/recovery/test-restore-acl-fidelity.py
+      - name: Gate B G-B15 PostgreSQL 17 privilege hardening
+        run: python3 scripts/recovery/test-g-b15-privilege-hardening.py
       - run: npm run lint
       - run: npm test -- --maxWorkers=2
       - run: npm run typecheck

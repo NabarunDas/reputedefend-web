@@ -41,7 +41,7 @@ import { PRODUCTION_CANDIDATE_REVIEWED_DML as DML } from "./production-candidate
 
 describe("Production release candidate", () => {
   it("is pinned to the develop SHA this package was prepared against", () => {
-    expect(PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA).toBe("aa0466d5e9ae40321d80eeb2e68a91ad864de561")
+    expect(PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA).toBe("cf6353d3a54b714b2e33de456fe4452b1a068632")
     expect(VERIFIED_PRODUCTION.recordedMigrationCount).toBe(42)
     expect(VERIFIED_PRODUCTION.latestMigration.version).toBe("20261017114946")
     expect(VERIFIED_PRODUCTION.previousCanonicalMigration.version).toBe("20261014170000")
@@ -150,20 +150,20 @@ describe("Production release candidate", () => {
     const held = productionCandidateWithheldSteps()
     const sources = [...apply, ...held].map(step => step.sourceVersion).filter(version => /^\d{14}$/.test(version) && version !== DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)
     expect(new Set(sources).size).toBe(sources.length)
-    expect(sources).toHaveLength(158)
+    expect(sources).toHaveLength(159)
     const counts = candidateCounts()
     expect(counts).toEqual({
       overlayPreserved: 1,
       restated: 8,
-      originalSql: 140,
-      apply: 148,
+      originalSql: 141,
+      apply: 149,
       withheld: 1,
       excluded: 10,
-      expectedLedgerRows: 190,
-      missingFromProduction: 158,
+      expectedLedgerRows: 191,
+      missingFromProduction: 159,
       recoveredBusinessSchema: 4,
     })
-    expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(158)
+    expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(159)
     expect(productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion)).toEqual([
       "20261031120000",
     ])
@@ -199,7 +199,7 @@ describe("Production release candidate", () => {
   })
 
   it("pins a digest of the ordered apply path", () => {
-    expect(productionCandidateDigest()).toBe("df84d409e3dd61be3253e477d04fb4dfaba447a14a095a31969c8c14339432e2")
+    expect(productionCandidateDigest()).toBe("3303efb16da0b6a187ecdb78a83f2e9afda073ab0312667b0ac6a69f02d00165")
   })
 
   it("records the pinned candidate and unexecuted Step 22B runbook", () => {

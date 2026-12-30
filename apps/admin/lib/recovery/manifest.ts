@@ -1,10 +1,12 @@
 /**
  * Repository migration chain, in the order a rebuild applies it.
  *
- * Current verified state (2026-12-28): canonical DEV is
+ * Current verified state (2026-12-30): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 199 repository
  * migration versions are applied there through 20261228140000.
- * The repository chain has 199 versions. pendingMigrations() is empty.
+ * The repository chain has 200 versions. pendingMigrations() contains
+ * 20261230120000_public_table_privilege_hardening_v1.sql. That overlay is
+ * source-only and is not applied to hosted canonical DEV or Production.
  * Never replay 20261228140000. Do not apply it to Production.
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
@@ -3247,6 +3249,25 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "admin_private.customer_portal_linked_action_status_v1",
     },
   },
+  {
+    // Source-only Gate B G-B15 overlay. Not applied to hosted canonical DEV
+    // and not applied to Production. Never replay previously applied files.
+    // Revokes leftover TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on postgres-owned
+    // public tables and postgres-in-public default privileges. Does not
+    // revoke SELECT/INSERT/UPDATE/DELETE. Does not modify supabase_admin or
+    // Supabase-managed schemas.
+    version: "20261230120000",
+    filename: "20261230120000_public_table_privilege_hardening_v1.sql",
+    step: "Public table privilege hardening",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "public table privilege hardening",
+      probe: "public.cases",
+    },
+  },
 ]
 
 /**
@@ -3257,10 +3278,12 @@ export const migrationChain: readonly MigrationEntry[] = [
 export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
- * Current verified state (2026-12-28): canonical DEV profilerelaunch-clean-dev
+ * Current verified state (2026-12-30): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 200 entries, latest applied version
- * `20261228140000`. Repository chain 199 versions, latest source
- * `20261228140000`. pendingMigrations() is empty.
+ * `20261228140000`. Repository chain 200 versions, latest source
+ * `20261230120000`. pendingMigrations() contains
+ * `20261230120000_public_table_privilege_hardening_v1.sql`. That overlay is
+ * not applied to hosted canonical DEV or Production.
  * Never replay 20261228140000. Do not apply it to Production. Never replay
  * 20261228120000. Do not apply it to Production. Never replay
  * 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and
@@ -3597,6 +3620,7 @@ export {
   MANAGED_QUOTE_OFFER_SNAPSHOT,
   PACK_DRAFT_ACTIVATION_GATE,
   PRODUCTION_SPECIFIC_LEDGER_ENTRY,
+  PUBLIC_TABLE_PRIVILEGE_HARDENING,
   CUSTOMER_PORTAL_GOOGLE_ACCESS,
   RECOVERY_EMAIL_ORIGIN,
   USAGE_SECONDS_METERING,

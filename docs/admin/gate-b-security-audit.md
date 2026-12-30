@@ -18,9 +18,10 @@ Gate B is **not complete**. This document is the findings register, version
 inventory and proposed remediation list. Critical/high production-runtime
 dependency pins in this PR are source-only. Hosted Auth URL cutover is observed complete (G-B3, 29 December 2026).
 Isolated restore and archive-bound ACL review are recorded on issue #672.
-G-B13 evidence-byte recovery and full-service RTO, G-B15 leftover table
-privileges, Stripe live onboarding, Retell credential binding and residual
-AWS controls remain outstanding.
+G-B13 evidence-byte recovery and full-service RTO, hosted G-B15 leftover
+table privileges (source overlay prepared, not applied), Stripe live
+onboarding, Retell credential binding and residual AWS controls remain
+outstanding.
 
 | Area | Result | Why |
 | --- | --- | --- |
@@ -29,7 +30,7 @@ AWS controls remain outstanding.
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
 | CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
-| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and G-B15 remain outstanding. |
+| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and hosted G-B15 remain outstanding. Source overlay `20261230120000` is prepared and not applied. |
 | Recurring checks | PARTIAL | Isolation, secrets-shape and RLS tests already run in CI. This PR adds production `npm audit` and Dependabot. SAST/secret-scanning products are not installed. |
 
 ## Method
@@ -274,16 +275,26 @@ in this PR unless marked external.
   revokes them. TRUNCATE is table-level and is not stopped by RLS. Existing
   tables may already hold those privileges independently of the default
   snapshot. This is not a restore defect.
-- **Remediation:** Track as an outstanding Production security residual. Assess
-  existing-table effective privileges before assigning a Medium/High label.
-  Do **not** GRANT/REVOKE on hosted databases from Step 22B. A future overlay
-  may revoke the four leftovers after a separate owner-approved migration
-  review. Effective inherited grants and per-function RPC scope remain
-  `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings, encrypted
-  Vercel Production/generic-preview URLs, evidence bytes and RTO remain
-  separate REVIEW_REQUIRED / NOT_VERIFIED items.
-- **Owner:** engineering. **Deadline:** not this PR; do not restore again
-  to clear it.
+- **Remediation (source, this PR):** Additive overlay
+  `20261230120000_public_table_privilege_hardening_v1.sql` revokes leftover
+  `TRUNCATE` / `REFERENCES` / `TRIGGER` / `MAINTAIN` on postgres-owned public
+  tables and on future `FOR ROLE postgres IN SCHEMA public` table defaults,
+  from `PUBLIC`, `anon`, `authenticated` and `service_role`. It does **not**
+  revoke `SELECT`/`INSERT`/`UPDATE`/`DELETE`, including legitimate
+  `service_role` DML. `supabase_admin` default privileges and Supabase-managed
+  roles/schemas are reviewed separately and are **not** modified. The overlay
+  is `appliedToDev: false` and is **not** applied to hosted canonical DEV or
+  Production from this source-only change. Historical
+  `scripts/recovery/restore-acl-default-baseline.json` (30 Dec Production
+  leftover snapshot used for archive replay) is unchanged. Effective inherited
+  grants are covered by the new PG17 and chain regression tests; per-function
+  RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
+  encrypted Vercel Production/generic-preview URLs, evidence bytes and RTO
+  remain separate REVIEW_REQUIRED / NOT_VERIFIED items.
+- **Hosted status:** Outstanding on Production until an authorised apply.
+  Do **not** GRANT/REVOKE on hosted databases from this PR. Do not restore
+  again to clear it.
+- **Owner:** engineering.
 
 ## Authentication, sessions, CAPTCHA, tenant isolation
 
@@ -348,8 +359,9 @@ is appropriate. Confirm the backup role cannot write evidence buckets
    (G-B13). Isolated logical restore is recorded; do not restore again.
 6. **Before telephony activation:** Retell segregation (G-B12).
 7. **Outstanding Production security:** G-B15 leftover
-   TRUNCATE/REFERENCES/TRIGGER/MAINTAIN. Assess existing-table privileges
-   before assigning severity. Not this PR.
+   TRUNCATE/REFERENCES/TRIGGER/MAINTAIN. Source overlay
+   `20261230120000` is prepared; hosted Production/DEV are unchanged.
+   Historical backup ACL evidence is unchanged. Not an authorised apply.
 8. **Later / residual:** DEV versioning, CORS headers, DEV Customer
    scan-gate, DEV leaked-password advisor, Vite/jsdom toolchain.
 

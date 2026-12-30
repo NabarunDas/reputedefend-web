@@ -18,11 +18,11 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 199 |
+| Repository canonical versions | 200 |
 | Applied repository versions | 199 |
 | Latest applied repository version | `20261228140000` |
-| Latest repository version | `20261228140000` |
-| `pendingMigrations()` | empty |
+| Latest repository version | `20261230120000` |
+| `pendingMigrations()` | `20261230120000_public_table_privilege_hardening_v1.sql` |
 | Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20261228140000` |
 | Hosted canonical DEV ledger entries | 200 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
@@ -113,4 +113,4 @@ Independently verified on 28 December 2026 against ProfileRelaunch-prod (`cxwwek
 | Target canonical DEV head | `20261228140000` |
 | DEV-only infrastructure | `20261223232003` must not be added |
 
-This Batch 2B change classifies the 158 missing canonical versions and does not apply them. Billing, payment scheduling, outbound email, and other automation stay disabled. See `docs/admin/production-migration-reconciliation.md`.
+This Batch 2B change classifies the 159 missing canonical versions and does not apply them. Source overlay `20261230120000` is pending and is not applied to hosted DEV or Production. Billing, payment scheduling, outbound email, and other automation stay disabled. See `docs/admin/production-migration-reconciliation.md`.

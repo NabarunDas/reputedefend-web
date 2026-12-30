@@ -14,7 +14,9 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 | `pendingMigrations()` | empty |
 | Flags on `20261228140000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
 
-Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
+Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
+
+30 December 2026 source overlay: repository chain now includes pending `20261230120000_public_table_privilege_hardening_v1.sql` (Gate B G-B15). Hosted applied head remains `20261228140000`. This overlay is not applied to canonical DEV or Production. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
 
 ## Guided journey
 

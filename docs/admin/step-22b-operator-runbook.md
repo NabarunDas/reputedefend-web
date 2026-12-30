@@ -62,11 +62,14 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
   `zxrpyhqjlkkyjphctiam`. Encrypted Production/generic-preview bindings were
   **not independently verified**. Stripe/Retell/Resend recovery bindings stay
   `REVIEW_REQUIRED`, separate from G-B15, evidence bytes and RTO.
-- Gate B **G-B15** remains an outstanding Production security finding
-  (default leftovers `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN`; recovery
-  existing-table metric 0 is not live Production proof). Evidence bytes and
-  full-service RTO remain **not verified**. Cleanup is **not approved**.
-  Overall `REVIEW_REQUIRED`.
+- Gate B **G-B15** remains an outstanding **hosted** Production security
+  finding (default leftovers `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN`;
+  recovery existing-table metric 0 is not live Production proof). Source
+  overlay `20261230120000_public_table_privilege_hardening_v1.sql` is prepared
+  and is **not** applied to hosted Production or canonical DEV. Historical
+  `restore-acl-default-baseline.json` for backup `20261230T183912Z` is
+  unchanged. Evidence bytes and full-service RTO remain **not verified**.
+  Cleanup is **not approved**. Overall `REVIEW_REQUIRED`.
 
 ### Previous exercise (30 Dec 2026, 12:39 UTC backup)
 
@@ -304,16 +307,22 @@ committed `restore-acl-archive-review.json` identity pin stays
 `acl_effect_reviewed=false`. Operator PASS for this exercise is recorded in
 issue #672 (30 Dec 2026); do not copy that private JSON into the repository.
 
-Outstanding Production residual (Gate B **G-B15**, not a restore defect):
+Outstanding hosted Production residual (Gate B **G-B15**, not a restore defect):
 public-table default ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and
-`MAINTAIN` for `anon` / `authenticated` / `service_role`. Recovery-catalog
-existing-table metric `public_table_anon_or_authenticated_non_dml` was 0 and
-is not independent live Production proof. Do not infer severity from the
-default snapshot. Direct PUBLIC/anon/authenticated EXECUTE counters 0 is a
-narrow dated check only. Effective inherited grants and per-function RPC
-scope remain `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
+`MAINTAIN` for `anon` / `authenticated` / `service_role`. Source overlay
+`20261230120000_public_table_privilege_hardening_v1.sql` revokes those leftovers
+on postgres-owned public tables and postgres-in-public defaults without
+revoking `service_role` DML and without modifying `supabase_admin` or
+Supabase-managed schemas. It is not applied to hosted Production or canonical
+DEV from this source-only change. Recovery-catalog existing-table metric
+`public_table_anon_or_authenticated_non_dml` was 0 and is not independent live
+Production proof. Do not infer severity from the default snapshot. Direct
+PUBLIC/anon/authenticated EXECUTE counters 0 is a narrow dated check only.
+Effective inherited grants are covered by the G-B15 PG17 regression; per-function
+RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
 encrypted Vercel Production/generic-preview URLs, evidence bytes and
-full-service RTO stay separate `REVIEW_REQUIRED` / `NOT_VERIFIED` items.
+full-service RTO stay separate `REVIEW_REQUIRED` / `NOT_VERIFIED` items. Historical
+`restore-acl-default-baseline.json` is unchanged.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS

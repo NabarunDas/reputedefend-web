@@ -620,6 +620,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABL
         self.assertGreater(schema, neutralize)
         self.assertIn("--single-transaction", apply)
         self.assertIn("neutralize-restore-default-acls.sql", text)
+        self.assertIn('PINNED_RESTORE_PROJECT_REF="mwslcylayvqjiwdldwos"', text)
+        self.assertIn('DELETED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"', text)
+        self.assertNotIn('PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"', text)
 
 
 if __name__ == "__main__":

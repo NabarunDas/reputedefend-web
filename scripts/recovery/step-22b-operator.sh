@@ -23,7 +23,7 @@ psql --version | grep -Eq '^psql \(PostgreSQL\) 17\.' || stop "PostgreSQL 17 req
 [[ -r "${STEP22B_SUPABASE_CA_FILE:-$HOME/prod-ca-2021.crt}" ]] || stop "official recovery CA file missing"
 export STEP22B_SUPABASE_CA_FILE="${STEP22B_SUPABASE_CA_FILE:-$HOME/prod-ca-2021.crt}"
 export STEP22B_EXPECTED_SUPABASE_CA_SHA256=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
-export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
+export APPROVED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos
 unset EXPECTED_TARGET_PROJECT_REF
 if [[ "$MODE" == restore ]]; then
   [[ "${STEP22B_APPROVED_BACKUP_ID:-}" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || stop "reviewed backup ID required"

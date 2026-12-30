@@ -262,6 +262,8 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("selected_archive.json", shell)
         self.assertIn("archive_review.json", shell)
         self.assertIn("STEP22B_ARCHIVE_REVIEW_FILE", shell)
+        self.assertIn("REF=mwslcylayvqjiwdldwos", shell)
+        self.assertNotIn("REF=wuruhkqptsrovzjrygkq", shell)
 
     def test_operator_role_guard_stops_on_false_or_missing_result(self):
         shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()

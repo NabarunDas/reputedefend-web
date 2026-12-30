@@ -59,11 +59,15 @@ export const DISPOSABLE_REHEARSAL_EXECUTOR = "pglite-in-memory"
 /** Existing inactive restore project. Not an approved Step 22B target. */
 export const UNAPPROVED_RESTORE_PROJECT_REF = "mguynvowyhupycznwbyd"
 
+/** Permanently deleted previous Restore-22B project. Keep in evidence; never retarget. */
+export const DELETED_RESTORE_PROJECT_REF = "wuruhkqptsrovzjrygkq"
+
 export const FORBIDDEN_CANDIDATE_PROJECT_REFS = [
   VERIFIED_PRODUCTION.projectRef,
   CANONICAL_DEV.projectRef,
   LEGACY_DEV.projectRef,
   UNAPPROVED_RESTORE_PROJECT_REF,
+  DELETED_RESTORE_PROJECT_REF,
 ] as const
 
 /**

@@ -26,7 +26,7 @@ describe("SEC-01 isolated restore runbook", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        APPROVED_RESTORE_PROJECT_REF: "wuruhkqptsrovzjrygkq",
+        APPROVED_RESTORE_PROJECT_REF: "mwslcylayvqjiwdldwos",
       } as NodeJS.ProcessEnv,
     })
     expect(result.status).toBe(2)
@@ -39,7 +39,7 @@ describe("SEC-01 isolated restore runbook", () => {
       encoding: "utf8",
       env: {
         ...process.env,
-        APPROVED_RESTORE_PROJECT_REF: "wuruhkqptsrovzjrygkq",
+        APPROVED_RESTORE_PROJECT_REF: "mwslcylayvqjiwdldwos",
         STEP22B_APPROVED_BACKUP_ID: "20261230T063910Z",
         STEP22B_APPROVED_ARCHIVE_SHA256: "a".repeat(64),
       } as NodeJS.ProcessEnv,
@@ -51,7 +51,7 @@ describe("SEC-01 isolated restore runbook", () => {
 
   it("rejects every restore target except the source-pinned recovery ref", () => {
     const pinned = script.match(/PINNED_RESTORE_PROJECT_REF="([a-z0-9]{20})"/)?.[1]
-    expect(pinned).toBe("wuruhkqptsrovzjrygkq")
+    expect(pinned).toBe("mwslcylayvqjiwdldwos")
     expect(script).toContain('PINNED_RESTORE_PROJECT_NAME="ProfileRelaunch-Restore-22B"')
     expect(script).toContain('PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"')
     expect(script).toContain('PINNED_RESTORE_REGION="eu-west-2"')
@@ -62,6 +62,7 @@ describe("SEC-01 isolated restore runbook", () => {
       undefined,
       "",
       "mguynvowyhupycznwbyd",
+      "wuruhkqptsrovzjrygkq",
       "cxwwekdzkkjjbiyofrov",
       "zxrpyhqjlkkyjphctiam",
       "rmzozuiamjcclvtgutgd",
@@ -83,7 +84,7 @@ describe("SEC-01 isolated restore runbook", () => {
         env,
       })
       expect(result.status, `${ref ?? "(unset)"}: ${result.stderr}`).toBe(2)
-      expect(result.stderr).toContain("must equal the source-pinned restore ref wuruhkqptsrovzjrygkq")
+      expect(result.stderr).toContain("must equal the source-pinned restore ref mwslcylayvqjiwdldwos")
       expect(result.stdout).not.toContain("=== 1. Verify AWS account")
     }
   })
@@ -91,7 +92,8 @@ describe("SEC-01 isolated restore runbook", () => {
   it("pins the source and dedicated destination; does not use standard DEV", () => {
     expect(script).toContain('SOURCE_REF="cxwwekdzkkjjbiyofrov"')
     expect(script).toContain('INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"')
-    expect(script).toContain('PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"')
+    expect(script).toContain('DELETED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"')
+    expect(script).toContain('PINNED_RESTORE_PROJECT_REF="mwslcylayvqjiwdldwos"')
     expect(script).toContain("APPROVED_RESTORE_PROJECT_REF")
     expect(script).toContain('EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"')
     expect(script).toContain('APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"')
@@ -120,7 +122,13 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain('if [[ "$CONFIRM" != "RESTORE $RESTORE_REF" ]]')
     expect(script).toContain("^aws-[0-9]+-eu-west-2\\.pooler\\.supabase\\.com$")
     expect(script).not.toContain("eu-west-1\\.pooler")
-    expect(script).not.toMatch(/PINNED_RESTORE_PROJECT_REF="(cxwwekdzkkjjbiyofrov|zxrpyhqjlkkyjphctiam|rmzozuiamjcclvtgutgd|mguynvowyhupycznwbyd)"/)
+    expect(script).not.toMatch(/PINNED_RESTORE_PROJECT_REF="(cxwwekdzkkjjbiyofrov|zxrpyhqjlkkyjphctiam|rmzozuiamjcclvtgutgd|mguynvowyhupycznwbyd|wuruhkqptsrovzjrygkq)"/)
+    const operator = readFileSync(path.join(repoRoot, "scripts/recovery/step-22b-operator.sh"), "utf8")
+    expect(operator).toContain("export APPROVED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos")
+    expect(operator).not.toContain("export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq")
+    const postRestore = readFileSync(path.join(repoRoot, "scripts/recovery/step-22b-post-restore.sh"), "utf8")
+    expect(postRestore).toContain("REF=mwslcylayvqjiwdldwos")
+    expect(postRestore).not.toMatch(/^REF=wuruhkqptsrovzjrygkq$/m)
   })
 
   it("checks checksum and metadata before any SQL restore", () => {

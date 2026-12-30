@@ -52,6 +52,30 @@ Owner/operator terminal evidence, reviewed independently:
   from the 59-second database duration. Do not delete recovery resources before
   final evidence is recorded and cleanup is separately approved.
 
+## Replacement destination (30 Dec 2026, after #690)
+
+Owner-approved previous Recovery project `wuruhkqptsrovzjrygkq` was
+**permanently deleted** and replaced. Keep that ref in the historical
+exercise above and on the refused-target list. Do not retarget it.
+
+Replacement, owner-provisioned, restore **not** executed from this pin:
+
+| Field | Value |
+| --- | --- |
+| Name | `ProfileRelaunch-Restore-22B` |
+| Project ref | `mwslcylayvqjiwdldwos` |
+| Organisation | `ProfileRelaunch-Recovery` |
+| Region | eu-west-2 |
+| Plan | Free |
+| Health | Healthy; public schema empty; zero Auth users; Data API disabled; signup disabled; localhost-only redirects |
+
+Active hard-pin is `PINNED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos` in
+restore, preflight, operator and post-restore validation. Hosted Actions
+`EXPECTED_TARGET_PROJECT_REF` remains `""`. PR #690 ACL fidelity
+corrections, TLS verify-full, exact destination checks, least-privilege IAM
+and fail-closed guards are unchanged. No DEV, Production, AWS, `main` or
+hosted SQL change. Do **not** restore until separately approved.
+
 ## Setup and source binding
 
 Use the dedicated MFA console operator in eu-west-2 CloudShell, never root for
@@ -77,53 +101,88 @@ Expect version 17.x, and leave the session open. Stop if swap fails or the clien
 is another major. Do not change the deployed Supabase server version.
 
 For each run, first independently review the exact source commit (including CI).
-Fetch develop and detach at that SHA:
+After the replacement-pin PR merges to `develop`, fetch that merge SHA and
+detach. Replace the placeholder with the independently reviewed full SHA
+before running. A clean detached checkout is mandatory. No force-reset or
+unreviewed latest branch.
 
-    cd ~/reputedefend-web
-    git fetch origin develop
-    export STEP22B_REVIEWED_COMMIT=<REVIEWED_FULL_COMMIT_SHA>
-    git checkout --detach "$STEP22B_REVIEWED_COMMIT"
-    git status --porcelain
+Download the official SSL certificate from **this** project's Database
+Settings SSL panel (`mwslcylayvqjiwdldwos`), not the deleted project and
+not from the wire. Save it to `~/prod-ca-2021.crt`.
 
-Replace the placeholder with the actual reviewed SHA before running. A clean
-detached checkout is mandatory. No force-reset or unreviewed latest branch.
 If a future rehearsal creates a new database project after cleanup, a separate
 source PR must re-pin the exact new approved isolated project ref and re-review
 permissions; changing an environment variable alone is not enough.
 
+### Exact CloudShell commands after the pin PR merges (do not restore yet)
+
+Preflight, restore and validate all use the dedicated MFA operator in
+eu-west-2 CloudShell. The wrapper pins
+`APPROVED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos` and refuses
+`wuruhkqptsrovzjrygkq`. Hosted Actions restore stays disabled.
+
+**Bind source (required before every mode):**
+
+```bash
+cd ~/reputedefend-web
+git fetch origin develop
+export STEP22B_REVIEWED_COMMIT=<REVIEWED_FULL_COMMIT_SHA>
+git checkout --detach "$STEP22B_REVIEWED_COMMIT"
+git rev-parse HEAD
+git status --porcelain
+export STEP22B_SUPABASE_CA_FILE="$HOME/prod-ca-2021.crt"
+psql --version
+```
+
+Expect PostgreSQL 17.x. Stop if the checkout is dirty, attached to a
+branch, or not the reviewed SHA.
+
 ## 1. Read-only preflight (before an approved restore)
 
-    bash scripts/recovery/step-22b-operator.sh preflight
+Does **not** restore. Does **not** write SQL.
 
-Prompt for the recovery Session pooler hostname from its Connect panel and
-its database password. The wrapper sets T0 at execution; the preflight selects
-the latest eligible completed overlay backup. Only submit the redacted report.
-Reserve `bound_backup_id`, `bound_archive_sha256`, and `bound_source_commit`
-exactly. Confirm database/provider inhibition in the execution plan; manually
-review IAM identity and resource controls if the report says REVIEW_REQUIRED.
+```bash
+bash scripts/recovery/step-22b-operator.sh preflight
+```
+
+Prompt for the recovery Session pooler hostname of
+`ProfileRelaunch-Restore-22B` (`mwslcylayvqjiwdldwos`) from its Connect
+panel and its database password. Hostname must match
+`aws-[0-9]+-eu-west-2.pooler.supabase.com`. The wrapper sets T0 at
+execution; the preflight selects the latest eligible completed overlay
+backup. Only submit the redacted report. Reserve `bound_backup_id`,
+`bound_archive_sha256`, and `bound_source_commit` exactly. Confirm
+database/provider inhibition in the execution plan; manually review IAM
+identity and resource controls if the report says REVIEW_REQUIRED.
 Do not run the restore from a blocked preflight.
 
 ## 2. Independently approved isolated restore (write to recovery project only)
 
-Use the same exact reviewed preflight commit before running. Do not reuse old
-example backup IDs. Set each from the accepted report:
+Do **not** run this block until owner restore approval. Use the same exact
+reviewed preflight commit. Do not reuse old example backup IDs. Set each
+from the accepted report:
 
-    export STEP22B_APPROVED_BACKUP_ID=<BOUND_BACKUP_ID>
-    export STEP22B_APPROVED_ARCHIVE_SHA256=<BOUND_ARCHIVE_SHA256>
-    export STEP22B_APPROVED_SOURCE_COMMIT=<BOUND_SOURCE_COMMIT>
-    bash scripts/recovery/step-22b-operator.sh restore
+```bash
+export STEP22B_APPROVED_BACKUP_ID=<BOUND_BACKUP_ID>
+export STEP22B_APPROVED_ARCHIVE_SHA256=<BOUND_ARCHIVE_SHA256>
+export STEP22B_APPROVED_SOURCE_COMMIT=<BOUND_SOURCE_COMMIT>
+bash scripts/recovery/step-22b-operator.sh restore
+```
 
-Enter recovery hostname/password; type the exact confirmation the script asks
-for only after verifying it names the approved recovery target. If any transaction
-fails, **do not blindly retry**. The 0600 diagnostic log may contain private SQL
-and must never be pasted into chat or issues.
+Enter recovery hostname/password; type `RESTORE mwslcylayvqjiwdldwos` only
+after verifying the script names that approved recovery target. Never
+confirm `RESTORE wuruhkqptsrovzjrygkq`. If any transaction fails, **do not
+blindly retry**. The 0600 diagnostic log may contain private SQL and must
+never be pasted into chat or issues.
 
-## 3. Post-restore validation — read-only — pending for the current exercise
+## 3. Post-restore validation — read-only
 
-Use the independently reviewed commit containing the validator (can differ from
-the historical restore commit; record both):
+Use the independently reviewed commit containing the validator (can differ
+from the historical restore commit; record both). Does **not** restore.
 
-    bash scripts/recovery/step-22b-operator.sh validate
+```bash
+bash scripts/recovery/step-22b-operator.sh validate
+```
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS

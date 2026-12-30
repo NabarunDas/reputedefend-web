@@ -32,7 +32,7 @@ const inspect = readFileSync(inspectPath, "utf8")
 const APPROVED_CALLER_ARN =
   "arn:aws:sts::337909767363:assumed-role/ProfileRelaunchStep22BRecoveryExecution/session"
 
-const PINNED = "wuruhkqptsrovzjrygkq"
+const PINNED = "mwslcylayvqjiwdldwos"
 const DIGEST = PRODUCTION_BASELINE_LEDGER_DIGEST
 const BACKUP_ID = "20261230T063910Z"
 const EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
@@ -1082,7 +1082,8 @@ describe("Step 22B read-only CloudShell preflight", () => {
     const syntax = spawnSync("bash", ["-n", preflightPath], { encoding: "utf8" })
     expect(syntax.status, syntax.stderr).toBe(0)
     expect(preflight).toContain("does not restore")
-    expect(preflight).toContain('PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"')
+    expect(preflight).toContain('PINNED_RESTORE_PROJECT_REF="mwslcylayvqjiwdldwos"')
+    expect(preflight).toContain('DELETED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"')
     expect(preflight).toContain("PGSSLMODE=\"verify-full\"")
     expect(preflight).toContain("-starttls postgres")
     expect(preflight).toContain("-verify_hostname")
@@ -1127,7 +1128,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
   })
 
   it("rejects every restore target except the source-pinned recovery ref", () => {
-    const denied = [undefined, "", "mguynvowyhupycznwbyd", "cxwwekdzkkjjbiyofrov", "zxrpyhqjlkkyjphctiam"]
+    const denied = [undefined, "", "mguynvowyhupycznwbyd", "wuruhkqptsrovzjrygkq", "cxwwekdzkkjjbiyofrov", "zxrpyhqjlkkyjphctiam"]
     for (const ref of denied) {
       const env = (
         ref === undefined
@@ -1140,7 +1141,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
         timeout: 8000,
       })
       expect(result.status, `${ref ?? "(unset)"}: ${result.stderr}`).toBe(2)
-      expect(`${result.stdout}\n${result.stderr}`).toContain("must equal the source-pinned restore ref wuruhkqptsrovzjrygkq")
+      expect(`${result.stdout}\n${result.stderr}`).toContain("must equal the source-pinned restore ref mwslcylayvqjiwdldwos")
     }
   })
 

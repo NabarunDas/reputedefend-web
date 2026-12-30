@@ -30,9 +30,11 @@ jobs:
       AWS_BACKUP_ROLE_ARN: ${{ vars.AWS_DB_BACKUP_ROLE_ARN }}
       AWS_REGION: ${{ vars.AWS_DB_BACKUP_REGION }}
       # Empty. Hosted restore stays disabled. CloudShell script holds the pin.
-      # Do not re-enable mguynvowyhupycznwbyd by matching its ref.
+      # Do not re-enable mguynvowyhupycznwbyd or deleted wuruhkqptsrovzjrygkq
+      # by matching their refs.
       EXPECTED_TARGET_PROJECT_REF: ""
       INACTIVE_RESTORE_PROJECT_REF: mguynvowyhupycznwbyd
+      DELETED_RESTORE_PROJECT_REF: wuruhkqptsrovzjrygkq
       CANONICAL_DEV_PROJECT_REF: zxrpyhqjlkkyjphctiam
       LEGACY_DEV_PROJECT_REF: rmzozuiamjcclvtgutgd
       PRODUCTION_PROJECT_REF: cxwwekdzkkjjbiyofrov
@@ -63,6 +65,11 @@ jobs:
 
           if [[ "$EXPECTED_TARGET_PROJECT_REF" == "$INACTIVE_RESTORE_PROJECT_REF" || "$TARGET_PROJECT_REF" == "$INACTIVE_RESTORE_PROJECT_REF" ]]; then
             echo "::error::Inactive historical restore project is not an approved Step 22B target."
+            exit 1
+          fi
+
+          if [[ "$EXPECTED_TARGET_PROJECT_REF" == "$DELETED_RESTORE_PROJECT_REF" || "$TARGET_PROJECT_REF" == "$DELETED_RESTORE_PROJECT_REF" ]]; then
+            echo "::error::Permanently deleted previous recovery project is not an approved Step 22B target."
             exit 1
           fi
 

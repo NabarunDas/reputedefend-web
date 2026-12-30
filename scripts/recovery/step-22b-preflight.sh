@@ -2,7 +2,7 @@
 # Step 22B read-only CloudShell preflight. Never restores, never writes SQL,
 # never starts a backup, never changes AWS configuration.
 # Usage:
-#   APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq \
+#   APPROVED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos \
 #   STEP22B_REHEARSAL_T0=YYYY-MM-DDTHH:MM:SSZ \
 #   bash scripts/recovery/step-22b-preflight.sh
 set -euo pipefail
@@ -17,10 +17,11 @@ EVIDENCE_BUCKET="profilerelaunch-evidence-prod-euw2-337909767363"
 EVIDENCE_PREFIX="cases/"
 SOURCE_REF="cxwwekdzkkjjbiyofrov"
 INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"
+DELETED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
 CANONICAL_DEV_PROJECT_REF="zxrpyhqjlkkyjphctiam"
 LEGACY_DEV_PROJECT_REF="rmzozuiamjcclvtgutgd"
 PINNED_RESTORE_PROJECT_NAME="ProfileRelaunch-Restore-22B"
-PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
+PINNED_RESTORE_PROJECT_REF="mwslcylayvqjiwdldwos"
 PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
 PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
@@ -174,7 +175,7 @@ else
     gate "restore_ref_pin" "BLOCKED" "script pin mismatch"
   else
     DENIED_HIT="no"
-    for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_REF" "$INACTIVE_RESTORE_PROJECT_REF"; do
+    for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_REF" "$INACTIVE_RESTORE_PROJECT_REF" "$DELETED_RESTORE_PROJECT_REF"; do
       if [[ "$PINNED_RESTORE_PROJECT_REF" == "$denied" || "$APPROVED" == "$denied" ]]; then
         DENIED_HIT="yes"
       fi

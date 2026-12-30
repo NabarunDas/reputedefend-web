@@ -20,6 +20,7 @@ import {
   mayApplyProductionMigrations,
 } from "./production-manifest"
 import {
+  DELETED_RESTORE_PROJECT_REF,
   FORBIDDEN_CANDIDATE_PROJECT_REFS,
   PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA,
   PRODUCTION_CANDIDATE_COMPLETENESS,
@@ -219,6 +220,7 @@ describe("Production release candidate", () => {
     expect(runbook).toContain("10778")
     expect(runbook).toContain("no 4h breach")
     expect(runbook).toContain("wuruhkqptsrovzjrygkq")
+    expect(runbook).toContain("mwslcylayvqjiwdldwos")
     expect(runbook).toContain("ProfileRelaunch-Recovery")
     expect(runbook).toContain("Do not restore from this runbook")
     expect(runbook).toContain("step-22b-preflight.sh")
@@ -256,6 +258,7 @@ describe("Production release candidate", () => {
     expect(plan).toContain("never")
     expect(plan).toMatch(/BLOCKED[\s\S]*full RTO PASS/)
     expect(plan).toContain("wuruhkqptsrovzjrygkq")
+    expect(plan).toContain("mwslcylayvqjiwdldwos")
     expect(plan).toContain("PINNED_RESTORE_PROJECT_REF")
     expect(plan).toContain("ProfileRelaunch-Recovery")
     expect(plan).toContain("APPROVED_RESTORE_PROJECT_REF")
@@ -292,6 +295,7 @@ describe("Production release candidate", () => {
       CANONICAL_DEV.projectRef,
       LEGACY_DEV.projectRef,
       UNAPPROVED_RESTORE_PROJECT_REF,
+      DELETED_RESTORE_PROJECT_REF,
     ])
     expect(mayApplyProductionCandidate()).toBe(false)
     expect(mayApplyProductionMigrations({ status: "clean", compared: 42, findings: [] })).toBe(false)

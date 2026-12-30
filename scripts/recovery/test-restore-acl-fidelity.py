@@ -609,6 +609,163 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT SELECT ON TABL
             "t",
         )
 
+    def test_public_rpc_versus_private_invoker_acl_split(self):
+        self.cluster.sql("CREATE DATABASE fnacl")
+        self.addCleanup(lambda: self.cluster.sql("DROP DATABASE IF EXISTS fnacl"))
+        self.cluster.sql(
+            """
+            CREATE SCHEMA admin_private;
+            REVOKE USAGE ON SCHEMA admin_private FROM PUBLIC, anon, authenticated;
+            REVOKE USAGE ON SCHEMA public FROM PUBLIC, anon, authenticated;
+            GRANT USAGE ON SCHEMA public TO postgres;
+            CREATE FUNCTION admin_private.hidden_invoker() RETURNS int
+              LANGUAGE sql AS $$ SELECT 1; $$;
+            CREATE FUNCTION admin_private.alpha_helper(integer) RETURNS int
+              LANGUAGE sql AS $$ SELECT $1; $$;
+            CREATE FUNCTION public.exposed_invoker() RETURNS int
+              LANGUAGE sql AS $$ SELECT 1; $$;
+            CREATE FUNCTION admin_private.explicit_public() RETURNS int
+              LANGUAGE sql AS $$ SELECT 1; $$;
+            REVOKE ALL ON FUNCTION admin_private.explicit_public() FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION admin_private.explicit_public() TO PUBLIC;
+            CREATE FUNCTION admin_private.definer_null() RETURNS int
+              LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1; $$;
+            """,
+            db="fnacl",
+        )
+        counts = json.loads(self.cluster.sql(
+            """
+            SELECT json_build_object(
+              'public_function_public_execute',
+              (SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+               CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+               WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee=0
+                 AND p.proname IN ('exposed_invoker','admin_identity_id_v1','admin_revoke_demo')),
+              'admin_private_explicit_public_execute',
+              (SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+               CROSS JOIN LATERAL aclexplode(p.proacl) a
+               WHERE n.nspname='admin_private' AND p.prokind='f' AND p.proacl IS NOT NULL
+                 AND a.privilege_type='EXECUTE' AND a.grantee=0
+                 AND p.proname IN ('explicit_public','hidden_invoker','alpha_helper','definer_null')),
+              'admin_private_null_acl_non_invoker',
+              (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+               WHERE n.nspname='admin_private' AND p.prokind='f' AND p.proacl IS NULL AND p.prosecdef
+                 AND p.proname IN ('definer_null','hidden_invoker','alpha_helper')),
+              'schema_usage_anon',
+              (SELECT CASE WHEN coalesce(has_schema_privilege(to_regrole('anon')::oid,'admin_private','USAGE'),true) THEN 1 ELSE 0 END),
+              'effective_unauthorised',
+              (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+               WHERE n.nspname='admin_private' AND p.prokind='f'
+                 AND p.proname IN ('hidden_invoker','alpha_helper','explicit_public','definer_null')
+                 AND ((coalesce(has_schema_privilege(to_regrole('anon')::oid,n.oid,'USAGE'),true)
+                       AND coalesce(has_function_privilege(to_regrole('anon')::oid,p.oid,'EXECUTE'),true))
+                      OR (coalesce(has_schema_privilege(to_regrole('authenticated')::oid,n.oid,'USAGE'),true)
+                          AND coalesce(has_function_privilege(to_regrole('authenticated')::oid,p.oid,'EXECUTE'),true))))
+            )
+            """,
+            db="fnacl",
+        ))
+        self.assertEqual(counts["public_function_public_execute"], 1)
+        self.assertEqual(counts["admin_private_explicit_public_execute"], 1)
+        self.assertEqual(counts["admin_private_null_acl_non_invoker"], 1)
+        self.assertEqual(counts["schema_usage_anon"], 0)
+        self.assertEqual(counts["effective_unauthorised"], 0)
+        payload = json.loads(self.cluster.sql(
+            """
+            WITH private_invokers AS (
+              SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS ident
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              JOIN pg_roles o ON o.oid = p.proowner
+              WHERE n.nspname = 'admin_private'
+                AND p.prokind = 'f'
+                AND p.proacl IS NULL
+                AND NOT p.prosecdef
+                AND o.rolname = 'postgres'
+                AND p.proname IN ('hidden_invoker','alpha_helper')
+                AND NOT EXISTS (
+                  SELECT 1 FROM pg_depend d
+                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+                )
+            )
+            SELECT json_build_object(
+              'digest', md5(string_agg(ident, E'\\n' ORDER BY ident)),
+              'identities', coalesce(json_agg(ident ORDER BY ident), '[]'::json)
+            )
+            FROM private_invokers;
+            """,
+            db="fnacl",
+        ))
+        self.assertEqual(payload["identities"], ["alpha_helper(integer)", "hidden_invoker()"])
+        self.assertEqual(payload["digest"], scorer.private_invoker_digest(payload["identities"]))
+        self.cluster.sql("GRANT USAGE ON SCHEMA admin_private TO anon", db="fnacl")
+        after = int(self.cluster.sql(
+            """
+            SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='admin_private' AND p.prokind='f'
+              AND p.proname IN ('hidden_invoker','alpha_helper','explicit_public','definer_null')
+              AND coalesce(has_schema_privilege(to_regrole('anon')::oid,n.oid,'USAGE'),true)
+              AND coalesce(has_function_privilege(to_regrole('anon')::oid,p.oid,'EXECUTE'),true)
+            """,
+            db="fnacl",
+        ))
+        self.assertGreater(after, 0)
+        self.cluster.sql(
+            """
+            CREATE FUNCTION admin_private.ext_probe() RETURNS int LANGUAGE sql AS $$ SELECT 1; $$;
+            INSERT INTO pg_depend (classid, objid, objsubid, refclassid, refobjid, refobjsubid, deptype)
+            SELECT 'pg_proc'::regclass, p.oid, 0, 'pg_extension'::regclass, e.oid, 0, 'e'
+            FROM pg_proc p
+            JOIN pg_namespace n ON n.oid = p.pronamespace
+            CROSS JOIN pg_extension e
+            WHERE n.nspname = 'admin_private' AND p.proname = 'ext_probe'
+            LIMIT 1;
+            """,
+            db="fnacl",
+        )
+        extension_count = int(self.cluster.sql(
+            """
+            SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+            WHERE n.nspname='admin_private' AND p.prokind='f'
+              AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass
+                          AND d.objid=p.oid AND d.deptype='e')
+            """,
+            db="fnacl",
+        ))
+        self.assertGreater(extension_count, 0)
+        excluded = json.loads(self.cluster.sql(
+            """
+            WITH private_invokers AS (
+              SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS ident
+              FROM pg_proc p
+              JOIN pg_namespace n ON n.oid = p.pronamespace
+              JOIN pg_roles o ON o.oid = p.proowner
+              WHERE n.nspname = 'admin_private'
+                AND p.prokind = 'f'
+                AND p.proacl IS NULL
+                AND NOT p.prosecdef
+                AND o.rolname = 'postgres'
+                AND p.proname IN ('hidden_invoker','alpha_helper','ext_probe')
+                AND NOT EXISTS (
+                  SELECT 1 FROM pg_depend d
+                  WHERE d.classid = 'pg_proc'::regclass AND d.objid = p.oid AND d.deptype = 'e'
+                )
+            )
+            SELECT coalesce(json_agg(ident ORDER BY ident), '[]'::json) FROM private_invokers;
+            """,
+            db="fnacl",
+        ))
+        self.assertEqual(excluded, ["alpha_helper(integer)", "hidden_invoker()"])
+        self.assertNotIn("ext_probe()", excluded)
+        shell = POST_RESTORE.read_text()
+        public_execute = shell.split("'public_function_public_execute'")[1].split("'public_function_anon_or_authenticated'")[0]
+        self.assertIn("n.nspname='public'", public_execute)
+        self.assertNotIn("admin_private", public_execute)
+        self.assertIn("admin_private_effective_unauthorised", shell)
+        self.assertIn("admin_private_extension_functions", shell)
+        self.assertIn("has_schema_privilege", shell)
+        self.assertIn("private_invoker.json", shell)
+
     def test_restore_script_applies_neutralize_before_schema(self):
         text = RESTORE.read_text()
         apply = text[text.find("=== 7."):]

@@ -129,6 +129,13 @@ describe("SEC-01 isolated restore runbook", () => {
     const postRestore = readFileSync(path.join(repoRoot, "scripts/recovery/step-22b-post-restore.sh"), "utf8")
     expect(postRestore).toContain("REF=mwslcylayvqjiwdldwos")
     expect(postRestore).not.toMatch(/^REF=wuruhkqptsrovzjrygkq$/m)
+    expect(postRestore).toContain("private_invoker.json")
+    expect(postRestore).toContain("admin_private_effective_unauthorised")
+    expect(postRestore).toContain("admin_private_extension_functions")
+    const publicExecute = postRestore.split("'public_function_public_execute'")[1].split("'public_function_anon_or_authenticated'")[0]
+    expect(publicExecute).toContain("n.nspname='public'")
+    expect(publicExecute).not.toContain("admin_private")
+    expect(operator).not.toContain("acl_effect_reviewed == true")
   })
 
   it("checks checksum and metadata before any SQL restore", () => {

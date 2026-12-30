@@ -1,0 +1,15 @@
+{
+  "policy": "live_production_catalog_2026-12-30",
+  "source": "independent_production_and_recovery_catalog_2026-12-30",
+  "schema": "admin_private",
+  "owner": "postgres",
+  "prokind": "f",
+  "prosecdef": false,
+  "proacl": null,
+  "extension": false,
+  "not_a_count_whitelist": true,
+  "not_backup_time_proof": true,
+  "digest_algorithm": "md5(string_agg(proname || '(' || pg_get_function_identity_arguments(oid) || ')', E'\\n' ORDER BY ident))",
+  "digest": "177e7b3dde0d79a26d3d7382c59ff6cd",
+  "inspection": "Independent read-only Production and replacement Recovery pg_proc 30 Dec 2026. Five groups matched exactly: admin_private non-extension postgres explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL invoker 155 PUBLIC=155 via acldefault('f'); public explicit ACL invoker 3 PUBLIC=0; public explicit ACL definer 196 PUBLIC=0. The 155 private invoker-only identities had this diagnostic digest in both databases. PUBLIC EXECUTE on those functions is not Data API exposure: effective access requires schema USAGE and function EXECUTE, and both were zero for anon and authenticated. Do not treat a count of 155 as a pass. Any added, removed or renamed identity changes the digest. Do not REVOKE or restore again to force PASS."
+}

@@ -73,8 +73,14 @@ the approved current recovery point when actually running the utility.
    postgres application default ACLs. A live catalog match is
    `LIVE_BASELINE_MATCH_ONLY`, not backup-time proof. Dump SQL inspection is
    diagnostic only. Backup-bound fidelity requires documented manual review of
-   the selected archive ID, checksum and normalized ACL effect. Owner grants
-   stay; empty `{}` overrides are not filtered. Do not force defaults to zero.
+   the selected archive ID, checksum and normalized ACL effect
+   (`scripts/recovery/restore-acl-archive-review.json` pins
+   `20261230T183912Z` with `acl_effect_reviewed=false`; not auto-ingested
+   PASS). Public-schema PUBLIC EXECUTE stays required 0;
+   private invoker-security functions use the exact identity digest, not a
+   count whitelist. Unexpected `admin_private` extension functions fail closed.
+   Owner grants stay; empty `{}` overrides are not filtered.
+   Do not force defaults to zero.
 7. Compare resulting migration head to the manifest; report only aggregate
    counts (public tables, RLS-enabled tables, Auth users, Storage metadata,
    migration history records).

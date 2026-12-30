@@ -90,13 +90,44 @@ SELECT json_build_object(
   'admin_rpc_service_role_missing',(SELECT count(*) FROM rpcs r WHERE NOT EXISTS (SELECT 1 FROM identity_rpc i WHERE i.oid=r.oid) AND NOT coalesce(has_function_privilege(to_regrole('service_role')::oid,r.oid,'EXECUTE'),false)),
   'admin_rpc_anon_or_authenticated',(SELECT count(*) FROM rpcs WHERE coalesce(has_function_privilege(to_regrole('anon')::oid,oid,'EXECUTE'),true) OR coalesce(has_function_privilege(to_regrole('authenticated')::oid,oid,'EXECUTE'),true)),
   'admin_rpc_unexpected_acl_grantee',(SELECT count(DISTINCT r.oid) FROM rpcs r CROSS JOIN LATERAL aclexplode(coalesce(r.proacl,acldefault('f',r.proowner))) a WHERE a.privilege_type='EXECUTE' AND a.grantee <> r.proowner AND a.grantee IS DISTINCT FROM to_regrole('service_role')::oid),
-  'public_function_public_execute',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname IN ('public','admin_private') AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee=0),
+  'public_function_public_execute',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee=0),
   'public_function_anon_or_authenticated',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname IN ('public','admin_private') AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
+  'admin_private_explicit_public_execute',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(p.proacl) a WHERE n.nspname='admin_private' AND p.prokind='f' AND p.proacl IS NOT NULL AND a.privilege_type='EXECUTE' AND a.grantee=0),
+  'admin_private_null_acl_non_invoker',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='admin_private' AND p.prokind='f' AND p.proacl IS NULL AND p.prosecdef AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')),
+  'admin_private_null_acl_non_postgres',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace JOIN pg_roles o ON o.oid=p.proowner WHERE n.nspname='admin_private' AND p.prokind='f' AND p.proacl IS NULL AND o.rolname IS DISTINCT FROM 'postgres' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')),
+  'admin_private_effective_unauthorised',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='admin_private' AND p.prokind='f' AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e') AND ((coalesce(has_schema_privilege(to_regrole('anon')::oid,n.oid,'USAGE'),true) AND coalesce(has_function_privilege(to_regrole('anon')::oid,p.oid,'EXECUTE'),true)) OR (coalesce(has_schema_privilege(to_regrole('authenticated')::oid,n.oid,'USAGE'),true) AND coalesce(has_function_privilege(to_regrole('authenticated')::oid,p.oid,'EXECUTE'),true)))),
+  'admin_private_schema_usage_anon',(SELECT CASE WHEN coalesce(has_schema_privilege(to_regrole('anon')::oid,'admin_private','USAGE'),true) THEN 1 ELSE 0 END),
+  'admin_private_schema_usage_authenticated',(SELECT CASE WHEN coalesce(has_schema_privilege(to_regrole('authenticated')::oid,'admin_private','USAGE'),true) THEN 1 ELSE 0 END),
+  'admin_private_extension_functions',(SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace WHERE n.nspname='admin_private' AND p.prokind='f' AND EXISTS (SELECT 1 FROM pg_depend d WHERE d.classid='pg_proc'::regclass AND d.objid=p.oid AND d.deptype='e')),
   'public_table_anon_or_authenticated_dml',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind IN ('r','p') AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
   'public_sequence_anon_or_authenticated',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('s',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind='S' AND a.privilege_type IN ('USAGE','SELECT','UPDATE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
   'postgres_app_default_acl_forbidden',(SELECT count(*) FROM pg_default_acl d JOIN pg_roles grantor ON grantor.oid=d.defaclrole LEFT JOIN pg_namespace ns ON ns.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a LEFT JOIN pg_roles g ON g.oid=a.grantee WHERE grantor.rolname='postgres' AND (d.defaclnamespace=0 OR ns.nspname IN ('public','admin_private')) AND ((d.defaclobjtype='r' AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND g.rolname IN ('anon','authenticated','service_role')) OR (d.defaclobjtype='S' AND a.privilege_type IN ('USAGE','SELECT') AND g.rolname IN ('anon','authenticated','service_role')) OR (d.defaclobjtype='f' AND a.privilege_type='EXECUTE' AND (a.grantee=0 OR g.rolname IN ('anon','authenticated','service_role'))))),
   'enabled_direct_http_trigger_candidates',(SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgenabled<>'D' AND (pg_get_triggerdef(t.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))' OR pg_get_functiondef(p.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))'))
 );
+SQL
+db >"$TMP/private_invoker.json" <<'SQL'
+WITH private_invokers AS (
+  SELECT p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')' AS ident
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  JOIN pg_roles o ON o.oid = p.proowner
+  WHERE n.nspname = 'admin_private'
+    AND p.prokind = 'f'
+    AND p.proacl IS NULL
+    AND NOT p.prosecdef
+    AND o.rolname = 'postgres'
+    AND NOT EXISTS (
+      SELECT 1 FROM pg_depend d
+      WHERE d.classid = 'pg_proc'::regclass
+        AND d.objid = p.oid
+        AND d.deptype = 'e'
+    )
+)
+SELECT json_build_object(
+  'digest', md5(string_agg(ident, E'\n' ORDER BY ident)),
+  'identities', coalesce(json_agg(ident ORDER BY ident), '[]'::json)
+)
+FROM private_invokers;
 SQL
 case "$(db -c "SELECT to_regclass('cron.job') IS NOT NULL")" in
   t) db -c 'SELECT count(*) FROM cron.job WHERE active' >"$TMP/cron.txt" ;;
@@ -130,7 +161,16 @@ SQL
 # Never print keys or customer data. Read only metadata into private temp files.
 db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"
 if [[ "${STEP22B_APPROVED_BACKUP_ID:-}" =~ ^[0-9]{8}T[0-9]{6}Z$ && "${STEP22B_APPROVED_ARCHIVE_SHA256:-}" =~ ^[a-f0-9]{64}$ ]]; then
-  printf '{"archive_id":"%s","archive_sha256":"%s"}\n' "$STEP22B_APPROVED_BACKUP_ID" "$STEP22B_APPROVED_ARCHIVE_SHA256" >"$TMP/selected_archive.json"
+  python3 - "$TMP/selected_archive.json" "$STEP22B_APPROVED_BACKUP_ID" "$STEP22B_APPROVED_ARCHIVE_SHA256" \
+    "$REF" "$LEDGER" "${STEP22B_APPROVED_SOURCE_COMMIT:-}" <<'PY' || stop "selected archive identity unwritable"
+import json, sys
+path, archive_id, archive_sha, recovery_ref, ledger, source = sys.argv[1:]
+selected = {"archive_id": archive_id, "archive_sha256": archive_sha,
+            "recovery_ref": recovery_ref, "ledger_digest": ledger}
+if source:
+    selected["source_commit"] = source
+open(path, "w").write(json.dumps(selected))
+PY
 fi
 if [[ -n "${STEP22B_ARCHIVE_REVIEW_FILE:-}" ]]; then
   cp -- "$STEP22B_ARCHIVE_REVIEW_FILE" "$TMP/archive_review.json" || stop "archive review evidence unreadable"

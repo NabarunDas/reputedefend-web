@@ -319,13 +319,13 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    Schema-specific managed defaults (`postgres` IN SCHEMA `auth`,
    `supabase_admin` anywhere) are not modified. Do not claim managed schemas
    are universally unaffected. Dump SQL inspection is diagnostic only. A live
-   catalog match is `LIVE_BASELINE_MATCH_ONLY`. Backup-bound fidelity stays
-   REVIEW_REQUIRED until documented manual review of the selected archive ID,
-   checksum and normalized ACL effect.
+   catalog match is `LIVE_BASELINE_MATCH_ONLY`. Archive-bound fidelity for
+   `20261230T183912Z` stays REVIEW_REQUIRED until an operator completes a
+   read-only SHA-bound dump ACL-effect review. The committed identity pin is
+   not PASS.
    Transaction 2: migration history. Do not retry a half-applied restore.
-   Do not restore again without owner approval. The 30 Dec 2026 sandbox still
-   carries destination-inherited Data API grants until a separately approved
-   re-restore with this correction.
+   Do not restore again without owner approval. The replacement restore of
+   `20261230T183912Z` applied neutralization before schema.
 8. Post-restore aggregates only (no row dumps, no emails, no tokens):
 
 | Check | Pass condition |
@@ -337,11 +337,12 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Ledger digest | `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2` |
 | Public tables vs RLS-enabled public tables | counts equal |
 | Admin RPC execute | `service_role` on every public `admin_*` function except exact `admin_identity_id_v1()` (must not gain EXECUTE) |
-| PUBLIC EXECUTE on public functions (`aclexplode`) | 0 |
+| PUBLIC EXECUTE on public-schema functions (`aclexplode`) | 0 (exposed RPCs). Do not treat `admin_private` NULL-ACL invoker PUBLIC EXECUTE via `acldefault('f')` as the same metric |
+| Private `admin_private` NULL-ACL invoker identities | Exact digest `177e7b3dde0d79a26d3d7382c59ff6cd`; not a count whitelist of 155. Zero effective anon/authenticated access (schema USAGE **and** function EXECUTE) |
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |
 | Direct anon/authenticated privileges on public sequences | 0 |
-| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers). Dump SQL heuristic is diagnostic only and never backup-time proof. Backup-bound fidelity stays REVIEW_REQUIRED until documented manual review of the selected archive ID, checksum and normalized ACL effect; a matching live catalog never implies backup-time proof |
+| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers). Dump SQL heuristic is diagnostic only and never backup-time proof. Archive-bound fidelity for `20261230T183912Z` stays REVIEW_REQUIRED until SHA-bound dump ACL-effect review; `restore-acl-archive-review.json` is an identity pin with `acl_effect_reviewed=false`, not auto-ingested PASS |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

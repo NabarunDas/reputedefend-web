@@ -33,7 +33,7 @@ BACKUP_DAY="$(printf '%s' "$ID" | cut -c1-4)/$(printf '%s' "$ID" | cut -c5-6)/$(
 PREFIX="backups/$BACKUP_DAY/$ID"
 ARCHIVE="profilerelaunch-prod-db-$ID.tar.gz"
 
-for tool in aws jq tar sha256sum python3 psql; do
+for tool in aws jq tar sha256sum python3 psql openssl timeout; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "STOP: Missing prerequisite: $tool" >&2
     exit 2
@@ -58,7 +58,9 @@ TMP="$(mktemp -d)"
 LOG="$(mktemp "$HOME/sec01-restore-$ID-XXXXXX.log")"
 START="$(date +%s)"
 cleanup() {
-  unset PGPASSWORD PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCONNECT_TIMEOUT || true
+  unset PGPASSWORD PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCONNECT_TIMEOUT \
+    PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE \
+    PGSSLROOTCERT PGCHANNELBINDING PGSSLCERT PGSSLKEY PGSSLCRL PGAPPNAME || true
   rm -rf -- "$TMP"
 }
 trap cleanup EXIT
@@ -172,6 +174,17 @@ print("PASS: One unsupported GRANT SET omitted; all other lines preserved")
 PY
 
 echo "=== 5. Connect only to the dedicated disposable Restore project ==="
+for var in PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE; do
+  if [[ -n "${!var:-}" ]]; then
+    echo "STOP: Inherited libpq routing variable $var could redirect the restore" >&2
+    exit 2
+  fi
+done
+for var in PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE \
+  PGHOST PGPORT PGSSLMODE PGSSLROOTCERT PGCHANNELBINDING PGSSLCERT PGSSLKEY PGSSLCRL \
+  PGPASSWORD PGUSER PGDATABASE PGCONNECT_TIMEOUT PGAPPNAME; do
+  unset "$var" || true
+done
 echo "Approved destination: $PINNED_RESTORE_PROJECT_NAME ($RESTORE_REF), $PINNED_RESTORE_REGION, org $PINNED_RESTORE_ORG_NAME"
 echo "Enter the Session pooler hostname from THAT project's Supabase Connect panel."
 IFS= read -r -p "Restore pooler hostname: " RESTORE_HOST < /dev/tty
@@ -179,12 +192,39 @@ if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; the
   echo "STOP: Unexpected pooler hostname" >&2
   exit 2
 fi
+CA_FILE=""
+for candidate in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+  if [[ -r "$candidate" ]]; then
+    CA_FILE="$candidate"
+    break
+  fi
+done
+if [[ -z "$CA_FILE" ]]; then
+  echo "STOP: No trusted CA bundle for TLS verification" >&2
+  exit 2
+fi
+if ! timeout 20 openssl s_client \
+  -starttls postgres \
+  -connect "${RESTORE_HOST}:5432" \
+  -servername "$RESTORE_HOST" \
+  -verify_hostname "$RESTORE_HOST" \
+  -verify_return_error \
+  -CAfile "$CA_FILE" \
+  </dev/null >/dev/null 2>/dev/null; then
+  echo "STOP: TLS endpoint identity check failed; database not contacted" >&2
+  exit 2
+fi
 export PGHOST="$RESTORE_HOST"
 export PGPORT="5432"
 export PGUSER="postgres.$RESTORE_REF"
 export PGDATABASE="postgres"
-export PGSSLMODE="require"
+export PGSSLMODE="verify-full"
+export PGSSLROOTCERT="$CA_FILE"
 export PGCONNECT_TIMEOUT="15"
+if [[ -n "${PGHOSTADDR:-}" || -n "${PGSERVICE:-}" || -n "${PGOPTIONS:-}" ]]; then
+  echo "STOP: Inherited libpq routing could redirect the restore" >&2
+  exit 2
+fi
 IFS= read -r -s -p "Restore DB password (hidden): " PGPASSWORD < /dev/tty
 printf '\n' > /dev/tty
 export PGPASSWORD

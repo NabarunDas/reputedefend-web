@@ -14,6 +14,7 @@ REGION="eu-west-2"
 ACCOUNT="337909767363"
 BUCKET="profilerelaunch-prod-db-backups-euw2-20261005"
 EVIDENCE_BUCKET="profilerelaunch-evidence-prod-euw2-337909767363"
+EVIDENCE_PREFIX="cases/"
 SOURCE_REF="cxwwekdzkkjjbiyofrov"
 INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"
 CANONICAL_DEV_PROJECT_REF="zxrpyhqjlkkyjphctiam"
@@ -30,23 +31,28 @@ CLASSIFY_HELPER="$SCRIPT_DIR/classify-production-ledger.py"
 INSPECT_HELPER="$SCRIPT_DIR/inspect-backup-sql.py"
 RESTORE_SCRIPT="$SCRIPT_DIR/restore-prod-backup-to-sandbox.sh"
 RESTORE_WORKFLOW="$REPO_ROOT/.github/workflows/prod-db-restore-rehearsal.yml"
+ROUTING_VARS=(PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE PGHOST PGPORT PGSSLMODE PGSSLROOTCERT PGCHANNELBINDING PGSSLCERT PGSSLKEY PGSSLCRL)
 
 OVERALL="PASS"
 BACKUP_ID=""
 BACKUP_CREATED=""
 RPO_SECONDS=""
+ARCHIVE_SHA=""
+SOURCE_COMMIT=""
 SQL_STATUS="BLOCKED"
 TLS_STATUS="BLOCKED"
 EMPTY_STATUS="BLOCKED"
-IAM_STATUS="BLOCKED"
-SELECTED_MARKER=""
+IAM_SIM_STATUS="BLOCKED"
+IAM_EFFECTIVE_STATUS="BLOCKED"
 
 TMP="$(mktemp -d)"
 REPORT="$TMP/report.tsv"
 touch "$REPORT"
 cleanup() {
-  unset PGPASSWORD PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCONNECT_TIMEOUT \
-    PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE || true
+  unset PGPASSWORD PGUSER PGDATABASE PGCONNECT_TIMEOUT || true
+  for var in "${ROUTING_VARS[@]}"; do
+    unset "$var" || true
+  done
   rm -rf -- "$TMP"
 }
 trap cleanup EXIT
@@ -54,33 +60,39 @@ trap cleanup EXIT
 gate() {
   local name="$1" status="$2" detail="$3"
   printf '%s\t%s\t%s\n' "$name" "$status" "$detail" >> "$REPORT"
-  if [[ "$status" != "PASS" ]]; then
+  if [[ "$status" != "PASS" && "$status" != "SIMULATION_ONLY" ]]; then
     OVERALL="BLOCKED"
   fi
 }
 
 fail_closed() {
-  local message="$1"
-  echo "STOP: $message" >&2
+  echo "STOP: $1" >&2
   OVERALL="BLOCKED"
 }
 
-need_tools() {
-  local tool
-  for tool in aws jq tar sha256sum python3 psql openssl git; do
-    command -v "$tool" >/dev/null 2>&1 || {
-      fail_closed "Missing prerequisite: $tool"
-      gate "prerequisites" "BLOCKED" "missing $tool"
-      return 1
-    }
+trusted_ca() {
+  local candidate
+  for candidate in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+    if [[ -r "$candidate" ]]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
   done
-  gate "prerequisites" "PASS" "aws jq tar sha256sum python3 psql openssl git"
+  return 1
 }
 
-clean_libpq() {
-  unset PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCONNECT_TIMEOUT PGPASSWORD \
-    PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE \
-    PGAPPNAME PGCHANNELBINDING PGSSLCERT PGSSLKEY PGSSLROOTCERT PGSSLCRL || true
+clean_libpq_routing() {
+  local var
+  for var in PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE; do
+    if [[ -n "${!var:-}" ]]; then
+      echo "inherited-$var"
+      return 1
+    fi
+  done
+  for var in "${ROUTING_VARS[@]}" PGPASSWORD PGUSER PGDATABASE PGCONNECT_TIMEOUT PGAPPNAME; do
+    unset "$var" || true
+  done
+  return 0
 }
 
 iso_to_epoch() {
@@ -97,9 +109,28 @@ print(int(stamp.astimezone(timezone.utc).timestamp()))
 PY
 }
 
+need_tools() {
+  local tool
+  for tool in aws jq tar sha256sum python3 psql openssl git timeout; do
+    command -v "$tool" >/dev/null 2>&1 || {
+      fail_closed "Missing prerequisite: $tool"
+      gate "prerequisites" "BLOCKED" "missing $tool"
+      return 1
+    }
+  done
+  gate "prerequisites" "PASS" "aws jq tar sha256sum python3 psql openssl git timeout"
+}
+
 echo "=== Step 22B read-only preflight (does not restore) ==="
 
 need_tools || true
+SOURCE_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
+if [[ -z "$SOURCE_COMMIT" ]]; then
+  fail_closed "Cannot bind preflight to a reviewed source commit"
+  gate "source_commit" "BLOCKED" "git rev-parse failed"
+else
+  gate "source_commit" "PASS" "$SOURCE_COMMIT"
+fi
 
 PIN_OK="no"
 APPROVED="${APPROVED_RESTORE_PROJECT_REF:-}"
@@ -142,10 +173,10 @@ else
 fi
 
 T0="${STEP22B_REHEARSAL_T0:-}"
+T0_EPOCH=""
 if [[ ! "$T0" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]]; then
   fail_closed "STEP22B_REHEARSAL_T0 must be UTC YYYY-MM-DDTHH:MM:SSZ"
   gate "rehearsal_t0" "BLOCKED" "missing or invalid T0"
-  T0_EPOCH=""
 else
   T0_EPOCH="$(iso_to_epoch "$T0" 2>/dev/null || true)"
   if [[ -z "$T0_EPOCH" ]]; then
@@ -156,11 +187,13 @@ else
   fi
 fi
 
+PSQL_OK="no"
 psql --version 2>/dev/null | grep -Eq '^psql \(PostgreSQL\) 17\.' || {
   fail_closed "PostgreSQL client 17 required"
   gate "psql_client" "BLOCKED" "not psql 17"
 }
 if psql --version 2>/dev/null | grep -Eq '^psql \(PostgreSQL\) 17\.'; then
+  PSQL_OK="yes"
   gate "psql_client" "PASS" "psql 17"
 fi
 
@@ -240,7 +273,6 @@ PY
       gate "backup_selection" "BLOCKED" "no eligible completed marker"
     else
       BACKUP_ID="$ELIGIBLE"
-      SELECTED_MARKER="completed/$BACKUP_ID.json"
       gate "backup_selection" "PASS" "$BACKUP_ID"
     fi
   fi
@@ -250,56 +282,91 @@ fi
 
 verify_archive() {
   local id="$1"
-  local day prefix archive
+  local day prefix archive expected actual
   day="$(printf '%s' "$id" | cut -c1-4)/$(printf '%s' "$id" | cut -c5-6)/$(printf '%s' "$id" | cut -c7-8)"
   prefix="backups/$day/$id"
   archive="profilerelaunch-prod-db-$id.tar.gz"
-  aws s3 cp "s3://$BUCKET/$prefix/$archive" "$TMP/$archive" --region "$REGION" --only-show-errors
-  aws s3 cp "s3://$BUCKET/$prefix/$archive.sha256" "$TMP/expected.sha256" --region "$REGION" --only-show-errors
-  aws s3 cp "s3://$BUCKET/$prefix/manifest.json" "$TMP/manifest.json" --region "$REGION" --only-show-errors
-  EXPECTED="$(tr -d '[:space:]' < "$TMP/expected.sha256")"
-  ACTUAL="$(sha256sum "$TMP/$archive" | awk '{print $1}')"
-  if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ || "$ACTUAL" != "$EXPECTED" ]]; then
+  aws s3 cp "s3://$BUCKET/$prefix/$archive" "$TMP/$archive" --region "$REGION" --only-show-errors \
+    || { echo "download-archive"; return 1; }
+  aws s3 cp "s3://$BUCKET/$prefix/$archive.sha256" "$TMP/expected.sha256" --region "$REGION" --only-show-errors \
+    || { echo "download-checksum"; return 1; }
+  aws s3 cp "s3://$BUCKET/$prefix/manifest.json" "$TMP/s3-manifest.json" --region "$REGION" --only-show-errors \
+    || { echo "download-manifest"; return 1; }
+  expected="$(tr -d '[:space:]' < "$TMP/expected.sha256")"
+  actual="$(sha256sum "$TMP/$archive" | awk '{print $1}')"
+  if [[ ! "$expected" =~ ^[0-9a-f]{64}$ || "$actual" != "$expected" ]]; then
     echo "checksum"
     return 1
   fi
-  cmp -s "$TMP/manifest.json" "$TMP/completed.json" || {
-    echo "manifest-completed-mismatch"
-    return 1
-  }
-  printf '%s\n' roles.sql schema.sql data.sql history_schema.sql history_data.sql manifest.json | sort > "$TMP/expected-files"
-  tar -tzf "$TMP/$archive" | sort > "$TMP/actual-files"
-  diff -q "$TMP/expected-files" "$TMP/actual-files" >/dev/null || {
-    echo "members"
-    return 1
-  }
-  tar -xzf "$TMP/$archive" -C "$TMP"
-  for file in roles.sql schema.sql data.sql history_schema.sql history_data.sql; do
-    test -s "$TMP/$file" || {
+  ARCHIVE_SHA="$actual"
+  cmp -s "$TMP/s3-manifest.json" "$TMP/completed.json" || { echo "manifest-completed-mismatch"; return 1; }
+  python3 - "$TMP/$archive" "$TMP/extract" <<'PY' || { echo "unsafe-tar"; return 1; }
+import tarfile, sys
+from pathlib import Path
+archive, dest = sys.argv[1], Path(sys.argv[2])
+allowed = {
+    "roles.sql", "schema.sql", "data.sql",
+    "history_schema.sql", "history_data.sql", "manifest.json",
+}
+dest.mkdir(parents=True, exist_ok=True)
+with tarfile.open(archive, "r:gz") as tar:
+    names = []
+    for member in tar.getmembers():
+        if (
+            member.name not in allowed
+            or member.issym()
+            or member.islnk()
+            or not member.isfile()
+            or "/" in member.name
+            or member.name.startswith(".")
+        ):
+            raise SystemExit("unsafe-member")
+        names.append(member.name)
+    if sorted(names) != sorted(allowed):
+        raise SystemExit("members")
+    try:
+        tar.extractall(dest, filter="data")
+    except TypeError:
+        tar.extractall(dest)
+PY
+  for file in roles.sql schema.sql data.sql history_schema.sql history_data.sql manifest.json; do
+    if [[ ! -f "$TMP/extract/$file" || -L "$TMP/extract/$file" || ! -s "$TMP/extract/$file" ]]; then
       echo "empty-$file"
       return 1
-    }
+    fi
   done
-  python3 "$CLASSIFY_HELPER" copy "$TMP/history_data.sql" \
+  cmp -s "$TMP/extract/manifest.json" "$TMP/completed.json" || { echo "inner-manifest-mismatch"; return 1; }
+  cmp -s "$TMP/extract/manifest.json" "$TMP/s3-manifest.json" || { echo "inner-s3-manifest-mismatch"; return 1; }
+  python3 "$CLASSIFY_HELPER" copy "$TMP/extract/history_data.sql" \
     --require-policy current_overlay_baseline \
-    --require-digest "$APPROVED_PRODUCTION_LEDGER_DIGEST" >/dev/null || {
-    echo "ledger"
-    return 1
-  }
+    --require-digest "$APPROVED_PRODUCTION_LEDGER_DIGEST" >/dev/null \
+    || { echo "ledger"; return 1; }
   return 0
 }
 
+ARCHIVE_OK="no"
 if [[ -n "$BACKUP_ID" ]]; then
-  if VERIFY_ERROR="$(verify_archive "$BACKUP_ID")"; then
-    gate "backup_checksum_manifest" "PASS" "sha256 members manifest"
-    COPY_DIGEST="$(python3 "$CLASSIFY_HELPER" copy "$TMP/history_data.sql" | jq -r '.digest')"
+  set +e
+  verify_archive "$BACKUP_ID" > "$TMP/verify.reason"
+  VERIFY_RC=$?
+  set -e
+  VERIFY_ERROR="$(tr -d '\n' < "$TMP/verify.reason" 2>/dev/null || true)"
+  if [[ "$VERIFY_RC" -ne 0 ]]; then
+    fail_closed "Backup archive verification failed"
+    gate "backup_checksum_manifest" "BLOCKED" "${VERIFY_ERROR:-verify failed}"
+    gate "ledger_digest" "BLOCKED" "archive not verified"
+    gate "rpo_vs_t0" "BLOCKED" "archive not verified"
+  else
+    ARCHIVE_OK="yes"
+    gate "backup_checksum_manifest" "PASS" "id=$BACKUP_ID sha256=$ARCHIVE_SHA commit=$SOURCE_COMMIT"
+    COPY_DIGEST="$(python3 "$CLASSIFY_HELPER" copy "$TMP/extract/history_data.sql" | jq -r '.digest')"
     if [[ "$COPY_DIGEST" != "$APPROVED_PRODUCTION_LEDGER_DIGEST" ]]; then
       fail_closed "history_data.sql digest mismatch"
       gate "ledger_digest" "BLOCKED" "copy digest mismatch"
     else
       gate "ledger_digest" "PASS" "$APPROVED_PRODUCTION_LEDGER_DIGEST 42 rows"
     fi
-    BACKUP_CREATED="$(jq -r '.created_at_utc' "$TMP/manifest.json")"
+    BACKUP_CREATED="$(jq -r '.created_at_utc' "$TMP/extract/manifest.json")"
     if [[ -n "$T0_EPOCH" && "$BACKUP_CREATED" != "null" && -n "$BACKUP_CREATED" ]]; then
       CREATED_EPOCH="$(iso_to_epoch "$BACKUP_CREATED" 2>/dev/null || true)"
       if [[ -z "$CREATED_EPOCH" ]]; then
@@ -317,11 +384,6 @@ if [[ -n "$BACKUP_ID" ]]; then
     else
       gate "rpo_vs_t0" "BLOCKED" "missing created_at_utc or T0"
     fi
-  else
-    fail_closed "Backup archive verification failed"
-    gate "backup_checksum_manifest" "BLOCKED" "${VERIFY_ERROR:-verify failed}"
-    gate "ledger_digest" "BLOCKED" "archive not verified"
-    gate "rpo_vs_t0" "BLOCKED" "archive not verified"
   fi
 else
   gate "backup_checksum_manifest" "BLOCKED" "no backup selected"
@@ -329,16 +391,17 @@ else
   gate "rpo_vs_t0" "BLOCKED" "no backup selected"
 fi
 
-if [[ -f "$TMP/schema.sql" ]]; then
+if [[ "$ARCHIVE_OK" == "yes" ]]; then
   set +e
-  python3 "$INSPECT_HELPER" --dir "$TMP" > "$TMP/sql-inspect.json"
+  python3 "$INSPECT_HELPER" --dir "$TMP/extract" > "$TMP/sql-inspect.json"
   INSPECT_RC=$?
   set -e
   SQL_STATUS="$(jq -r '.status' "$TMP/sql-inspect.json" 2>/dev/null || echo BLOCKED)"
   UNREVIEWED_COUNT="$(jq -r '.unreviewed | length' "$TMP/sql-inspect.json" 2>/dev/null || echo 1)"
+  REQUIRED_COUNT="$(jq -r '.review_required | length' "$TMP/sql-inspect.json" 2>/dev/null || echo 1)"
   REVIEWED_COUNT="$(jq -r '.reviewed | length' "$TMP/sql-inspect.json" 2>/dev/null || echo 0)"
-  if [[ "$INSPECT_RC" -eq 0 && "$SQL_STATUS" == "PASS" && "$UNREVIEWED_COUNT" == "0" ]]; then
-    gate "sql_inspection" "PASS" "reviewed=$REVIEWED_COUNT unreviewed=0"
+  if [[ "$INSPECT_RC" -eq 0 && "$SQL_STATUS" == "PASS" && "$UNREVIEWED_COUNT" == "0" && "$REQUIRED_COUNT" == "0" ]]; then
+    gate "sql_inspection" "PASS" "reviewed=$REVIEWED_COUNT unreviewed=0 review_required=0"
   else
     SQL_STATUS="BLOCKED"
     python3 - "$TMP/sql-inspect.json" <<'PY' >&2
@@ -349,58 +412,96 @@ for item in data.get("reviewed") or []:
     print(f"  REVIEWED {item['file']}:{item['line']} {item['category']}/{item['id']}", flush=True)
 for item in data.get("unreviewed") or []:
     print(f"  UNREVIEWED {item['file']}:{item['line']} {item['category']}/{item['id']}", flush=True)
+for item in data.get("review_required") or []:
+    print(f"  REVIEW_REQUIRED {item['file']}:{item['line']} {item['category']}/{item['id']}", flush=True)
 PY
-    gate "sql_inspection" "BLOCKED" "unreviewed=$UNREVIEWED_COUNT reviewed=$REVIEWED_COUNT"
+    gate "sql_inspection" "BLOCKED" "unreviewed=$UNREVIEWED_COUNT review_required=$REQUIRED_COUNT reviewed=$REVIEWED_COUNT"
   fi
 else
   gate "sql_inspection" "BLOCKED" "dump members not extracted"
 fi
 
-PROVIDED_PASSWORD="${PGPASSWORD:-}"
-clean_libpq
-if [[ -n "$PROVIDED_PASSWORD" ]]; then
-  export PGPASSWORD="$PROVIDED_PASSWORD"
-fi
-RESTORE_HOST="${STEP22B_RESTORE_POOLER_HOST:-}"
-if [[ -z "$RESTORE_HOST" && -t 0 && -r /dev/tty ]]; then
-  echo "Approved destination: $PINNED_RESTORE_PROJECT_NAME ($PINNED_RESTORE_PROJECT_REF), $PINNED_RESTORE_REGION, org $PINNED_RESTORE_ORG_NAME"
-  echo "Enter the Session pooler hostname from THAT project's Supabase Connect panel."
-  IFS= read -r -p "Restore pooler hostname: " RESTORE_HOST < /dev/tty
-fi
-if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; then
-  fail_closed "Unexpected pooler hostname"
-  gate "tls_endpoint" "BLOCKED" "hostname rejected"
-  gate "libpq_settings" "BLOCKED" "hostname rejected"
-  gate "empty_target" "BLOCKED" "hostname rejected"
+CONNECT_OK="no"
+if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$PSQL_OK" == "yes" ]]; then
+  PROVIDED_PASSWORD="${PGPASSWORD:-}"
+  set +e
+  clean_libpq_routing >"$TMP/routing.err"
+  ROUTING_RC=$?
+  set -e
+  ROUTING_ERR="$(tr -d '\n' < "$TMP/routing.err" 2>/dev/null || true)"
+  if [[ "$ROUTING_RC" -ne 0 ]]; then
+    fail_closed "Inherited libpq routing could redirect the Session pooler"
+    gate "libpq_settings" "BLOCKED" "${ROUTING_ERR:-polluted}"
+    gate "tls_endpoint" "BLOCKED" "libpq routing not clean"
+    gate "empty_target" "BLOCKED" "skipped unclean libpq"
+  else
+    RESTORE_HOST="${STEP22B_RESTORE_POOLER_HOST:-}"
+    if [[ -z "$RESTORE_HOST" && -t 0 && -r /dev/tty ]]; then
+      echo "Approved destination: $PINNED_RESTORE_PROJECT_NAME ($PINNED_RESTORE_PROJECT_REF), $PINNED_RESTORE_REGION, org $PINNED_RESTORE_ORG_NAME"
+      echo "Enter the Session pooler hostname from THAT project's Supabase Connect panel."
+      IFS= read -r -p "Restore pooler hostname: " RESTORE_HOST < /dev/tty
+    fi
+    if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; then
+      fail_closed "Unexpected pooler hostname"
+      gate "tls_endpoint" "BLOCKED" "hostname rejected"
+      gate "libpq_settings" "BLOCKED" "hostname rejected"
+      gate "empty_target" "BLOCKED" "hostname rejected"
+    else
+      CA_FILE="$(trusted_ca || true)"
+      if [[ -z "$CA_FILE" ]]; then
+        fail_closed "No trusted CA bundle for TLS verification"
+        gate "tls_endpoint" "BLOCKED" "missing CA bundle"
+        gate "libpq_settings" "BLOCKED" "missing CA bundle"
+        gate "empty_target" "BLOCKED" "TLS not verified"
+      elif ! timeout 20 openssl s_client \
+        -starttls postgres \
+        -connect "${RESTORE_HOST}:5432" \
+        -servername "$RESTORE_HOST" \
+        -verify_hostname "$RESTORE_HOST" \
+        -verify_return_error \
+        -CAfile "$CA_FILE" \
+        </dev/null >/dev/null 2>"$TMP/tls.err"; then
+        fail_closed "TLS endpoint identity check failed"
+        gate "tls_endpoint" "BLOCKED" "openssl starttls postgres verify_hostname"
+        gate "libpq_settings" "BLOCKED" "TLS failed"
+        gate "empty_target" "BLOCKED" "TLS failed; database not contacted"
+      else
+        TLS_STATUS="PASS"
+        gate "tls_endpoint" "PASS" "$RESTORE_HOST:5432 starttls postgres verify_hostname"
+        export PGHOST="$RESTORE_HOST"
+        export PGPORT="5432"
+        export PGUSER="postgres.$PINNED_RESTORE_PROJECT_REF"
+        export PGDATABASE="postgres"
+        export PGSSLMODE="verify-full"
+        export PGSSLROOTCERT="$CA_FILE"
+        export PGCONNECT_TIMEOUT="15"
+        if [[ -n "${PGHOSTADDR:-}" || -n "${PGSERVICE:-}" || -n "${PGOPTIONS:-}" ]]; then
+          fail_closed "libpq routing variables remain set after TLS verification"
+          gate "libpq_settings" "BLOCKED" "routing leftover"
+          gate "empty_target" "BLOCKED" "skipped leftover routing"
+        else
+          gate "libpq_settings" "PASS" "PGSSLMODE=verify-full PGSSLROOTCERT=trusted-ca PGPORT=5432 PGUSER=postgres.$PINNED_RESTORE_PROJECT_REF"
+          CONNECT_OK="yes"
+        fi
+      fi
+    fi
+  fi
 else
-  if echo | openssl s_client -connect "${RESTORE_HOST}:5432" -servername "$RESTORE_HOST" -verify_return_error >/dev/null 2>"$TMP/tls.err"; then
-    TLS_STATUS="PASS"
-    gate "tls_endpoint" "PASS" "$RESTORE_HOST:5432 verify_return_error"
-  else
-    fail_closed "TLS endpoint identity check failed"
-    gate "tls_endpoint" "BLOCKED" "openssl verify_return_error"
-  fi
-  export PGHOST="$RESTORE_HOST"
-  export PGPORT="5432"
-  export PGUSER="postgres.$PINNED_RESTORE_PROJECT_REF"
-  export PGDATABASE="postgres"
-  export PGSSLMODE="require"
-  export PGCONNECT_TIMEOUT="15"
-  if [[ -z "${PGPASSWORD:-}" && -t 0 && -r /dev/tty ]]; then
-    IFS= read -r -s -p "Restore DB password (hidden, used for SELECT empty-check only): " PGPASSWORD < /dev/tty
+  gate "tls_endpoint" "BLOCKED" "skipped pin/account/psql gate"
+  gate "libpq_settings" "BLOCKED" "skipped pin/account/psql gate"
+  gate "empty_target" "BLOCKED" "skipped pin/account/psql gate"
+fi
+
+if [[ "$CONNECT_OK" == "yes" && "$TLS_STATUS" == "PASS" ]]; then
+  if [[ -z "${PROVIDED_PASSWORD:-}" && -t 0 && -r /dev/tty ]]; then
+    IFS= read -r -s -p "Restore DB password (hidden, used for SELECT empty-check only): " PROVIDED_PASSWORD < /dev/tty
     printf '\n' > /dev/tty
-    export PGPASSWORD
   fi
-  if [[ "${PGSSLMODE:-}" != "require" || -n "${PGHOSTADDR:-}" || -n "${PGSERVICE:-}" ]]; then
-    fail_closed "libpq settings are not clean TLS-required Session pooler values"
-    gate "libpq_settings" "BLOCKED" "polluted libpq"
-  else
-    gate "libpq_settings" "PASS" "PGSSLMODE=require PGPORT=5432 PGUSER=postgres.$PINNED_RESTORE_PROJECT_REF"
-  fi
-  if [[ -z "${PGPASSWORD:-}" ]]; then
+  if [[ -z "${PROVIDED_PASSWORD:-}" ]]; then
     fail_closed "Empty restore password; empty-target SELECT not run"
     gate "empty_target" "BLOCKED" "no password"
   else
+    export PGPASSWORD="$PROVIDED_PASSWORD"
     set +e
     CHECK="$(psql -X -qAt -v ON_ERROR_STOP=1 -c "
       SELECT current_database() || '|' ||
@@ -413,6 +514,7 @@ else
     " 2>/dev/null)"
     PSQL_RC=$?
     set -e
+    unset PGPASSWORD || true
     if [[ "$PSQL_RC" -ne 0 ]]; then
       fail_closed "Connection or destination empty-check failed"
       gate "empty_target" "BLOCKED" "psql SELECT failed"
@@ -426,11 +528,13 @@ else
   fi
 fi
 
-# Inventory-only evidence IAM: simulate ListBucket allowed and GetObject denied.
+# IAM simulator is not effective least-privilege proof.
 # Never GetObject, HeadObject, or copy evidence object bytes.
-iam_inventory() {
-  local caller_arn policy_arn sim
-  caller_arn="$(aws sts get-caller-identity --query Arn --output text)"
+# Never Get/Head/Put/Delete objects to test permissions.
+# Simulation and identity-policy documents are recorded separately.
+iam_simulation() {
+  local caller_arn policy_arn
+  caller_arn="$(aws sts get-caller-identity --query Arn --output text)" || return 1
   if [[ "$caller_arn" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/(.+)/([^/]+)$ ]]; then
     policy_arn="arn:aws:iam::${ACCOUNT}:role/${BASH_REMATCH[1]}"
   elif [[ "$caller_arn" =~ ^arn:aws:iam::${ACCOUNT}:user/ ]]; then
@@ -439,51 +543,138 @@ iam_inventory() {
     echo "caller-arn"
     return 1
   fi
-  if ! aws iam simulate-principal-policy \
+  printf '%s\n' "$policy_arn" > "$TMP/inventory-principal.txt"
+  aws iam simulate-principal-policy \
     --policy-source-arn "$policy_arn" \
-    --action-names s3:ListBucket s3:GetObject s3:PutObject s3:DeleteObject \
-    --resource-arns "arn:aws:s3:::$EVIDENCE_BUCKET" "arn:aws:s3:::$EVIDENCE_BUCKET/*" \
-    --output json > "$TMP/iam-sim.json"; then
-    echo "simulate"
-    return 1
-  fi
-  python3 - "$TMP/iam-sim.json" "$EVIDENCE_BUCKET" <<'PY'
+    --action-names \
+      s3:ListBucket s3:GetObject s3:GetObjectVersion s3:PutObject s3:DeleteObject \
+      s3:DeleteObjectVersion s3:RestoreObject s3:ReplicateObject s3:PutObjectAcl \
+    --resource-arns \
+      "arn:aws:s3:::$EVIDENCE_BUCKET" \
+      "arn:aws:s3:::$EVIDENCE_BUCKET/*" \
+      "arn:aws:s3:::$EVIDENCE_BUCKET/${EVIDENCE_PREFIX}*" \
+    --output json > "$TMP/iam-sim.json" || { echo "simulate"; return 1; }
+  python3 - "$TMP/iam-sim.json" "$EVIDENCE_BUCKET" "$EVIDENCE_PREFIX" <<'PY'
 import json, sys
 data = json.load(open(sys.argv[1]))
-bucket = sys.argv[2]
-bucket_arn = f"arn:aws:s3:::{bucket}"
-object_arn = f"arn:aws:s3:::{bucket}/*"
+bucket, prefix = sys.argv[2], sys.argv[3]
 results = data.get("EvaluationResults") or []
+denied = {"explicitdeny", "implicitdeny"}
+object_reads = {"s3:getobject", "s3:getobjectversion"}
+object_writes = {
+    "s3:putobject", "s3:deleteobject", "s3:deleteobjectversion",
+    "s3:restoreobject", "s3:replicateobject", "s3:putobjectacl",
+}
 
 def decision(action, resource):
     for item in results:
-        if item.get("EvalActionName") == action and item.get("EvalResourceName") == resource:
+        if (item.get("EvalActionName") or "").lower() == action and item.get("EvalResourceName") == resource:
             return (item.get("EvalDecision") or "").lower()
     return ""
 
-list_ok = decision("s3:ListBucket", bucket_arn) == "allowed"
-get_obj = decision("s3:GetObject", object_arn)
-put_obj = decision("s3:PutObject", object_arn)
-del_obj = decision("s3:DeleteObject", object_arn)
-denied = {"explicitdeny", "implicitdeny"}
+list_ok = decision("s3:listbucket", f"arn:aws:s3:::{bucket}") == "allowed"
 if not list_ok:
     raise SystemExit("list-not-allowed")
-if get_obj not in denied:
-    raise SystemExit("get-object-not-denied")
-if put_obj not in denied or del_obj not in denied:
-    raise SystemExit("write-not-denied")
+for action in sorted(object_reads | object_writes):
+    for resource in (f"arn:aws:s3:::{bucket}/*", f"arn:aws:s3:::{bucket}/{prefix}*"):
+        if decision(action, resource) not in denied:
+            raise SystemExit("object-action-not-denied")
+print("ok")
+PY
+}
+
+iam_effective_documents() {
+  python3 - "$ACCOUNT" "$EVIDENCE_BUCKET" "$EVIDENCE_PREFIX" "$TMP/inventory-principal.txt" "$TMP/iam-docs.json" <<'PY'
+import json, subprocess, sys
+account, bucket, prefix, principal_file, out = sys.argv[1:]
+principal = open(principal_file).read().strip()
+docs = []
+
+def run(args):
+    return subprocess.run(args, check=True, capture_output=True, text=True).stdout
+
+def as_doc(value):
+    if isinstance(value, str):
+        value = json.loads(value)
+    if not isinstance(value, dict):
+        raise SystemExit("policy-document-shape")
+    return value
+
+if ":role/" in principal:
+    role = principal.split(":role/", 1)[1]
+    attached = json.loads(run(["aws", "iam", "list-attached-role-policies", "--role-name", role, "--output", "json"]))
+    for item in attached.get("AttachedPolicies") or []:
+        arn = item["PolicyArn"]
+        meta = json.loads(run(["aws", "iam", "get-policy", "--policy-arn", arn, "--output", "json"]))
+        version = meta["Policy"]["DefaultVersionId"]
+        body = json.loads(run(["aws", "iam", "get-policy-version", "--policy-arn", arn, "--version-id", version, "--output", "json"]))
+        docs.append(as_doc(body["PolicyVersion"]["Document"]))
+    inline = json.loads(run(["aws", "iam", "list-role-policies", "--role-name", role, "--output", "json"]))
+    for name in inline.get("PolicyNames") or []:
+        body = json.loads(run(["aws", "iam", "get-role-policy", "--role-name", role, "--policy-name", name, "--output", "json"]))
+        docs.append(as_doc(body["PolicyDocument"]))
+elif ":user/" in principal:
+    user = principal.split(":user/", 1)[1]
+    attached = json.loads(run(["aws", "iam", "list-attached-user-policies", "--user-name", user, "--output", "json"]))
+    for item in attached.get("AttachedPolicies") or []:
+        arn = item["PolicyArn"]
+        meta = json.loads(run(["aws", "iam", "get-policy", "--policy-arn", arn, "--output", "json"]))
+        version = meta["Policy"]["DefaultVersionId"]
+        body = json.loads(run(["aws", "iam", "get-policy-version", "--policy-arn", arn, "--version-id", version, "--output", "json"]))
+        docs.append(as_doc(body["PolicyVersion"]["Document"]))
+else:
+    raise SystemExit("principal-kind")
+if not docs:
+    raise SystemExit("no-identity-policy")
+
+forbidden = {
+    "s3:getobject", "s3:getobjectversion", "s3:putobject", "s3:deleteobject",
+    "s3:deleteobjectversion", "s3:restoreobject", "s3:replicateobject", "s3:putobjectacl",
+}
+list_ok = False
+for doc in docs:
+    statements = doc.get("Statement")
+    if isinstance(statements, dict):
+        statements = [statements]
+    for stmt in statements or []:
+        effect = (stmt.get("Effect") or "").lower()
+        actions = stmt.get("Action") or []
+        resources = stmt.get("Resource") or []
+        if isinstance(actions, str):
+            actions = [actions]
+        if isinstance(resources, str):
+            resources = [resources]
+        actions_l = [a.lower() for a in actions]
+        if effect == "allow" and "s3:listbucket" in actions_l:
+            if any(r == f"arn:aws:s3:::{bucket}" or r == "*" for r in resources):
+                list_ok = True
+        if effect == "allow":
+            for action in actions_l:
+                if action in forbidden or action == "s3:*" or action == "*":
+                    if any(
+                        r == "*"
+                        or r.endswith(f":{bucket}/*")
+                        or r.endswith(f":{bucket}/{prefix}*")
+                        or r == f"arn:aws:s3:::{bucket}/*"
+                        for r in resources
+                    ):
+                        raise SystemExit("identity-policy-allows-object-io")
+json.dump({"principal": principal, "list_ok": list_ok, "documents": len(docs)}, open(out, "w"))
+if not list_ok:
+    raise SystemExit("list-not-in-identity-policy")
 print("ok")
 PY
 }
 
 list_evidence_count() {
-  python3 - "$EVIDENCE_BUCKET" "$REGION" <<'PY'
+  python3 - "$EVIDENCE_BUCKET" "$REGION" "$EVIDENCE_PREFIX" <<'PY'
 import json, subprocess, sys
-bucket, region = sys.argv[1], sys.argv[2]
+bucket, region, prefix = sys.argv[1], sys.argv[2], sys.argv[3]
 raw = subprocess.check_output(
     [
         "aws", "s3api", "list-objects-v2",
         "--bucket", bucket,
+        "--prefix", prefix,
         "--region", region,
         "--max-keys", "1",
         "--output", "json",
@@ -491,55 +682,71 @@ raw = subprocess.check_output(
     text=True,
 )
 payload = json.loads(raw or "{}")
-# KeyCount only. Never print object keys.
 print(int(payload.get("KeyCount") or 0))
 PY
 }
 
 if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
   set +e
-  IAM_DETAIL="$(iam_inventory 2>"$TMP/iam.err")"
+  IAM_DETAIL="$(iam_simulation 2>"$TMP/iam.err")"
   IAM_RC=$?
   set -e
   if [[ "$IAM_RC" -ne 0 || "$IAM_DETAIL" != "ok" ]]; then
-    fail_closed "Inventory-only evidence IAM could not be proven"
-    IAM_STATUS="BLOCKED"
-    gate "s3_inventory_iam" "BLOCKED" "${IAM_DETAIL:-iam-sim-failed}"
+    fail_closed "Inventory IAM simulation could not deny object read/write"
+    IAM_SIM_STATUS="BLOCKED"
+    gate "s3_inventory_iam_simulation" "BLOCKED" "${IAM_DETAIL:-iam-sim-failed}"
+    gate "s3_inventory_effective" "BLOCKED" "simulation is not effective proof"
   else
+    IAM_SIM_STATUS="SIMULATION_ONLY"
+    gate "s3_inventory_iam_simulation" "SIMULATION_ONLY" "identity-policy simulator only; not SCP/session/resource proof"
     set +e
-    KEY_COUNT="$(list_evidence_count 2>"$TMP/list.err")"
-    LIST_RC=$?
+    EFFECTIVE="$(iam_effective_documents 2>"$TMP/iam-docs.err")"
+    EFF_RC=$?
     set -e
-    if [[ "$LIST_RC" -ne 0 ]]; then
-      fail_closed "Evidence ListBucket failed"
-      gate "s3_inventory_iam" "BLOCKED" "list-objects failed"
+    if [[ "$EFF_RC" -ne 0 || "$EFFECTIVE" != "ok" ]]; then
+      fail_closed "Actual identity-policy documents do not prove inventory-only access"
+      IAM_EFFECTIVE_STATUS="BLOCKED"
+      gate "s3_inventory_effective" "BLOCKED" "read identity policies; simulator is not sufficient"
     else
-      IAM_STATUS="PASS"
-      gate "s3_inventory_iam" "PASS" "ListBucket allowed; GetObject/PutObject/DeleteObject denied; KeyCount=$KEY_COUNT"
+      set +e
+      KEY_COUNT="$(list_evidence_count 2>"$TMP/list.err")"
+      LIST_RC=$?
+      set -e
+      if [[ "$LIST_RC" -ne 0 ]]; then
+        fail_closed "Evidence ListBucket failed"
+        gate "s3_inventory_effective" "BLOCKED" "list-objects failed"
+      else
+        IAM_EFFECTIVE_STATUS="PASS"
+        gate "s3_inventory_effective" "PASS" "identity policy list-only on $EVIDENCE_PREFIX; no object Get/Head/Put/Delete invoked; KeyCount=$KEY_COUNT"
+      fi
     fi
   fi
 else
-  gate "s3_inventory_iam" "BLOCKED" "skipped wrong account"
+  gate "s3_inventory_iam_simulation" "BLOCKED" "skipped wrong account"
+  gate "s3_inventory_effective" "BLOCKED" "skipped wrong account"
 fi
 
 echo
 echo "=== STEP 22B PREFLIGHT REPORT ==="
 echo "recovery_project: $PINNED_RESTORE_PROJECT_NAME $PINNED_RESTORE_PROJECT_REF org $PINNED_RESTORE_ORG_NAME region $PINNED_RESTORE_REGION"
-echo "backup_id: ${BACKUP_ID:-none}"
+echo "bound_source_commit: ${SOURCE_COMMIT:-none}"
+echo "bound_backup_id: ${BACKUP_ID:-none}"
+echo "bound_archive_sha256: ${ARCHIVE_SHA:-none}"
 echo "backup_created_at_utc: ${BACKUP_CREATED:-none}"
 echo "rehearsal_t0: ${T0:-none}"
 echo "rpo_seconds: ${RPO_SECONDS:-none}"
 echo "sql_inspection: $SQL_STATUS"
 echo "tls_endpoint: $TLS_STATUS"
 echo "empty_target: $EMPTY_STATUS"
-echo "s3_inventory_iam: $IAM_STATUS"
+echo "s3_inventory_iam_simulation: $IAM_SIM_STATUS"
+echo "s3_inventory_effective: $IAM_EFFECTIVE_STATUS"
 echo "hosted_restore: disabled"
 echo "restore_executed: no"
 echo "database_writes: no"
 echo "evidence_bytes_read: no"
 echo "--- gates ---"
 while IFS=$'\t' read -r name status detail; do
-  printf '  %-28s %-8s %s\n' "$name" "$status" "$detail"
+  printf '  %-32s %-16s %s\n' "$name" "$status" "$detail"
 done < "$REPORT"
 echo "OVERALL: $OVERALL"
 if [[ "$OVERALL" != "PASS" ]]; then

@@ -192,7 +192,7 @@ Treat the restore project as **Production data in a disposable cell**.
 | AWS evidence | **No new bucket for inventory-only.** Do not reuse Production or DEV evidence buckets as write targets. |
 | GitHub restore workflow | Keep `EXPECTED_TARGET_PROJECT_REF: ""`. First rehearsal is CloudShell, not Actions. |
 | Source pin | `PINNED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq` (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`). `APPROVED_RESTORE_PROJECT_REF` must equal that constant and is **not** a sufficient control alone. |
-| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=require`, TLS required. Denylist and empty-target check preserved. |
+| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=verify-full`, TLS `starttls postgres` + hostname verification. Denylist and empty-target check preserved. |
 
 ## Evidence outcomes (distinct; neither is a full PASS by itself)
 
@@ -225,8 +225,13 @@ Operator-only CloudShell in account `337909767363`:
 
 - `s3:ListBucket` on `profilerelaunch-evidence-prod-euw2-337909767363` prefix
   used by case objects (keys, sizes, ETags from listing)
+- IAM `simulate-principal-policy` is **SIMULATION_ONLY**, not effective
+  least-privilege proof. Effective inventory-only is proven from identity-policy
+  documents (`list-attached-role-policies` / `get-policy-version` / inline
+  role policies), then a `ListBucket` KeyCount only
 - **No** `s3:GetObject` (that permission also covers payload reads; AWS
-  `HeadObject` requires it). Do not attach payload-read for inventory-only
+  `HeadObject` requires it). Do not attach payload-read for inventory-only.
+  Never Get/Head/Put/Delete objects to test permissions
 - Optional `s3:GetObjectTagging` if `content_sha256` lives in tags; document
   whether it was needed
 - **No** Vercel OIDC, **no** `s3:DeleteObject`, **no** write on Production or
@@ -260,7 +265,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    `scripts/recovery/restore-prod-backup-to-sandbox.sh` (constant
    `PINNED_RESTORE_PROJECT_REF`, not only
    `APPROVED_RESTORE_PROJECT_REF`). Pooler regex is **eu-west-2**.
-   `PGSSLMODE=require`. Denylist
+   `PGSSLMODE=verify-full`. Denylist
    (`cxwwekdzkkjjbiyofrov`, `zxrpyhqjlkkyjphctiam`, `rmzozuiamjcclvtgutgd`,
    `mguynvowyhupycznwbyd`) and empty-target check
    `postgres|17|0|0|0|false` are preserved. Do **not** set
@@ -318,10 +323,12 @@ and RPO versus rehearsal T0 (≤ 4 hours), inspects dump SQL privately with
 `scripts/recovery/inspect-backup-sql.py`
 (redacted findings only; fail closed on unreviewed outbound calls, scheduled
 jobs and provider secrets), verifies recovery project
-`wuruhkqptsrovzjrygkq`, TLS endpoint identity, clean `PGSSLMODE=require`
-libpq settings, empty PostgreSQL 17 target `postgres|17|0|0|0|false`, and
-inventory-only evidence IAM (`s3:ListBucket` allowed, `s3:GetObject` /
-`s3:PutObject` / `s3:DeleteObject` denied, no object-byte reads). It prints
+`wuruhkqptsrovzjrygkq`, TLS endpoint identity (`-starttls postgres`,
+`-verify_hostname`, trusted CA), clean `PGSSLMODE=verify-full` libpq
+settings, empty PostgreSQL 17 target `postgres|17|0|0|0|false`, and
+inventory-only evidence IAM. IAM simulator results are labelled
+`SIMULATION_ONLY` and are not effective least-privilege proof; identity-policy
+documents are read separately. No evidence object Get/Head/Put/Delete. It prints
 one consolidated **PASS** / **BLOCKED** report. **BLOCKED** is a valid
 preflight result. It is not a restore and not a recovered-state PASS.
 

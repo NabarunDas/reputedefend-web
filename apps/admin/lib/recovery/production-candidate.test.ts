@@ -280,7 +280,7 @@ describe("Production release candidate", () => {
     expect(plan).toContain("MCP `get_cost` still required on the new org id")
     expect(plan).toContain("all object versions and delete markers")
     expect(plan).toContain("eu-west-2")
-    expect(plan).toContain("PGSSLMODE=require")
+    expect(plan).toContain("PGSSLMODE=verify-full")
   })
 
   it("fails closed for hosted projects and does not accept a caller-supplied executor", () => {

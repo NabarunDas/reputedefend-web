@@ -7,7 +7,9 @@ unrecognised EXECUTE/DO remains BLOCKED. Dump SQL is never printed.
 
 Trigger matching uses the complete definition (schema, table, timing, events,
 scope, function, arguments). Function-name matching alone is not sufficient.
-Overloaded functions are keyed by exact signature.
+Overloaded functions are keyed by exact signature. Constraint triggers,
+REFERENCING, FROM-referenced tables, and INITIALLY IMMEDIATE/DEFERRED are
+unsupported and fail closed; they are not encoded into identity.
 """
 
 from __future__ import annotations
@@ -319,6 +321,8 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
     match = CREATE_TRIGGER_HEAD_RE.search(statement)
     if not match:
         return None
+    if re.search(r"CREATE\s+(?:OR\s+REPLACE\s+)?CONSTRAINT\s+TRIGGER\b", statement, re.I):
+        return None
     trigger = canonical_relation_name(match.group("trigger"))
     timing = re.sub(r"\s+", " ", match.group("timing")).strip().lower()
     i = match.end()
@@ -342,34 +346,16 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
         return None
     table = canonical_relation_name(table_tok[0])
     i = table_tok[1]
-    while True:
-        from_kw = _match_keyword(statement, i, "FROM")
-        if from_kw is None:
-            break
-        ref = _take_ident(statement, from_kw)
-        if ref is None:
-            return None
-        i = ref[1]
-        break
-    for keyword in ("NOT DEFERRABLE", "DEFERRABLE", "INITIALLY IMMEDIATE", "INITIALLY DEFERRED"):
-        nxt = _match_keyword(statement, i, keyword)
-        if nxt is not None:
-            i = nxt
-    referencing = _match_keyword(statement, i, "REFERENCING")
-    if referencing is not None:
-        i = referencing
-        while True:
-            old_or_new = _match_keyword(statement, i, "OLD") or _match_keyword(statement, i, "NEW")
-            if old_or_new is None:
-                break
-            table_kw = _match_keyword(statement, old_or_new, "TABLE")
-            if table_kw is None:
-                return None
-            as_kw = _match_keyword(statement, table_kw, "AS")
-            ident = _take_ident(statement, as_kw if as_kw is not None else table_kw)
-            if ident is None:
-                return None
-            i = ident[1]
+    # Constraint, deferrable, transition-table, and FROM-referenced definitions
+    # are not independently verified. Do not skip them into a partial identity.
+    if (
+        _match_keyword(statement, i, "FROM")
+        or _match_keyword(statement, i, "NOT DEFERRABLE")
+        or _match_keyword(statement, i, "DEFERRABLE")
+        or _match_keyword(statement, i, "INITIALLY")
+        or _match_keyword(statement, i, "REFERENCING")
+    ):
+        return None
     scope = "statement"
     for_kw = _match_keyword(statement, i, "FOR")
     if for_kw is not None:

@@ -830,10 +830,45 @@ describe("Step 22B SQL inspector", () => {
       const ambiguous = inspectDump(dir)
       expect(ambiguous.status).toBe(2)
       expect(JSON.parse(ambiguous.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE CONSTRAINT TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const constraint = inspectDump(dir)
+      expect(constraint.status).toBe(2)
+      expect(JSON.parse(constraint.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+      expect(constraint.stdout).not.toContain("CONSTRAINT")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const deferred = inspectDump(dir)
+      expect(deferred.status).toBe(2)
+      expect(JSON.parse(deferred.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+      expect(deferred.stdout).not.toContain("INITIALLY")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const immediate = inspectDump(dir)
+      expect(immediate.status).toBe(2)
+      expect(JSON.parse(immediate.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases REFERENCING OLD TABLE AS old_rows FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const referencing = inspectDump(dir)
+      expect(referencing.status).toBe(2)
+      expect(JSON.parse(referencing.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
+      expect(referencing.stdout).not.toContain("old_rows")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  }, 15000)
+  }, 20000)
 
   it("labels outbound tokens hidden in comments or strings as REVIEW_REQUIRED and BLOCKED", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-hidden-"))

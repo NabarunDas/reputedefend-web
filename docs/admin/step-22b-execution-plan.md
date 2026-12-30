@@ -283,6 +283,8 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    (97 trigger function identities; 0 overlay `CREATE FUNCTION` bodies with
    plpgsql `EXECUTE`). Apply-time `DO $$` blocks are not expected in the
    dump. Unmatched trigger functions and plpgsql `EXECUTE` stay **BLOCKED**.
+   Constraint triggers, `REFERENCING`, `FROM`-referenced tables, and
+   `INITIALLY IMMEDIATE`/`DEFERRED` stay **BLOCKED** for manual review.
    Do not blanket-allowlist dynamic SQL. If plpgsql `EXECUTE` remains, run
    `scripts/recovery/review-backup-sql-local.py` on CloudShell only (hashes
    and function identities; never paste dump SQL). If `roles.sql` is no

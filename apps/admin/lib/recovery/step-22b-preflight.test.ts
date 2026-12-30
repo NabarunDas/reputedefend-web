@@ -668,8 +668,11 @@ describe("Step 22B read-only CloudShell preflight", () => {
           ? Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "APPROVED_RESTORE_PROJECT_REF"))
           : { ...process.env, APPROVED_RESTORE_PROJECT_REF: ref }
       ) as NodeJS.ProcessEnv
-      env.STEP22B_REHEARSAL_T0 = "2026-12-30T08:00:00Z"
-      const result = spawnSync("bash", [preflightPath], { encoding: "utf8", env, timeout: 8000 })
+      const result = spawnSync("bash", [preflightPath], {
+        encoding: "utf8",
+        env: { ...env, STEP22B_REHEARSAL_T0: "2026-12-30T08:00:00Z" },
+        timeout: 8000,
+      })
       expect(result.status, `${ref ?? "(unset)"}: ${result.stderr}`).toBe(2)
       expect(`${result.stdout}\n${result.stderr}`).toContain("must equal the source-pinned restore ref wuruhkqptsrovzjrygkq")
     }

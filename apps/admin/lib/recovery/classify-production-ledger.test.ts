@@ -33,6 +33,28 @@ function copyDump(lines: string): string {
   return `COPY supabase_migrations.schema_migrations (version, name) FROM stdin;\n${rows}\n\\.\n`
 }
 
+function pgDump17QuotedCopy(lines: string): string {
+  const rows = lines.split("\n").filter(Boolean)
+    .map(line => {
+      const [version, name] = line.split("|")
+      return [version, "\\N", name, "\\N", "\\N", "\\N"].join("\t")
+    })
+    .join("\n")
+  return [
+    "SET session_replication_role = replica;",
+    "-- PostgreSQL database dump",
+    "-- Dumped from database version 17.11",
+    "-- Dumped by pg_dump version 17.11",
+    "SET statement_timeout = 0;",
+    "SELECT pg_catalog.set_config('search_path', '', false);",
+    "-- Data for Name: schema_migrations; Type: TABLE DATA; Schema: supabase_migrations; Owner: postgres",
+    'COPY "supabase_migrations"."schema_migrations" ("version", "statements", "name", "created_by", "idempotency_key", "rollback") FROM stdin;',
+    rows,
+    "\\.",
+    "-- PostgreSQL database dump complete",
+  ].join("\n") + "\n"
+}
+
 describe("Production ledger classifier helper", () => {
   it("classifies overlay and historical line ledgers fail-closed", () => {
     const overlay = classify(["lines"], overlayLines)
@@ -67,6 +89,19 @@ describe("Production ledger classifier helper", () => {
       ])
       expect(result.status, result.stderr).toBe(0)
       expect(JSON.parse(result.stdout).digest).toBe(PRODUCTION_BASELINE_LEDGER_DIGEST)
+
+      writeFileSync(file, pgDump17QuotedCopy(overlayLines))
+      const quoted = classify([
+        "copy",
+        file,
+        "--require-policy",
+        "current_overlay_baseline",
+        "--require-digest",
+        PRODUCTION_BASELINE_LEDGER_DIGEST,
+      ])
+      expect(quoted.status, quoted.stderr).toBe(0)
+      expect(JSON.parse(quoted.stdout).digest).toBe(PRODUCTION_BASELINE_LEDGER_DIGEST)
+      expect(JSON.parse(quoted.stdout).migration_aligned).toBe(true)
 
       writeFileSync(file, "fixture dump\n")
       const invalid = classify(["copy", file])

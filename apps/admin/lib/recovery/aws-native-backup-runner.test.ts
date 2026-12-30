@@ -240,10 +240,10 @@ done
 if [[ -n "$out" ]]; then
   if [[ "$out" == *history_data.sql ]]; then
     {
-      echo "COPY supabase_migrations.schema_migrations (version, name) FROM stdin;"
+      echo 'COPY "supabase_migrations"."schema_migrations" ("version", "statements", "name", "created_by", "idempotency_key", "rollback") FROM stdin;'
       printf '%s\\n' "\${FAKE_REMOTE_LEDGER:?}" | while IFS='|' read -r ver name rest; do
         [[ -n "$ver" ]] || continue
-        printf '%s\\t%s\\n' "$ver" "$name"
+        printf '%s\\t\\\\N\\t%s\\t\\\\N\\t\\\\N\\t\\\\N\\n' "$ver" "$name"
       done
       printf '\\\\.\\n'
     } > "$out"

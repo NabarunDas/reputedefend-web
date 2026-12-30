@@ -2,8 +2,11 @@
 """Synthetic, local-only tests for inventory reconciliation and aggregate scoring."""
 import importlib.util
 import json
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location("scorer", Path(__file__).with_name("step-22b-score-post-restore.py"))
@@ -20,7 +23,7 @@ class ValidationTest(unittest.TestCase):
         self.aggregates = {
             "public_tables": 102, "public_tables_with_rls": 102,
             "auth_users": 1, "storage_metadata": 0, "migration_records": 42,
-            "admin_prefixed_rpc_count": 20, "admin_rpc_service_role_missing": 0,
+            "admin_required_roles_present": 3, "admin_prefixed_rpc_count": 20, "admin_rpc_service_role_missing": 0,
             "admin_rpc_anon_or_authenticated": 0, "admin_rpc_unexpected_acl_grantee": 0,
             "enabled_direct_http_trigger_candidates": 0,
         }
@@ -29,7 +32,12 @@ class ValidationTest(unittest.TestCase):
     def write(self, refs="", keys=None, cron=0, net=0):
         (self.root / "db.json").write_text(json.dumps(self.aggregates))
         (self.root / "refs.csv").write_text(refs)
-        (self.root / "objects.json").write_text(json.dumps(keys))
+        (self.root / "objects.json").write_text(json.dumps(
+            {"complete": True, "page_count": 1, "keys": [] if keys is None else keys}))
+        (self.root / "ledger.json").write_text(json.dumps(
+            {"digest": scorer.LEDGER, "row_count": 42,
+             "policy": "current_overlay_baseline", "head": scorer.HEAD,
+             "migration_aligned": True}))
         (self.root / "cron.txt").write_text(str(cron))
         (self.root / "net.txt").write_text(str(net))
 
@@ -88,11 +96,112 @@ class ValidationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.result()
 
+    def test_missing_required_role_fails_closed(self):
+        # Simulate missing service_role even if legacy NULL predicates reported
+        # all violation counts as zero.
+        self.aggregates["admin_required_roles_present"] = 2
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+
+    def test_operator_role_guard_stops_on_false_or_missing_result(self):
+        shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()
+        guards = [line for line in shell.splitlines() if '|| stop "required Admin RPC roles missing"' in line]
+        self.assertEqual(len(guards), 1)
+        for role in ("service_role", "anon", "authenticated"):
+            self.assertIn(f"to_regrole('{role}') IS NOT NULL", guards[0])
+        for value, rc in (("f", 2), ("", 2), ("t", 0)):
+            with self.subTest(value=value):
+                result = subprocess.run(
+                    ["bash", "-c", 'db() { printf "%s" "$MOCK_ROLE_RESULT"; }; stop() { exit 2; }; ' + guards[0]],
+                    env={"MOCK_ROLE_RESULT": value}, capture_output=True, text=True)
+                self.assertEqual(result.returncode, rc)
+
+    def test_unverified_ledger_cannot_report_pass(self):
+        (self.root / "ledger.json").write_text(json.dumps({"policy": "rejected"}))
+        with self.assertRaises(ValueError):
+            self.result()
+
+    def test_missing_ledger_cannot_report_pass(self):
+        (self.root / "ledger.json").unlink()
+        with self.assertRaises(OSError):
+            self.result()
+
+    def test_incomplete_inventory_cannot_report_pass(self):
+        (self.root / "objects.json").write_text(json.dumps(
+            {"complete": False, "page_count": 1, "keys": []}))
+        with self.assertRaises(ValueError):
+            self.result()
+
     def test_unknown_aggregate_field(self):
         self.aggregates["unexpected"] = "sensitive"
         self.write()
         with self.assertRaises(ValueError):
             self.result()
+
+
+class PaginationTest(unittest.TestCase):
+    @staticmethod
+    def page(keys, truncated=False, token=None):
+        page = {"IsTruncated": truncated, "KeyCount": len(keys),
+                "Contents": [{"Key": key} for key in keys]}
+        if token is not None:
+            page["NextContinuationToken"] = token
+        return page
+
+    def test_two_pages_and_exact_service_continuation(self):
+        first = self.page([f"cases/key-{i}" for i in range(1000)], True, "opaque-token")
+        last = self.page(["cases/key-1000"])
+        with patch.object(scorer.subprocess, "run", side_effect=[
+            SimpleNamespace(stdout=json.dumps(first)),
+            SimpleNamespace(stdout=json.dumps(last)),
+        ]) as run:
+            result = scorer.list_evidence("synthetic-bucket", "eu-west-2")
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["page_count"], 2)
+        self.assertEqual(len(result["keys"]), 1001)
+        self.assertIn("--no-paginate", run.call_args_list[0].args[0])
+        self.assertNotIn("--query", run.call_args_list[0].args[0])
+        self.assertNotIn("--continuation-token", run.call_args_list[0].args[0])
+        self.assertEqual(run.call_args_list[1].args[0][-2:], ["--continuation-token", "opaque-token"])
+
+    def test_empty_final_page(self):
+        self.assertEqual(scorer.collect_inventory(lambda _: {"IsTruncated": False, "KeyCount": 0}),
+                         {"complete": True, "page_count": 1, "keys": []})
+        self.assertEqual(scorer.collect_inventory(lambda _: {"IsTruncated": False, "KeyCount": 0, "Contents": None})["keys"], [])
+
+    def test_truncated_page_without_token(self):
+        with self.assertRaises(ValueError):
+            scorer.collect_inventory(lambda _: self.page(["cases/a"], True))
+
+    def test_repeated_continuation_token(self):
+        pages = iter([self.page(["cases/a"], True, "token"), self.page(["cases/b"], True, "token")])
+        with self.assertRaises(ValueError):
+            scorer.collect_inventory(lambda _: next(pages))
+
+    def test_missing_truncation_or_wrong_key_count(self):
+        for page in ({"KeyCount": 0}, {"IsTruncated": False, "KeyCount": 1, "Contents": []}):
+            with self.subTest(page=page):
+                with self.assertRaises(ValueError):
+                    scorer.collect_inventory(lambda _: page)
+
+    def test_duplicate_keys_between_pages(self):
+        pages = iter([self.page(["cases/a"], True, "token"), self.page(["cases/a"])])
+        with self.assertRaises(ValueError):
+            scorer.collect_inventory(lambda _: next(pages))
+
+    def test_final_page_with_token_invalid(self):
+        with self.assertRaises(ValueError):
+            scorer.collect_inventory(lambda _: self.page(["cases/a"], False, "token"))
+
+    def test_failed_later_page_not_complete(self):
+        pages = iter([self.page(["cases/a"], True, "token")])
+        def failed_page(_):
+            try:
+                return next(pages)
+            except StopIteration:
+                raise scorer.subprocess.CalledProcessError(1, ["aws"])
+        with self.assertRaises(scorer.subprocess.CalledProcessError):
+            scorer.collect_inventory(failed_page)
 
 
 if __name__ == "__main__":

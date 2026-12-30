@@ -854,7 +854,7 @@ describe("Step 22B SQL inspector", () => {
           "assert a and b and a['id'] != b['id'] and a['args'] != b['args']",
           "verified = \"(((new.status = ANY (ARRAY['CLOSED'::text, 'CANCELLED'::text])) AND (old.status IS DISTINCT FROM new.status)))\"",
           "overlay = \"(NEW.status IN ('CLOSED','CANCELLED') AND OLD.status IS DISTINCT FROM NEW.status)\"",
-          "assert canonicalize_when_clause(overlay) == normalize_sql_fragment(verified)",
+          "assert canonicalize_when_clause(overlay, trigger='cases_revoke_case_access', table='public.cases') == normalize_sql_fragment(verified)",
           "print('distinct')",
         ].join("\n")],
         { encoding: "utf8", cwd: repoRoot },
@@ -917,6 +917,35 @@ describe("Step 22B SQL inspector", () => {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 25000)
+
+  it("does not rewrite unverified IN lists to text ANY-ARRAY", () => {
+    const result = spawnSync(
+      "python3",
+      ["-c", [
+        "import sys",
+        "sys.path.insert(0, 'scripts/recovery')",
+        "from overlay_sql_catalog import parse_create_trigger, canonicalize_when_clause, normalize_sql_fragment",
+        "uuid_in = \"(NEW.id IN ('11111111-1111-1111-1111-111111111111'))\"",
+        "uuid_any = \"(NEW.id = ANY (ARRAY['11111111-1111-1111-1111-111111111111'::text]))\"",
+        "rewritten = canonicalize_when_clause(uuid_in, trigger='cases_revoke_case_access', table='public.cases')",
+        "assert rewritten == normalize_sql_fragment(uuid_in)",
+        "assert '::text' not in rewritten",
+        "assert rewritten != normalize_sql_fragment(uuid_any)",
+        "overlay_uuid = parse_create_trigger(\"CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.id IN ('11111111-1111-1111-1111-111111111111')) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\")",
+        "dump_uuid = parse_create_trigger(\"CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN ((NEW.id = ANY (ARRAY['11111111-1111-1111-1111-111111111111'::text]))) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\")",
+        "assert overlay_uuid and dump_uuid and overlay_uuid['id'] != dump_uuid['id']",
+        "other_table = canonicalize_when_clause(\"(NEW.status IN ('CLOSED','CANCELLED'))\", trigger='cases_revoke_case_access', table='public.other')",
+        "assert other_table == normalize_sql_fragment(\"(NEW.status IN ('CLOSED','CANCELLED'))\")",
+        "assert '::text' not in other_table",
+        "other_trigger = canonicalize_when_clause(\"(NEW.status IN ('CLOSED','CANCELLED'))\", trigger='not_the_verified_trigger', table='public.cases')",
+        "assert other_trigger == normalize_sql_fragment(\"(NEW.status IN ('CLOSED','CANCELLED'))\")",
+        "print('unverified-in-blocked')",
+      ].join("\n")],
+      { encoding: "utf8", cwd: repoRoot },
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain("unverified-in-blocked")
+  })
 
   it("classifies unmatched trigger hashes without printing dump SQL or allowlisting", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-trigger-review-"))

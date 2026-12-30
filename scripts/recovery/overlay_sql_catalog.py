@@ -13,8 +13,11 @@ unsupported and fail closed; they are not encoded into identity.
 Trigger OR-event order is canonicalised to pg_dump order (INSERT, DELETE,
 UPDATE, TRUNCATE). UPDATE OF column sets stay distinct from UPDATE.
 WHEN clauses are compared after an independently verified pg_dump
-pretty=false deparse of AND/OR, IS DISTINCT FROM, IN/ANY-ARRAY text
-literals, and simple equality. Unknown WHEN expressions are not rewritten.
+pretty=false deparse of AND/OR, IS DISTINCT FROM, and simple equality.
+IN → ANY(ARRAY[...::text]) applies only to the independently verified
+text-typed expression on cases_revoke_case_access / public.cases /
+NEW.status IN ('CLOSED','CANCELLED'). Unverified column types and
+unknown WHEN expressions are not rewritten.
 """
 
 from __future__ import annotations
@@ -277,6 +280,35 @@ def _parse_when_tokens(tokens: list[str]):
     return tree
 
 
+# Independently verified with pg_get_triggerdef(oid, false) on public.cases.status
+# (text). Do not extend ::text to other columns, tables, or IN lists.
+_VERIFIED_TEXT_IN_TRIGGER = "cases_revoke_case_access"
+_VERIFIED_TEXT_IN_TABLE = "public.cases"
+_VERIFIED_TEXT_IN_LEFT = "new.status"
+_VERIFIED_TEXT_IN_VALUES = ("'CLOSED'", "'CANCELLED'")
+
+
+def _is_verified_text_in(
+    node: dict[str, object], *, trigger: str, table: str
+) -> bool:
+    if trigger != _VERIFIED_TEXT_IN_TRIGGER:
+        return False
+    if qualify_relation(table) != _VERIFIED_TEXT_IN_TABLE:
+        return False
+    left = node.get("left")
+    if not isinstance(left, dict) or left.get("kind") != "ref":
+        return False
+    if left.get("value") != _VERIFIED_TEXT_IN_LEFT:
+        return False
+    values = node.get("values")
+    if not isinstance(values, list):
+        return False
+    got = tuple(
+        item.get("value") if isinstance(item, dict) else None for item in values
+    )
+    return got == _VERIFIED_TEXT_IN_VALUES
+
+
 def _emit_when_operand(node: dict[str, object]) -> str:
     kind = node["kind"]
     if kind in ("bool", "string", "ref"):
@@ -284,7 +316,9 @@ def _emit_when_operand(node: dict[str, object]) -> str:
     raise _WhenParseError("emit-operand")
 
 
-def _emit_when_node(node: dict[str, object]) -> str:
+def _emit_when_node(
+    node: dict[str, object], *, trigger: str = "", table: str = ""
+) -> str:
     kind = node["kind"]
     if kind in ("bool", "string", "ref"):
         return _emit_when_operand(node)
@@ -293,21 +327,30 @@ def _emit_when_node(node: dict[str, object]) -> str:
     if kind == "eq":
         return f"{_emit_when_operand(node['left'])} = {_emit_when_operand(node['right'])}"
     if kind == "in":
+        if not _is_verified_text_in(node, trigger=trigger, table=table):
+            raise _WhenParseError("unverified-in-type")
         values = node["values"]
         inner = ", ".join(f"{item['value']}::text" for item in values)
         return f"{_emit_when_operand(node['left'])} = any (array[{inner}])"
     if kind in ("and", "or"):
         joiner = f" {kind} "
-        parts = [f"({_emit_when_node(item)})" for item in node["items"]]
+        parts = [
+            f"({_emit_when_node(item, trigger=trigger, table=table)})"
+            for item in node["items"]
+        ]
         return f"({joiner.join(parts)})"
     raise _WhenParseError("emit")
 
 
-def canonicalize_when_clause(when_clause: str) -> str:
+def canonicalize_when_clause(
+    when_clause: str, *, trigger: str = "", table: str = ""
+) -> str:
     """Map overlay WHEN SQL to pg_dump pretty=false form when independently verified.
 
-    Restricted to AND/OR, IS DISTINCT FROM, IN/ANY-ARRAY of text literals, and
-    simple equality. Unknown expressions are left unchanged (fail closed).
+    Restricted to AND/OR, IS DISTINCT FROM, simple equality, and the one
+    independently verified text-typed IN list on cases_revoke_case_access.
+    Unknown expressions and unverified column types are left unchanged
+    (fail closed).
     """
     if not when_clause:
         return when_clause
@@ -315,7 +358,7 @@ def canonicalize_when_clause(when_clause: str) -> str:
     try:
         tokens = _when_tokens(normalized)
         tree = _parse_when_tokens(tokens)
-        emitted = _emit_when_node(tree)
+        emitted = _emit_when_node(tree, trigger=trigger, table=table)
         return f"({emitted})"
     except (_WhenParseError, IndexError, KeyError, TypeError):
         return normalized
@@ -728,7 +771,9 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
         taken = take_paren_list(statement, when_kw)
         if taken is None:
             return None
-        when_clause = canonicalize_when_clause(taken[0])
+        when_clause = canonicalize_when_clause(
+            taken[0], trigger=trigger, table=table
+        )
         i = taken[1]
     execute = _match_keyword(statement, i, "EXECUTE")
     if execute is None:

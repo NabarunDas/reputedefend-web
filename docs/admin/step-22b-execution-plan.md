@@ -395,9 +395,11 @@ dump SQL, passwords, pooler hostnames, CA files, or evidence object keys.
 
 Trigger inspection canonicalises equivalent `OR` event order (`INSERT`,
 `DELETE`, `UPDATE`, `TRUNCATE`) and independently verified pg_dump
-`WHEN` deparse for overlay `IN` / `IS DISTINCT FROM` / `AND` / `OR`
-expressions. `UPDATE OF` column sets stay distinct from `UPDATE`. Unknown
-WHEN expressions are not rewritten.
+`WHEN` deparse for overlay `IS DISTINCT FROM` / `AND` / `OR` expressions.
+`IN` → `ANY (ARRAY[...::text])` is only the independently verified
+text-typed `cases_revoke_case_access` / `NEW.status IN ('CLOSED','CANCELLED')`
+expression. `UPDATE OF` column sets stay distinct from `UPDATE`. Unknown
+WHEN expressions and unverified column types are not rewritten.
 
 If `sql_inspection` is BLOCKED with `dynamic_execute` / unmatched trigger
 functions, on CloudShell only:

@@ -35,16 +35,25 @@ placement is not approved solely because create cost is $0), inventory-only
 evidence without an unused throwaway bucket, and a later source PR that
 hard-pins the restore ref. Not reactivation of `mguynvowyhupycznwbyd`.
 
-Proven recovery point (backup only; restore still **DEFERRED**): manual
-AWS-native backup **`20261230T013339Z`** (30 December 2026 01:33 UTC,
-CodeBuild `3349a41d-c115-4867-9755-53ff88a4d6ec`) is overlay-complete —
+Proven recovery points (backup only; restore still **DEFERRED**).
+**Scheduled backup acceptance: PASS** for independently verified
+EventBridge backup **`20261230T063910Z`** (30 December 2026 06:39 UTC,
+`created_at_utc=2026-12-30T06:39:10Z`, completed LastModified 06:39:41Z):
 42-row digest
 `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`,
-`migration_aligned=true`, source Production `cxwwekdzkkjjbiyofrov`, one
-quoted PostgreSQL 17 `schema_migrations` COPY. The 00:38 UTC scheduled
-build failed; independent EventBridge verification (~03:38 UTC) remains
-outstanding. Owner-approval asks, dedicated recovery org, and the restore
-ref pin PR remain outstanding. Do not restore from this runbook.
+`migration_aligned=true`, source Production `cxwwekdzkkjjbiyofrov`, live
+pin `0ae62cde`, `previous_backup_age_seconds=10778`,
+`previous_backup_gap_over_rpo=false`.
+
+Record separately: EventBridge completed marker **`20261230T033845Z`**
+(`completed/20261230T033845Z.json`, LastModified 03:39:15Z). It is not the
+independently archive-verified scheduled PASS.
+
+Approved manual overlay-complete backup **`20261230T013339Z`** (01:33 UTC,
+CodeBuild `3349a41d-c115-4867-9755-53ff88a4d6ec`) remains a recovery point.
+The 00:38 UTC scheduled build failed. **RPO corrected:** 01:33→03:38 ≈ 2.08h;
+03:38→06:39 = 10778s (2.99h); no 4h breach. Owner-approval asks, dedicated
+recovery org, and the restore ref pin PR remain outstanding. Do not restore from this runbook.
 
 ## What this rehearsal must prove
 
@@ -258,7 +267,7 @@ path is recorded so Step 22B evidence includes it; it is not armed.
 
 ## Related records
 
-- `docs/admin/step-22b-execution-plan.md` — 29 December 2026 execution plan for approval (dedicated recovery org, inventory-only evidence, RPO/RTO clocks, hard-pinned restore ref)
+- `docs/admin/step-22b-execution-plan.md` — execution plan for approval (dedicated recovery org, inventory-only evidence, RPO/RTO clocks, hard-pinned restore ref; 30 December 2026 backup evidence with scheduled acceptance PASS)
 - `docs/admin/production-release-candidate.md` — ordered candidate, not an apply
 - `docs/admin/production-migration-reconciliation.md` — Batch 2B classification
 - `docs/admin/production-db-restore-rehearsal.md` — historical isolated restore utility

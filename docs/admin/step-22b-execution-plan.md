@@ -17,31 +17,33 @@ Coupled wait: the AWS-native backup runner-only update (PR #682, commit
 **later approved** runner-only update. This source PR does **not** change
 those live pins.
 
-Proven overlay-complete **manual** backup `20261230T013339Z` (CodeBuild
-`ProfileRelaunchProdDbBackupAwsNative:3349a41d-c115-4867-9755-53ff88a4d6ec`)
-**SUCCEEDED** at 01:33–01:34 UTC on 30 December 2026:
+**Scheduled backup acceptance: PASS** for independently verified
+overlay-complete EventBridge backup `20261230T063910Z`. Restore remains
+**DEFERRED**. Owner-approval asks at the end of this file remain
+outstanding.
 
-- archive checksum OK; completed marker matches manifest; six archive members
-- source `cxwwekdzkkjjbiyofrov`
-- `ledger_policy=current_overlay_baseline`; digest
-  `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`; 42 rows;
-  `migration_aligned=true`; head
-  `20261017114946|get_help_legacy_country_match_prod_v1`
-- one PostgreSQL 17 quoted `schema_migrations` COPY block
-- previous completed marker `20261229T213916Z` age 14024s (3.90h);
-  `previous_backup_gap_over_rpo=false` (not a 4h breach)
+### Backup evidence (30 December 2026)
+
+Record these three completed markers **separately**. Do not collapse them.
+The 03:38 listing is not the independently archive-verified scheduled PASS.
+
+| Backup ID | Kind | Evidence |
+| --- | --- | --- |
+| `20261230T013339Z` | Approved manual | Independently verified overlay-complete. CodeBuild `3349a41d-c115-4867-9755-53ff88a4d6ec` **SUCCEEDED** 01:33–01:34 UTC. Archive checksum OK; completed marker matches manifest; six members; source `cxwwekdzkkjjbiyofrov`; digest `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`; 42 rows; `ledger_policy=current_overlay_baseline`; `migration_aligned=true`; head `20261017114946\|get_help_legacy_country_match_prod_v1`; one quoted PostgreSQL 17 COPY. Previous marker `20261229T213916Z` age 14024s (3.90h); `previous_backup_gap_over_rpo=false`. |
+| `20261230T033845Z` | EventBridge completed marker | Recorded separately. Object `completed/20261230T033845Z.json` LastModified 03:39:15Z. Newest-first CodeBuild listing is consistent with `45f326f5-d289-48e8-8fd1-106da7d00e7d`. **Not** independently archive-checksum-verified here: the scheduled helper scored only the latest marker. Not a recovered-state PASS. |
+| `20261230T063910Z` | EventBridge scheduled | Independently verified **PASS** (`pass=true`) at 08:05 UTC. Completed LastModified 06:39:41Z; `created_at_utc=2026-12-30T06:39:10Z`. Newest-first CodeBuild listing is consistent with `a2b6a4bd-764a-493f-ab3d-fe62ac6da058`. Same overlay digest, 42 rows, `migration_aligned=true`, Production source, live pin `0ae62cde`. `previous_backup_age_seconds=10778` (~2.99h) versus the 03:38 completed marker; `previous_backup_gap_over_rpo=false`. |
+
+**RPO (corrected):** 01:33:39 → 03:38:45 ≈ 2.08h; 03:38:45 → 06:39:10 = 10778s (2.99h). **No 4h RPO breach.** An earlier reading that skipped the 03:38 completed marker and treated 01:33→06:39 as a 5.09h gap was wrong. The scheduled helper listed only `sort_by(Contents,&LastModified)[-1]`.
 
 The 00:38 UTC scheduled build `aa52c7a1-8a5c-43ad-bac4-37f8a6ac80b7`
 **FAILED** (quoted pg_dump 17 COPY vs the previous unquoted classifier). That
-classifier gap is closed in source by PR #682. Independent verification of
-the next EventBridge slot (~03:38 UTC on 30 December) is **still
-outstanding**. This source PR additionally rejects multiple
-`schema_migrations` COPY blocks, including unexpected blocks after a valid
-ledger.
+classifier gap is closed in source by PR #682. This source PR additionally
+rejects multiple `schema_migrations` COPY blocks, including unexpected
+blocks after a valid ledger.
 
-Step 22B restore must not start until that scheduled overlay-complete backup
-(or a later accepted overlay-complete backup) is independently verified
-**and** the owner-approval asks at the end of this file are accepted.
+Step 22B restore must not start until the owner-approval asks at the end of
+this file are accepted. The overlay-complete scheduled-backup wait is
+**PASS**. Restore is still not authorised.
 
 Related: `docs/admin/step-22b-recovery-rehearsal.md` (runbook),
 `scripts/recovery/restore-prod-backup-to-sandbox.sh` (CloudShell restore),
@@ -348,7 +350,7 @@ Operator checklist, names only. Missing Vercel flags are not sufficient.
 
 | Phase | Who | Action | Stop if |
 | --- | --- | --- | --- |
-| 0 | Manual backup proven; scheduled slot outstanding | Overlay-complete backup `20261230T013339Z` accepted as a recovery point; independently verify the next EventBridge run (~03:38 UTC 30 December) | Manifest lacks 42-row overlay digest; scheduled verification missing |
+| 0 | Scheduled backup acceptance **PASS** | Independently verified overlay-complete `20261230T063910Z`; manual `20261230T013339Z` remains a recovery point; 03:38 completed marker `20261230T033845Z` recorded separately; RPO gaps under 4h | Manifest lacks 42-row overlay digest |
 | 1 | Owner | Approve this plan, including **dedicated recovery org** (or evidenced project-scoped boundary) and **inventory-only / no unused bucket** | DEV-org placement chosen only because $0; cost or boundary rejected |
 | 2 | Owner | Create dedicated recovery org if needed; fresh `get_cost` on **that** id; confirm least-privilege | Quote missing; DEV MCP can still list the new org |
 | 3 | Owner | Create empty eu-west-2 project; record ref; do not attach Vercel | Project not empty or wrong org/region |

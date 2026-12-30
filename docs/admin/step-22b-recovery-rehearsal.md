@@ -1,7 +1,8 @@
 # Step 22B recovery rehearsal runbook
 
-**DEFERRED. This file is preparation only. It does not run a backup, a
-restore, a hosted project activation, or a Production migration.**
+**CURRENT EXECUTION STATUS (30 Dec 2026): database restore SUCCESS; post-restore verification and cleanup still pending.** The 12:39 UTC backup was restored to the pinned isolated project at reviewed source `2d71fb71`, with exact overlay ledger, 102 public tables (102 RLS-enabled), 1 Auth user, zero Storage metadata and 42 migration records. RPO at accepted T0 was 9673s (PASS against 4h); measured database restore script duration was 59s. Full-service RTO and evidence bytes remain NOT_VERIFIED. See the [repeatable CloudShell operator runbook](step-22b-operator-runbook.md) for the complete redacted execution record, setup, preflight, restore, post-restore validator and remaining gates. No Production apply, hosted restore, provider activation or cleanup is approved by this documentation.
+
+The preparation-only text below preserves the original scope and historical evidence; earlier DEFERRED references are pre-execution records, not today's database-restore status. Future rehearsals still require their own approvals and reviewed target pin.
 
 Step 22A is complete: the repository chain rebuilds under test, and recovery
 reports keep rehearsal execution separate from recovered-state verification.

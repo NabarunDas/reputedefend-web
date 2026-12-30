@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Collect complete S3 LIST and score private Step 22B results; never print keys."""
+import csv
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+LEDGER = "4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
+HEAD = "20261017114946|get_help_legacy_country_match_prod_v1"
+
+
+def collect_inventory(fetch_page) -> dict:
+    """Explicitly follow service continuation tokens until a final page.
+
+    Never accept a truncated/malformed/repeated page as complete. S3 is live,
+    not a point-in-time evidence snapshot; duplicate keys require review.
+    """
+    keys: set[str] = set()
+    tokens: set[str] = set()
+    token = None
+    pages = 0
+    while True:
+        page = fetch_page(token)
+        if not isinstance(page, dict) or type(page.get("IsTruncated")) is not bool:
+            raise ValueError("missing list truncation metadata")
+        contents = page.get("Contents", [])
+        count = page.get("KeyCount")
+        if contents is None and count == 0:
+            contents = []
+        if not isinstance(contents, list) or type(count) is not int or count != len(contents):
+            raise ValueError("invalid list page count")
+        pages += 1
+        for obj in contents:
+            key = obj.get("Key") if isinstance(obj, dict) else None
+            if not isinstance(key, str) or not key.startswith("cases/") or key in keys:
+                raise ValueError("invalid or duplicate list key")
+            keys.add(key)
+        next_token = page.get("NextContinuationToken")
+        if not page["IsTruncated"]:
+            if next_token is not None:
+                raise ValueError("unexpected final continuation token")
+            return {"complete": True, "page_count": pages, "keys": sorted(keys)}
+        if not isinstance(next_token, str) or not next_token or next_token in tokens:
+            raise ValueError("missing or repeated continuation token")
+        tokens.add(next_token)
+        token = next_token
+
+
+def list_evidence(bucket: str, region: str) -> dict:
+    def fetch_page(token):
+        cmd = [
+            "aws", "s3api", "list-objects-v2", "--bucket", bucket,
+            "--prefix", "cases/", "--region", region,
+            "--max-keys", "1000", "--no-paginate", "--output", "json",
+        ]
+        if token is not None:
+            cmd.extend(["--continuation-token", token])
+        result = subprocess.run(cmd, check=True, capture_output=True, text=True, timeout=120)
+        return json.loads(result.stdout)
+
+    return collect_inventory(fetch_page)
+
+
+def score(root: Path, bucket: str) -> dict:
+    ledger = json.loads((root / "ledger.json").read_text())
+    if (not isinstance(ledger, dict) or ledger.get("digest") != LEDGER
+            or ledger.get("row_count") != 42
+            or ledger.get("policy") != "current_overlay_baseline"
+            or ledger.get("head") != HEAD
+            or ledger.get("migration_aligned") is not True):
+        raise ValueError("restored ledger not verified")
+    db = json.loads((root / "db.json").read_text())
+    fields = {"public_tables", "public_tables_with_rls", "auth_users", "storage_metadata",
+              "migration_records", "admin_required_roles_present", "admin_prefixed_rpc_count",
+              "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
+              "admin_rpc_unexpected_acl_grantee", "enabled_direct_http_trigger_candidates"}
+    if not isinstance(db, dict) or set(db) != fields or any(type(v) is not int or v < 0 for v in db.values()):
+        raise ValueError("invalid aggregate response")
+    cron = int((root / "cron.txt").read_text())
+    net = int((root / "net.txt").read_text())
+    if cron < 0 or net < 0:
+        raise ValueError("invalid job count")
+    raw = json.loads((root / "objects.json").read_text())
+    if (not isinstance(raw, dict) or set(raw) != {"complete", "page_count", "keys"}
+            or raw["complete"] is not True or type(raw["page_count"]) is not int or raw["page_count"] < 1
+            or not isinstance(raw["keys"], list)
+            or not all(isinstance(x, str) and x.startswith("cases/") for x in raw["keys"])
+            or len(set(raw["keys"])) != len(raw["keys"])):
+        raise ValueError("invalid or incomplete inventory response")
+    objects = set(raw["keys"])
+    with (root / "refs.csv").open(newline="") as file:
+        rows = list(csv.reader(file))
+    if any(len(row) != 3 or row[2] not in ("t", "f") for row in rows):
+        raise ValueError("invalid reference response")
+    refs = {r[1] for r in rows if r[0] == bucket and r[1].startswith("cases/")}
+    invalid = sum(r[0] != bucket or not r[1].startswith("cases/") for r in rows)
+    missing, extra = len(refs - objects), len(objects - refs)
+    db_ok = (
+        db["public_tables"] > 0 and db["public_tables"] == db["public_tables_with_rls"]
+        and db["migration_records"] == 42
+        and db["admin_required_roles_present"] == 3
+        and db["admin_prefixed_rpc_count"] > 0
+        and not any(db[k] for k in (
+            "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
+            "admin_rpc_unexpected_acl_grantee", "enabled_direct_http_trigger_candidates"))
+        and cron == 0 and net == 0
+    )
+    inventory_ok = not (invalid or missing or extra or db["storage_metadata"])
+    zero = not rows and not objects and db["storage_metadata"] == 0
+    return {
+        "database_automatic_checks": "PASS" if db_ok else "REVIEW_REQUIRED",
+        "restored_ledger": "PASS",
+        "database": db,
+        "visible_active_cron_jobs": cron,
+        "visible_pending_pg_net_requests": net,
+        "inventory": {
+            "status": "PASS_REFERENCE_ONLY" if inventory_ok else "REVIEW_REQUIRED",
+            "list_pages": raw["page_count"],
+            "restored_version_rows": len(rows),
+            "references_with_content_sha256": sum(r[2] == "t" for r in rows),
+            "live_listed_keys": len(objects),
+            "invalid_bucket_or_prefix_references": invalid,
+            "missing_references": missing,
+            "unreferenced_live_keys": extra,
+            "bytes": "NOT_APPLICABLE" if zero else "NOT_VERIFIED",
+        },
+        "external_inhibition_and_rpc_scope": "REVIEW_REQUIRED",
+        "full_service_rto": "NOT_VERIFIED",
+        "database_writes": False,
+        "evidence_bytes_read": False,
+        "overall": "REVIEW_REQUIRED",
+    }
+
+
+def main():
+    try:
+        if len(sys.argv) == 5 and sys.argv[1] == "list":
+            # Called only with private mktemp output path by the operator shell.
+            result = list_evidence(sys.argv[3], sys.argv[4])
+            Path(sys.argv[2]).write_text(json.dumps(result))
+            return 0
+        if len(sys.argv) != 3:
+            raise ValueError("wrong arguments")
+        report = score(Path(sys.argv[1]), sys.argv[2])
+        print(json.dumps(report, indent=2, sort_keys=True))
+        if report["database_automatic_checks"] != "PASS" or report["inventory"]["status"] != "PASS_REFERENCE_ONLY":
+            return 2
+        return 0
+    except (OSError, ValueError, TypeError, KeyError, IndexError, subprocess.SubprocessError):
+        print("STOP: Invalid, incomplete or missing private validation results", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

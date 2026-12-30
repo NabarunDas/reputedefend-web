@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Step 22B post-restore validation. SELECT/COPY TO STDOUT and S3 LIST only.
+# No restore, provider calls, mutations, object bytes, or personal data output.
+set -euo pipefail
+set +x
+umask 077
+export AWS_PAGER=""
+
+ACCOUNT=337909767363
+REGION=eu-west-2
+ROLE=ProfileRelaunchStep22BRecoveryExecution
+REF=wuruhkqptsrovzjrygkq
+BUCKET=profilerelaunch-evidence-prod-euw2-337909767363
+CA_SHA=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
+LEDGER=4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2
+DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$DIR/../.." && pwd)"
+stop() { echo "STOP: $1" >&2; exit 2; }
+
+for tool in aws jq python3 psql git openssl timeout; do
+  command -v "$tool" >/dev/null || stop "missing $tool"
+done
+[[ "${APPROVED_RESTORE_PROJECT_REF:-}" == "$REF" ]] || stop "wrong recovery ref"
+[[ "${STEP22B_VALIDATION_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]] || stop "reviewed validation commit required"
+[[ "$(git -C "$ROOT" rev-parse HEAD)" == "$STEP22B_VALIDATION_COMMIT" ]] || stop "wrong validation commit"
+[[ "$(git -C "$ROOT" rev-parse --abbrev-ref HEAD)" == HEAD ]] || stop "detached checkout required"
+[[ -z "$(git -C "$ROOT" status --porcelain --untracked-files=no)" ]] || stop "dirty checkout"
+[[ "$(aws sts get-caller-identity --query Account --output text)" == "$ACCOUNT" ]] || stop "wrong account"
+caller="$(aws sts get-caller-identity --query Arn --output text)"
+[[ "$caller" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/${ROLE}/[^/]+$ ]] || stop "approved assumed recovery role required"
+psql --version | grep -Eq '^psql \(PostgreSQL\) 17\.' || stop "PostgreSQL client 17 required"
+
+TMP="$(mktemp -d)"
+trap 'unset PGPASSWORD; rm -rf -- "$TMP"' EXIT
+for var in PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE; do
+  [[ -z "${!var:-}" ]] || stop "inherited libpq routing: $var"
+done
+unset PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE \
+  PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGSSLROOTCERT PGCONNECT_TIMEOUT \
+  PGPASSWORD PGSSLCERT PGSSLKEY PGSSLCRL PGCHANNELBINDING PGAPPNAME
+python3 "$DIR/validate-supabase-ca.py" --file "${STEP22B_SUPABASE_CA_FILE:-}" \
+  --expected-sha256 "$CA_SHA" >"$TMP/ca.json" || stop "official CA required"
+export PGSSLROOTCERT="$(jq -er .path "$TMP/ca.json")"
+echo "Read-only validation: ProfileRelaunch-Restore-22B ($REF)"
+IFS= read -r -p "Recovery Session pooler hostname: " host </dev/tty
+[[ "$host" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]] || stop "wrong pooler hostname"
+timeout 20 openssl s_client -starttls postgres -connect "$host:5432" \
+  -servername "$host" -verify_hostname "$host" -verify_return_error \
+  -CAfile "$PGSSLROOTCERT" </dev/null >/dev/null 2>&1 || stop "TLS verification failed"
+export PGHOST="$host" PGPORT=5432 PGUSER="postgres.$REF" PGDATABASE=postgres
+export PGSSLMODE=verify-full PGCONNECT_TIMEOUT=15
+IFS= read -r -s -p "Recovery DB password (hidden): " PGPASSWORD </dev/tty
+printf '\n' >/dev/tty
+[[ -n "$PGPASSWORD" ]] || stop "empty password"
+export PGPASSWORD
+
+db() {
+  local args=("$@")
+  if (( ${#args[@]} == 0 )); then args=(-f -); fi
+  psql -X -qAt -v ON_ERROR_STOP=1 -c 'BEGIN READ ONLY' \
+    -c 'SET LOCAL statement_timeout = 60000' "${args[@]}" -c 'ROLLBACK' \
+    2>"$TMP/sql.err" || stop "read-only SQL failed (private error not printed)"
+}
+[[ "$(db -c "SELECT current_database() || '|' || (current_setting('server_version_num')::int / 10000) || '|' || current_setting('transaction_read_only')")" == "postgres|17|on" ]] || stop "unexpected database/version/read-only mode"
+db -c "SELECT version || '|' || name FROM supabase_migrations.schema_migrations ORDER BY version" >"$TMP/ledger.txt"
+python3 "$DIR/classify-production-ledger.py" lines --require-policy current_overlay_baseline \
+  --require-digest "$LEDGER" <"$TMP/ledger.txt" >"$TMP/ledger.json" || stop "restored ledger does not match"
+# Missing roles must never make privilege predicates evaluate to NULL and
+# silently count zero violations. Check existence again inside the aggregate.
+[[ "$(db -c "SELECT to_regrole('service_role') IS NOT NULL AND to_regrole('anon') IS NOT NULL AND to_regrole('authenticated') IS NOT NULL")" == t ]] || stop "required Admin RPC roles missing"
+db >"$TMP/db.json" <<'SQL'
+WITH rpcs AS (
+  SELECT p.oid,p.proowner,p.proacl
+  FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+  WHERE n.nspname='public' AND left(p.proname,6)='admin_' AND p.prokind='f'
+)
+SELECT json_build_object(
+  'public_tables',(SELECT count(*) FROM pg_tables WHERE schemaname='public'),
+  'public_tables_with_rls',(SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND c.relkind IN ('r','p') AND c.relrowsecurity),
+  'auth_users',(SELECT count(*) FROM auth.users),
+  'storage_metadata',(SELECT count(*) FROM storage.objects),
+  'migration_records',(SELECT count(*) FROM supabase_migrations.schema_migrations),
+  'admin_required_roles_present',(SELECT count(*) FROM pg_roles WHERE rolname IN ('service_role','anon','authenticated')),
+  'admin_prefixed_rpc_count',(SELECT count(*) FROM rpcs),
+  'admin_rpc_service_role_missing',(SELECT count(*) FROM rpcs WHERE NOT coalesce(has_function_privilege(to_regrole('service_role')::oid,oid,'EXECUTE'),false)),
+  'admin_rpc_anon_or_authenticated',(SELECT count(*) FROM rpcs WHERE coalesce(has_function_privilege(to_regrole('anon')::oid,oid,'EXECUTE'),true) OR coalesce(has_function_privilege(to_regrole('authenticated')::oid,oid,'EXECUTE'),true)),
+  'admin_rpc_unexpected_acl_grantee',(SELECT count(DISTINCT r.oid) FROM rpcs r CROSS JOIN LATERAL aclexplode(coalesce(r.proacl,acldefault('f',r.proowner))) a WHERE a.privilege_type='EXECUTE' AND a.grantee <> r.proowner AND a.grantee IS DISTINCT FROM to_regrole('service_role')::oid),
+  'enabled_direct_http_trigger_candidates',(SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgenabled<>'D' AND (pg_get_triggerdef(t.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))' OR pg_get_functiondef(p.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))'))
+);
+SQL
+case "$(db -c "SELECT to_regclass('cron.job') IS NOT NULL")" in
+  t) db -c 'SELECT count(*) FROM cron.job WHERE active' >"$TMP/cron.txt" ;;
+  f) printf '0\n' >"$TMP/cron.txt" ;;
+  *) stop "cron presence unverified" ;;
+esac
+case "$(db -c "SELECT to_regclass('net.http_request_queue') IS NOT NULL")" in
+  t) db -c 'SELECT count(*) FROM net.http_request_queue' >"$TMP/net.txt" ;;
+  f) printf '0\n' >"$TMP/net.txt" ;;
+  *) stop "network queue presence unverified" ;;
+esac
+# Never print keys or customer data. Read only metadata into private temp files.
+db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"
+unset PGPASSWORD
+# Explicit service pagination; drop no truncation metadata and never score
+# a partial list. The helper writes keys only to the private temporary file.
+python3 "$DIR/step-22b-score-post-restore.py" list "$TMP/objects.json" "$BUCKET" "$REGION" || stop "evidence LIST failed or incomplete"
+python3 "$DIR/step-22b-score-post-restore.py" "$TMP" "$BUCKET"

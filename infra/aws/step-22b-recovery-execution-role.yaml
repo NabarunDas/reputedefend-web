@@ -4,9 +4,15 @@ Description: >
   owner IAM approval. Step 22B least-privilege recovery execution role for a
   non-root CloudShell session. Backup archive read + evidence inventory listing
   only. Explicit deny of evidence object Get/Head/Put/Delete. Not applied by
-  this repository change.
+  this repository change. Trust is restricted to one explicitly approved
+  operator principal, not every non-root account principal.
 
 Parameters:
+  ApprovedOperatorPrincipalArn:
+    Type: String
+    AllowedPattern: "^arn:aws:iam::337909767363:(user|role)/.+"
+    ConstraintDescription: Explicit IAM user or role ARN in this account. Account root is not permitted.
+    Description: Sole principal allowed to assume ProfileRelaunchStep22BRecoveryExecution. No default.
   BackupBucketName:
     Type: String
     Default: profilerelaunch-prod-db-backups-euw2-20261005
@@ -26,23 +32,31 @@ Resources:
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
         Statement:
-          - Sid: NonRootAccountPrincipalsOnly
+          - Sid: ApprovedOperatorPrincipalOnly
             Effect: Allow
             Principal:
-              AWS: !Sub "arn:aws:iam::${AWS::AccountId}:root"
+              AWS: !Ref ApprovedOperatorPrincipalArn
             Action: sts:AssumeRole
             Condition:
+              StringEquals:
+                aws:PrincipalAccount: "337909767363"
               StringNotEquals:
                 aws:PrincipalType: Account
+              ArnEquals:
+                aws:PrincipalArn: !Ref ApprovedOperatorPrincipalArn
       Policies:
         - PolicyName: Step22BBackupArchiveRead
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - Sid: ListBackupPrefixes
+              - Sid: GetBackupBucketLocation
                 Effect: Allow
                 Action:
                   - s3:GetBucketLocation
+                Resource: !Sub "arn:aws:s3:::${BackupBucketName}"
+              - Sid: ListBackupPrefixes
+                Effect: Allow
+                Action:
                   - s3:ListBucket
                 Resource: !Sub "arn:aws:s3:::${BackupBucketName}"
                 Condition:
@@ -73,6 +87,11 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
+              - Sid: GetEvidenceBucketLocation
+                Effect: Allow
+                Action:
+                  - s3:GetBucketLocation
+                Resource: !Sub "arn:aws:s3:::${EvidenceBucketName}"
               - Sid: ListEvidenceCasesPrefix
                 Effect: Allow
                 Action:
@@ -148,4 +167,4 @@ Resources:
 Outputs:
   RecoveryExecutionRoleArn:
     Value: !GetAtt Step22BRecoveryExecutionRole.Arn
-    Description: Assume this role from a non-root session after separate IAM approval. Not created by this PR.
+    Description: Assume this role from the approved operator principal after separate IAM approval. Not created by this PR.

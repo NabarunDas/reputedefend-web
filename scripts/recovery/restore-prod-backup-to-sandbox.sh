@@ -27,6 +27,8 @@ PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
 PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
 PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
+APPROVED_RECOVERY_ROLE="ProfileRelaunchStep22BRecoveryExecution"
+PINNED_SUPABASE_CA_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLASSIFY_HELPER="$SCRIPT_DIR/classify-production-ledger.py"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -121,7 +123,11 @@ CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text)" || {
   exit 2
 }
 if [[ "$CALLER_ARN" == "arn:aws:iam::${ACCOUNT}:root" ]]; then
-  echo "STOP: iam:root is refused; assume ProfileRelaunchStep22BRecoveryExecution from a non-root session after separate IAM approval" >&2
+  echo "STOP: iam:root is refused; assume ${APPROVED_RECOVERY_ROLE} from the approved operator principal after separate IAM approval" >&2
+  exit 2
+fi
+if [[ ! "$CALLER_ARN" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/${APPROVED_RECOVERY_ROLE}/[^/]+$ ]]; then
+  echo "STOP: Caller must be assumed-role/${APPROVED_RECOVERY_ROLE} before any Production archive download or recovery DB contact" >&2
   exit 2
 fi
 psql --version | grep -Eq '^psql \(PostgreSQL\) 17\.' || {
@@ -252,7 +258,7 @@ if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; the
 fi
 python3 "$SCRIPT_DIR/validate-supabase-ca.py" \
   --file "${STEP22B_SUPABASE_CA_FILE:-}" \
-  --expected-sha256 "${STEP22B_EXPECTED_SUPABASE_CA_SHA256:-}" \
+  --expected-sha256 "${STEP22B_EXPECTED_SUPABASE_CA_SHA256:-$PINNED_SUPABASE_CA_SHA256}" \
   >"$TMP/ca.json" || {
   echo "STOP: Official recovery-project Supabase CA is required (do not use openssl s_client -showcerts; never disable TLS verification)" >&2
   exit 2

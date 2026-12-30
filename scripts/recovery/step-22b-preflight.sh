@@ -24,6 +24,8 @@ PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
 PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
 PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
+APPROVED_RECOVERY_ROLE="ProfileRelaunchStep22BRecoveryExecution"
+PINNED_SUPABASE_CA_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
 RPO_LIMIT_SECONDS="14400"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
@@ -227,16 +229,31 @@ if psql --version 2>/dev/null | grep -Eq '^psql \(PostgreSQL\) 17\.'; then
 fi
 
 ACCOUNT_SEEN=""
+CALLER_OK="no"
+CALLER_ARN=""
 if [[ "$PIN_OK" == "yes" ]]; then
   ACCOUNT_SEEN="$(aws sts get-caller-identity --query Account --output text 2>/dev/null || true)"
+  CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text 2>/dev/null || true)"
   if [[ "$ACCOUNT_SEEN" != "$ACCOUNT" ]]; then
     fail_closed "Wrong AWS account"
     gate "aws_account" "BLOCKED" "expected $ACCOUNT"
+    gate "iam_caller" "BLOCKED" "skipped wrong account"
   else
     gate "aws_account" "PASS" "$ACCOUNT"
+    if [[ "$CALLER_ARN" == "arn:aws:iam::${ACCOUNT}:root" ]]; then
+      fail_closed "iam:root is refused; assume ${APPROVED_RECOVERY_ROLE} from the approved operator principal after separate IAM approval"
+      gate "iam_caller" "BLOCKED" "iam:root"
+    elif [[ "$CALLER_ARN" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/${APPROVED_RECOVERY_ROLE}/[^/]+$ ]]; then
+      CALLER_OK="yes"
+      gate "iam_caller" "PASS" "assumed ${APPROVED_RECOVERY_ROLE}; effective inventory-only still REVIEW_REQUIRED"
+    else
+      fail_closed "Caller must be assumed-role/${APPROVED_RECOVERY_ROLE} from the approved operator principal; CloudShellRole and other principals are refused"
+      gate "iam_caller" "BLOCKED" "unapproved-caller"
+    fi
   fi
 else
   gate "aws_account" "BLOCKED" "skipped restore-ref pin"
+  gate "iam_caller" "BLOCKED" "skipped restore-ref pin"
 fi
 
 select_backup() {
@@ -262,7 +279,7 @@ json.dump(keys, open(out, "w"))
 PY
 }
 
-if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
+if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" && "$CALLER_OK" == "yes" ]]; then
   if ! select_backup; then
     fail_closed "Could not list completed backup markers"
     gate "backup_selection" "BLOCKED" "list completed/ failed"
@@ -306,7 +323,7 @@ PY
     fi
   fi
 else
-  gate "backup_selection" "BLOCKED" "skipped wrong account"
+  gate "backup_selection" "BLOCKED" "skipped unapproved caller or account"
 fi
 
 verify_archive() {
@@ -451,7 +468,7 @@ else
 fi
 
 CONNECT_OK="no"
-if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$PSQL_OK" == "yes" ]]; then
+if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$CALLER_OK" == "yes" && "$PSQL_OK" == "yes" ]]; then
   PROVIDED_PASSWORD="${PGPASSWORD:-}"
   set +e
   clean_libpq_routing >"$TMP/routing.err"
@@ -478,7 +495,7 @@ if [[ "$PIN_OK" == "yes" && "$ACCOUNT_SEEN" == "$ACCOUNT" && "$PSQL_OK" == "yes"
     else
       python3 "$SCRIPT_DIR/validate-supabase-ca.py" \
         --file "${STEP22B_SUPABASE_CA_FILE:-}" \
-        --expected-sha256 "${STEP22B_EXPECTED_SUPABASE_CA_SHA256:-}" \
+        --expected-sha256 "${STEP22B_EXPECTED_SUPABASE_CA_SHA256:-$PINNED_SUPABASE_CA_SHA256}" \
         >"$TMP/ca.json" 2>"$TMP/ca.err" || true
       CA_OK="$(jq -r '.ok // false' "$TMP/ca.json" 2>/dev/null || echo false)"
       CA_REASON="$(jq -r '.reason // empty' "$TMP/ca.json" 2>/dev/null || true)"
@@ -576,50 +593,78 @@ iam_simulation() {
     echo "iam-root"
     return 1
   fi
-  if [[ "$caller_arn" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/(.+)/([^/]+)$ ]]; then
-    policy_arn="arn:aws:iam::${ACCOUNT}:role/${BASH_REMATCH[1]}"
-  elif [[ "$caller_arn" =~ ^arn:aws:iam::${ACCOUNT}:user/ ]]; then
-    policy_arn="$caller_arn"
+  if [[ "$caller_arn" =~ ^arn:aws:sts::${ACCOUNT}:assumed-role/${APPROVED_RECOVERY_ROLE}/[^/]+$ ]]; then
+    policy_arn="arn:aws:iam::${ACCOUNT}:role/${APPROVED_RECOVERY_ROLE}"
   else
-    echo "caller-arn"
+    echo "unapproved-caller"
     return 1
   fi
   printf '%s\n' "$policy_arn" > "$TMP/inventory-principal.txt"
-  aws iam simulate-principal-policy \
-    --policy-source-arn "$policy_arn" \
-    --action-names \
-      s3:ListBucket s3:GetObject s3:GetObjectVersion s3:PutObject s3:DeleteObject \
-      s3:DeleteObjectVersion s3:RestoreObject s3:ReplicateObject s3:PutObjectAcl \
-    --resource-arns \
-      "arn:aws:s3:::$EVIDENCE_BUCKET" \
-      "arn:aws:s3:::$EVIDENCE_BUCKET/*" \
-      "arn:aws:s3:::$EVIDENCE_BUCKET/${EVIDENCE_PREFIX}*" \
-    --output json > "$TMP/iam-sim.json" || { echo "simulate"; return 1; }
-  python3 - "$TMP/iam-sim.json" "$EVIDENCE_BUCKET" "$EVIDENCE_PREFIX" <<'PY'
-import json, sys
-data = json.load(open(sys.argv[1]))
-bucket, prefix = sys.argv[2], sys.argv[3]
-results = data.get("EvaluationResults") or []
+  python3 - "$policy_arn" "$EVIDENCE_BUCKET" "$EVIDENCE_PREFIX" "$TMP" <<'PY'
+import json, subprocess, sys
+policy_arn, bucket, prefix, tmp = sys.argv[1:]
+object_actions = [
+    "s3:GetObject", "s3:GetObjectVersion", "s3:PutObject", "s3:DeleteObject",
+    "s3:DeleteObjectVersion", "s3:RestoreObject", "s3:ReplicateObject", "s3:PutObjectAcl",
+]
+bucket_arn = f"arn:aws:s3:::{bucket}"
+object_resources = [f"{bucket_arn}/*", f"{bucket_arn}/{prefix}*"]
 denied = {"explicitdeny", "implicitdeny"}
-object_reads = {"s3:getobject", "s3:getobjectversion"}
-object_writes = {
-    "s3:putobject", "s3:deleteobject", "s3:deleteobjectversion",
-    "s3:restoreobject", "s3:replicateobject", "s3:putobjectacl",
-}
 
-def decision(action, resource):
-    for item in results:
-        if (item.get("EvalActionName") or "").lower() == action and item.get("EvalResourceName") == resource:
+def simulate(name, actions, resources, context=None):
+    cmd = [
+        "aws", "iam", "simulate-principal-policy",
+        "--policy-source-arn", policy_arn,
+        "--action-names", *actions,
+        "--resource-arns", *resources,
+        "--output", "json",
+    ]
+    if context:
+        key, value = context
+        cmd.extend([
+            "--context-entries",
+            f"ContextKeyName={key},ContextKeyValues={value},ContextKeyType=string",
+        ])
+    raw = subprocess.check_output(cmd, text=True)
+    open(f"{tmp}/iam-sim-{name}.json", "w").write(raw)
+    return json.loads(raw or "{}")
+
+def decision(data, action, resource):
+    for item in data.get("EvaluationResults") or []:
+        if (item.get("EvalActionName") or "").lower() == action.lower() and item.get("EvalResourceName") == resource:
             return (item.get("EvalDecision") or "").lower()
     return ""
 
-list_ok = decision("s3:listbucket", f"arn:aws:s3:::{bucket}") == "allowed"
-if not list_ok:
+def objects_denied(data):
+    for action in object_actions:
+        for resource in object_resources:
+            if decision(data, action, resource) not in denied:
+                return False
+    return True
+
+cases = simulate(
+    "cases",
+    ["s3:ListBucket", *object_actions],
+    [bucket_arn, *object_resources],
+    ("s3:prefix", prefix),
+)
+if decision(cases, "s3:ListBucket", bucket_arn) != "allowed":
     raise SystemExit("list-not-allowed")
-for action in sorted(object_reads | object_writes):
-    for resource in (f"arn:aws:s3:::{bucket}/*", f"arn:aws:s3:::{bucket}/{prefix}*"):
-        if decision(action, resource) not in denied:
-            raise SystemExit("object-action-not-denied")
+if not objects_denied(cases):
+    raise SystemExit("object-action-not-denied")
+
+other = simulate(
+    "other",
+    ["s3:ListBucket", *object_actions],
+    [bucket_arn, *object_resources],
+    ("s3:prefix", "other/"),
+)
+if decision(other, "s3:ListBucket", bucket_arn) == "allowed":
+    raise SystemExit("other-prefix-list-allowed")
+if not objects_denied(other):
+    raise SystemExit("object-action-not-denied")
+
+simulate("location", ["s3:GetBucketLocation"], [bucket_arn], None)
 print("ok")
 PY
 }
@@ -762,23 +807,7 @@ print(int(payload.get("KeyCount") or 0))
 PY
 }
 
-if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
-  CALLER_ARN="$(aws sts get-caller-identity --query Arn --output text 2>/dev/null || true)"
-  if [[ "$CALLER_ARN" == "arn:aws:iam::${ACCOUNT}:root" ]]; then
-    fail_closed "iam:root is refused; use a non-root session assumed into ProfileRelaunchStep22BRecoveryExecution after separate IAM approval"
-    gate "iam_caller" "BLOCKED" "iam:root"
-    IAM_SIM_STATUS="BLOCKED"
-    IAM_EFFECTIVE_STATUS="BLOCKED"
-    gate "s3_inventory_iam_simulation" "BLOCKED" "iam:root"
-    gate "s3_inventory_effective" "BLOCKED" "iam:root is not an inventory-only principal"
-  else
-  if [[ "$CALLER_ARN" == *"/ProfileRelaunchStep22BRecoveryExecution/"* ]]; then
-    gate "iam_caller" "PASS" "assumed ProfileRelaunchStep22BRecoveryExecution; effective inventory-only still REVIEW_REQUIRED"
-  elif [[ -n "$CALLER_ARN" ]]; then
-    gate "iam_caller" "REVIEW_REQUIRED" "non-root caller; dedicated recovery role not assumed"
-  else
-    gate "iam_caller" "BLOCKED" "caller-arn missing"
-  fi
+if [[ "$CALLER_OK" == "yes" ]]; then
   set +e
   IAM_DETAIL="$(iam_simulation 2>"$TMP/iam.err")"
   IAM_RC=$?
@@ -813,11 +842,11 @@ if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
       fi
     fi
   fi
-  fi
 else
-  gate "iam_caller" "BLOCKED" "skipped wrong account"
-  gate "s3_inventory_iam_simulation" "BLOCKED" "skipped wrong account"
-  gate "s3_inventory_effective" "BLOCKED" "skipped wrong account"
+  IAM_SIM_STATUS="BLOCKED"
+  IAM_EFFECTIVE_STATUS="BLOCKED"
+  gate "s3_inventory_iam_simulation" "BLOCKED" "skipped unapproved caller"
+  gate "s3_inventory_effective" "BLOCKED" "skipped unapproved caller"
 fi
 
 echo

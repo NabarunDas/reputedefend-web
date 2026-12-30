@@ -23,12 +23,16 @@ from overlay_sql_catalog import (  # noqa: E402
     CREATE_FUNCTION_RE,
     DYNAMIC_DO_BLOCK_RE,
     DYNAMIC_EXECUTE_RE,
-    TRIGGER_EXECUTE_NAME_RE,
     catalog_id,
     execute_kind,
+    function_signature,
     load_overlay_catalog,
+    parse_create_trigger,
+    quoted_do_body,
     relation_name,
     skip_dollar_quote,
+    sql_opens_anonymous_do,
+    take_paren_list,
     unquote_ident,
 )
 
@@ -353,7 +357,11 @@ def note_copy_findings(
 def current_function_name(sql_before: str) -> str | None:
     last = None
     for match in CREATE_FUNCTION_RE.finditer(sql_before):
-        last = relation_name(match.group("name"))
+        args_taken = take_paren_list(sql_before, match.end())
+        if args_taken is None:
+            last = relation_name(match.group("name"))
+            continue
+        last = function_signature(match.group("name"), args_taken[0])
     return last
 
 
@@ -367,7 +375,6 @@ def note_dynamic_execution(
     catalog: dict[str, object] | None,
     function_name: str | None,
 ) -> None:
-    trigger_ids = catalog.get("trigger_ids") if catalog else {}
     plpgsql_functions = set(catalog.get("plpgsql_execute_functions") or []) if catalog else set()
     if kind == "sql" and DYNAMIC_DO_BLOCK_RE.search(sql):
         hits.append(finding(file, line, "dynamic_execution", "dynamic_do", False))
@@ -376,31 +383,6 @@ def note_dynamic_execution(
         if classified is None:
             continue
         if classified == "trigger_execute":
-            name_match = TRIGGER_EXECUTE_NAME_RE.search(sql[match.start() :])
-            ident = relation_name(name_match.group("name")) if name_match else ""
-            digest = catalog_id(ident) if ident else ""
-            source_name = (trigger_ids or {}).get(digest)
-            if source_name:
-                hits.append(
-                    finding(
-                        file,
-                        line,
-                        "trigger_execute",
-                        f"trigger_execute:{digest}",
-                        True,
-                        "source_matched",
-                    )
-                )
-            else:
-                hits.append(
-                    finding(
-                        file,
-                        line,
-                        "trigger_execute",
-                        f"unmatched_trigger_execute:{digest or 'unknown'}",
-                        False,
-                    )
-                )
             continue
         if function_name and function_name in plpgsql_functions:
             hits.append(
@@ -415,6 +397,55 @@ def note_dynamic_execution(
             )
             continue
         hits.append(finding(file, line, "dynamic_execution", "dynamic_execute", False))
+
+
+def note_anonymous_do(
+    hits: list[dict[str, object]],
+    file: str,
+    line: int,
+    sql_before: str,
+    string_content: str,
+) -> None:
+    if sql_opens_anonymous_do(sql_before) or quoted_do_body(string_content):
+        hits.append(finding(file, line, "dynamic_execution", "dynamic_do", False))
+
+
+def note_triggers(
+    hits: list[dict[str, object]],
+    file: str,
+    line: int,
+    statement: str,
+    catalog: dict[str, object] | None,
+) -> None:
+    if not re.search(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\b", statement, re.I):
+        return
+    parsed = parse_create_trigger(statement)
+    trigger_ids = catalog.get("trigger_ids") if catalog else {}
+    if parsed is None:
+        hits.append(finding(file, line, "trigger_execute", "ambiguous_trigger", False))
+        return
+    digest = parsed["id"]
+    if digest in (trigger_ids or {}):
+        hits.append(
+            finding(
+                file,
+                line,
+                "trigger_execute",
+                f"trigger_execute:{digest}",
+                True,
+                "source_matched",
+            )
+        )
+        return
+    hits.append(
+        finding(
+            file,
+            line,
+            "trigger_execute",
+            f"unmatched_trigger_definition:{digest}",
+            False,
+        )
+    )
 
 
 def bucket_dynamic(
@@ -455,12 +486,16 @@ def scan_file(
     sql_parts: list[tuple[int, str]] = []
     sql_so_far = ""
     current_fn: str | None = None
+    last_sql = ""
+    stmt_buf = ""
+    stmt_line = 1
     for kind, start, content in segments:
         line = line_of(raw, start)
         dynamic_hits: list[dict[str, object]] = []
         if kind == "sql":
             sql_parts.append((line, content))
             sql_so_far += content
+            last_sql += content
             current_fn = current_function_name(sql_so_far) or current_fn
             note_copy_findings(unreviewed, path.name, line, content)
             note_dynamic_execution(
@@ -472,6 +507,22 @@ def scan_file(
                 catalog=catalog,
                 function_name=current_fn,
             )
+            offset = 0
+            while True:
+                semi = content.find(";", offset)
+                if semi == -1:
+                    if not stmt_buf:
+                        stmt_line = line
+                    stmt_buf += content[offset:]
+                    break
+                piece = content[offset:semi]
+                statement = stmt_buf + piece
+                trigger_hits: list[dict[str, object]] = []
+                note_triggers(trigger_hits, path.name, stmt_line if stmt_buf else line, statement, catalog)
+                bucket_dynamic(reviewed, unreviewed, required, trigger_hits)
+                stmt_buf = ""
+                stmt_line = line
+                offset = semi + 1
             bucket_dynamic(reviewed, unreviewed, required, dynamic_hits)
             for match in INLINE_PSQL_META_RE.finditer(content):
                 note_psql_meta(unreviewed, required, path.name, line, match.group(1))
@@ -486,9 +537,13 @@ def scan_file(
                     )
             add_outbound(unreviewed, path.name, line, normalize_idents(content), "blocked")
         elif kind == "string":
+            if not stmt_buf:
+                stmt_line = line
+            stmt_buf += content
             normalized = normalize_idents(content)
             if path.name in DDL_FILES:
                 add_outbound(required, path.name, line, normalized, "review_required")
+            note_anonymous_do(dynamic_hits, path.name, line, last_sql, content)
             note_dynamic_execution(
                 dynamic_hits,
                 path.name,
@@ -499,11 +554,14 @@ def scan_file(
                 function_name=current_fn,
             )
             bucket_dynamic(reviewed, unreviewed, required, dynamic_hits)
+            last_sql = ""
             for ident, pattern in SECRET_PATTERNS:
                 if re.search(pattern, content):
                     unreviewed.append(finding(path.name, line, "provider_secrets", ident, False))
         elif kind == "copy_data":
             current_fn = None
+            last_sql = ""
+            stmt_buf = ""
             for ident, pattern in SECRET_PATTERNS:
                 if re.search(pattern, content):
                     unreviewed.append(
@@ -513,6 +571,11 @@ def scan_file(
             normalized = normalize_idents(content)
             if path.name in DDL_FILES:
                 add_outbound(required, path.name, line, normalized, "review_required")
+
+    if stmt_buf.strip():
+        leftover_hits: list[dict[str, object]] = []
+        note_triggers(leftover_hits, path.name, stmt_line, stmt_buf, catalog)
+        bucket_dynamic(reviewed, unreviewed, required, leftover_hits)
 
     joined_sql = normalize_idents(" ".join(part for _, part in sql_parts))
     add_outbound(unreviewed, path.name, 1, joined_sql, "blocked")

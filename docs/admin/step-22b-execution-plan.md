@@ -192,7 +192,7 @@ Treat the restore project as **Production data in a disposable cell**.
 | AWS evidence | **No new bucket for inventory-only.** Do not reuse Production or DEV evidence buckets as write targets. |
 | GitHub restore workflow | Keep `EXPECTED_TARGET_PROJECT_REF: ""`. First rehearsal is CloudShell, not Actions. |
 | Source pin | `PINNED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq` (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`). `APPROVED_RESTORE_PROJECT_REF` must equal that constant and is **not** a sufficient control alone. |
-| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=verify-full`, TLS `starttls postgres` + hostname verification with an operator-supplied official Supabase CA from **ProfileRelaunch-Restore-22B** Database Settings SSL (`STEP22B_SUPABASE_CA_FILE`). Record the CA SHA-256. System CA bundle is not sufficient (certificate error 19). Never disable verification or trust a cert taken from `openssl s_client -showcerts`. Denylist and empty-target check preserved. |
+| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=verify-full`, TLS `starttls postgres` + hostname verification with an operator-supplied official Supabase CA from **ProfileRelaunch-Restore-22B** Database Settings SSL (`STEP22B_SUPABASE_CA_FILE`). The DER SHA-256 must equal the independently verified official pin `807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa`. A subject containing "Supabase" is not proof of authenticity. Missing or mismatched fingerprints are rejected. System CA bundle is not sufficient (certificate error 19). Never disable verification or trust a cert taken from `openssl s_client -showcerts`. Denylist and empty-target check preserved. Caller must be `assumed-role/ProfileRelaunchStep22BRecoveryExecution` from the approved operator principal before any Production archive download or recovery DB contact. |
 
 ## Evidence outcomes (distinct; neither is a full PASS by itself)
 
@@ -371,13 +371,16 @@ git fetch origin cursor/step-22b-preflight-remediation-8c12
 git checkout --detach origin/cursor/step-22b-preflight-remediation-8c12
 git rev-parse HEAD
 git status --porcelain -- scripts/recovery infra/aws/step-22b-recovery-execution-role.yaml .github/workflows/prod-db-restore-rehearsal.yml docs/admin/step-22b-execution-plan.md docs/admin/step-22b-recovery-rehearsal.md
-# Caller must not be iam:root. After separate IAM approval:
+# Caller must be assumed-role/ProfileRelaunchStep22BRecoveryExecution from the
+# approved operator principal. iam:root and CloudShellRole are refused before
+# any Production archive download. After separate IAM approval:
 # aws sts assume-role --role-arn arn:aws:iam::337909767363:role/ProfileRelaunchStep22BRecoveryExecution --role-session-name step22b-preflight
 # Download the official SSL certificate from ProfileRelaunch-Restore-22B
 # (wuruhkqptsrovzjrygkq) Database Settings → SSL. Do not use s_client -showcerts.
 export STEP22B_SUPABASE_CA_FILE="$HOME/prod-ca-2021.crt"
-# Optional after the first recorded fingerprint:
-# export STEP22B_EXPECTED_SUPABASE_CA_SHA256=<tls_ca_sha256 from a reviewed preflight>
+# The independently verified official Supabase prod-ca-2021 fingerprint is
+# mandatory. A subject containing "Supabase" is not proof of authenticity.
+export STEP22B_EXPECTED_SUPABASE_CA_SHA256=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
 export STEP22B_REHEARSAL_T0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 bash scripts/recovery/step-22b-preflight.sh
@@ -407,6 +410,7 @@ those checks:
 ```bash
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
 export STEP22B_SUPABASE_CA_FILE="$HOME/prod-ca-2021.crt"
+export STEP22B_EXPECTED_SUPABASE_CA_SHA256=807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa
 export STEP22B_APPROVED_BACKUP_ID=<bound_backup_id from reviewed preflight>
 export STEP22B_APPROVED_ARCHIVE_SHA256=<bound_archive_sha256 from reviewed preflight>
 export STEP22B_APPROVED_SOURCE_COMMIT=<bound_source_commit from reviewed preflight>

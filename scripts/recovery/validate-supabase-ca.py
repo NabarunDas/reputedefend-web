@@ -5,6 +5,10 @@ The certificate must be downloaded from the approved recovery project's
 Database Settings SSL panel, not taken from the TLS handshake.
 Never disable verification. Never trust a certificate merely because the
 remote endpoint presented it.
+
+A subject or issuer containing "Supabase" is not proof of authenticity.
+The DER SHA-256 fingerprint must equal the independently verified official
+Supabase prod-ca-2021 CA pin. Missing or mismatched fingerprints are rejected.
 """
 
 from __future__ import annotations
@@ -15,6 +19,13 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+
+# Independently retrieved from
+# https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt
+# (Supabase Root 2021 CA). Mandatory in preflight and restore.
+PINNED_OFFICIAL_SUPABASE_CA_SHA256 = (
+    "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
+)
 
 
 def run_openssl(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -47,9 +58,6 @@ def validate(path: Path, expected_sha256: str | None) -> dict[str, object]:
     parsed = run_openssl(["x509", "-inform", "PEM", "-in", str(path), "-noout", "-subject", "-issuer"])
     if parsed.returncode != 0:
         return fail("ca-file-unreadable")
-    identity = (parsed.stdout or "").lower()
-    if "supabase" not in identity:
-        return fail("ca-file-not-supabase")
 
     extensions = run_openssl(
         ["x509", "-inform", "PEM", "-in", str(path), "-noout", "-text"]
@@ -69,9 +77,10 @@ def validate(path: Path, expected_sha256: str | None) -> dict[str, object]:
         return fail("ca-file-der-failed")
     digest = hashlib.sha256(binary.stdout).hexdigest()
 
-    if expected_sha256:
-        if expected_sha256.lower() != digest:
-            return fail("ca-fingerprint-mismatch")
+    if expected_sha256 and expected_sha256.lower() != PINNED_OFFICIAL_SUPABASE_CA_SHA256:
+        return fail("ca-fingerprint-mismatch")
+    if digest != PINNED_OFFICIAL_SUPABASE_CA_SHA256:
+        return fail("ca-fingerprint-mismatch")
 
     subject_line = next((line.strip() for line in (parsed.stdout or "").splitlines() if line.lower().startswith("subject")), "")
     issuer_line = next((line.strip() for line in (parsed.stdout or "").splitlines() if line.lower().startswith("issuer")), "")
@@ -81,7 +90,8 @@ def validate(path: Path, expected_sha256: str | None) -> dict[str, object]:
         "sha256": digest,
         "subject": subject_line,
         "issuer": issuer_line,
-        "source": "operator-supplied-recovery-project-ssl",
+        "source": "operator-supplied-official-supabase-ca",
+        "pin": PINNED_OFFICIAL_SUPABASE_CA_SHA256,
     }
 
 

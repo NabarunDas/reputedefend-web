@@ -41,9 +41,14 @@ describe("SEC-01 isolated restore runbook", () => {
       "ProfileRelaunch-Restore-22B",
     ]
     for (const ref of denied) {
-      const env = { ...process.env }
-      if (ref === undefined) delete env.APPROVED_RESTORE_PROJECT_REF
-      else env.APPROVED_RESTORE_PROJECT_REF = ref
+      const env =
+        ref === undefined
+          ? Object.fromEntries(
+              Object.entries(process.env).filter(
+                ([key]) => key !== "APPROVED_RESTORE_PROJECT_REF",
+              ),
+            )
+          : { ...process.env, APPROVED_RESTORE_PROJECT_REF: ref }
       const result = spawnSync("bash", [scriptPath, "20261230T063910Z"], {
         encoding: "utf8",
         env,

@@ -125,7 +125,7 @@ describe("SEC-01 isolated restore runbook", () => {
 
   it("checks checksum and metadata before any SQL restore", () => {
     expect(script.indexOf('sha256sum "$TMP/$ARCHIVE"')).toBeLessThan(
-      script.indexOf('=== 7. Restore roles, schema and data'),
+      script.indexOf("=== 7. Restore roles, neutralize destination default ACLs"),
     )
     expect(script).toContain('diff -q "$TMP/expected-files" "$TMP/actual-files"')
     expect(script).toContain('.source_project_ref == $source')
@@ -136,7 +136,7 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain('cmp -s "$TMP/manifest.json" "$TMP/completed.json"')
     expect(script).toContain('classify-production-ledger.py')
     expect(script.indexOf('copy "$TMP/history_data.sql"')).toBeLessThan(
-      script.indexOf("=== 7. Restore roles, schema and data"),
+      script.indexOf("=== 7. Restore roles, neutralize destination default ACLs"),
     )
   })
 
@@ -148,6 +148,10 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain('sum("log_min_messages" in line.lower() for line in lines) != 1')
     expect(script).toContain("--single-transaction")
     expect(script).toContain("-v ON_ERROR_STOP=1")
+    expect(script).toContain("neutralize-restore-default-acls.sql")
+    const apply = script.slice(script.indexOf("=== 7."))
+    expect(apply.indexOf("roles-restore.sql")).toBeLessThan(apply.indexOf("NEUTRALIZE_DEFAULT_ACLS"))
+    expect(apply.indexOf("NEUTRALIZE_DEFAULT_ACLS")).toBeLessThan(apply.indexOf("schema.sql"))
   })
 
   it("defines a source-only recovery execution role that is not applied", () => {

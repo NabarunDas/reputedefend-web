@@ -74,7 +74,9 @@ def score(root: Path, bucket: str) -> dict:
     fields = {"public_tables", "public_tables_with_rls", "auth_users", "storage_metadata",
               "migration_records", "admin_required_roles_present", "admin_prefixed_rpc_count",
               "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
-              "admin_rpc_unexpected_acl_grantee", "enabled_direct_http_trigger_candidates"}
+              "admin_rpc_unexpected_acl_grantee", "public_function_public_execute",
+              "public_function_anon_or_authenticated", "public_table_anon_or_authenticated_dml",
+              "public_sequence_anon_or_authenticated", "enabled_direct_http_trigger_candidates"}
     if not isinstance(db, dict) or set(db) != fields or any(type(v) is not int or v < 0 for v in db.values()):
         raise ValueError("invalid aggregate response")
     cron = int((root / "cron.txt").read_text())
@@ -103,7 +105,9 @@ def score(root: Path, bucket: str) -> dict:
         and db["admin_prefixed_rpc_count"] > 0
         and not any(db[k] for k in (
             "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
-            "admin_rpc_unexpected_acl_grantee", "enabled_direct_http_trigger_candidates"))
+            "admin_rpc_unexpected_acl_grantee", "public_function_public_execute",
+            "public_function_anon_or_authenticated", "public_table_anon_or_authenticated_dml",
+            "public_sequence_anon_or_authenticated", "enabled_direct_http_trigger_candidates"))
         and cron == 0 and net == 0
     )
     inventory_ok = not (invalid or missing or extra or db["storage_metadata"])

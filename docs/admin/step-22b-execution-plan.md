@@ -302,8 +302,12 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    Cron, extensions as above) **and** re-check **after** restore (restored
    rows may re-enable database-side side effects).
 6. Operator types `RESTORE <pinned-ref>`.
-7. Transaction 1: roles + schema + data. Transaction 2: migration history.
-   Do not retry a half-applied restore.
+7. Transaction 1: roles + neutralize destination `ALTER DEFAULT PRIVILEGES`
+   (`scripts/recovery/neutralize-restore-default-acls.sql`) + schema + data.
+   Transaction 2: migration history. Do not retry a half-applied restore.
+   Do not restore again without owner approval. The 30 Dec 2026 sandbox still
+   carries destination-inherited Data API grants until a separately approved
+   re-restore with this correction.
 8. Post-restore aggregates only (no row dumps, no emails, no tokens):
 
 | Check | Pass condition |
@@ -315,6 +319,10 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Ledger digest | `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2` |
 | Public tables vs RLS-enabled public tables | counts equal |
 | Admin RPC execute | `service_role` only (aggregate grant counts) |
+| PUBLIC EXECUTE on public functions (`aclexplode`) | 0 |
+| Direct anon/authenticated EXECUTE on public functions | 0 |
+| Direct anon/authenticated DML on public tables | 0 |
+| Direct anon/authenticated privileges on public sequences | 0 |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

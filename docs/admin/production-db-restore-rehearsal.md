@@ -65,8 +65,11 @@ the approved current recovery point when actually running the utility.
    If that file format changes, the utility stops for manual review.
 5. Connect via TLS as the pinned restore-project database user. Verify it is
    empty and explicitly ask the operator to acknowledge the target.
-6. Restore roles, schema and data inside a single SQL transaction; apply
+6. Restore roles, neutralize destination default ACLs, schema and data inside
+   a single SQL transaction; apply
    migration schema/history in a second transaction. Stop at the first error.
+   `pg_dump` object ACLs are relative to `acldefault()`, not destination
+   `ALTER DEFAULT PRIVILEGES`; neutralization must precede CREATE.
 7. Compare resulting migration head to the manifest; report only aggregate
    counts (public tables, RLS-enabled tables, Auth users, Storage metadata,
    migration history records).

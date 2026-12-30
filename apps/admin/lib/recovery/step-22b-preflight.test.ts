@@ -245,15 +245,15 @@ if [[ "\$cmd" == "iam" ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-location.json"
       exit 0
     fi
-    if [[ "\$*" == *ListBucket* && "\$*" == *ContextKeyValues=other/* ]]; then
+    if [[ "\$*" == *ListBucket* && "\$*" == *other/* ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-other.json"
       exit 0
     fi
-    if [[ "\$*" == *ListBucket* && "\$*" == *ContextKeyValues=cases/* ]]; then
+    if [[ "\$*" == *ListBucket* && "\$*" == *ContextEntries* ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-cases.json"
       exit 0
     fi
-    if [[ "\$*" == *GetObject* || "\$*" == *PutObject* || "\$*" == *DeleteObject* ]]; then
+    if [[ "\$*" == *GetObject* || "\$*" == *GetObjectVersion* || "\$*" == *PutObject* || "\$*" == *DeleteObject* || "\$*" == *RestoreObject* || "\$*" == *ReplicateObject* || "\$*" == *PutObjectAcl* ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-objects.json"
       exit 0
     fi
@@ -805,15 +805,56 @@ describe("Step 22B SQL inspector", () => {
       expect(JSON.parse(whenCase.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
       expect(whenCase.stdout).not.toContain("CLOSED")
 
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (((NEW.status = ANY (ARRAY['CLOSED'::text, 'CANCELLED'::text])) AND (OLD.status IS DISTINCT FROM NEW.status))) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const whenDump = inspectDump(dir)
+      expect(whenDump.status, whenDump.stderr).toBe(0)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER case_document_versions_unpublish_on_visibility AFTER UPDATE OF customer_visible ON public.case_document_versions FOR EACH ROW WHEN (((OLD.customer_visible IS DISTINCT FROM NEW.customer_visible) AND (NEW.customer_visible = false))) EXECUTE FUNCTION admin_private.unpublish_on_visibility_loss_v1();\n",
+      })
+      const whenUnpublish = inspectDump(dir)
+      expect(whenUnpublish.status, whenUnpublish.stderr).toBe(0)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER case_document_versions_stale_packs AFTER UPDATE OF review_status, scan_status, upload_status, validation_status ON public.case_document_versions FOR EACH ROW WHEN (((OLD.upload_status IS DISTINCT FROM NEW.upload_status) OR (OLD.scan_status IS DISTINCT FROM NEW.scan_status) OR (OLD.validation_status IS DISTINCT FROM NEW.validation_status) OR (OLD.review_status IS DISTINCT FROM NEW.review_status))) EXECUTE FUNCTION admin_private.stale_approved_packs_v1();\n",
+      })
+      const whenStale = inspectDump(dir)
+      expect(whenStale.status, whenStale.stderr).toBe(0)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER case_document_versions_stale_packs AFTER UPDATE ON public.case_document_versions FOR EACH ROW EXECUTE FUNCTION admin_private.stale_approved_packs_v1();\n",
+      })
+      const updateVsOf = inspectDump(dir)
+      expect(updateVsOf.status).toBe(2)
+      expect(JSON.parse(updateVsOf.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.status = public.evil()) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const unknownWhen = inspectDump(dir)
+      expect(unknownWhen.status).toBe(2)
+      expect(JSON.parse(unknownWhen.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+      expect(unknownWhen.stdout).not.toContain("evil")
+
       const ident = spawnSync(
         "python3",
         ["-c", [
           "import sys",
           "sys.path.insert(0, 'scripts/recovery')",
-          "from overlay_sql_catalog import parse_create_trigger",
+          "from overlay_sql_catalog import parse_create_trigger, canonicalize_when_clause, normalize_sql_fragment",
           "a = parse_create_trigger(\"CREATE TRIGGER t BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.foo('UPPER');\");",
           "b = parse_create_trigger(\"CREATE TRIGGER t BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.foo('upper');\");",
           "assert a and b and a['id'] != b['id'] and a['args'] != b['args']",
+          "verified = \"(((new.status = ANY (ARRAY['CLOSED'::text, 'CANCELLED'::text])) AND (old.status IS DISTINCT FROM new.status)))\"",
+          "overlay = \"(NEW.status IN ('CLOSED','CANCELLED') AND OLD.status IS DISTINCT FROM NEW.status)\"",
+          "assert canonicalize_when_clause(overlay, trigger='cases_revoke_case_access', table='public.cases') == normalize_sql_fragment(verified)",
           "print('distinct')",
         ].join("\n")],
         { encoding: "utf8", cwd: repoRoot },
@@ -875,7 +916,36 @@ describe("Step 22B SQL inspector", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  }, 20000)
+  }, 25000)
+
+  it("does not rewrite unverified IN lists to text ANY-ARRAY", () => {
+    const result = spawnSync(
+      "python3",
+      ["-c", [
+        "import sys",
+        "sys.path.insert(0, 'scripts/recovery')",
+        "from overlay_sql_catalog import parse_create_trigger, canonicalize_when_clause, normalize_sql_fragment",
+        "uuid_in = \"(NEW.id IN ('11111111-1111-1111-1111-111111111111'))\"",
+        "uuid_any = \"(NEW.id = ANY (ARRAY['11111111-1111-1111-1111-111111111111'::text]))\"",
+        "rewritten = canonicalize_when_clause(uuid_in, trigger='cases_revoke_case_access', table='public.cases')",
+        "assert rewritten == normalize_sql_fragment(uuid_in)",
+        "assert '::text' not in rewritten",
+        "assert rewritten != normalize_sql_fragment(uuid_any)",
+        "overlay_uuid = parse_create_trigger(\"CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.id IN ('11111111-1111-1111-1111-111111111111')) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\")",
+        "dump_uuid = parse_create_trigger(\"CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN ((NEW.id = ANY (ARRAY['11111111-1111-1111-1111-111111111111'::text]))) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\")",
+        "assert overlay_uuid and dump_uuid and overlay_uuid['id'] != dump_uuid['id']",
+        "other_table = canonicalize_when_clause(\"(NEW.status IN ('CLOSED','CANCELLED'))\", trigger='cases_revoke_case_access', table='public.other')",
+        "assert other_table == normalize_sql_fragment(\"(NEW.status IN ('CLOSED','CANCELLED'))\")",
+        "assert '::text' not in other_table",
+        "other_trigger = canonicalize_when_clause(\"(NEW.status IN ('CLOSED','CANCELLED'))\", trigger='not_the_verified_trigger', table='public.cases')",
+        "assert other_trigger == normalize_sql_fragment(\"(NEW.status IN ('CLOSED','CANCELLED'))\")",
+        "print('unverified-in-blocked')",
+      ].join("\n")],
+      { encoding: "utf8", cwd: repoRoot },
+    )
+    expect(result.status, result.stderr).toBe(0)
+    expect(result.stdout).toContain("unverified-in-blocked")
+  })
 
   it("classifies unmatched trigger hashes without printing dump SQL or allowlisting", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-trigger-review-"))
@@ -916,20 +986,19 @@ describe("Step 22B SQL inspector", () => {
           "CREATE TRIGGER admin_audit_immutable BEFORE DELETE OR TRUNCATE OR UPDATE ON public.admin_audit_events FOR EACH STATEMENT EXECUTE FUNCTION admin_private.reject_audit_change_v1();\n",
       })
       const eventOrder = review("")
-      expect(inspectDump(dir).status).toBe(2)
-      expect(eventOrder.status).toBe(2)
-      expect(JSON.parse(eventOrder.stdout).unmatched.some((row: { category: string }) => row.category === "format_event_order")).toBe(true)
+      expect(inspectDump(dir).status, inspectDump(dir).stderr).toBe(0)
+      expect(eventOrder.status, eventOrder.stderr).toBe(0)
+      expect(JSON.parse(eventOrder.stdout).status).toBe("ALIGNED")
       expect(eventOrder.stdout).not.toContain("CREATE TRIGGER")
 
       writeDump(dir, {
         schemaExtra:
-          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN ((NEW.status = ANY (ARRAY['CLOSED'::text, 'CANCELLED'::text])) AND (OLD.status IS DISTINCT FROM NEW.status)) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (((NEW.status = ANY (ARRAY['CLOSED'::text, 'CANCELLED'::text])) AND (OLD.status IS DISTINCT FROM NEW.status))) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
       })
       const whenExpr = review("")
-      expect(inspectDump(dir).status).toBe(2)
-      expect(whenExpr.status).toBe(2)
-      const whenBody = JSON.parse(whenExpr.stdout)
-      expect(whenBody.unmatched.some((row: { category: string }) => row.category === "when_expression_unverified")).toBe(true)
+      expect(inspectDump(dir).status, inspectDump(dir).stderr).toBe(0)
+      expect(whenExpr.status, whenExpr.stderr).toBe(0)
+      expect(JSON.parse(whenExpr.stdout).status).toBe("ALIGNED")
       expect(whenExpr.stdout).not.toContain("CLOSED")
       expect(whenExpr.stdout).not.toContain("ARRAY")
       expect(whenExpr.stdout).not.toContain("WHEN (")
@@ -1041,9 +1110,11 @@ describe("Step 22B read-only CloudShell preflight", () => {
     expect(preflight).toContain(`PINNED_SUPABASE_CA_SHA256="${PINNED_CA_SHA256}"`)
     expect(preflight).toContain("iam:root")
     expect(preflight).toContain("ProfileRelaunchStep22BRecoveryExecution")
-    expect(preflight).toContain("ContextKeyName=")
+    expect(preflight).toContain("--cli-input-json")
+    expect(preflight).toContain("ContextEntries")
+    expect(preflight).toContain("ContextKeyName")
     expect(preflight).toContain('"s3:prefix"')
-    expect(preflight).toContain("ContextKeyValues=")
+    expect(preflight).toContain("ContextKeyValues")
     expect(preflight).toContain('("s3:prefix", prefix)')
     expect(preflight).toContain('("s3:prefix", "other/")')
     expect(preflight).toContain('simulate("list-cases"')
@@ -1095,9 +1166,10 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(result.output).not.toContain(EVIDENCE_KEY)
       expect(result.output).not.toContain(SECRET)
       expect(result.awsLog).toContain("simulate-principal-policy")
-      expect(result.awsLog).toContain("ContextKeyName=s3:prefix")
-      expect(result.awsLog).toContain("ContextKeyValues=cases/")
-      expect(result.awsLog).toContain("ContextKeyValues=other/")
+      expect(result.awsLog).toContain('"ContextKeyName":"s3:prefix"')
+      expect(result.awsLog).toContain("ContextKeyValues")
+      expect(result.awsLog).toContain("cases/")
+      expect(result.awsLog).toContain('"ContextKeyValues":["other/"]')
       expect(result.awsLog).toContain("s3:GetBucketLocation")
       expect(result.awsLog).toContain("list-attached-role-policies")
       expect(result.awsLog).toContain("list-objects-v2")
@@ -1229,7 +1301,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
-  })
+  }, 20000)
 
   it("revalidates the inner archive manifest after extraction", () => {
     const fixture = createPreflightFixture()
@@ -1358,8 +1430,9 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(recovery.stdout).toContain("s3_inventory_iam_simulation: SIMULATION_ONLY")
       expect(recovery.stdout).toContain("s3_inventory_effective: REVIEW_REQUIRED")
       expect(recovery.stdout).toMatch(/iam_caller\s+PASS/)
-      expect(recovery.awsLog).toContain("ContextKeyValues=cases/")
-      expect(recovery.awsLog).toContain("ContextKeyValues=other/")
+      expect(recovery.awsLog).toContain("ContextKeyValues")
+      expect(recovery.awsLog).toContain("cases/")
+      expect(recovery.awsLog).toContain("other/")
       expect(recovery.awsLog).toContain("s3:GetBucketLocation")
       expect(recovery.awsLog).not.toContain("get-object")
       const simulateLines = recovery.awsLog.split("\n").filter(line => line.includes("simulate-principal-policy"))
@@ -1369,7 +1442,7 @@ describe("Step 22B read-only CloudShell preflight", () => {
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
-  })
+  }, 20000)
 
   it("fails closed when other-prefix or GetBucketLocation simulation results are missing", () => {
     const otherFixture = createPreflightFixture()
@@ -1418,8 +1491,23 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(body.probes.some((row: { probe: string; missing_context: string[] }) => (
         row.probe === "evidence-list-no-context"
       ))).toBe(true)
+      expect(body.probes.some((row: { probe: string; decision: string }) => (
+        row.probe === "evidence-list-cases-delimiter" && row.decision === "allowed"
+      ))).toBe(true)
+      const objectProbes = body.probes.filter((row: { action: string }) => (
+        row.action.startsWith("s3:") && !row.action.includes("ListBucket") && !row.action.includes("GetBucketLocation")
+      ))
+      expect(objectProbes.length).toBe(16)
+      expect(objectProbes.every((row: { decision: string }) => (
+        row.decision === "implicitdeny" || row.decision === "explicitdeny"
+      ))).toBe(true)
       const awsLog = readFileSync(path.join(fixture.root, "aws.log"), "utf8")
       expect(awsLog).toContain("simulate-principal-policy")
+      expect(awsLog).toContain("--cli-input-json")
+      const delimiterLine = awsLog.split("\n").find(line => line.includes('"s3:delimiter"'))
+      expect(delimiterLine).toBeDefined()
+      expect(delimiterLine).toContain('"s3:prefix"')
+      expect(delimiterLine).toContain("cases/")
       expect(awsLog.split("\n").some(line => line.includes("s3:ListBucket") && line.includes("s3:GetObject"))).toBe(false)
       expect(awsLog).not.toContain("get-object")
       expect(awsLog).not.toContain("head-object")

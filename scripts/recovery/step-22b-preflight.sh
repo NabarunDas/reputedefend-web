@@ -612,20 +612,22 @@ object_resources = [f"{bucket_arn}/*", f"{bucket_arn}/{prefix}*"]
 denied = {"explicitdeny", "implicitdeny"}
 
 def simulate(name, actions, resources, context=None):
-    cmd = [
-        "aws", "iam", "simulate-principal-policy",
-        "--policy-source-arn", policy_arn,
-        "--action-names", *actions,
-        "--resource-arns", *resources,
-        "--output", "json",
-    ]
+    payload = {
+        "PolicySourceArn": policy_arn,
+        "ActionNames": actions,
+        "ResourceArns": resources,
+    }
     if context:
         entries = context if isinstance(context, list) else [context]
-        for key, value in entries:
-            cmd.extend([
-                "--context-entries",
-                f"ContextKeyName={key},ContextKeyValues={value},ContextKeyType=string",
-            ])
+        payload["ContextEntries"] = [
+            {"ContextKeyName": key, "ContextKeyValues": [value], "ContextKeyType": "string"}
+            for key, value in entries
+        ]
+    cmd = [
+        "aws", "iam", "simulate-principal-policy",
+        "--cli-input-json", json.dumps(payload, separators=(",", ":")),
+        "--output", "json",
+    ]
     raw = subprocess.check_output(cmd, text=True)
     open(f"{tmp}/iam-sim-{name}.json", "w").write(raw)
     return json.loads(raw or "{}")

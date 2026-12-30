@@ -8,6 +8,7 @@ modified.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import socket
 import subprocess
@@ -22,6 +23,7 @@ MIGRATION = REPO / "supabase/migrations/20261230120000_public_table_privilege_ha
 OVERLAY_20261004 = REPO / "supabase/migrations/20261004223358_data_api_default_privileges_hardening_v1.sql"
 BASELINE = ROOT / "restore-acl-default-baseline.json"
 PG17_BIN = Path("/usr/lib/postgresql/17/bin")
+PINNED_BASELINE_SHA256 = "36b2f67812d0cd7fc0b9f5bd99d8ce38b40c0ea56417afd15452d8840fe6951f"
 
 
 def find_pg17(name: str) -> str:
@@ -99,12 +101,15 @@ class Postgres17Cluster:
             raise RuntimeError(result.stderr or result.stdout)
 
 
-PRELUDE = """
+ROLES = """
 CREATE ROLE anon NOINHERIT;
 CREATE ROLE authenticated NOINHERIT;
 CREATE ROLE service_role BYPASSRLS;
 CREATE ROLE supabase_admin;
 CREATE ROLE inherited_auth IN ROLE authenticated;
+"""
+
+PRELUDE = """
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
@@ -113,6 +118,10 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT ALL ON TABLES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES TO PUBLIC;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres
+  GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLES TO PUBLIC, anon, authenticated, service_role;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
   GRANT ALL ON TABLES TO anon, authenticated, service_role;
@@ -123,25 +132,68 @@ REVOKE ALL ON TABLE public.cases FROM PUBLIC;
 GRANT ALL ON TABLE public.cases TO postgres;
 GRANT ALL ON TABLE public.cases TO anon, authenticated, service_role;
 REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLE public.cases FROM anon, authenticated;
+GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.cases TO PUBLIC;
 """
 
-DIRECT_LEFTOVERS = """
+EXT_TABLE = """
+CREATE TABLE public.g_b15_ext_table (id int PRIMARY KEY);
+ALTER TABLE public.g_b15_ext_table OWNER TO postgres;
+REVOKE ALL ON TABLE public.g_b15_ext_table FROM PUBLIC;
+GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.g_b15_ext_table
+  TO anon, authenticated, service_role;
+"""
+
+ATTACH_EXT = """
+DO $attach$
+BEGIN
+  BEGIN
+    EXECUTE 'ALTER EXTENSION plpgsql ADD TABLE public.g_b15_ext_table';
+  EXCEPTION WHEN OTHERS THEN
+    INSERT INTO pg_depend (classid, objid, objsubid, refclassid, refobjid, refobjsubid, deptype)
+    SELECT 'pg_class'::regclass, 'public.g_b15_ext_table'::regclass, 0,
+           'pg_extension'::regclass, e.oid, 0, 'e'
+    FROM pg_extension e
+    WHERE e.extname = 'plpgsql'
+      AND NOT EXISTS (
+        SELECT 1 FROM pg_depend d
+        WHERE d.classid = 'pg_class'::regclass
+          AND d.objid = 'public.g_b15_ext_table'::regclass
+          AND d.deptype = 'e'
+      );
+  END;
+END
+$attach$;
+"""
+
+APPLICATION_TABLE = """
+  n.nspname = 'public'
+  AND c.relkind IN ('r','p')
+  AND o.rolname = 'postgres'
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_depend d
+    WHERE d.classid = 'pg_class'::regclass
+      AND d.objid = c.oid
+      AND d.deptype = 'e'
+  )
+"""
+
+DIRECT_LEFTOVERS = f"""
 SELECT count(*) FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 JOIN pg_roles o ON o.oid = c.relowner
 CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) a
-JOIN pg_roles g ON g.oid = a.grantee
-WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND o.rolname = 'postgres'
+LEFT JOIN pg_roles g ON g.oid = a.grantee
+WHERE {APPLICATION_TABLE}
   AND a.privilege_type IN ('TRUNCATE','REFERENCES','TRIGGER','MAINTAIN')
-  AND g.rolname IN ('anon','authenticated','service_role')
+  AND (a.grantee = 0 OR g.rolname IN ('anon','authenticated','service_role'))
 """
 
-EFFECTIVE_LEFTOVERS = """
+EFFECTIVE_LEFTOVERS = f"""
 SELECT count(*) FROM pg_class c
 JOIN pg_namespace n ON n.oid = c.relnamespace
 JOIN pg_roles o ON o.oid = c.relowner
 CROSS JOIN (VALUES ('anon'),('authenticated'),('service_role'),('inherited_auth')) AS r(rolname)
-WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND o.rolname = 'postgres'
+WHERE {APPLICATION_TABLE}
   AND (
     has_table_privilege(r.rolname, c.oid, 'TRUNCATE')
     OR has_table_privilege(r.rolname, c.oid, 'REFERENCES')
@@ -152,13 +204,24 @@ WHERE n.nspname = 'public' AND c.relkind IN ('r','p') AND o.rolname = 'postgres'
 
 DEFAULT_LEFTOVERS = """
 SELECT count(*) FROM pg_default_acl d
-JOIN pg_namespace n ON n.oid = d.defaclnamespace
 JOIN pg_roles o ON o.oid = d.defaclrole
 CROSS JOIN LATERAL aclexplode(d.defaclacl) a
-JOIN pg_roles g ON g.oid = a.grantee
-WHERE n.nspname = 'public' AND o.rolname = 'postgres' AND d.defaclobjtype = 'r'
+LEFT JOIN pg_namespace n ON n.oid = d.defaclnamespace
+LEFT JOIN pg_roles g ON g.oid = a.grantee
+WHERE o.rolname = 'postgres' AND d.defaclobjtype = 'r'
+  AND (d.defaclnamespace = 0 OR n.nspname = 'public')
   AND a.privilege_type IN ('TRUNCATE','REFERENCES','TRIGGER','MAINTAIN')
-  AND g.rolname IN ('anon','authenticated','service_role')
+  AND (a.grantee = 0 OR g.rolname IN ('anon','authenticated','service_role'))
+"""
+
+EXT_LEFTOVERS = """
+SELECT count(*) FROM pg_class c
+JOIN pg_namespace n ON n.oid = c.relnamespace
+CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r'::"char", c.relowner))) a
+LEFT JOIN pg_roles g ON g.oid = a.grantee
+WHERE n.nspname = 'public' AND c.relname = 'g_b15_ext_table'
+  AND a.privilege_type IN ('TRUNCATE','REFERENCES','TRIGGER','MAINTAIN')
+  AND (a.grantee = 0 OR g.rolname IN ('anon','authenticated','service_role'))
 """
 
 SUPABASE_ADMIN_DEFAULTS = """
@@ -181,6 +244,13 @@ WHERE n.nspname = 'public' AND c.relname = 'cases'
   AND has_table_privilege('service_role', c.oid, 'DELETE')
 """
 
+MEMBERSHIP = """
+SELECT count(*) FROM pg_auth_members m
+JOIN pg_roles r ON r.oid = m.roleid
+JOIN pg_roles u ON u.oid = m.member
+WHERE r.rolname = 'leftover_grantor' AND u.rolname = 'authenticated'
+"""
+
 
 class GB15PrivilegeHardening(unittest.TestCase):
     cluster: Postgres17Cluster
@@ -188,6 +258,7 @@ class GB15PrivilegeHardening(unittest.TestCase):
     direct_before: str
     effective_before: str
     default_before: str
+    ext_before: str
     admin_defaults_before: str
     service_dml_before: str
 
@@ -201,11 +272,15 @@ class GB15PrivilegeHardening(unittest.TestCase):
         if version < 170000:
             cls.cluster.stop()
             raise unittest.SkipTest(f"PostgreSQL 17 required, got {version}")
+        cls.cluster.sql(ROLES)
         cls.cluster.sql(f"CREATE DATABASE {cls.db}")
         cls.cluster.sql(PRELUDE, db=cls.db)
+        cls.cluster.sql(EXT_TABLE, db=cls.db)
+        cls.cluster.sql(ATTACH_EXT, db=cls.db)
         cls.direct_before = cls.cluster.sql(DIRECT_LEFTOVERS, db=cls.db)
         cls.effective_before = cls.cluster.sql(EFFECTIVE_LEFTOVERS, db=cls.db)
         cls.default_before = cls.cluster.sql(DEFAULT_LEFTOVERS, db=cls.db)
+        cls.ext_before = cls.cluster.sql(EXT_LEFTOVERS, db=cls.db)
         cls.admin_defaults_before = cls.cluster.sql(SUPABASE_ADMIN_DEFAULTS, db=cls.db)
         cls.service_dml_before = cls.cluster.sql(SERVICE_ROLE_DML, db=cls.db)
         cls.cluster.file(MIGRATION, db=cls.db)
@@ -218,6 +293,7 @@ class GB15PrivilegeHardening(unittest.TestCase):
         self.assertGreater(int(self.direct_before), 0)
         self.assertGreater(int(self.effective_before), 0)
         self.assertGreater(int(self.default_before), 0)
+        self.assertGreater(int(self.ext_before), 0)
         self.assertEqual(self.service_dml_before, "1")
         self.assertGreater(int(self.admin_defaults_before), 0)
 
@@ -235,6 +311,10 @@ class GB15PrivilegeHardening(unittest.TestCase):
         self.assertTrue(self._priv("service_role", "cases", "SELECT"))
         self.assertFalse(self._priv("service_role", "cases", "TRUNCATE"))
 
+    def test_extension_managed_table_is_out_of_revocation_scope(self) -> None:
+        self.assertGreater(int(self.cluster.sql(EXT_LEFTOVERS, db=self.db)), 0)
+        self.assertTrue(self._priv("anon", "g_b15_ext_table", "TRUNCATE"))
+
     def test_future_postgres_tables_do_not_inherit_leftovers(self) -> None:
         self.cluster.sql(
             "CREATE TABLE public.g_b15_probe (id int PRIMARY KEY); ALTER TABLE public.g_b15_probe OWNER TO postgres;",
@@ -244,6 +324,33 @@ class GB15PrivilegeHardening(unittest.TestCase):
             for priv in ("TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"):
                 self.assertFalse(self._priv(role, "g_b15_probe", priv), f"{role} {priv}")
         self.assertEqual(self.cluster.sql(DEFAULT_LEFTOVERS, db=self.db), "0")
+
+    def test_inherited_data_api_grantor_fails_closed_without_rewriting_membership(self) -> None:
+        db = "gb15_inherit"
+        self.cluster.sql(f"CREATE DATABASE {db}")
+        self.cluster.sql(PRELUDE, db=db)
+        self.cluster.sql(
+            """
+            CREATE ROLE leftover_grantor NOLOGIN;
+            GRANT leftover_grantor TO authenticated WITH INHERIT TRUE;
+            GRANT TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ON TABLE public.cases TO leftover_grantor;
+            """,
+            db=db,
+        )
+        self.assertEqual(self.cluster.sql(MEMBERSHIP, db=db), "1")
+        self.assertGreater(int(self.cluster.sql(EFFECTIVE_LEFTOVERS, db=db)), 0)
+        with self.assertRaises(RuntimeError) as caught:
+            self.cluster.file(MIGRATION, db=db)
+        self.assertIn("g-b15 unresolved leftover", str(caught.exception).lower())
+        self.assertEqual(self.cluster.sql(MEMBERSHIP, db=db), "1")
+        self.assertEqual(
+            self.cluster.sql(
+                "SELECT count(*) FROM pg_roles WHERE rolname = 'leftover_grantor'",
+                db=db,
+            ),
+            "1",
+        )
+        self.assertGreater(int(self.cluster.sql(EFFECTIVE_LEFTOVERS, db=db)), 0)
 
     def test_supabase_admin_defaults_are_untouched(self) -> None:
         after = self.cluster.sql(SUPABASE_ADMIN_DEFAULTS, db=self.db)
@@ -257,11 +364,17 @@ class GB15PrivilegeHardening(unittest.TestCase):
         self.assertNotIn("schema storage", body.lower())
         self.assertNotIn("revoke select", body.lower())
         self.assertNotIn("revoke insert", body.lower())
+        self.assertNotIn("grant ", body.lower())
+        self.assertNotIn("alter role", body.lower())
+        self.assertNotIn("drop role", body.lower())
+        self.assertNotIn("pg_auth_members", body.lower())
 
-    def test_historical_baseline_file_is_unchanged(self) -> None:
-        text = BASELINE.read_text(encoding="utf-8")
+    def test_historical_baseline_file_is_pinned(self) -> None:
+        raw = BASELINE.read_bytes()
+        text = raw.decode("utf-8")
         self.assertIn("TRUNCATE", text)
         self.assertIn("MAINTAIN", text)
+        self.assertEqual(hashlib.sha256(raw).hexdigest(), PINNED_BASELINE_SHA256)
         self.assertTrue(OVERLAY_20261004.is_file())
         overlay = OVERLAY_20261004.read_text(encoding="utf-8")
         self.assertIn("revoke select, insert, update, delete", overlay)

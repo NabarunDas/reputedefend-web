@@ -311,15 +311,18 @@ Outstanding hosted Production residual (Gate B **G-B15**, not a restore defect):
 public-table default ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and
 `MAINTAIN` for `anon` / `authenticated` / `service_role`. Source overlay
 `20261230120000_public_table_privilege_hardening_v1.sql` revokes those leftovers
-on postgres-owned public tables and postgres-in-public defaults without
-revoking `service_role` DML and without modifying `supabase_admin` or
-Supabase-managed schemas. It is not applied to hosted Production or canonical
-DEV from this source-only change. Recovery-catalog existing-table metric
-`public_table_anon_or_authenticated_non_dml` was 0 and is not independent live
-Production proof. Do not infer severity from the default snapshot. Direct
-PUBLIC/anon/authenticated EXECUTE counters 0 is a narrow dated check only.
-Effective inherited grants are covered by the G-B15 PG17 regression; per-function
-RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
+on postgres-owned public application tables and postgres table defaults (schema
+public and global), including PUBLIC, without revoking `service_role` DML,
+without rewriting unrelated role memberships, and without modifying
+`supabase_admin` or Supabase-managed schemas. Extension-managed tables are
+skipped. Unresolved effective leftovers, including a Data API role inheriting
+them from another role, fail closed. It is not applied to hosted Production or
+canonical DEV from this source-only change. Recovery-catalog existing-table
+metric `public_table_anon_or_authenticated_non_dml` was 0 and is not
+independent live Production proof. Do not infer severity from the default
+snapshot. Direct PUBLIC/anon/authenticated EXECUTE counters 0 is a narrow dated
+check only. Historical `restore-acl-default-baseline.json` is pinned by SHA-256
+and unchanged. Per-function RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
 encrypted Vercel Production/generic-preview URLs, evidence bytes and
 full-service RTO stay separate `REVIEW_REQUIRED` / `NOT_VERIFIED` items. Historical
 `restore-acl-default-baseline.json` is unchanged.

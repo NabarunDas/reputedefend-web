@@ -2,6 +2,12 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { PUBLIC_TABLE_PRIVILEGE_HARDENING } from "./canonical-dev"
+import {
+  G_B15_DEFAULT_LEFTOVER_SQL,
+  G_B15_DIRECT_TABLE_LEFTOVER_SQL,
+  G_B15_EFFECTIVE_TABLE_LEFTOVER_SQL,
+  G_B15_PINNED_RESTORE_ACL_BASELINE_SHA256,
+} from "./g-b15-privileges"
 import { migrationSql } from "./harness"
 import {
   appliedMigrationHead,
@@ -49,7 +55,7 @@ describe("G-B15 public table privilege hardening", () => {
     expect(migrationChain).toHaveLength(200)
   })
 
-  it("revokes leftover table privileges without touching DML, supabase_admin or managed schemas", () => {
+  it("revokes leftover table privileges without touching DML, supabase_admin, memberships or managed schemas", () => {
     const sql = migrationSql(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)
     const body = sqlBody(sql)
     expect(sql).toContain("TRUNCATE")
@@ -58,6 +64,12 @@ describe("G-B15 public table privilege hardening", () => {
     expect(sql).toContain("MAINTAIN")
     expect(sql).toContain("170000")
     expect(body).toContain("alter default privileges for role postgres in schema public")
+    expect(body).toMatch(/alter default privileges for role postgres\s+revoke/)
+    expect(body).toContain("deptype = 'e'")
+    expect(body).toContain("defaclnamespace = 0")
+    expect(body).toContain("a.grantee = 0")
+    expect(body).toContain("raise exception 'g-b15 unresolved leftover table privileges remain (%)'")
+    expect(body).toContain("raise exception 'g-b15 unresolved leftover default privileges remain (%)'")
     expect(body).not.toContain("supabase_admin")
     expect(body).not.toContain("schema auth")
     expect(body).not.toContain("schema storage")
@@ -66,17 +78,28 @@ describe("G-B15 public table privilege hardening", () => {
     expect(body).not.toContain("revoke update")
     expect(body).not.toContain("revoke delete")
     expect(body).not.toContain("grant ")
+    expect(body).not.toContain("alter role")
+    expect(body).not.toContain("drop role")
+    expect(body).not.toContain("pg_auth_members")
   })
 
-  it("leaves the previously applied overlay and historical DR ACL evidence unchanged", () => {
+  it("counts PUBLIC and global default leftovers in the verification probes", () => {
+    expect(G_B15_DIRECT_TABLE_LEFTOVER_SQL).toContain("a.grantee = 0")
+    expect(G_B15_DEFAULT_LEFTOVER_SQL).toContain("a.grantee = 0")
+    expect(G_B15_DEFAULT_LEFTOVER_SQL).toContain("defaclnamespace = 0")
+    expect(G_B15_EFFECTIVE_TABLE_LEFTOVER_SQL).toContain("deptype = 'e'")
+    expect(G_B15_DIRECT_TABLE_LEFTOVER_SQL).toContain("deptype = 'e'")
+  })
+
+  it("pins the historical DR ACL baseline checksum instead of hashing the file against itself", () => {
     const overlay = readFileSync(overlayPath, "utf8")
     expect(overlay).toContain("revoke select, insert, update, delete")
     expect(overlay).not.toContain("TRUNCATE")
-    const baseline = readFileSync(baselinePath, "utf8")
-    expect(baseline).toContain("TRUNCATE")
-    expect(baseline).toContain("MAINTAIN")
-    expect(createHash("sha256").update(baseline, "utf8").digest("hex")).toBe(
-      createHash("sha256").update(readFileSync(baselinePath), "utf8").digest("hex"),
+    const baseline = readFileSync(baselinePath)
+    expect(baseline.toString("utf8")).toContain("TRUNCATE")
+    expect(baseline.toString("utf8")).toContain("MAINTAIN")
+    expect(createHash("sha256").update(baseline).digest("hex")).toBe(
+      G_B15_PINNED_RESTORE_ACL_BASELINE_SHA256,
     )
     const archiveReview = JSON.parse(readFileSync(archiveReviewPath, "utf8")) as {
       acl_effect_reviewed: boolean

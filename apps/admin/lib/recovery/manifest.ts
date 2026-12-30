@@ -3253,9 +3253,11 @@ export const migrationChain: readonly MigrationEntry[] = [
     // Source-only Gate B G-B15 overlay. Not applied to hosted canonical DEV
     // and not applied to Production. Never replay previously applied files.
     // Revokes leftover TRUNCATE/REFERENCES/TRIGGER/MAINTAIN on postgres-owned
-    // public tables and postgres-in-public default privileges. Does not
-    // revoke SELECT/INSERT/UPDATE/DELETE. Does not modify supabase_admin or
-    // Supabase-managed schemas.
+    // public application tables and postgres table defaults (schema public and
+    // global). Skips extension-managed tables. Fails closed on unresolved
+    // effective leftovers, including PUBLIC and inherited grants. Does not
+    // rewrite role memberships. Does not revoke SELECT/INSERT/UPDATE/DELETE.
+    // Does not modify supabase_admin or Supabase-managed schemas.
     version: "20261230120000",
     filename: "20261230120000_public_table_privilege_hardening_v1.sql",
     step: "Public table privilege hardening",

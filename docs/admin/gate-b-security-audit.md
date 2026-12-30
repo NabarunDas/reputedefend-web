@@ -278,19 +278,25 @@ in this PR unless marked external.
 - **Remediation (source, this PR):** Additive overlay
   `20261230120000_public_table_privilege_hardening_v1.sql` revokes leftover
   `TRUNCATE` / `REFERENCES` / `TRIGGER` / `MAINTAIN` on postgres-owned public
-  tables and on future `FOR ROLE postgres IN SCHEMA public` table defaults,
-  from `PUBLIC`, `anon`, `authenticated` and `service_role`. It does **not**
-  revoke `SELECT`/`INSERT`/`UPDATE`/`DELETE`, including legitimate
-  `service_role` DML. `supabase_admin` default privileges and Supabase-managed
-  roles/schemas are reviewed separately and are **not** modified. The overlay
-  is `appliedToDev: false` and is **not** applied to hosted canonical DEV or
+  application tables and on future `FOR ROLE postgres` table defaults (schema
+  `public` and global), from `PUBLIC`, `anon`, `authenticated` and
+  `service_role`. Extension-managed tables are out of scope. The overlay
+  fails closed if a Data API role still holds those leftovers effectively,
+  including via PUBLIC or by inheriting them from another role; it does
+  **not** rewrite unrelated role memberships. It does **not** revoke
+  `SELECT`/`INSERT`/`UPDATE`/`DELETE`, including legitimate `service_role`
+  DML. `supabase_admin` default privileges and Supabase-managed roles/schemas
+  are reviewed separately and are **not** modified. The overlay is
+  `appliedToDev: false` and is **not** applied to hosted canonical DEV or
   Production from this source-only change. Historical
-  `scripts/recovery/restore-acl-default-baseline.json` (30 Dec Production
-  leftover snapshot used for archive replay) is unchanged. Effective inherited
-  grants are covered by the new PG17 and chain regression tests; per-function
-  RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
-  encrypted Vercel Production/generic-preview URLs, evidence bytes and RTO
-  remain separate REVIEW_REQUIRED / NOT_VERIFIED items.
+  `scripts/recovery/restore-acl-default-baseline.json` is pinned by SHA-256
+  `36b2f67812d0cd7fc0b9f5bd99d8ce38b40c0ea56417afd15452d8840fe6951f` and is
+  unchanged. Effective inherited grants, PUBLIC/global default ACLs and
+  extension exclusion are covered by the PG17 and PGlite regressions;
+  per-function RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend
+  recovery bindings, encrypted Vercel Production/generic-preview URLs,
+  evidence bytes and RTO remain separate REVIEW_REQUIRED / NOT_VERIFIED
+  items.
 - **Hosted status:** Outstanding on Production until an authorised apply.
   Do **not** GRANT/REVOKE on hosted databases from this PR. Do not restore
   again to clear it.

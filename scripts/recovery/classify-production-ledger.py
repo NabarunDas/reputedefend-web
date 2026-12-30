@@ -2,8 +2,9 @@
 """Fail-closed Production schema_migrations ledger classifier.
 
 Reads either `version|name` lines or a pg_dump COPY of
-supabase_migrations.schema_migrations. Unexpected rows abort. Never
-filters malformed lines away.
+supabase_migrations.schema_migrations. Unexpected rows abort. Multiple
+schema_migrations COPY blocks abort, including extra blocks after a
+valid ledger. Never filters malformed lines away.
 """
 
 from __future__ import annotations
@@ -72,10 +73,8 @@ def unescape_copy_field(value: str) -> str:
     return "".join(out)
 
 
-def parse_copy(text: str) -> list[tuple[str, str]]:
-    lines = [raw.replace("\r", "") for raw in text.splitlines()]
-    start = None
-    columns: list[str] = []
+def schema_migrations_copy_headers(lines: Iterable[str]) -> list[tuple[int, list[str], list[str]]]:
+    headers: list[tuple[int, list[str], list[str]]] = []
     for index, line in enumerate(lines):
         match = COPY_RE.match(line.strip())
         if not match:
@@ -83,13 +82,25 @@ def parse_copy(text: str) -> list[tuple[str, str]]:
         parts = [unquote_ident(part) for part in match.group("name").split(".")]
         if parts[-1] != "schema_migrations":
             continue
-        if len(parts) > 1 and parts[-2] not in ALLOWED_COPY_SCHEMAS:
-            continue
-        start = index + 1
         columns = [unquote_ident(part) for part in match.group("cols").split(",")]
-        break
-    if start is None:
+        headers.append((index, parts, columns))
+    return headers
+
+
+def parse_copy(text: str) -> list[tuple[str, str]]:
+    lines = [raw.replace("\r", "") for raw in text.splitlines()]
+    headers = schema_migrations_copy_headers(lines)
+    if not headers:
         fail("history dump is not a schema_migrations COPY")
+    if len(headers) > 1:
+        fail(
+            "history dump contains multiple schema_migrations COPY blocks"
+            f" ({len(headers)} found)"
+        )
+    header_index, parts, columns = headers[0]
+    if len(parts) > 1 and parts[-2] not in ALLOWED_COPY_SCHEMAS:
+        fail(f"schema_migrations COPY schema is not allowed: {'.'.join(parts)}")
+    start = header_index + 1
     try:
         version_idx = columns.index("version")
         name_idx = columns.index("name")

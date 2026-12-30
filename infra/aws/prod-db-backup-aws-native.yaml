@@ -34,7 +34,7 @@ Parameters:
 
   ApprovedRunnerScriptSha256:
     Type: String
-    Default: "e33862c82a5b78af436a9a2d31e5f3b2de249c48aaf967b3339aaf8ee8d8001c"
+    Default: "80ee84bffd5759439dcc788d026059c72e5202f46b1cc7cc980a2ddedbd247b0"
     AllowedPattern: "^[0-9a-f]{64}$"
     MinLength: 64
     MaxLength: 64

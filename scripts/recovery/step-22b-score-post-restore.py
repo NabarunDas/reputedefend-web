@@ -278,23 +278,6 @@ def archive_identity_bindings(payload: dict) -> dict | None:
     }
 
 
-def public_rpc_grant_exposure(db: dict) -> str:
-    """Data API grant posture for public and admin_private functions.
-
-    Completes the non-admin RPC grant review from existing live counters.
-    Not a per-function purpose inventory.
-    """
-    if (
-        db["public_function_public_execute"] == 0
-        and db["public_function_anon_or_authenticated"] == 0
-        and db["admin_rpc_anon_or_authenticated"] == 0
-        and db["admin_rpc_unexpected_acl_grantee"] == 0
-        and db["admin_private_effective_unauthorised"] == 0
-    ):
-        return "PASS"
-    return "REVIEW_REQUIRED"
-
-
 def backup_bound_acl_status(root: Path, *, default_ok: bool, private_ok: bool, db_ok: bool) -> str:
     """PASS only with live ACL fidelity and SHA-verified archive-byte evidence.
 
@@ -504,30 +487,13 @@ def score(root: Path, bucket: str) -> dict:
             "bytes": "NOT_APPLICABLE" if zero else "NOT_VERIFIED",
         },
         "external_inhibition_and_rpc_scope": "REVIEW_REQUIRED",
-        "external_inhibition_and_rpc_review": {
-            "status": "REVIEW_REQUIRED",
-            "admin_prefixed_rpc": "LIVE_SCORED",
-            "non_admin_public_rpc_grants": public_rpc_grant_exposure(db),
-            "non_admin_public_rpc_inventory": "ISSUE_672_FIVE_GROUP_MATCH",
-            "recovery_dashboard_auth_edge": "DISABLED_OR_ABSENT",
-            "vercel_develop_preview_supabase": "CANONICAL_DEV_ONLY",
-            "vercel_production_and_generic_preview": "NOT_INDEPENDENTLY_VERIFIED",
-            "dev_mcp_lists_recovery": False,
-            "stripe_retell_resend_recovery_bindings": "REVIEW_REQUIRED",
-            "evidence_bytes": "NOT_VERIFIED",
-            "full_service_rto": "NOT_VERIFIED",
-            "cleanup": "NOT_APPROVED",
-            "source": "issue_672_2026-12-30",
-        },
         "production_security_residuals": {
             "status": "OUTSTANDING",
-            "finding": "G-B15",
             "public_table_default_leftovers": {
                 "privileges": ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"],
                 "grantees": ["anon", "authenticated", "service_role"],
                 "schema": "public",
                 "objtype": "r",
-                "note": "Outstanding Production security residual. Restore-fidelity leftovers, not a restore defect.",
             },
             "public_table_existing_non_dml": {
                 "status": "LIVE_SCORED",
@@ -535,9 +501,9 @@ def score(root: Path, bucket: str) -> dict:
                 "count": db["public_table_anon_or_authenticated_non_dml"],
                 "zero_required": False,
                 "privileges": ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"],
-                "note": "Recovery-catalog count is not independent live Production proof. Do not infer severity from the default snapshot.",
+                "note": "Existing-table privileges are scored separately from default ACL leftovers. Do not infer severity from the default snapshot.",
             },
-            "non_admin_public_rpc_grants": public_rpc_grant_exposure(db),
+            "non_admin_public_rpc_scope": "REVIEW_REQUIRED",
             "recovery_provider_and_auth_hooks": "REVIEW_REQUIRED",
         },
         "full_service_rto": "NOT_VERIFIED",

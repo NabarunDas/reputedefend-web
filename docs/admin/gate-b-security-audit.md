@@ -266,9 +266,9 @@ in this PR unless marked external.
   `public_table_anon_or_authenticated_non_dml` and are **not** zero-required;
   the count is reported, not treated as restore failure. Issue #672 combined
   validate recorded recovery-catalog count 0; that is **not** independent live
-  Production proof. Non-admin public RPC grant exposure is PASS (public
-  PUBLIC EXECUTE 0; anon/authenticated function EXECUTE 0) and is separate
-  from this leftover finding.
+  Production proof. Direct PUBLIC/anon/authenticated EXECUTE counters 0 on
+  30 Dec is a **narrow dated check**, not a complete RPC review, and is
+  separate from this leftover finding.
 - **Impact:** Future `postgres`-created public tables inherit TRUNCATE /
   REFERENCES / TRIGGER / MAINTAIN for Data API roles until a later overlay
   revokes them. TRUNCATE is table-level and is not stopped by RLS. Existing
@@ -278,9 +278,10 @@ in this PR unless marked external.
   existing-table effective privileges before assigning a Medium/High label.
   Do **not** GRANT/REVOKE on hosted databases from Step 22B. A future overlay
   may revoke the four leftovers after a separate owner-approved migration
-  review. Non-admin public RPC **grant exposure** is complete. Stripe/Retell/
-  Resend recovery bindings, encrypted Vercel Production/generic-preview URLs
-  and evidence bytes remain REVIEW_REQUIRED.
+  review. Effective inherited grants and per-function RPC scope remain
+  `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings, encrypted
+  Vercel Production/generic-preview URLs, evidence bytes and RTO remain
+  separate REVIEW_REQUIRED / NOT_VERIFIED items.
 - **Owner:** engineering. **Deadline:** not this PR; do not restore again
   to clear it.
 

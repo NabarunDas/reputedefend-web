@@ -44,23 +44,24 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
   Data/history_data were not extracted. The committed
   `scripts/recovery/restore-acl-archive-review.json` identity pin stays
   `acl_effect_reviewed=false` and is **not** auto-ingested as PASS.
-- Non-admin public RPC **grant exposure PASS**: public-schema PUBLIC EXECUTE 0
-  and direct anon/authenticated EXECUTE 0 on public and `admin_private`
-  functions. Production and Recovery catalogs matched five groups: admin_private
-  explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL
-  invoker 155 PUBLIC=155 via `acldefault('f')`; public explicit ACL invoker 3
-  PUBLIC=0; public explicit ACL definer 196 PUBLIC=0. Admin prefix 91 is
-  live-scored. Remaining public functions share that grant posture. This is
-  not a per-function purpose inventory. Do **not** whitelist a count of 155.
-  Do **not** REVOKE or restore again to force PASS.
-- External inhibition **consolidated, still REVIEW_REQUIRED**. Recovery
-  dashboard: Data API disabled; sign-up/anonymous/sign-in providers disabled;
-  no Auth hooks, custom SMTP or deployed Edge Functions; integrations are
-  disabled Data API and Vault only. DEV-scoped MCP does not list the recovery
-  ref. Readable Vercel develop-preview `SUPABASE_URL` values are canonical
-  DEV `zxrpyhqjlkkyjphctiam` only. Encrypted Production/generic-preview
-  bindings are **not independently verified**. Stripe/Retell/Resend recovery
-  bindings stay `REVIEW_REQUIRED`.
+- Non-admin **direct** PUBLIC EXECUTE and direct anon/authenticated EXECUTE
+  counters were 0 on 30 Dec 2026 (issue #672). That **narrow check is PASS
+  only**. Effective inherited grants and per-function RPC purpose/allowlist
+  remain `REVIEW_REQUIRED`. A five-group Production/Recovery catalog match
+  (admin_private explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19
+  PUBLIC=0; NULL ACL invoker 155 PUBLIC=155 via `acldefault('f')`; public
+  explicit ACL invoker 3 PUBLIC=0; public explicit ACL definer 196 PUBLIC=0)
+  is aggregate only, not a full RPC inventory. Admin prefix 91 is live-scored.
+  Do **not** whitelist a count of 155. Do **not** REVOKE or restore again.
+- External inhibition remains `REVIEW_REQUIRED`. **Observed 30 Dec 2026**
+  (not a future guarantee): recovery dashboard Data API disabled; sign-up /
+  anonymous / sign-in providers disabled; no Auth hooks, custom SMTP or
+  deployed Edge Functions; integrations are disabled Data API and Vault only;
+  DEV-scoped MCP did not list the recovery ref; readable Vercel
+  develop-preview `SUPABASE_URL` values were canonical DEV
+  `zxrpyhqjlkkyjphctiam`. Encrypted Production/generic-preview bindings were
+  **not independently verified**. Stripe/Retell/Resend recovery bindings stay
+  `REVIEW_REQUIRED`, separate from G-B15, evidence bytes and RTO.
 - Gate B **G-B15** remains an outstanding Production security finding
   (default leftovers `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN`; recovery
   existing-table metric 0 is not live Production proof). Evidence bytes and
@@ -308,10 +309,11 @@ public-table default ACL leftovers `TRUNCATE`, `REFERENCES`, `TRIGGER` and
 `MAINTAIN` for `anon` / `authenticated` / `service_role`. Recovery-catalog
 existing-table metric `public_table_anon_or_authenticated_non_dml` was 0 and
 is not independent live Production proof. Do not infer severity from the
-default snapshot. Non-admin public RPC **grant exposure** is PASS from the
-live counters and five-group catalog match. Stripe/Retell/Resend recovery
-bindings, encrypted Vercel Production/generic-preview URLs, evidence bytes
-and full-service RTO stay `REVIEW_REQUIRED` / `NOT_VERIFIED`.
+default snapshot. Direct PUBLIC/anon/authenticated EXECUTE counters 0 is a
+narrow dated check only. Effective inherited grants and per-function RPC
+scope remain `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings,
+encrypted Vercel Production/generic-preview URLs, evidence bytes and
+full-service RTO stay separate `REVIEW_REQUIRED` / `NOT_VERIFIED` items.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS
@@ -346,15 +348,17 @@ No byte checksum can be verified from a LIST; nonempty inventory is
 reference-only, never a byte-recovery PASS.
 
 The report retains `external_inhibition_and_rpc_scope=REVIEW_REQUIRED` and
-`full_service_rto=NOT_VERIFIED` by design. Issue #672 (30 Dec 2026)
-consolidates: recovery dashboard Auth/Edge disabled or absent; develop-preview
-Supabase is canonical DEV; Production/generic-preview Vercel values and
-Stripe/Retell/Resend recovery bindings remain unverified. Non-admin public
-RPC grant exposure is scored from `public_function_public_execute` and
-`public_function_anon_or_authenticated` (required 0) plus the five-group
-catalog match — not prefix `admin_*` alone. If there are any unexpected
-results, stop and review. Record results in #672 before separate cleanup
-approval. Do not restore again.
+`full_service_rto=NOT_VERIFIED` by design. Those reusable validators do not
+ingest dated #672 observations. Issue #672 (30 Dec 2026) records, as
+documentation only: recovery dashboard Auth/Edge disabled or absent that
+day; readable develop-preview Supabase canonical DEV; Production/generic-preview
+Vercel values and Stripe/Retell/Resend recovery bindings unverified.
+Direct `public_function_public_execute` and
+`public_function_anon_or_authenticated` counters 0 is the narrow EXECUTE
+check only — not prefix `admin_*` alone, not inherited grants, and not a
+per-function allowlist. If there are any unexpected results, stop and
+review. Record results in #672 before separate cleanup approval. Do not
+restore again.
 The offline regression suite runs as a required step in the existing GitHub
 Actions verify job; it includes missing-role, missing-ledger, destination
 default-ACL inheritance vs dump object ACLs (local PostgreSQL), and multi-page /

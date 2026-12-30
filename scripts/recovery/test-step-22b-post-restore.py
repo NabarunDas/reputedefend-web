@@ -95,24 +95,11 @@ class ValidationTest(unittest.TestCase):
         leftovers = r["production_security_residuals"]["public_table_default_leftovers"]
         self.assertEqual(leftovers["privileges"], ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"])
         self.assertEqual(leftovers["grantees"], ["anon", "authenticated", "service_role"])
-        self.assertEqual(r["production_security_residuals"]["finding"], "G-B15")
-        self.assertEqual(r["production_security_residuals"]["status"], "OUTSTANDING")
         existing = r["production_security_residuals"]["public_table_existing_non_dml"]
         self.assertEqual(existing["count"], 0)
         self.assertIs(existing["zero_required"], False)
         self.assertEqual(existing["privileges"], ["TRUNCATE", "REFERENCES", "TRIGGER", "MAINTAIN"])
         self.assertEqual(r["external_inhibition_and_rpc_scope"], "REVIEW_REQUIRED")
-        review = r["external_inhibition_and_rpc_review"]
-        self.assertEqual(review["status"], "REVIEW_REQUIRED")
-        self.assertEqual(review["non_admin_public_rpc_grants"], "PASS")
-        self.assertEqual(review["non_admin_public_rpc_inventory"], "ISSUE_672_FIVE_GROUP_MATCH")
-        self.assertEqual(review["recovery_dashboard_auth_edge"], "DISABLED_OR_ABSENT")
-        self.assertEqual(review["vercel_develop_preview_supabase"], "CANONICAL_DEV_ONLY")
-        self.assertEqual(review["vercel_production_and_generic_preview"], "NOT_INDEPENDENTLY_VERIFIED")
-        self.assertIs(review["dev_mcp_lists_recovery"], False)
-        self.assertEqual(review["stripe_retell_resend_recovery_bindings"], "REVIEW_REQUIRED")
-        self.assertEqual(review["cleanup"], "NOT_APPROVED")
-        self.assertEqual(r["production_security_residuals"]["non_admin_public_rpc_grants"], "PASS")
 
     def test_matching_nonempty_inventory(self):
         self.write("synthetic-evidence,cases/sample-private-key,t\n", ["cases/sample-private-key"])
@@ -582,16 +569,11 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(existing["count"], 12)
         self.assertIs(existing["zero_required"], False)
         self.assertEqual(existing["status"], "LIVE_SCORED")
-        self.assertEqual(r["production_security_residuals"]["finding"], "G-B15")
-        self.assertEqual(r["external_inhibition_and_rpc_review"]["non_admin_public_rpc_grants"], "PASS")
 
     def test_public_rpc_public_execute_still_fail_closed(self):
         self.aggregates["public_function_public_execute"] = 1
         self.write()
-        r = self.result()
-        self.assertEqual(r["database_automatic_checks"], "REVIEW_REQUIRED")
-        self.assertEqual(r["external_inhibition_and_rpc_review"]["non_admin_public_rpc_grants"], "REVIEW_REQUIRED")
-        self.assertEqual(r["production_security_residuals"]["non_admin_public_rpc_grants"], "REVIEW_REQUIRED")
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
         self.aggregates["public_function_public_execute"] = 0
         self.aggregates["admin_private_effective_unauthorised"] = 1
         self.write()

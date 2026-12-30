@@ -44,8 +44,9 @@ records develop Preview `SUPABASE_URL` on canonical DEV, sandbox Stripe on
 Site URL is `https://admin.profilerelaunch.com`; Retell Production workspace
 `org_ac0HdsWQidq2UTNC` is provisioned empty/unbound; PR #679 merged at
 `aa0466d5` with four Preview deployments READY; Cloudflare zones Active Free
-/ DNS-only. 30 December: recovery `mwslcylayvqjiwdldwos` is not listed by
-the DEV MCP credential; readable develop-preview URLs stay canonical DEV.
+/ DNS-only. Observed 30 December: recovery `mwslcylayvqjiwdldwos` was not
+listed by the DEV MCP credential; readable develop-preview URLs were
+canonical DEV.
 Stripe live onboarding is deferred. AWS evidence isolation is PASS with
 residuals triaged in Gate B.
 

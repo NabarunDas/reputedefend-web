@@ -620,20 +620,34 @@ def simulate(name, actions, resources, context=None):
         "--output", "json",
     ]
     if context:
-        key, value = context
-        cmd.extend([
-            "--context-entries",
-            f"ContextKeyName={key},ContextKeyValues={value},ContextKeyType=string",
-        ])
+        entries = context if isinstance(context, list) else [context]
+        for key, value in entries:
+            cmd.extend([
+                "--context-entries",
+                f"ContextKeyName={key},ContextKeyValues={value},ContextKeyType=string",
+            ])
     raw = subprocess.check_output(cmd, text=True)
     open(f"{tmp}/iam-sim-{name}.json", "w").write(raw)
     return json.loads(raw or "{}")
 
 def decision(data, action, resource):
     for item in data.get("EvaluationResults") or []:
-        if (item.get("EvalActionName") or "").lower() == action.lower() and item.get("EvalResourceName") == resource:
+        if (item.get("EvalActionName") or "").lower() != action.lower():
+            continue
+        if item.get("EvalResourceName") == resource:
             return (item.get("EvalDecision") or "").lower()
+        for spec in item.get("ResourceSpecificResults") or []:
+            if spec.get("EvalResourceName") == resource:
+                return (spec.get("EvalResourceDecision") or spec.get("EvalDecision") or "").lower()
     return ""
+
+def missing_context(data):
+    keys = []
+    for item in data.get("EvaluationResults") or []:
+        keys.extend(item.get("MissingContextValues") or [])
+        for spec in item.get("ResourceSpecificResults") or []:
+            keys.extend(spec.get("MissingContextValues") or [])
+    return [key for key in keys if key]
 
 def objects_denied(data):
     for action in object_actions:
@@ -642,30 +656,29 @@ def objects_denied(data):
                 return False
     return True
 
-cases = simulate(
-    "cases",
-    ["s3:ListBucket", *object_actions],
-    [bucket_arn, *object_resources],
-    ("s3:prefix", prefix),
-)
 def fail(reason):
     print(reason)
     raise SystemExit(reason)
 
-if decision(cases, "s3:ListBucket", bucket_arn) != "allowed":
-    fail("list-not-allowed")
-if not objects_denied(cases):
-    fail("object-action-not-denied")
+# One action/resource class per call so ListBucket decisions are not
+# collapsed into a mixed-resource cartesian product.
+list_cases = simulate("list-cases", ["s3:ListBucket"], [bucket_arn], ("s3:prefix", prefix))
+list_decision = decision(list_cases, "s3:ListBucket", bucket_arn)
+if list_decision != "allowed":
+    missing = missing_context(list_cases)
+    if missing:
+        fail("list-not-allowed:missing-context:" + ",".join(missing))
+    if not list_decision:
+        fail("list-not-allowed:missing-evaluation")
+    fail("list-not-allowed:" + list_decision)
 
-other = simulate(
-    "other",
-    ["s3:ListBucket", *object_actions],
-    [bucket_arn, *object_resources],
-    ("s3:prefix", "other/"),
-)
-if decision(other, "s3:ListBucket", bucket_arn) not in denied:
-    fail("other-prefix-not-denied")
-if not objects_denied(other):
+list_other = simulate("list-other", ["s3:ListBucket"], [bucket_arn], ("s3:prefix", "other/"))
+other_decision = decision(list_other, "s3:ListBucket", bucket_arn)
+if other_decision not in denied:
+    fail("other-prefix-not-denied" if other_decision else "other-prefix-not-denied:missing-evaluation")
+
+objects = simulate("objects", object_actions, object_resources, None)
+if not objects_denied(objects):
     fail("object-action-not-denied")
 
 location = simulate("location", ["s3:GetBucketLocation"], [bucket_arn], None)

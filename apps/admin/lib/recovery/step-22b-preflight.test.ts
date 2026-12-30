@@ -389,6 +389,7 @@ function runPreflight(
     FAKE_ACCOUNT: "337909767363",
     FAKE_CALLER_ARN: "arn:aws:sts::337909767363:assumed-role/CloudShellRole/session",
     FAKE_EMPTY_CHECK: "postgres|17|0|0|0|false",
+    STEP22B_SKIP_SOURCE_CLEAN_CHECK: "1",
   } as NodeJS.ProcessEnv
   for (const key of [
     "PGHOSTADDR",
@@ -522,6 +523,44 @@ describe("Step 22B SQL inspector", () => {
     }
   })
 
+  it("blocks first-line quoted COPY, inline psql meta, comment-split COPY PROGRAM, and dynamic EXECUTE", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-residual-"))
+    try {
+      writeDump(dir)
+      writeFileSync(
+        path.join(dir, "data.sql"),
+        `COPY "vault"."secrets" (name, secret) FROM stdin;\nfixture\tnot-a-provider-secret\n\\.\n`,
+      )
+      const firstLine = inspectDump(dir)
+      expect(firstLine.status).toBe(2)
+      const firstBody = JSON.parse(firstLine.stdout)
+      expect(firstBody.unreviewed.some((item: { id: string }) => item.id === "copy_vault.secrets")).toBe(true)
+      expect(firstLine.stdout).not.toContain("not-a-provider-secret")
+
+      writeDump(dir, { schemaExtra: "SELECT 1; \\connect other_database\n" })
+      const inline = inspectDump(dir)
+      expect(inline.status).toBe(2)
+      expect(JSON.parse(inline.stdout).unreviewed.some((item: { id: string }) => item.id === "psql_connect")).toBe(true)
+      expect(inline.stdout).not.toContain("other_database")
+
+      writeDump(dir, { schemaExtra: "COPY public.test FROM /* note */ PROGRAM 'false';\n" })
+      const commented = inspectDump(dir)
+      expect(commented.status).toBe(2)
+      expect(JSON.parse(commented.stdout).unreviewed.some((item: { id: string }) => item.id === "copy_program")).toBe(true)
+      expect(commented.stdout).not.toContain("public.test")
+      expect(commented.stdout).not.toContain("'false'")
+
+      writeDump(dir, { schemaExtra: "DO $$ BEGIN EXECUTE 'SELECT 1'; END $$;\n" })
+      const dynamic = inspectDump(dir)
+      expect(dynamic.status).toBe(2)
+      const dynamicBody = JSON.parse(dynamic.stdout)
+      expect(dynamicBody.unreviewed.some((item: { id: string }) => item.id === "dynamic_do" || item.id === "dynamic_execute")).toBe(true)
+      expect(dynamic.stdout).not.toContain("SELECT 1")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   it("labels outbound tokens hidden in comments or strings as REVIEW_REQUIRED and BLOCKED", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-hidden-"))
     try {
@@ -576,6 +615,9 @@ describe("Step 22B read-only CloudShell preflight", () => {
     expect(preflight).toContain("simulate-principal-policy")
     expect(preflight).toContain("SIMULATION_ONLY")
     expect(preflight).toContain("s3_inventory_effective")
+    expect(preflight).toContain("REVIEW_REQUIRED")
+    expect(preflight).toContain("dirty working tree")
+    expect(preflight).toContain("status --porcelain")
     expect(preflight).toContain("inspect-backup-sql.py")
     expect(preflight).not.toContain("start-build")
     expect(preflight).not.toContain("restore-prod-backup-to-sandbox.sh <")
@@ -601,20 +643,20 @@ describe("Step 22B read-only CloudShell preflight", () => {
     }
   })
 
-  it("selects the latest eligible backup, verifies overlay digest and RPO, and reports PASS", () => {
+  it("selects the latest eligible backup, verifies overlay digest and RPO, and reports REVIEW_REQUIRED for IAM", () => {
     const fixture = createPreflightFixture()
     try {
       seedBackup(fixture, { newestIneligible: true })
       const result = runPreflight(fixture)
-      expect(result.status, result.output).toBe(0)
-      expect(result.stdout).toContain("OVERALL: PASS")
+      expect(result.status, result.output).toBe(2)
+      expect(result.stdout).toContain("OVERALL: REVIEW_REQUIRED")
       expect(result.stdout).toContain(`backup_id: ${BACKUP_ID}`)
       expect(result.stdout).toContain("ledger_digest")
       expect(result.stdout).toContain(DIGEST)
       expect(result.stdout).toContain("sql_inspection: PASS")
       expect(result.stdout).toContain("empty_target: PASS")
       expect(result.stdout).toContain("s3_inventory_iam_simulation: SIMULATION_ONLY")
-      expect(result.stdout).toContain("s3_inventory_effective: PASS")
+      expect(result.stdout).toContain("s3_inventory_effective: REVIEW_REQUIRED")
       expect(result.stdout).toContain("bound_backup_id:")
       expect(result.stdout).toContain("bound_archive_sha256:")
       expect(result.stdout).toContain("bound_source_commit:")

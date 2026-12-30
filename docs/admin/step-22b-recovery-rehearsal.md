@@ -61,8 +61,10 @@ time (last archive-verified: `20261230T063910Z`). Do not restore from this runbo
 Read-only CloudShell preflight is `scripts/recovery/step-22b-preflight.sh`
 (one copy-paste command in `docs/admin/step-22b-execution-plan.md`).
 TLS uses `openssl s_client -starttls postgres -verify_hostname` and
-`PGSSLMODE=verify-full`. IAM simulator results are `SIMULATION_ONLY`;
-effective inventory-only is identity-policy documents plus ListBucket.
+`PGSSLMODE=verify-full`. IAM simulator results are `SIMULATION_ONLY`.
+Identity-policy explicit deny plus ListBucket is `REVIEW_REQUIRED`, not
+effective PASS. Restore requires the preflight-bound backup ID and archive
+SHA-256 and a clean reviewed source tree.
 Preflight is not a restore.
 
 ## What this rehearsal must prove

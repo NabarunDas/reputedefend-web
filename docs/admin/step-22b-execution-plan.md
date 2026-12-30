@@ -327,8 +327,10 @@ jobs and provider secrets), verifies recovery project
 `-verify_hostname`, trusted CA), clean `PGSSLMODE=verify-full` libpq
 settings, empty PostgreSQL 17 target `postgres|17|0|0|0|false`, and
 inventory-only evidence IAM. IAM simulator results are labelled
-`SIMULATION_ONLY` and are not effective least-privilege proof; identity-policy
-documents are read separately. No evidence object Get/Head/Put/Delete. It prints
+`SIMULATION_ONLY` and are not effective least-privilege proof. Identity-policy
+unconditional explicit deny plus ListBucket is `REVIEW_REQUIRED`, not PASS:
+resource/session/SCP/access-point grants are unproven and need a separately
+evidenced restricted principal. No evidence object Get/Head/Put/Delete. It prints
 one consolidated **PASS** / **BLOCKED** report. **BLOCKED** is a valid
 preflight result. It is not a restore and not a recovered-state PASS.
 
@@ -363,11 +365,15 @@ instead of `origin/cursor/step-22b-preflight-8c12`. Paste the redacted
 **OVERALL** line plus gate names into #672. Do not paste dump SQL, passwords,
 pooler hostnames, or evidence object keys.
 
-When restore is separately approved (still CloudShell, not Actions):
+When restore is separately approved (still CloudShell, not Actions). Use the
+preflight `bound_backup_id` and `bound_archive_sha256`. Detached checkout must
+be clean (`git status --porcelain` empty on recovery scripts):
 
 ```bash
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
-bash scripts/recovery/restore-prod-backup-to-sandbox.sh <ELIGIBLE_BACKUP_ID>
+export STEP22B_APPROVED_BACKUP_ID=<bound_backup_id from reviewed preflight>
+export STEP22B_APPROVED_ARCHIVE_SHA256=<bound_archive_sha256 from reviewed preflight>
+bash scripts/recovery/restore-prod-backup-to-sandbox.sh "$STEP22B_APPROVED_BACKUP_ID"
 # Type: RESTORE wuruhkqptsrovzjrygkq
 # Pooler host must match aws-[0-9]+-eu-west-2.pooler.supabase.com
 ```

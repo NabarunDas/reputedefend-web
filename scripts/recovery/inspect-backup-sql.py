@@ -142,6 +142,9 @@ EXTENSION_RE = re.compile(
     re.IGNORECASE,
 )
 PSQL_META_RE = re.compile(r"^\\([A-Za-z!]+)")
+INLINE_PSQL_META_RE = re.compile(r"(?:^|[;\s])\\+([A-Za-z!]+)", re.MULTILINE)
+DYNAMIC_DO_RE = re.compile(r"\bDO\b", re.IGNORECASE)
+DYNAMIC_EXECUTE_RE = re.compile(r"\bEXECUTE\b", re.IGNORECASE)
 IDENT_UNQUOTE = re.compile(r'^"(.*)"$')
 
 
@@ -274,7 +277,7 @@ def iter_sql_segments(text: str) -> list[tuple[str, int, str]]:
             program = re.search(r"(?:FROM|TO)\s+PROGRAM\b", rest, re.IGNORECASE)
             if stdin and (not program or stdin.start() < program.start()):
                 end_head = i + stdin.end()
-                if i > sql_start:
+                if end_head > sql_start:
                     segments.append(("sql", sql_start, text[sql_start:end_head]))
                 sql_start = end_head
                 in_copy = True
@@ -321,6 +324,65 @@ def add_outbound(hits: list[dict[str, object]], file: str, line: int, normalized
             hits.append(finding(file, line, category, ident, False, certainty))
 
 
+def note_psql_meta(
+    hits_blocked: list[dict[str, object]],
+    hits_required: list[dict[str, object]],
+    file: str,
+    line: int,
+    command: str,
+) -> None:
+    command = command.lower()
+    if command in ALLOWED_PSQL_META or command == ".":
+        return
+    if command in BLOCKED_PSQL_META or command == "!":
+        hits_blocked.append(finding(file, line, "psql_meta", f"psql_{command}", False))
+    else:
+        hits_required.append(
+            finding(file, line, "psql_meta", f"psql_{command}", False, "review_required")
+        )
+
+
+def note_copy_findings(
+    hits: list[dict[str, object]],
+    file: str,
+    line: int,
+    sql: str,
+) -> None:
+    copy_match = COPY_HEAD_RE.search(sql)
+    if copy_match:
+        rel = relation_name(copy_match.group("name"))
+        if rel in DANGEROUS_COPY_RELATIONS:
+            category = (
+                "provider_secrets"
+                if rel.startswith("vault.")
+                else "scheduled_jobs" if rel.startswith("cron.") else "outbound_http"
+            )
+            hits.append(finding(file, line, category, f"copy_{rel}", False))
+    if COPY_PROGRAM_RE.search(sql):
+        hits.append(finding(file, line, "external_execution", "copy_program", False))
+
+
+def has_dynamic_execute(sql: str) -> bool:
+    for match in DYNAMIC_EXECUTE_RE.finditer(sql):
+        before = re.sub(r"\s+", " ", sql[: match.start()]).rstrip().lower()
+        if before.endswith("grant"):
+            continue
+        return True
+    return False
+
+
+def note_dynamic_execution(
+    hits: list[dict[str, object]],
+    file: str,
+    line: int,
+    sql: str,
+) -> None:
+    if DYNAMIC_DO_RE.search(sql):
+        hits.append(finding(file, line, "dynamic_execution", "dynamic_do", False))
+    if has_dynamic_execute(sql):
+        hits.append(finding(file, line, "dynamic_execution", "dynamic_execute", False))
+
+
 def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, object]], list[dict[str, object]]]:
     reviewed: list[dict[str, object]] = []
     unreviewed: list[dict[str, object]] = []
@@ -335,19 +397,7 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
         stripped = line.lstrip()
         meta = PSQL_META_RE.match(stripped)
         if meta:
-            command = meta.group(1).lower()
-            if command in ALLOWED_PSQL_META:
-                continue
-            if stripped.startswith("\\."):
-                continue
-            if command in BLOCKED_PSQL_META or command == "!":
-                unreviewed.append(
-                    finding(path.name, number, "psql_meta", f"psql_{command}", False)
-                )
-            else:
-                required.append(
-                    finding(path.name, number, "psql_meta", f"psql_{command}", False, "review_required")
-                )
+            note_psql_meta(unreviewed, required, path.name, number, meta.group(1))
 
     segments = iter_sql_segments(raw)
     sql_parts: list[tuple[int, str]] = []
@@ -355,18 +405,10 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
         line = line_of(raw, start)
         if kind == "sql":
             sql_parts.append((line, content))
-            copy_match = COPY_HEAD_RE.search(content)
-            if copy_match:
-                rel = relation_name(copy_match.group("name"))
-                if rel in DANGEROUS_COPY_RELATIONS:
-                    category = (
-                        "provider_secrets"
-                        if rel.startswith("vault.")
-                        else "scheduled_jobs" if rel.startswith("cron.") else "outbound_http"
-                    )
-                    unreviewed.append(finding(path.name, line, category, f"copy_{rel}", False))
-            if COPY_PROGRAM_RE.search(content):
-                unreviewed.append(finding(path.name, line, "external_execution", "copy_program", False))
+            note_copy_findings(unreviewed, path.name, line, content)
+            note_dynamic_execution(unreviewed, path.name, line, content)
+            for match in INLINE_PSQL_META_RE.finditer(content):
+                note_psql_meta(unreviewed, required, path.name, line, match.group(1))
             for ext in EXTENSION_RE.findall(content):
                 name = next(part for part in ext if part).lower()
                 if name in BLOCKED_EXTENSIONS:
@@ -381,6 +423,7 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
             normalized = normalize_idents(content)
             if path.name in DDL_FILES:
                 add_outbound(required, path.name, line, normalized, "review_required")
+            note_dynamic_execution(unreviewed, path.name, line, content)
             for ident, pattern in SECRET_PATTERNS:
                 if re.search(pattern, content):
                     unreviewed.append(finding(path.name, line, "provider_secrets", ident, False))
@@ -397,6 +440,8 @@ def scan_file(path: Path) -> tuple[list[dict[str, object]], list[dict[str, objec
 
     joined_sql = normalize_idents(" ".join(part for _, part in sql_parts))
     add_outbound(unreviewed, path.name, 1, joined_sql, "blocked")
+    note_copy_findings(unreviewed, path.name, 1, joined_sql)
+    note_dynamic_execution(unreviewed, path.name, 1, joined_sql)
     return reviewed, unreviewed, required
 
 

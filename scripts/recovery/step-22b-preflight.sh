@@ -60,9 +60,16 @@ trap cleanup EXIT
 gate() {
   local name="$1" status="$2" detail="$3"
   printf '%s\t%s\t%s\n' "$name" "$status" "$detail" >> "$REPORT"
-  if [[ "$status" != "PASS" && "$status" != "SIMULATION_ONLY" ]]; then
-    OVERALL="BLOCKED"
+  if [[ "$status" == "PASS" || "$status" == "SIMULATION_ONLY" ]]; then
+    return
   fi
+  if [[ "$status" == "REVIEW_REQUIRED" ]]; then
+    if [[ "$OVERALL" == "PASS" ]]; then
+      OVERALL="REVIEW_REQUIRED"
+    fi
+    return
+  fi
+  OVERALL="BLOCKED"
 }
 
 fail_closed() {
@@ -128,6 +135,18 @@ SOURCE_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD 2>/dev/null || true)"
 if [[ -z "$SOURCE_COMMIT" ]]; then
   fail_closed "Cannot bind preflight to a reviewed source commit"
   gate "source_commit" "BLOCKED" "git rev-parse failed"
+elif [[ "${STEP22B_SKIP_SOURCE_CLEAN_CHECK:-}" != "1" ]]; then
+  SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
+    scripts/recovery \
+    .github/workflows/prod-db-restore-rehearsal.yml \
+    docs/admin/step-22b-execution-plan.md \
+    docs/admin/step-22b-recovery-rehearsal.md 2>/dev/null || true)"
+  if [[ -n "$SOURCE_DIRTY" ]]; then
+    fail_closed "Working tree is dirty; HEAD does not bind reviewed source"
+    gate "source_commit" "BLOCKED" "dirty working tree $SOURCE_COMMIT"
+  else
+    gate "source_commit" "PASS" "$SOURCE_COMMIT clean"
+  fi
 else
   gate "source_commit" "PASS" "$SOURCE_COMMIT"
 fi
@@ -622,6 +641,24 @@ elif ":user/" in principal:
         version = meta["Policy"]["DefaultVersionId"]
         body = json.loads(run(["aws", "iam", "get-policy-version", "--policy-arn", arn, "--version-id", version, "--output", "json"]))
         docs.append(as_doc(body["PolicyVersion"]["Document"]))
+    inline = json.loads(run(["aws", "iam", "list-user-policies", "--user-name", user, "--output", "json"]))
+    for name in inline.get("PolicyNames") or []:
+        body = json.loads(run(["aws", "iam", "get-user-policy", "--user-name", user, "--policy-name", name, "--output", "json"]))
+        docs.append(as_doc(body["PolicyDocument"]))
+    groups = json.loads(run(["aws", "iam", "list-groups-for-user", "--user-name", user, "--output", "json"]))
+    for group in groups.get("Groups") or []:
+        gname = group["GroupName"]
+        gatt = json.loads(run(["aws", "iam", "list-attached-group-policies", "--group-name", gname, "--output", "json"]))
+        for item in gatt.get("AttachedPolicies") or []:
+            arn = item["PolicyArn"]
+            meta = json.loads(run(["aws", "iam", "get-policy", "--policy-arn", arn, "--output", "json"]))
+            version = meta["Policy"]["DefaultVersionId"]
+            body = json.loads(run(["aws", "iam", "get-policy-version", "--policy-arn", arn, "--version-id", version, "--output", "json"]))
+            docs.append(as_doc(body["PolicyVersion"]["Document"]))
+        ginline = json.loads(run(["aws", "iam", "list-group-policies", "--group-name", gname, "--output", "json"]))
+        for name in ginline.get("PolicyNames") or []:
+            body = json.loads(run(["aws", "iam", "get-group-policy", "--group-name", gname, "--policy-name", name, "--output", "json"]))
+            docs.append(as_doc(body["PolicyDocument"]))
 else:
     raise SystemExit("principal-kind")
 if not docs:
@@ -631,12 +668,29 @@ forbidden = {
     "s3:getobject", "s3:getobjectversion", "s3:putobject", "s3:deleteobject",
     "s3:deleteobjectversion", "s3:restoreobject", "s3:replicateobject", "s3:putobjectacl",
 }
+object_resources = (
+    f"arn:aws:s3:::{bucket}/*",
+    f"arn:aws:s3:::{bucket}/{prefix}*",
+    "*",
+)
+
+def covers_objects(resources):
+    return any(
+        r in object_resources
+        or r.endswith(f":{bucket}/*")
+        or r.endswith(f":{bucket}/{prefix}*")
+        for r in resources
+    )
+
 list_ok = False
+denied_actions = set()
 for doc in docs:
     statements = doc.get("Statement")
     if isinstance(statements, dict):
         statements = [statements]
     for stmt in statements or []:
+        if stmt.get("NotAction") is not None or stmt.get("NotResource") is not None:
+            raise SystemExit("notaction-notresource")
         effect = (stmt.get("Effect") or "").lower()
         actions = stmt.get("Action") or []
         resources = stmt.get("Resource") or []
@@ -651,18 +705,18 @@ for doc in docs:
         if effect == "allow":
             for action in actions_l:
                 if action in forbidden or action == "s3:*" or action == "*":
-                    if any(
-                        r == "*"
-                        or r.endswith(f":{bucket}/*")
-                        or r.endswith(f":{bucket}/{prefix}*")
-                        or r == f"arn:aws:s3:::{bucket}/*"
-                        for r in resources
-                    ):
+                    if covers_objects(resources):
                         raise SystemExit("identity-policy-allows-object-io")
-json.dump({"principal": principal, "list_ok": list_ok, "documents": len(docs)}, open(out, "w"))
+        if effect == "deny" and not stmt.get("Condition") and covers_objects(resources):
+            if "*" in actions_l or "s3:*" in actions_l:
+                denied_actions.update(forbidden)
+            denied_actions.update(a for a in actions_l if a in forbidden)
+json.dump({"principal": principal, "list_ok": list_ok, "documents": len(docs), "explicit_deny": sorted(denied_actions)}, open(out, "w"))
 if not list_ok:
     raise SystemExit("list-not-in-identity-policy")
-print("ok")
+if denied_actions != forbidden:
+    raise SystemExit("missing-unconditional-object-deny")
+print("review_required")
 PY
 }
 
@@ -703,7 +757,7 @@ if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
     EFFECTIVE="$(iam_effective_documents 2>"$TMP/iam-docs.err")"
     EFF_RC=$?
     set -e
-    if [[ "$EFF_RC" -ne 0 || "$EFFECTIVE" != "ok" ]]; then
+    if [[ "$EFF_RC" -ne 0 || ( "$EFFECTIVE" != "ok" && "$EFFECTIVE" != "review_required" ) ]]; then
       fail_closed "Actual identity-policy documents do not prove inventory-only access"
       IAM_EFFECTIVE_STATUS="BLOCKED"
       gate "s3_inventory_effective" "BLOCKED" "read identity policies; simulator is not sufficient"
@@ -716,8 +770,8 @@ if [[ "$ACCOUNT_SEEN" == "$ACCOUNT" ]]; then
         fail_closed "Evidence ListBucket failed"
         gate "s3_inventory_effective" "BLOCKED" "list-objects failed"
       else
-        IAM_EFFECTIVE_STATUS="PASS"
-        gate "s3_inventory_effective" "PASS" "identity policy list-only on $EVIDENCE_PREFIX; no object Get/Head/Put/Delete invoked; KeyCount=$KEY_COUNT"
+        IAM_EFFECTIVE_STATUS="REVIEW_REQUIRED"
+        gate "s3_inventory_effective" "REVIEW_REQUIRED" "identity unconditional explicit deny + ListBucket KeyCount=$KEY_COUNT; resource/session/SCP/access-point unproven; separately evidenced restricted principal required"
       fi
     fi
   fi
@@ -749,9 +803,9 @@ while IFS=$'\t' read -r name status detail; do
   printf '  %-32s %-16s %s\n' "$name" "$status" "$detail"
 done < "$REPORT"
 echo "OVERALL: $OVERALL"
-if [[ "$OVERALL" != "PASS" ]]; then
-  echo "BLOCKED is a valid preflight result. Do not restore. Do not paste dump SQL."
-  exit 2
+if [[ "$OVERALL" == "PASS" ]]; then
+  echo "PASS: read-only preflight only. Restore remains separately authorised."
+  exit 0
 fi
-echo "PASS: read-only preflight only. Restore remains separately authorised."
-exit 0
+echo "BLOCKED or REVIEW_REQUIRED is a valid preflight result. Do not restore. Do not paste dump SQL."
+exit 2

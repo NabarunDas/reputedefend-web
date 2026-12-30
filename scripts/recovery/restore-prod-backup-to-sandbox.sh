@@ -27,13 +27,15 @@ PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
 PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
 PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
-CLASSIFY_HELPER="$(cd "$(dirname "$0")" && pwd)/classify-production-ledger.py"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CLASSIFY_HELPER="$SCRIPT_DIR/classify-production-ledger.py"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ID="$1"
 BACKUP_DAY="$(printf '%s' "$ID" | cut -c1-4)/$(printf '%s' "$ID" | cut -c5-6)/$(printf '%s' "$ID" | cut -c7-8)"
 PREFIX="backups/$BACKUP_DAY/$ID"
 ARCHIVE="profilerelaunch-prod-db-$ID.tar.gz"
 
-for tool in aws jq tar sha256sum python3 psql openssl timeout; do
+for tool in aws jq tar sha256sum python3 psql openssl timeout git; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "STOP: Missing prerequisite: $tool" >&2
     exit 2
@@ -53,6 +55,27 @@ for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_RE
 done
 RESTORE_REF="$PINNED_RESTORE_PROJECT_REF"
 EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"
+APPROVED_ID="${STEP22B_APPROVED_BACKUP_ID:-}"
+APPROVED_SHA="${STEP22B_APPROVED_ARCHIVE_SHA256:-}"
+if [[ "$APPROVED_ID" != "$ID" ]]; then
+  echo "STOP: Restore ID must equal STEP22B_APPROVED_BACKUP_ID from a reviewed preflight" >&2
+  exit 2
+fi
+if [[ ! "$APPROVED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "STOP: STEP22B_APPROVED_ARCHIVE_SHA256 from reviewed preflight is required" >&2
+  exit 2
+fi
+if [[ "${STEP22B_SKIP_SOURCE_CLEAN_CHECK:-}" != "1" ]]; then
+  SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
+    scripts/recovery \
+    .github/workflows/prod-db-restore-rehearsal.yml \
+    docs/admin/step-22b-execution-plan.md \
+    docs/admin/step-22b-recovery-rehearsal.md 2>/dev/null || true)"
+  if [[ -n "$SOURCE_DIRTY" ]]; then
+    echo "STOP: Working tree is dirty; HEAD does not bind reviewed source" >&2
+    exit 2
+  fi
+fi
 
 TMP="$(mktemp -d)"
 LOG="$(mktemp "$HOME/sec01-restore-$ID-XXXXXX.log")"
@@ -91,6 +114,10 @@ EXPECTED="$(tr -d '[:space:]' < "$TMP/expected.sha256")"
 ACTUAL="$(sha256sum "$TMP/$ARCHIVE" | awk '{print $1}')"
 if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ || "$ACTUAL" != "$EXPECTED" ]]; then
   echo "STOP: Archive SHA-256 mismatch" >&2
+  exit 2
+fi
+if [[ "$ACTUAL" != "$APPROVED_SHA" ]]; then
+  echo "STOP: Archive SHA-256 is not the preflight-approved hash" >&2
   exit 2
 fi
 cmp -s "$TMP/manifest.json" "$TMP/completed.json" || {

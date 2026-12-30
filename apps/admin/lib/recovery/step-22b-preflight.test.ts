@@ -22,6 +22,8 @@ const repoRoot = path.resolve(new URL("../../../..", import.meta.url).pathname)
 const preflightPath = path.join(repoRoot, "scripts/recovery/step-22b-preflight.sh")
 const inspectPath = path.join(repoRoot, "scripts/recovery/inspect-backup-sql.py")
 const reviewPath = path.join(repoRoot, "scripts/recovery/review-backup-sql-local.py")
+const triggerReviewPath = path.join(repoRoot, "scripts/recovery/review-trigger-definitions-local.py")
+const iamDiagnosePath = path.join(repoRoot, "scripts/recovery/diagnose-iam-simulation-local.py")
 const caValidatePath = path.join(repoRoot, "scripts/recovery/validate-supabase-ca.py")
 const officialCaPath = path.join(repoRoot, "scripts/recovery/supabase-prod-ca-2021.crt")
 const PINNED_CA_SHA256 = "807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
@@ -243,12 +245,16 @@ if [[ "\$cmd" == "iam" ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-location.json"
       exit 0
     fi
-    if [[ "\$*" == *ContextKeyValues=other/* ]]; then
+    if [[ "\$*" == *ListBucket* && "\$*" == *ContextKeyValues=other/* ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-other.json"
       exit 0
     fi
-    if [[ "\$*" == *ContextKeyValues=cases/* ]]; then
+    if [[ "\$*" == *ListBucket* && "\$*" == *ContextKeyValues=cases/* ]]; then
       cat "\$FAKE_AWS_ROOT/iam-sim-cases.json"
+      exit 0
+    fi
+    if [[ "\$*" == *GetObject* || "\$*" == *PutObject* || "\$*" == *DeleteObject* ]]; then
+      cat "\$FAKE_AWS_ROOT/iam-sim-objects.json"
       exit 0
     fi
     echo "simulate missing s3:prefix context" >&2
@@ -447,6 +453,7 @@ function seedBackup(
   ]
   writeFileSync(path.join(fixture.awsRoot, "iam-sim-cases.json"), `${JSON.stringify({ EvaluationResults: casesResults })}\n`)
   writeFileSync(path.join(fixture.awsRoot, "iam-sim-other.json"), `${JSON.stringify({ EvaluationResults: otherResults })}\n`)
+  writeFileSync(path.join(fixture.awsRoot, "iam-sim-objects.json"), `${JSON.stringify({ EvaluationResults: objectResults })}\n`)
   const locationDecision = options?.iamLocation ?? "allowed"
   writeFileSync(
     path.join(fixture.awsRoot, "iam-sim-location.json"),
@@ -870,6 +877,89 @@ describe("Step 22B SQL inspector", () => {
     }
   }, 20000)
 
+  it("classifies unmatched trigger hashes without printing dump SQL or allowlisting", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-trigger-review-"))
+    const review = (schemaExtra: string) => spawnSync(
+      "python3",
+      [triggerReviewPath, "--dir", dir, "--repo", repoRoot],
+      { encoding: "utf8", cwd: repoRoot },
+    )
+    try {
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const exact = review("")
+      expect(JSON.parse(inspectDump(dir).stdout).status).toBe("PASS")
+      expect(exact.status, exact.stderr).toBe(0)
+      const exactBody = JSON.parse(exact.stdout)
+      expect(exactBody.status).toBe("ALIGNED")
+      expect(exactBody.summary.exact_match).toBeGreaterThan(0)
+      expect(exact.stdout).not.toContain("CREATE TRIGGER")
+      expect(exact.stdout).not.toContain("EXECUTE FUNCTION")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON cases FOR EACH ROW EXECUTE FUNCTION set_updated_at();\n",
+      })
+      const schema = review("")
+      expect(inspectDump(dir).status).toBe(2)
+      expect(schema.status).toBe(2)
+      const schemaBody = JSON.parse(schema.stdout)
+      expect(schemaBody.status).toBe("FORMAT_CANDIDATES")
+      expect(schemaBody.unmatched.some((row: { category: string }) => row.category === "format_schema_qualification")).toBe(true)
+      expect(schema.stdout).not.toContain("CREATE TRIGGER")
+      expect(schema.stdout).not.toContain("EXECUTE FUNCTION")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER admin_audit_immutable BEFORE DELETE OR TRUNCATE OR UPDATE ON public.admin_audit_events FOR EACH STATEMENT EXECUTE FUNCTION admin_private.reject_audit_change_v1();\n",
+      })
+      const eventOrder = review("")
+      expect(inspectDump(dir).status).toBe(2)
+      expect(eventOrder.status).toBe(2)
+      expect(JSON.parse(eventOrder.stdout).unmatched.some((row: { category: string }) => row.category === "format_event_order")).toBe(true)
+      expect(eventOrder.stdout).not.toContain("CREATE TRIGGER")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN ((NEW.status = ANY (ARRAY['CLOSED'::text, 'CANCELLED'::text])) AND (OLD.status IS DISTINCT FROM NEW.status)) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const whenExpr = review("")
+      expect(inspectDump(dir).status).toBe(2)
+      expect(whenExpr.status).toBe(2)
+      const whenBody = JSON.parse(whenExpr.stdout)
+      expect(whenBody.unmatched.some((row: { category: string }) => row.category === "when_expression_unverified")).toBe(true)
+      expect(whenExpr.stdout).not.toContain("CLOSED")
+      expect(whenExpr.stdout).not.toContain("ARRAY")
+      expect(whenExpr.stdout).not.toContain("WHEN (")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER evil AFTER INSERT ON public.cases FOR EACH ROW EXECUTE FUNCTION public.not_in_overlay();\n",
+      })
+      const dumpOnly = review("")
+      expect(inspectDump(dir).status).toBe(2)
+      expect(dumpOnly.status).toBe(2)
+      expect(JSON.parse(dumpOnly.stdout).unmatched.some((row: { category: string }) => row.category === "dump_only")).toBe(true)
+      expect(dumpOnly.stdout).not.toContain("CREATE TRIGGER")
+      expect(dumpOnly.stdout).not.toContain("not_in_overlay();")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE CONSTRAINT TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const constraint = review("")
+      expect(inspectDump(dir).status).toBe(2)
+      expect(constraint.status).toBe(2)
+      expect(JSON.parse(constraint.stdout).summary.unsupported_advanced_definition).toBeGreaterThan(0)
+      expect(constraint.stdout).not.toContain("CREATE CONSTRAINT")
+      expect(constraint.stdout).not.toContain("INITIALLY")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 20000)
+
   it("labels outbound tokens hidden in comments or strings as REVIEW_REQUIRED and BLOCKED", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-hidden-"))
     try {
@@ -956,6 +1046,11 @@ describe("Step 22B read-only CloudShell preflight", () => {
     expect(preflight).toContain("ContextKeyValues=")
     expect(preflight).toContain('("s3:prefix", prefix)')
     expect(preflight).toContain('("s3:prefix", "other/")')
+    expect(preflight).toContain('simulate("list-cases"')
+    expect(preflight).toContain('simulate("list-other"')
+    expect(preflight).toContain('simulate("objects"')
+    expect(preflight).toContain("list-not-allowed")
+    expect(preflight).toContain("MissingContextValues")
     expect(preflight).not.toContain("PGSSLMODE=disable")
     expect(preflight).toContain("do not use openssl s_client -showcerts")
   })
@@ -1267,6 +1362,10 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(recovery.awsLog).toContain("ContextKeyValues=other/")
       expect(recovery.awsLog).toContain("s3:GetBucketLocation")
       expect(recovery.awsLog).not.toContain("get-object")
+      const simulateLines = recovery.awsLog.split("\n").filter(line => line.includes("simulate-principal-policy"))
+      expect(simulateLines.some(line => line.includes("s3:ListBucket") && !line.includes("s3:GetObject"))).toBe(true)
+      expect(simulateLines.some(line => line.includes("s3:GetObject") && !line.includes("s3:ListBucket"))).toBe(true)
+      expect(simulateLines.some(line => line.includes("s3:ListBucket") && line.includes("s3:GetObject"))).toBe(false)
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
@@ -1292,6 +1391,49 @@ describe("Step 22B read-only CloudShell preflight", () => {
     } finally {
       rmSync(otherFixture.root, { recursive: true, force: true })
       rmSync(locationFixture.root, { recursive: true, force: true })
+    }
+  }, 20000)
+
+  it("diagnoses IAM simulations one action and resource at a time without broadening permissions", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const env = {
+        ...process.env,
+        PATH: `${fixture.bin}:${process.env.PATH}`,
+        FAKE_AWS_LOG: path.join(fixture.root, "aws.log"),
+        FAKE_AWS_ROOT: fixture.awsRoot,
+        FAKE_CALLER_ARN: APPROVED_CALLER_ARN,
+      }
+      const diagnostic = spawnSync("python3", [iamDiagnosePath], { encoding: "utf8", cwd: repoRoot, env })
+      expect(diagnostic.status, diagnostic.stderr).toBe(0)
+      const body = JSON.parse(diagnostic.stdout)
+      expect(body.status).toBe("DIAGNOSTIC_ONLY")
+      expect(body.probes.some((row: { probe: string; decision: string }) => (
+        row.probe === "evidence-list-cases" && row.decision === "allowed"
+      ))).toBe(true)
+      expect(body.probes.some((row: { probe: string; decision: string }) => (
+        row.probe === "evidence-list-other" && row.decision === "implicitdeny"
+      ))).toBe(true)
+      expect(body.probes.some((row: { probe: string; missing_context: string[] }) => (
+        row.probe === "evidence-list-no-context"
+      ))).toBe(true)
+      const awsLog = readFileSync(path.join(fixture.root, "aws.log"), "utf8")
+      expect(awsLog).toContain("simulate-principal-policy")
+      expect(awsLog.split("\n").some(line => line.includes("s3:ListBucket") && line.includes("s3:GetObject"))).toBe(false)
+      expect(awsLog).not.toContain("get-object")
+      expect(awsLog).not.toContain("head-object")
+      expect(diagnostic.stdout).not.toContain("PutRolePolicy")
+
+      const root = spawnSync("python3", [iamDiagnosePath], {
+        encoding: "utf8",
+        cwd: repoRoot,
+        env: { ...env, FAKE_CALLER_ARN: "arn:aws:iam::337909767363:root" },
+      })
+      expect(root.status).toBe(2)
+      expect(JSON.parse(root.stdout).reason).toBe("iam-root")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
     }
   }, 20000)
 })

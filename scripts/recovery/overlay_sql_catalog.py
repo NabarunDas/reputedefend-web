@@ -10,6 +10,8 @@ scope, function, arguments). Function-name matching alone is not sufficient.
 Overloaded functions are keyed by exact signature. Constraint triggers,
 REFERENCING, FROM-referenced tables, and INITIALLY IMMEDIATE/DEFERRED are
 unsupported and fail closed; they are not encoded into identity.
+pg_dump formatting candidates are classified by hash for CloudShell review
+and are not a blanket allowlist.
 """
 
 from __future__ import annotations
@@ -89,6 +91,142 @@ def canonical_relation_name(raw: str) -> str:
 
 def catalog_id(name: str) -> str:
     return hashlib.sha256(name.encode("utf-8")).hexdigest()[:16]
+
+
+def fragment_sha256(text: str | None) -> str:
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
+
+
+def qualify_relation(name: str) -> str:
+    relation = canonical_relation_name(name)
+    if not relation or "." in relation:
+        return relation
+    return f"public.{relation}"
+
+
+def event_set(events: str) -> list[str]:
+    return sorted(part.strip() for part in (events or "").split(" or ") if part.strip())
+
+
+def trigger_record(item: dict[str, str]) -> dict[str, str]:
+    return {
+        "id": item["id"],
+        "trigger": item["trigger"],
+        "timing": item["timing"],
+        "events": item["events"],
+        "table": item["table"],
+        "scope": item["scope"],
+        "function": item["function"],
+        "args_sha256": fragment_sha256(item.get("args")),
+        "when_sha256": fragment_sha256(item.get("when")),
+    }
+
+
+def classify_dump_trigger(dump: dict[str, str], overlay_records: list[dict[str, str]]) -> dict[str, object]:
+    """Compare one parsed dump trigger to overlay records. Never returns SQL text."""
+    dump_id = dump["id"]
+    overlay_by_id = {item["id"]: item for item in overlay_records}
+    if dump_id in overlay_by_id:
+        return {
+            "category": "exact_match",
+            "dump_id": dump_id,
+            "overlay_id": dump_id,
+            "format_fields": [],
+            "unverified_fields": [],
+            "genuine_fields": [],
+        }
+    name_hits = [item for item in overlay_records if item["trigger"] == dump["trigger"]]
+    if not name_hits:
+        return {
+            "category": "dump_only",
+            "dump_id": dump_id,
+            "overlay_id": None,
+            "dump_trigger": dump["trigger"],
+            "dump_table": dump["table"],
+            "dump_function": dump["function"],
+            "format_fields": [],
+            "unverified_fields": [],
+            "genuine_fields": [],
+        }
+
+    def field_diff(overlay: dict[str, str]) -> tuple[list[str], list[str], list[str], int]:
+        format_fields: list[str] = []
+        unverified_fields: list[str] = []
+        genuine_fields: list[str] = []
+        if dump["timing"] != overlay["timing"]:
+            genuine_fields.append("timing")
+        if dump["scope"] != overlay["scope"]:
+            genuine_fields.append("scope")
+        if dump.get("args", "") != overlay.get("args", ""):
+            genuine_fields.append("args")
+        dump_events = event_set(dump["events"])
+        overlay_events = event_set(overlay["events"])
+        if dump_events != overlay_events:
+            genuine_fields.append("events")
+        elif dump["events"] != overlay["events"]:
+            format_fields.append("event_order")
+        if qualify_relation(dump["table"]) == qualify_relation(overlay["table"]):
+            if dump["table"] != overlay["table"]:
+                format_fields.append("table_schema_qualification")
+        else:
+            genuine_fields.append("table")
+        if qualify_relation(dump["function"]) == qualify_relation(overlay["function"]):
+            if dump["function"] != overlay["function"]:
+                format_fields.append("function_schema_qualification")
+        else:
+            genuine_fields.append("function")
+        if fragment_sha256(dump.get("when")) != fragment_sha256(overlay.get("when")):
+            unverified_fields.append("when_expression")
+        matched = 8 - len(format_fields) - len(unverified_fields) - len(genuine_fields)
+        return format_fields, unverified_fields, genuine_fields, matched
+
+    scored = []
+    for overlay in name_hits:
+        format_fields, unverified_fields, genuine_fields, matched = field_diff(overlay)
+        scored.append((matched, overlay, format_fields, unverified_fields, genuine_fields))
+    scored.sort(key=lambda row: (-row[0], row[1]["id"]))
+    best_matched, overlay, format_fields, unverified_fields, genuine_fields = scored[0]
+    tied = [row for row in scored if row[0] == best_matched and row[1]["id"] != overlay["id"]]
+    if tied and genuine_fields:
+        return {
+            "category": "ambiguous_overlay_candidates",
+            "dump_id": dump_id,
+            "overlay_id": overlay["id"],
+            "overlay_candidate_ids": [overlay["id"], *[row[1]["id"] for row in tied]],
+            "format_fields": format_fields,
+            "unverified_fields": unverified_fields,
+            "genuine_fields": genuine_fields,
+        }
+    if genuine_fields:
+        category = "genuine_field_mismatch"
+    elif unverified_fields and format_fields:
+        category = "mixed_unverified"
+    elif unverified_fields:
+        category = "when_expression_unverified"
+    elif format_fields:
+        if format_fields == ["event_order"]:
+            category = "format_event_order"
+        elif set(format_fields) <= {"table_schema_qualification", "function_schema_qualification"}:
+            category = "format_schema_qualification"
+        else:
+            category = "format_pg_dump"
+    else:
+        category = "exact_match"
+    return {
+        "category": category,
+        "dump_id": dump_id,
+        "overlay_id": overlay["id"],
+        "dump_trigger": dump["trigger"],
+        "dump_table": dump["table"],
+        "dump_function": dump["function"],
+        "format_fields": format_fields,
+        "unverified_fields": unverified_fields,
+        "genuine_fields": genuine_fields,
+        "dump_when_sha256": fragment_sha256(dump.get("when")),
+        "overlay_when_sha256": fragment_sha256(overlay.get("when")),
+        "dump_args_sha256": fragment_sha256(dump.get("args")),
+        "overlay_args_sha256": fragment_sha256(overlay.get("args")),
+    }
 
 
 def skip_dollar_quote(text: str, start: int) -> int | None:
@@ -579,6 +717,7 @@ def catalog_has_anonymous_do(text: str) -> bool:
 def load_overlay_catalog(repo_root: Path) -> dict[str, object]:
     trigger_functions: set[str] = set()
     trigger_identities: dict[str, str] = {}
+    trigger_records: dict[str, dict[str, str]] = {}
     event_trigger_identities: dict[str, str] = {}
     plpgsql_functions: set[str] = set()
     body_hashes: dict[str, str] = {}
@@ -594,6 +733,7 @@ def load_overlay_catalog(repo_root: Path) -> dict[str, object]:
         for item in parsed:
             trigger_functions.add(item["function"])
             trigger_identities[item["id"]] = item["identity"]
+            trigger_records[item["id"]] = item
         for item in events:
             event_trigger_identities[item["id"]] = item["identity"]
         if catalog_has_anonymous_do(text):
@@ -603,6 +743,7 @@ def load_overlay_catalog(repo_root: Path) -> dict[str, object]:
     return {
         "trigger_functions": sorted(trigger_functions),
         "trigger_ids": trigger_identities,
+        "trigger_records": list(trigger_records.values()),
         "event_trigger_ids": event_trigger_identities,
         "plpgsql_execute_functions": sorted(plpgsql_functions),
         "function_body_hashes": body_hashes,

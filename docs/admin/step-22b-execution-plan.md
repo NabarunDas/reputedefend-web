@@ -303,7 +303,10 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    rows may re-enable database-side side effects).
 6. Operator types `RESTORE <pinned-ref>`.
 7. Transaction 1: roles + neutralize destination `ALTER DEFAULT PRIVILEGES`
-   (`scripts/recovery/neutralize-restore-default-acls.sql`) + schema + data.
+   for restore creator `postgres` in `public`/`admin_private` (and postgres
+   global defaults that inherit into those schemas) via
+   `scripts/recovery/neutralize-restore-default-acls.sql` + schema + data.
+   Do not alter Supabase-managed role/schema defaults.
    Transaction 2: migration history. Do not retry a half-applied restore.
    Do not restore again without owner approval. The 30 Dec 2026 sandbox still
    carries destination-inherited Data API grants until a separately approved
@@ -318,7 +321,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | `20261223232003` | absent |
 | Ledger digest | `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2` |
 | Public tables vs RLS-enabled public tables | counts equal |
-| Admin RPC execute | `service_role` only (aggregate grant counts) |
+| Admin RPC execute | `service_role` on every public `admin_*` function except exact `admin_identity_id_v1()` (must not gain EXECUTE) |
 | PUBLIC EXECUTE on public functions (`aclexplode`) | 0 |
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |

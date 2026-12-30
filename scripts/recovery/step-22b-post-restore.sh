@@ -70,9 +70,12 @@ python3 "$DIR/classify-production-ledger.py" lines --require-policy current_over
 [[ "$(db -c "SELECT to_regrole('service_role') IS NOT NULL AND to_regrole('anon') IS NOT NULL AND to_regrole('authenticated') IS NOT NULL")" == t ]] || stop "required Admin RPC roles missing"
 db >"$TMP/db.json" <<'SQL'
 WITH rpcs AS (
-  SELECT p.oid,p.proowner,p.proacl
+  SELECT p.oid,p.proowner,p.proacl,p.proname,pg_get_function_identity_arguments(p.oid) AS identity_args
   FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
   WHERE n.nspname='public' AND left(p.proname,6)='admin_' AND p.prokind='f'
+),
+identity_rpc AS (
+  SELECT * FROM rpcs WHERE proname='admin_identity_id_v1' AND identity_args=''
 )
 SELECT json_build_object(
   'public_tables',(SELECT count(*) FROM pg_tables WHERE schemaname='public'),
@@ -82,13 +85,16 @@ SELECT json_build_object(
   'migration_records',(SELECT count(*) FROM supabase_migrations.schema_migrations),
   'admin_required_roles_present',(SELECT count(*) FROM pg_roles WHERE rolname IN ('service_role','anon','authenticated')),
   'admin_prefixed_rpc_count',(SELECT count(*) FROM rpcs),
-  'admin_rpc_service_role_missing',(SELECT count(*) FROM rpcs WHERE NOT coalesce(has_function_privilege(to_regrole('service_role')::oid,oid,'EXECUTE'),false)),
+  'admin_identity_id_v1_present',(SELECT count(*) FROM identity_rpc),
+  'admin_identity_id_v1_service_role',(SELECT count(*) FROM identity_rpc WHERE coalesce(has_function_privilege(to_regrole('service_role')::oid,oid,'EXECUTE'),true)),
+  'admin_rpc_service_role_missing',(SELECT count(*) FROM rpcs r WHERE NOT EXISTS (SELECT 1 FROM identity_rpc i WHERE i.oid=r.oid) AND NOT coalesce(has_function_privilege(to_regrole('service_role')::oid,r.oid,'EXECUTE'),false)),
   'admin_rpc_anon_or_authenticated',(SELECT count(*) FROM rpcs WHERE coalesce(has_function_privilege(to_regrole('anon')::oid,oid,'EXECUTE'),true) OR coalesce(has_function_privilege(to_regrole('authenticated')::oid,oid,'EXECUTE'),true)),
   'admin_rpc_unexpected_acl_grantee',(SELECT count(DISTINCT r.oid) FROM rpcs r CROSS JOIN LATERAL aclexplode(coalesce(r.proacl,acldefault('f',r.proowner))) a WHERE a.privilege_type='EXECUTE' AND a.grantee <> r.proowner AND a.grantee IS DISTINCT FROM to_regrole('service_role')::oid),
-  'public_function_public_execute',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee=0),
-  'public_function_anon_or_authenticated',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
-  'public_table_anon_or_authenticated_dml',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE n.nspname='public' AND c.relkind IN ('r','p') AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
-  'public_sequence_anon_or_authenticated',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('S',c.relowner))) a WHERE n.nspname='public' AND c.relkind='S' AND a.privilege_type IN ('USAGE','SELECT','UPDATE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
+  'public_function_public_execute',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname IN ('public','admin_private') AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee=0),
+  'public_function_anon_or_authenticated',(SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE n.nspname IN ('public','admin_private') AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
+  'public_table_anon_or_authenticated_dml',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('r',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind IN ('r','p') AND a.privilege_type IN ('SELECT','INSERT','UPDATE','DELETE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
+  'public_sequence_anon_or_authenticated',(SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace CROSS JOIN LATERAL aclexplode(coalesce(c.relacl,acldefault('s',c.relowner))) a WHERE n.nspname IN ('public','admin_private') AND c.relkind='S' AND a.privilege_type IN ('USAGE','SELECT','UPDATE') AND a.grantee IN (to_regrole('anon')::oid,to_regrole('authenticated')::oid)),
+  'postgres_app_default_acl_data_api',(SELECT count(*) FROM pg_default_acl d JOIN pg_roles grantor ON grantor.oid=d.defaclrole LEFT JOIN pg_namespace ns ON ns.oid=d.defaclnamespace CROSS JOIN LATERAL aclexplode(d.defaclacl) a LEFT JOIN pg_roles g ON g.oid=a.grantee WHERE grantor.rolname='postgres' AND (d.defaclnamespace=0 OR ns.nspname IN ('public','admin_private')) AND (a.grantee=0 OR g.rolname IN ('anon','authenticated','service_role'))),
   'enabled_direct_http_trigger_candidates',(SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgenabled<>'D' AND (pg_get_triggerdef(t.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))' OR pg_get_functiondef(p.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))'))
 );
 SQL

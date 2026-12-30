@@ -6,9 +6,15 @@
 -- then REVOKE ALL FROM PUBLIC and GRANT owner/service_role, which does not
 -- remove those destination-inherited Data API grants.
 --
+-- Scope: reviewed restore creator `postgres` only, and only application
+-- schemas `public` and `admin_private`, plus postgres global defaults
+-- (defaclnamespace=0) because those inherit into application CREATE.
+-- Do not modify Supabase-managed role or schema default ACLs
+-- (supabase_admin, authenticator, auth, storage, ...).
+--
 -- Apply as postgres in the restore transaction after roles.sql and before
 -- schema.sql. Does not modify Production or DEV. Object ACLs in schema.sql
--- remain the source of restored grants.
+-- remain the source of restored grants. Do not GRANT additional access.
 DO $neutralize_restore_default_acls$
 DECLARE
   rec record;
@@ -34,18 +40,14 @@ BEGIN
     CROSS JOIN LATERAL aclexplode(d.defaclacl) a
     LEFT JOIN pg_catalog.pg_roles grantee ON grantee.oid = a.grantee
     WHERE d.defaclobjtype IN ('r', 'S', 'f')
+      AND grantor.rolname = 'postgres'
       AND (
         a.grantee = 0
         OR grantee.rolname IN ('anon', 'authenticated', 'service_role')
       )
       AND (
         d.defaclnamespace = 0
-        OR (
-          ns.nspname IS NOT NULL
-          AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
-          AND ns.nspname NOT LIKE 'pg\_toast%' ESCAPE '\'
-          AND ns.nspname NOT LIKE 'pg\_temp%' ESCAPE '\'
-        )
+        OR ns.nspname IN ('public', 'admin_private')
       )
   LOOP
     obj := CASE rec.defaclobjtype

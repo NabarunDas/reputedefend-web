@@ -6,6 +6,7 @@ Does not contact hosted databases.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -18,8 +19,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 NEUTRALIZE = ROOT / "neutralize-restore-default-acls.sql"
 RESTORE = ROOT / "restore-prod-backup-to-sandbox.sh"
+POST_RESTORE = ROOT / "step-22b-post-restore.sh"
 
-DUMP_SCHEMA = """
+# Reviewed backup-shaped baseline: dump-relative ACLs, including the exact
+# admin_identity_id_v1() exception, a legitimate service_role grant with GRANT
+# OPTION, explicit sequence ACLs, and a sequence left at NULL relacl.
+BASELINE_DUMP = """
+CREATE SCHEMA IF NOT EXISTS admin_private;
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
 CREATE TABLE public.cases (id int PRIMARY KEY, status text);
 ALTER TABLE public.cases OWNER TO postgres;
 REVOKE ALL ON TABLE public.cases FROM PUBLIC;
@@ -30,11 +38,82 @@ ALTER SEQUENCE public.cases_id_seq OWNER TO postgres;
 REVOKE ALL ON SEQUENCE public.cases_id_seq FROM PUBLIC;
 GRANT ALL ON SEQUENCE public.cases_id_seq TO postgres;
 
+CREATE SEQUENCE public.null_acl_seq;
+ALTER SEQUENCE public.null_acl_seq OWNER TO postgres;
+
+CREATE FUNCTION public.admin_identity_id_v1() RETURNS uuid
+LANGUAGE sql STABLE AS $$ SELECT '00000000-0000-0000-0000-000000000001'::uuid; $$;
+ALTER FUNCTION public.admin_identity_id_v1() OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.admin_identity_id_v1() FROM PUBLIC;
+
 CREATE FUNCTION public.admin_revoke_demo() RETURNS void
 LANGUAGE sql AS $$ SELECT 1; $$;
 ALTER FUNCTION public.admin_revoke_demo() OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.admin_revoke_demo() FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.admin_revoke_demo() TO service_role;
+GRANT EXECUTE ON FUNCTION public.admin_revoke_demo() TO service_role WITH GRANT OPTION;
+"""
+
+SNAPSHOT_SQL = r"""
+SELECT json_build_object(
+  'objects', (
+    SELECT coalesce(json_agg(x), '[]'::json) FROM (
+      SELECT n.nspname AS schema, c.relkind::text AS kind, c.relname AS identity,
+             pg_get_userbyid(c.relowner) AS owner, (c.relacl IS NULL) AS acl_null,
+             (
+               SELECT coalesce(json_agg(json_build_object(
+                 'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+                 'privilege', a.privilege_type,
+                 'grantable', a.is_grantable
+               )), '[]'::json)
+               FROM aclexplode(coalesce(c.relacl, acldefault(
+                 CASE WHEN c.relkind = 'S' THEN 's'::"char" ELSE 'r'::"char" END,
+                 c.relowner))) a
+             ) AS entries
+      FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname IN ('public', 'admin_private') AND c.relkind IN ('r', 'p', 'S')
+      UNION ALL
+      SELECT n.nspname, 'f', p.proname || '(' || pg_get_function_identity_arguments(p.oid) || ')',
+             pg_get_userbyid(p.proowner), p.proacl IS NULL,
+             (
+               SELECT coalesce(json_agg(json_build_object(
+                 'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+                 'privilege', a.privilege_type,
+                 'grantable', a.is_grantable
+               )), '[]'::json)
+               FROM aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+             )
+      FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+      WHERE n.nspname IN ('public', 'admin_private') AND p.prokind = 'f'
+        AND p.proname IN ('admin_identity_id_v1', 'admin_revoke_demo')
+    ) x
+  ),
+  'defaults', (
+    SELECT coalesce(json_agg(json_build_object(
+      'grantor', grantor.rolname,
+      'schema', CASE WHEN d.defaclnamespace = 0 THEN '' ELSE ns.nspname END,
+      'objtype', d.defaclobjtype::text,
+      'entries', (
+        SELECT coalesce(json_agg(json_build_object(
+          'grantee', CASE WHEN a.grantee = 0 THEN 'PUBLIC' ELSE pg_get_userbyid(a.grantee) END,
+          'privilege', a.privilege_type,
+          'grantable', a.is_grantable
+        )), '[]'::json)
+        FROM aclexplode(d.defaclacl) a
+      )
+    )), '[]'::json)
+    FROM pg_default_acl d
+    JOIN pg_roles grantor ON grantor.oid = d.defaclrole
+    LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
+  ),
+  'effective', json_build_object(
+    'anon_cases_select', has_table_privilege('anon', 'public.cases', 'SELECT'),
+    'authenticated_cases_select', has_table_privilege('authenticated', 'public.cases', 'SELECT'),
+    'service_role_demo_execute', has_function_privilege('service_role', 'public.admin_revoke_demo()', 'EXECUTE'),
+    'service_role_identity_execute', has_function_privilege('service_role', 'public.admin_identity_id_v1()', 'EXECUTE'),
+    'anon_identity_execute', has_function_privilege('anon', 'public.admin_identity_id_v1()', 'EXECUTE'),
+    'anon_demo_execute', has_function_privilege('anon', 'public.admin_revoke_demo()', 'EXECUTE')
+  )
+);
 """
 
 ACL_COUNTS = """
@@ -42,22 +121,28 @@ SELECT json_build_object(
   'public_execute',
   (SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-   WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND a.grantee=0),
+   WHERE n.nspname='public' AND p.prokind='f' AND p.proname IN ('admin_identity_id_v1','admin_revoke_demo')
+     AND a.privilege_type='EXECUTE' AND a.grantee=0),
   'direct_anon_fn',
   (SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
    JOIN pg_roles g ON g.oid=a.grantee
-   WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND g.rolname='anon'),
-  'direct_authenticated_fn',
-  (SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
-   CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
-   JOIN pg_roles g ON g.oid=a.grantee
-   WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND g.rolname='authenticated'),
+   WHERE n.nspname='public' AND p.prokind='f' AND p.proname IN ('admin_identity_id_v1','admin_revoke_demo')
+     AND a.privilege_type='EXECUTE' AND g.rolname='anon'),
   'service_role_fn',
   (SELECT count(DISTINCT p.oid) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
    JOIN pg_roles g ON g.oid=a.grantee
-   WHERE n.nspname='public' AND p.prokind='f' AND a.privilege_type='EXECUTE' AND g.rolname='service_role'),
+   WHERE n.nspname='public' AND p.prokind='f' AND p.proname IN ('admin_identity_id_v1','admin_revoke_demo')
+     AND a.privilege_type='EXECUTE' AND g.rolname='service_role'),
+  'identity_service_role',
+  (SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace
+   WHERE n.nspname='public' AND p.proname='admin_identity_id_v1'
+     AND pg_get_function_identity_arguments(p.oid)=''
+     AND coalesce(has_function_privilege('service_role', p.oid, 'EXECUTE'), true)),
+  'null_seq_acl_null',
+  (SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
+   WHERE n.nspname='public' AND c.relname='null_acl_seq' AND c.relkind='S' AND c.relacl IS NULL),
   'table_dml',
   (SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
    CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
@@ -67,7 +152,7 @@ SELECT json_build_object(
      AND g.rolname IN ('anon','authenticated')),
   'sequence_privs',
   (SELECT count(DISTINCT c.oid) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-   CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('S', c.relowner))) a
+   CROSS JOIN LATERAL aclexplode(coalesce(c.relacl, acldefault('s', c.relowner))) a
    JOIN pg_roles g ON g.oid=a.grantee
    WHERE n.nspname='public' AND c.relkind='S'
      AND a.privilege_type IN ('USAGE','SELECT','UPDATE')
@@ -89,6 +174,14 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return int(sock.getsockname()[1])
+
+
+def canon(value):
+    if isinstance(value, dict):
+        return {key: canon(item) for key, item in sorted(value.items())}
+    if isinstance(value, list):
+        return sorted((canon(item) for item in value), key=lambda item: json.dumps(item, sort_keys=True))
+    return value
 
 
 class PostgresCluster:
@@ -155,6 +248,8 @@ def prepare_destination(cluster: PostgresCluster, name: str) -> None:
     cluster.sql(f"CREATE DATABASE {name}")
     cluster.sql(
         """
+        CREATE SCHEMA IF NOT EXISTS admin_private;
+        CREATE SCHEMA IF NOT EXISTS auth AUTHORIZATION supabase_admin;
         GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
         ALTER DEFAULT PRIVILEGES FOR ROLE postgres
           GRANT ALL ON TABLES TO anon, authenticated, service_role;
@@ -168,6 +263,12 @@ def prepare_destination(cluster: PostgresCluster, name: str) -> None:
           GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
         ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
           GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
+        ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA auth
+          GRANT ALL ON TABLES TO anon;
+        ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA auth
+          GRANT ALL ON TABLES TO anon;
+        ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin IN SCHEMA public
+          GRANT ALL ON TABLES TO anon;
         """,
         db=name,
     )
@@ -183,39 +284,120 @@ class RestoreAclFidelityTest(unittest.TestCase):
             CREATE ROLE anon NOLOGIN;
             CREATE ROLE authenticated NOLOGIN;
             CREATE ROLE service_role NOLOGIN;
+            CREATE ROLE supabase_admin NOLOGIN;
             """
         )
+        prepare_destination(cls.cluster, "leaky")
+        cls.cluster.sql(BASELINE_DUMP, db="leaky")
+        prepare_destination(cls.cluster, "fixed")
+        cls.cluster.file(NEUTRALIZE, db="fixed")
+        cls.cluster.sql(BASELINE_DUMP, db="fixed")
+        cls.cluster.sql("CREATE DATABASE source")
+        cls.cluster.sql(BASELINE_DUMP, db="source")
 
     @classmethod
     def tearDownClass(cls) -> None:
         cls.cluster.stop()
 
     def counts(self, db: str) -> dict:
-        import json
         return json.loads(self.cluster.sql(ACL_COUNTS, db=db))
 
+    def snapshot(self, db: str) -> object:
+        return canon(json.loads(self.cluster.sql(SNAPSHOT_SQL, db=db)))
+
+    def test_acldefault_sequence_type_is_lowercase_s(self):
+        owner = self.cluster.sql("SELECT oid FROM pg_roles WHERE rolname='postgres'")
+        seq_default = self.cluster.sql(f"SELECT acldefault('s', '{owner}'::oid)::text")
+        server_default = self.cluster.sql(f"SELECT acldefault('S', '{owner}'::oid)::text")
+        self.assertNotEqual(seq_default, server_default)
+        self.assertIn("acldefault('s'", POST_RESTORE.read_text())
+        self.assertNotIn("acldefault('S'", POST_RESTORE.read_text())
+        self.assertIn("acldefault('s'", Path(__file__).read_text())
+
     def test_dump_acls_do_not_revoke_destination_default_grants(self):
-        prepare_destination(self.cluster, "leaky")
-        self.cluster.sql(DUMP_SCHEMA, db="leaky")
         got = self.counts("leaky")
         self.assertEqual(got["public_execute"], 0)
-        self.assertEqual(got["direct_anon_fn"], 1)
-        self.assertEqual(got["direct_authenticated_fn"], 1)
-        self.assertEqual(got["service_role_fn"], 1)
+        self.assertEqual(got["direct_anon_fn"], 2)
+        self.assertEqual(got["service_role_fn"], 2)
+        self.assertEqual(got["identity_service_role"], 1)
+        self.assertEqual(got["null_seq_acl_null"], 0)
         self.assertEqual(got["table_dml"], 1)
-        self.assertEqual(got["sequence_privs"], 1)
+        self.assertEqual(got["sequence_privs"], 2)
 
     def test_neutralize_before_schema_matches_dump_object_acls(self):
-        prepare_destination(self.cluster, "fixed")
-        self.cluster.file(NEUTRALIZE, db="fixed")
-        self.cluster.sql(DUMP_SCHEMA, db="fixed")
         got = self.counts("fixed")
         self.assertEqual(got["public_execute"], 0)
         self.assertEqual(got["direct_anon_fn"], 0)
-        self.assertEqual(got["direct_authenticated_fn"], 0)
         self.assertEqual(got["service_role_fn"], 1)
+        self.assertEqual(got["identity_service_role"], 0)
+        self.assertEqual(got["null_seq_acl_null"], 1)
         self.assertEqual(got["table_dml"], 0)
         self.assertEqual(got["sequence_privs"], 0)
+
+    def test_service_role_exception_is_not_granted(self):
+        snap = self.snapshot("fixed")
+        self.assertFalse(snap["effective"]["service_role_identity_execute"])
+        self.assertTrue(snap["effective"]["service_role_demo_execute"])
+        self.assertFalse(snap["effective"]["anon_identity_execute"])
+        self.assertFalse(snap["effective"]["anon_demo_execute"])
+        demo = next(item for item in snap["objects"] if item["identity"] == "admin_revoke_demo()")
+        identity = next(item for item in snap["objects"] if item["identity"] == "admin_identity_id_v1()")
+        self.assertEqual(identity["owner"], "postgres")
+        self.assertFalse(any(
+            entry["grantee"] == "service_role" for entry in identity["entries"]))
+        self.assertIn(
+            {"grantee": "service_role", "privilege": "EXECUTE", "grantable": True},
+            demo["entries"],
+        )
+
+    def test_normalized_snapshot_matches_backup_baseline(self):
+        source = self.snapshot("source")
+        restored = self.snapshot("fixed")
+        leaky = self.snapshot("leaky")
+        self.assertEqual(source["objects"], restored["objects"])
+        self.assertEqual(source["effective"], restored["effective"])
+        self.assertNotEqual(source["objects"], leaky["objects"])
+        self.assertNotEqual(source["effective"], leaky["effective"])
+        null_seq = next(item for item in restored["objects"] if item["identity"] == "null_acl_seq")
+        self.assertTrue(null_seq["acl_null"])
+        self.assertEqual(null_seq["owner"], "postgres")
+
+    def test_managed_role_and_schema_defaults_are_untouched(self):
+        rows = json.loads(self.cluster.sql(
+            """
+            SELECT coalesce(json_agg(json_build_object(
+              'grantor', grantor.rolname,
+              'schema', ns.nspname,
+              'has_anon', EXISTS (
+                SELECT 1 FROM aclexplode(d.defaclacl) a
+                JOIN pg_roles g ON g.oid = a.grantee
+                WHERE g.rolname = 'anon'
+              )
+            )), '[]'::json)
+            FROM pg_default_acl d
+            JOIN pg_roles grantor ON grantor.oid = d.defaclrole
+            JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
+            WHERE d.defaclobjtype = 'r'
+              AND (
+                (grantor.rolname = 'supabase_admin' AND ns.nspname IN ('auth', 'public'))
+                OR (grantor.rolname = 'postgres' AND ns.nspname = 'auth')
+              )
+            """,
+            db="fixed",
+        ))
+        expected = {
+            ("supabase_admin", "auth"),
+            ("supabase_admin", "public"),
+            ("postgres", "auth"),
+        }
+        got = {(row["grantor"], row["schema"]) for row in rows}
+        self.assertEqual(got, expected)
+        self.assertTrue(all(row["has_anon"] for row in rows))
+        sql = NEUTRALIZE.read_text()
+        self.assertIn("grantor.rolname = 'postgres'", sql)
+        self.assertIn("'public', 'admin_private'", sql)
+        self.assertNotIn("grantor.rolname = 'supabase_admin'", sql)
+        self.assertNotIn("FOR ROLE supabase_admin", sql)
 
     def test_restore_script_applies_neutralize_before_schema(self):
         text = RESTORE.read_text()

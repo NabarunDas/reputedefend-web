@@ -23,10 +23,13 @@ class ValidationTest(unittest.TestCase):
         self.aggregates = {
             "public_tables": 102, "public_tables_with_rls": 102,
             "auth_users": 1, "storage_metadata": 0, "migration_records": 42,
-            "admin_required_roles_present": 3, "admin_prefixed_rpc_count": 20, "admin_rpc_service_role_missing": 0,
+            "admin_required_roles_present": 3, "admin_prefixed_rpc_count": 91,
+            "admin_identity_id_v1_present": 1, "admin_identity_id_v1_service_role": 0,
+            "admin_rpc_service_role_missing": 0,
             "admin_rpc_anon_or_authenticated": 0, "admin_rpc_unexpected_acl_grantee": 0,
             "public_function_public_execute": 0, "public_function_anon_or_authenticated": 0,
             "public_table_anon_or_authenticated_dml": 0, "public_sequence_anon_or_authenticated": 0,
+            "postgres_app_default_acl_data_api": 0,
             "enabled_direct_http_trigger_candidates": 0,
         }
         self.write()
@@ -78,7 +81,7 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(self.result()["inventory"]["bytes"], "NOT_VERIFIED")
 
     def test_security_and_ledger_counts(self):
-        for key in ("admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","enabled_direct_http_trigger_candidates"):
+        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_data_api","enabled_direct_http_trigger_candidates"):
             with self.subTest(key=key):
                 self.aggregates[key] = 1
                 self.write()
@@ -104,6 +107,23 @@ class ValidationTest(unittest.TestCase):
         self.aggregates["admin_required_roles_present"] = 2
         self.write()
         self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+
+    def test_identity_exception_is_required_and_must_not_gain_service_role(self):
+        r = self.result()
+        self.assertEqual(r["database_automatic_checks"], "PASS")
+        self.assertEqual(self.aggregates["admin_prefixed_rpc_count"], 91)
+        self.assertEqual(self.aggregates["admin_rpc_service_role_missing"], 0)
+        self.aggregates["admin_identity_id_v1_present"] = 0
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        self.aggregates["admin_identity_id_v1_present"] = 1
+        self.aggregates["admin_identity_id_v1_service_role"] = 1
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()
+        self.assertIn("admin_identity_id_v1", shell)
+        self.assertIn("acldefault('s'", shell)
+        self.assertNotIn("acldefault('S'", shell)
 
     def test_post_restore_sql_counts_direct_object_acls(self):
         shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()

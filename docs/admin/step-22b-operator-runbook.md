@@ -119,10 +119,13 @@ the historical restore commit; record both):
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS
 tables, requires all three service_role/anon/authenticated roles to exist, verifies the public `admin_*` RPC grants (owner/system ownership excluded
-from explicit-grant check; remaining scope must be manually reconciled), counts
+from explicit-grant check; remaining scope must be manually reconciled). Public
+`admin_*` RPCs must grant EXECUTE to `service_role` except the exact
+`public.admin_identity_id_v1()` exception, which must remain revoked from
+`service_role` and must not receive additional access. Counts
 direct PUBLIC EXECUTE, anon/authenticated function ACLs, table DML, and
-sequence privileges via `aclexplode` (destination default-privilege inheritance,
-not only PUBLIC EXECUTE), counts
+sequence privileges via `aclexplode` (sequence fallback `acldefault('s', ...)`,
+destination default-privilege inheritance, not only PUBLIC EXECUTE), counts
 visible active cron jobs and pending pg_net requests, and flags enabled direct
 HTTP trigger candidates. This is not a proof of no indirect outbound function
 paths or managed Auth/Vercel/Edge configuration. External inhibition remains a

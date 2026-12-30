@@ -21,30 +21,55 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(result.stderr).toContain("Supply one UTC backup ID")
   })
 
-  it("keeps hosted restore disabled without an approved empty target", () => {
-    const missing = spawnSync("bash", [scriptPath, "20261229T000000Z"], { encoding: "utf8" })
-    expect(missing.status).toBe(2)
-    expect(missing.stderr).toContain("Hosted restore is disabled")
-    const inactive = spawnSync("bash", [scriptPath, "20261229T000000Z"], {
-      encoding: "utf8",
-      env: { ...process.env, APPROVED_RESTORE_PROJECT_REF: "mguynvowyhupycznwbyd" },
-    })
-    expect(inactive.status).toBe(2)
-    expect(inactive.stderr).toContain("not an approved empty throwaway project")
+  it("rejects every restore target except the source-pinned recovery ref", () => {
+    const pinned = script.match(/PINNED_RESTORE_PROJECT_REF="([a-z0-9]{20})"/)?.[1]
+    expect(pinned).toBe("wuruhkqptsrovzjrygkq")
+    expect(script).toContain('PINNED_RESTORE_PROJECT_NAME="ProfileRelaunch-Restore-22B"')
+    expect(script).toContain('PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"')
+    expect(script).toContain('PINNED_RESTORE_REGION="eu-west-2"')
+    expect(script).toContain("Env var alone is not a sufficient control")
+    expect(script).toContain("RESTORE_REF=\"$PINNED_RESTORE_PROJECT_REF\"")
+
+    const denied = [
+      undefined,
+      "",
+      "mguynvowyhupycznwbyd",
+      "cxwwekdzkkjjbiyofrov",
+      "zxrpyhqjlkkyjphctiam",
+      "rmzozuiamjcclvtgutgd",
+      "abcdefghijklmnopqrst",
+      "ProfileRelaunch-Restore-22B",
+    ]
+    for (const ref of denied) {
+      const env = { ...process.env }
+      if (ref === undefined) delete env.APPROVED_RESTORE_PROJECT_REF
+      else env.APPROVED_RESTORE_PROJECT_REF = ref
+      const result = spawnSync("bash", [scriptPath, "20261230T063910Z"], {
+        encoding: "utf8",
+        env,
+      })
+      expect(result.status, `${ref ?? "(unset)"}: ${result.stderr}`).toBe(2)
+      expect(result.stderr).toContain("must equal the source-pinned restore ref wuruhkqptsrovzjrygkq")
+      expect(result.stdout).not.toContain("=== 1. Verify AWS account")
+    }
   })
 
   it("pins the source and dedicated destination; does not use standard DEV", () => {
     expect(script).toContain('SOURCE_REF="cxwwekdzkkjjbiyofrov"')
     expect(script).toContain('INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"')
+    expect(script).toContain('PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"')
     expect(script).toContain("APPROVED_RESTORE_PROJECT_REF")
-    expect(script).toContain("Hosted restore is disabled")
     expect(script).toContain('EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"')
     expect(script).toContain('APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"')
     expect(script).toContain("rmzozuiamjcclvtgutgd")
+    expect(script).toContain("zxrpyhqjlkkyjphctiam")
     expect(script).toContain('PGUSER="postgres.$RESTORE_REF"')
     expect(script).toContain('PGSSLMODE="require"')
     expect(script).toContain('if [[ "$CHECK" != "postgres|17|0|0|0|false" ]]')
     expect(script).toContain('if [[ "$CONFIRM" != "RESTORE $RESTORE_REF" ]]')
+    expect(script).toContain("^aws-[0-9]+-eu-west-2\\.pooler\\.supabase\\.com$")
+    expect(script).not.toContain("eu-west-1\\.pooler")
+    expect(script).not.toMatch(/PINNED_RESTORE_PROJECT_REF="(cxwwekdzkkjjbiyofrov|zxrpyhqjlkkyjphctiam|rmzozuiamjcclvtgutgd|mguynvowyhupycznwbyd)"/)
   })
 
   it("checks checksum and metadata before any SQL restore", () => {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SEC-01: Restore a reviewed production logical backup into the dedicated,
-# empty ProfileRelaunch-Restore Supabase project. Never use for PROD or DEV.
+# empty ProfileRelaunch-Restore-22B Supabase project. Never use for PROD or DEV.
 # Usage: bash scripts/recovery/restore-prod-backup-to-sandbox.sh YYYYMMDDTHHMMSSZ
 set -euo pipefail
 set +x
@@ -19,9 +19,13 @@ SOURCE_REF="cxwwekdzkkjjbiyofrov"
 INACTIVE_RESTORE_PROJECT_REF="mguynvowyhupycznwbyd"
 CANONICAL_DEV_PROJECT_REF="zxrpyhqjlkkyjphctiam"
 LEGACY_DEV_PROJECT_REF="rmzozuiamjcclvtgutgd"
-# Hosted restore stays disabled until an operator sets APPROVED_RESTORE_PROJECT_REF
-# to a separately approved empty throwaway. Do not re-enable the inactive project
-# by matching its ref.
+# Hard-pin. Env APPROVED_RESTORE_PROJECT_REF must equal this constant; env
+# alone is not a sufficient control. Do not restore to Production, either
+# DEV project, or the inactive historical restore project.
+PINNED_RESTORE_PROJECT_NAME="ProfileRelaunch-Restore-22B"
+PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
+PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
+PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
 CLASSIFY_HELPER="$(cd "$(dirname "$0")" && pwd)/classify-production-ledger.py"
 ID="$1"
@@ -37,15 +41,17 @@ for tool in aws jq tar sha256sum python3 psql; do
 done
 
 APPROVED="${APPROVED_RESTORE_PROJECT_REF:-}"
-if [[ -z "$APPROVED" ]]; then
-  echo "STOP: Hosted restore is disabled until APPROVED_RESTORE_PROJECT_REF names a separately approved empty target. $INACTIVE_RESTORE_PROJECT_REF is not approved." >&2
+if [[ "$APPROVED" != "$PINNED_RESTORE_PROJECT_REF" ]]; then
+  echo "STOP: APPROVED_RESTORE_PROJECT_REF must equal the source-pinned restore ref $PINNED_RESTORE_PROJECT_REF. Env var alone is not a sufficient control. $INACTIVE_RESTORE_PROJECT_REF is not approved." >&2
   exit 2
 fi
-if [[ "$APPROVED" == "$INACTIVE_RESTORE_PROJECT_REF" || "$APPROVED" == "$SOURCE_REF" || "$APPROVED" == "$CANONICAL_DEV_PROJECT_REF" || "$APPROVED" == "$LEGACY_DEV_PROJECT_REF" ]]; then
-  echo "STOP: Restore target is not an approved empty throwaway project" >&2
-  exit 2
-fi
-RESTORE_REF="$APPROVED"
+for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_REF" "$INACTIVE_RESTORE_PROJECT_REF"; do
+  if [[ "$PINNED_RESTORE_PROJECT_REF" == "$denied" || "$APPROVED" == "$denied" ]]; then
+    echo "STOP: Restore target is not an approved empty throwaway project" >&2
+    exit 2
+  fi
+done
+RESTORE_REF="$PINNED_RESTORE_PROJECT_REF"
 EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"
 
 TMP="$(mktemp -d)"
@@ -166,10 +172,10 @@ print("PASS: One unsupported GRANT SET omitted; all other lines preserved")
 PY
 
 echo "=== 5. Connect only to the dedicated disposable Restore project ==="
-echo "Approved destination: ProfileRelaunch-Restore ($RESTORE_REF), eu-west-1"
+echo "Approved destination: $PINNED_RESTORE_PROJECT_NAME ($RESTORE_REF), $PINNED_RESTORE_REGION, org $PINNED_RESTORE_ORG_NAME"
 echo "Enter the Session pooler hostname from THAT project's Supabase Connect panel."
 IFS= read -r -p "Restore pooler hostname: " RESTORE_HOST < /dev/tty
-if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-1\.pooler\.supabase\.com$ ]]; then
+if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; then
   echo "STOP: Unexpected pooler hostname" >&2
   exit 2
 fi

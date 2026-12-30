@@ -5,9 +5,47 @@ rehearsal. It does not authorise Production SQL, a live cutover, a new backup,
 provider activation or a restore. Each actual restore and cleanup needs separate
 owner approval. Never use Production or DEV as the destination.
 
-## Current exercise (30 Dec 2026)
+## Current exercise (30 Dec 2026) — replacement restore
 
-Owner/operator terminal evidence, reviewed independently:
+Owner-approved isolated restore to `ProfileRelaunch-Restore-22B`
+(`mwslcylayvqjiwdldwos`) from pinned source
+`012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d` (#691, includes #690). Do **not**
+modify Production, DEV, or the restored sandbox. Do **not** restore again.
+
+- Approved backup: `20261230T183912Z`; archive checksum
+  `f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1`.
+- Production 42-row overlay digest
+  `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`.
+- RPO at T0: 524 seconds (8 minutes 44 seconds), within 14400s.
+- Restore script reported **SUCCESS in 41 seconds**: 102 public tables, 102
+  with RLS, 1 Auth user, 0 storage metadata, 42 migrations and matching ledger.
+  ACL neutralisation applied in the same transaction before schema; known
+  managed-role grant omission only. TLS verify-full, PostgreSQL 17.12.
+- Post-restore: 91 admin RPCs, 0 anon/authenticated effective RPC access, 0
+  unexpected ACL grantees, correct `admin_identity_id_v1` service_role
+  exception, 0 direct Data API function/table/sequence grants, 0 forbidden
+  default ACLs, 0 cron/pg_net/HTTP trigger candidates. Inventory
+  `PASS_REFERENCE_ONLY` (0 references, 0 live keys). Default ACL live baseline
+  match. Overall `REVIEW_REQUIRED`; full-service RTO `NOT_VERIFIED`.
+- **Archive-bound ACL review completed** for this archive in
+  `scripts/recovery/restore-acl-archive-review.json`. Dump SQL remains
+  diagnostic-only. A live catalog match is still `LIVE_BASELINE_MATCH_ONLY`
+  without that reviewed archive ID, checksum and ACL-effect evidence.
+- Function catalogs in Production and Recovery matched five groups: admin_private
+  explicit ACL invoker 240 PUBLIC=0; explicit ACL definer 19 PUBLIC=0; NULL ACL
+  invoker 155 PUBLIC=155 via `acldefault('f')`; public explicit ACL invoker 3
+  PUBLIC=0; public explicit ACL definer 196 PUBLIC=0. The 155 private
+  invoker-only identities digest `177e7b3dde0d79a26d3d7382c59ff6cd` with **zero
+  effective** anon/authenticated access (schema USAGE **and** function EXECUTE).
+  Public-schema PUBLIC EXECUTE stays required 0. Do **not** whitelist a count
+  of 155. Do **not** REVOKE or restore again to force PASS.
+- Evidence bytes and full-service RTO remain **not verified**. Do not infer
+  them from the 41-second database duration.
+
+### Previous exercise (30 Dec 2026, 12:39 UTC backup)
+
+Owner/operator terminal evidence, reviewed independently. Kept as historical
+record. That destination `wuruhkqptsrovzjrygkq` was later permanently deleted.
 
 - Source/restore commit: `2d71fb7186a57023785fb4a5fae6dbe3452f835e` (#688).
 - Approved backup: `20261230T123911Z` (12:39:11 UTC); archive checksum
@@ -42,12 +80,10 @@ Owner/operator terminal evidence, reviewed independently:
   defaults match
   `scripts/recovery/restore-acl-default-baseline.json` (24 entries: 12 owner
   grants, 12 Data API table leftovers). That is not backup-time proof. The
-  dump SQL heuristic is diagnostic only. Backup-bound ACL fidelity stays
-  REVIEW_REQUIRED until documented manual review of the selected archive ID,
-  checksum and normalized ACL effect against that live snapshot. Do **not**
-  restore again without owner approval. The restored copy stays
-  REVIEW_REQUIRED until a separately approved re-restore with that
-  correction.
+  dump SQL heuristic is diagnostic only. Backup-bound ACL fidelity for the
+  replacement restore is recorded in
+  `scripts/recovery/restore-acl-archive-review.json`. Do **not**
+  restore again without owner approval.
 - Evidence bytes and full-service RTO are **not verified**. Do not infer them
   from the 59-second database duration. Do not delete recovery resources before
   final evidence is recorded and cleanup is separately approved.
@@ -58,7 +94,8 @@ Owner-approved previous Recovery project `wuruhkqptsrovzjrygkq` was
 **permanently deleted** and replaced. Keep that ref in the historical
 exercise above and on the refused-target list. Do not retarget it.
 
-Replacement, owner-provisioned, restore **not** executed from this pin:
+Replacement, owner-provisioned. Restore of `20261230T183912Z` **succeeded**
+in 41 seconds on this pin (RPO 8m44s). Do **not** restore again:
 
 | Field | Value |
 | --- | --- |
@@ -73,8 +110,11 @@ Active hard-pin is `PINNED_RESTORE_PROJECT_REF=mwslcylayvqjiwdldwos` in
 restore, preflight, operator and post-restore validation. Hosted Actions
 `EXPECTED_TARGET_PROJECT_REF` remains `""`. PR #690 ACL fidelity
 corrections, TLS verify-full, exact destination checks, least-privilege IAM
-and fail-closed guards are unchanged. No DEV, Production, AWS, `main` or
-hosted SQL change. Do **not** restore until separately approved.
+and fail-closed guards are unchanged. Public-schema PUBLIC EXECUTE remains
+required 0; private `admin_private` NULL-ACL invoker functions are scored
+against digest `177e7b3dde0d79a26d3d7382c59ff6cd` plus zero effective
+unauthorised access, not a count of 155. No DEV, Production, AWS, `main` or
+hosted SQL change. Do **not** restore again.
 
 ## Setup and source binding
 
@@ -114,7 +154,7 @@ If a future rehearsal creates a new database project after cleanup, a separate
 source PR must re-pin the exact new approved isolated project ref and re-review
 permissions; changing an environment variable alone is not enough.
 
-### Exact CloudShell commands after the pin PR merges (do not restore yet)
+### Exact CloudShell commands (do not restore again)
 
 Preflight, restore and validate all use the dedicated MFA operator in
 eu-west-2 CloudShell. The wrapper pins
@@ -181,8 +221,15 @@ Use the independently reviewed commit containing the validator (can differ
 from the historical restore commit; record both). Does **not** restore.
 
 ```bash
+export STEP22B_APPROVED_BACKUP_ID=20261230T183912Z
+export STEP22B_APPROVED_ARCHIVE_SHA256=f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1
 bash scripts/recovery/step-22b-operator.sh validate
 ```
+
+When those values match `scripts/recovery/restore-acl-archive-review.json`,
+the wrapper binds that committed archive-bound ACL review. A different archive
+stays `REVIEW_REQUIRED` until a new source-controlled review. Do **not**
+restore again to collect that evidence.
 
 This pins the same recovery destination and TLS CA, executes queries within
 read-only transactions, verifies the restored 42-row ledger including the classifier report, counts public/RLS
@@ -191,7 +238,12 @@ from explicit-grant check; remaining scope must be manually reconciled). Public
 `admin_*` RPCs must grant EXECUTE to `service_role` except the exact
 `public.admin_identity_id_v1()` exception, which must remain revoked from
 `service_role` and must not receive additional access. Counts
-direct PUBLIC EXECUTE, anon/authenticated function ACLs, table DML, and
+direct PUBLIC EXECUTE on **public-schema** functions (exposed RPCs; required
+0), exact `admin_private` NULL-ACL invoker identities (digest
+`177e7b3dde0d79a26d3d7382c59ff6cd`, not a count whitelist) plus zero effective
+unauthorised access (`has_schema_privilege` USAGE **and**
+`has_function_privilege` EXECUTE for anon/authenticated), anon/authenticated
+function ACLs, table DML, and
 sequence privileges via `aclexplode` (sequence fallback `acldefault('s', ...)`,
 destination default-privilege inheritance, not only PUBLIC EXECUTE), counts
 visible active cron jobs and pending pg_net requests, and flags enabled direct

@@ -47,6 +47,15 @@ case "$MODE" in
     ;;
   validate)
     export STEP22B_VALIDATION_COMMIT="$STEP22B_REVIEWED_COMMIT"
+    if [[ -z "${STEP22B_ARCHIVE_REVIEW_FILE:-}"
+          && "${STEP22B_APPROVED_BACKUP_ID:-}" =~ ^[0-9]{8}T[0-9]{6}Z$
+          && "${STEP22B_APPROVED_ARCHIVE_SHA256:-}" =~ ^[a-f0-9]{64}$ ]] \
+       && jq -e --arg id "$STEP22B_APPROVED_BACKUP_ID" --arg sha "$STEP22B_APPROVED_ARCHIVE_SHA256" \
+          '.archive_id == $id and .archive_sha256 == $sha and .acl_effect_reviewed == true
+           and .matches_live_baseline == true and .policy == "live_production_catalog_2026-12-30"' \
+          "$DIR/restore-acl-archive-review.json" >/dev/null; then
+      export STEP22B_ARCHIVE_REVIEW_FILE="$DIR/restore-acl-archive-review.json"
+    fi
     bash "$DIR/step-22b-post-restore.sh"
     ;;
 esac

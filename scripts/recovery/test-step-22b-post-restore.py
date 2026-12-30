@@ -31,14 +31,43 @@ class ValidationTest(unittest.TestCase):
             "public_table_anon_or_authenticated_dml": 0, "public_sequence_anon_or_authenticated": 0,
             "postgres_app_default_acl_forbidden": 0,
             "enabled_direct_http_trigger_candidates": 0,
+            "admin_private_explicit_public_execute": 0,
+            "admin_private_null_acl_non_invoker": 0,
+            "admin_private_null_acl_non_postgres": 0,
+            "admin_private_effective_unauthorised": 0,
+            "admin_private_schema_usage_anon": 0,
+            "admin_private_schema_usage_authenticated": 0,
         }
+        self.private_identities = ["helper(integer)", "other(text)"]
+        self.private_digest = scorer.private_invoker_digest(self.private_identities)
+        self._invoker_patch = patch.object(
+            scorer, "load_private_invoker_baseline",
+            return_value={
+                "policy": scorer.LIVE_POLICY,
+                "digest": self.private_digest,
+                "schema": "admin_private",
+                "owner": "postgres",
+                "prosecdef": False,
+                "proacl": None,
+                "extension": False,
+                "not_a_count_whitelist": True,
+            },
+        )
+        self._invoker_patch.start()
+        self.addCleanup(self._invoker_patch.stop)
         self.write()
 
-    def write(self, refs="", keys=None, cron=0, net=0, defaults=None):
+    def write(self, refs="", keys=None, cron=0, net=0, defaults=None, private_invoker=None):
         (self.root / "db.json").write_text(json.dumps(self.aggregates))
         if defaults is None:
             defaults = scorer.defaults_snapshot_from_baseline(scorer.load_default_acl_baseline())
         (self.root / "defaults.json").write_text(json.dumps(defaults))
+        if private_invoker is None:
+            private_invoker = {
+                "digest": self.private_digest,
+                "identities": self.private_identities,
+            }
+        (self.root / "private_invoker.json").write_text(json.dumps(private_invoker))
         (self.root / "refs.csv").write_text(refs)
         (self.root / "objects.json").write_text(json.dumps(
             {"complete": True, "page_count": 1, "keys": [] if keys is None else keys}))
@@ -55,6 +84,8 @@ class ValidationTest(unittest.TestCase):
     def test_empty_inventory(self):
         r = self.result()
         self.assertEqual(r["database_automatic_checks"], "PASS")
+        self.assertEqual(r["private_invoker"]["status"], "PASS")
+        self.assertEqual(r["private_invoker"]["digest"], self.private_digest)
         self.assertEqual(r["inventory"]["bytes"], "NOT_APPLICABLE")
         self.assertEqual(r["full_service_rto"], "NOT_VERIFIED")
         self.assertEqual(r["overall"], "REVIEW_REQUIRED")
@@ -84,7 +115,7 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(self.result()["inventory"]["bytes"], "NOT_VERIFIED")
 
     def test_security_and_ledger_counts(self):
-        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_forbidden","enabled_direct_http_trigger_candidates"):
+        for key in ("admin_identity_id_v1_service_role","admin_rpc_service_role_missing","admin_rpc_anon_or_authenticated","admin_rpc_unexpected_acl_grantee","public_function_public_execute","public_function_anon_or_authenticated","public_table_anon_or_authenticated_dml","public_sequence_anon_or_authenticated","postgres_app_default_acl_forbidden","enabled_direct_http_trigger_candidates","admin_private_explicit_public_execute","admin_private_null_acl_non_invoker","admin_private_null_acl_non_postgres","admin_private_effective_unauthorised","admin_private_schema_usage_anon","admin_private_schema_usage_authenticated"):
             with self.subTest(key=key):
                 self.aggregates[key] = 1
                 self.write()
@@ -248,11 +279,20 @@ class ValidationTest(unittest.TestCase):
         for key in (
             "public_function_public_execute",
             "public_function_anon_or_authenticated",
+            "admin_private_explicit_public_execute",
+            "admin_private_effective_unauthorised",
             "public_table_anon_or_authenticated_dml",
             "public_sequence_anon_or_authenticated",
             "postgres_app_default_acl_forbidden",
         ):
             self.assertIn(key, shell)
+        public_execute = shell.split("'public_function_public_execute'")[1].split("'public_function_anon_or_authenticated'")[0]
+        self.assertIn("n.nspname='public'", public_execute)
+        self.assertNotIn("admin_private", public_execute)
+        self.assertIn("private_invoker.json", shell)
+        self.assertIn("md5(string_agg(ident, E'\\n' ORDER BY ident))", shell)
+        self.assertNotIn("required_count", shell)
+        self.assertNotIn("whitelisted_count", shell)
         self.assertNotIn("postgres_app_default_acl_data_api", shell)
         self.assertIn("defaults.json", shell)
         self.assertIn("SELECT','INSERT','UPDATE','DELETE'", shell)
@@ -262,6 +302,7 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("selected_archive.json", shell)
         self.assertIn("archive_review.json", shell)
         self.assertIn("STEP22B_ARCHIVE_REVIEW_FILE", shell)
+        self.assertIn("restore-acl-archive-review.json", shell)
         self.assertIn("REF=mwslcylayvqjiwdldwos", shell)
         self.assertNotIn("REF=wuruhkqptsrovzjrygkq", shell)
 
@@ -298,6 +339,100 @@ class ValidationTest(unittest.TestCase):
         self.aggregates["unexpected"] = "sensitive"
         self.write()
         with self.assertRaises(ValueError):
+            self.result()
+
+    def test_private_invoker_digest_mismatch_fails(self):
+        identities = ["zzz_other()"]
+        self.write(private_invoker={
+            "digest": scorer.private_invoker_digest(identities),
+            "identities": identities,
+        })
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        self.assertEqual(self.result()["private_invoker"]["status"], "REVIEW_REQUIRED")
+
+    def test_count_of_155_with_wrong_identities_is_not_a_pass(self):
+        self._invoker_patch.stop()
+        try:
+            identities = [f"fn_{i:03d}()" for i in range(155)]
+            self.write(private_invoker={
+                "digest": scorer.private_invoker_digest(identities),
+                "identities": identities,
+            })
+            r = self.result()
+            self.assertEqual(len(identities), 155)
+            self.assertNotEqual(scorer.private_invoker_digest(identities), scorer.PRIVATE_INVOKER_DIGEST)
+            self.assertEqual(r["database_automatic_checks"], "REVIEW_REQUIRED")
+            self.assertEqual(r["private_invoker"]["status"], "REVIEW_REQUIRED")
+        finally:
+            self._invoker_patch.start()
+
+    def test_tampered_private_invoker_digest_fails_closed(self):
+        with self.assertRaises(ValueError):
+            self.write(private_invoker={
+                "digest": "0" * 32,
+                "identities": self.private_identities,
+            })
+            self.result()
+
+    def test_unsorted_or_duplicate_identities_fail_closed(self):
+        with self.assertRaises(ValueError):
+            scorer.private_invoker_digest(["other(text)", "helper(integer)"])
+        with self.assertRaises(ValueError):
+            scorer.private_invoker_digest(["helper(integer)", "helper(integer)"])
+        with self.assertRaises(ValueError):
+            scorer.private_invoker_digest([])
+
+    def test_committed_private_invoker_baseline_is_digest_not_count(self):
+        self._invoker_patch.stop()
+        try:
+            baseline = scorer.load_private_invoker_baseline()
+            self.assertEqual(baseline["digest"], "177e7b3dde0d79a26d3d7382c59ff6cd")
+            self.assertTrue(baseline["not_a_count_whitelist"])
+            self.assertNotIn("required_count", baseline)
+            self.assertNotIn("whitelisted_count", baseline)
+            self.assertEqual(baseline["schema"], "admin_private")
+            self.assertIs(baseline["prosecdef"], False)
+            self.assertIsNone(baseline["proacl"])
+        finally:
+            self._invoker_patch.start()
+
+    def test_committed_archive_review_binds_replacement_restore(self):
+        review = json.loads(Path(__file__).with_name("restore-acl-archive-review.json").read_text())
+        self.assertEqual(review["archive_id"], "20261230T183912Z")
+        self.assertEqual(
+            review["archive_sha256"],
+            "f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1",
+        )
+        self.assertTrue(review["acl_effect_reviewed"])
+        self.assertTrue(review["matches_live_baseline"])
+        self.assertEqual(review["policy"], scorer.LIVE_POLICY)
+        self.assertEqual(review["private_invoker_digest"], scorer.PRIVATE_INVOKER_DIGEST)
+        selected = {
+            "archive_id": review["archive_id"],
+            "archive_sha256": review["archive_sha256"],
+        }
+        (self.root / "selected_archive.json").write_text(json.dumps(selected))
+        (self.root / "archive_review.json").write_text(json.dumps(review))
+        matched = self.result()["default_acl"]
+        self.assertEqual(matched["status"], "LIVE_BASELINE_MATCH_ONLY")
+        self.assertEqual(matched["backup_bound_fidelity"], "PASS")
+        (self.root / "archive_review.json").write_text(json.dumps({
+            **review, "private_invoker_digest": "0" * 32,
+        }))
+        self.assertEqual(self.result()["default_acl"]["backup_bound_fidelity"], "REVIEW_REQUIRED")
+
+    def test_public_rpc_public_execute_still_fail_closed(self):
+        self.aggregates["public_function_public_execute"] = 1
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+        self.aggregates["public_function_public_execute"] = 0
+        self.aggregates["admin_private_effective_unauthorised"] = 1
+        self.write()
+        self.assertEqual(self.result()["database_automatic_checks"], "REVIEW_REQUIRED")
+
+    def test_missing_private_invoker_snapshot_fails_closed(self):
+        (self.root / "private_invoker.json").unlink()
+        with self.assertRaises(OSError):
             self.result()
 
 

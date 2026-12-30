@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect complete S3 LIST and score private Step 22B results; never print keys."""
 import csv
+import hashlib
 import json
 import re
 import subprocess
@@ -10,11 +11,37 @@ from pathlib import Path
 LEDGER = "4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
 HEAD = "20261017114946|get_help_legacy_country_match_prod_v1"
 BASELINE_PATH = Path(__file__).with_name("restore-acl-default-baseline.json")
+PRIVATE_INVOKER_BASELINE_PATH = Path(__file__).with_name("restore-private-invoker-baseline.json")
 APP_SCHEMAS = ("", "public", "admin_private")
 LIVE_POLICY = "live_production_catalog_2026-12-30"
 EXPECTED_LEGITIMATE = 24
 EXPECTED_OWNER = 12
 EXPECTED_TABLE_LEFTOVERS = 12
+PRIVATE_INVOKER_DIGEST = "177e7b3dde0d79a26d3d7382c59ff6cd"
+IDENTITY_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+ZERO_REQUIRED = (
+    "admin_identity_id_v1_service_role", "admin_rpc_service_role_missing",
+    "admin_rpc_anon_or_authenticated", "admin_rpc_unexpected_acl_grantee",
+    "public_function_public_execute", "public_function_anon_or_authenticated",
+    "public_table_anon_or_authenticated_dml", "public_sequence_anon_or_authenticated",
+    "postgres_app_default_acl_forbidden", "enabled_direct_http_trigger_candidates",
+    "admin_private_explicit_public_execute", "admin_private_null_acl_non_invoker",
+    "admin_private_null_acl_non_postgres", "admin_private_effective_unauthorised",
+    "admin_private_schema_usage_anon", "admin_private_schema_usage_authenticated",
+)
+DB_FIELDS = {
+    "public_tables", "public_tables_with_rls", "auth_users", "storage_metadata",
+    "migration_records", "admin_required_roles_present", "admin_prefixed_rpc_count",
+    "admin_identity_id_v1_present", "admin_identity_id_v1_service_role",
+    "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
+    "admin_rpc_unexpected_acl_grantee", "public_function_public_execute",
+    "public_function_anon_or_authenticated", "public_table_anon_or_authenticated_dml",
+    "public_sequence_anon_or_authenticated", "postgres_app_default_acl_forbidden",
+    "enabled_direct_http_trigger_candidates", "admin_private_explicit_public_execute",
+    "admin_private_null_acl_non_invoker", "admin_private_null_acl_non_postgres",
+    "admin_private_effective_unauthorised", "admin_private_schema_usage_anon",
+    "admin_private_schema_usage_authenticated",
+}
 
 
 def load_default_acl_baseline() -> dict:
@@ -36,6 +63,63 @@ def load_default_acl_baseline() -> dict:
             or any(e.get("objtype") != "r" for e in leftovers)):
         raise ValueError("live default-ACL snapshot shape invalid")
     return baseline
+
+
+def load_private_invoker_baseline() -> dict:
+    baseline = json.loads(PRIVATE_INVOKER_BASELINE_PATH.read_text())
+    if not isinstance(baseline, dict) or baseline.get("policy") != LIVE_POLICY:
+        raise ValueError("reviewed private-invoker baseline missing")
+    digest = baseline.get("digest")
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{32}", digest):
+        raise ValueError("invalid private-invoker digest")
+    if digest != PRIVATE_INVOKER_DIGEST:
+        raise ValueError("private-invoker digest pin mismatch")
+    if (baseline.get("schema") != "admin_private"
+            or baseline.get("owner") != "postgres"
+            or baseline.get("prosecdef") is not False
+            or baseline.get("proacl") is not None
+            or baseline.get("extension") is not False
+            or baseline.get("not_a_count_whitelist") is not True
+            or "required_count" in baseline
+            or "whitelisted_count" in baseline):
+        raise ValueError("private-invoker baseline is a count whitelist or wrong posture")
+    return baseline
+
+
+def private_invoker_digest(identities) -> str:
+    """Exact identity set, not a numeric whitelist."""
+    if not isinstance(identities, list) or not identities:
+        raise ValueError("private invoker identity baseline missing")
+    if any(not isinstance(item, str) or "\n" in item or "\x00" in item for item in identities):
+        raise ValueError("invalid private invoker identity")
+    names = []
+    for item in identities:
+        if not item.endswith(")") or "(" not in item:
+            raise ValueError("invalid private invoker identity")
+        name = item[:item.index("(")]
+        if not IDENTITY_NAME_RE.fullmatch(name):
+            raise ValueError("invalid private invoker identity")
+        names.append(item)
+    if names != sorted(names) or len(set(names)) != len(names):
+        raise ValueError("private invoker identities must be unique and sorted")
+    return hashlib.md5("\n".join(names).encode("utf-8")).hexdigest()
+
+
+def score_private_invokers(root: Path, baseline: dict) -> dict:
+    payload = json.loads((root / "private_invoker.json").read_text())
+    if not isinstance(payload, dict):
+        raise ValueError("invalid private invoker snapshot")
+    identities = payload.get("identities")
+    digest = payload.get("digest")
+    computed = private_invoker_digest(identities)
+    if not isinstance(digest, str) or digest != computed:
+        raise ValueError("private invoker digest does not match identities")
+    matched = computed == baseline["digest"]
+    return {
+        "status": "PASS" if matched else "REVIEW_REQUIRED",
+        "digest": computed,
+        "matched": matched,
+    }
 
 
 def _entry_tuple(schema: str, objtype: str, entry: dict) -> tuple:
@@ -190,6 +274,9 @@ def backup_bound_acl_status(root: Path, live_match: bool) -> str:
             or review.get("acl_effect_reviewed") is not True
             or review.get("matches_live_baseline") is not True):
         return "REVIEW_REQUIRED"
+    review_digest = review.get("private_invoker_digest")
+    if review_digest is not None and review_digest != PRIVATE_INVOKER_DIGEST:
+        return "REVIEW_REQUIRED"
     return "PASS"
 
 
@@ -254,15 +341,7 @@ def score(root: Path, bucket: str) -> dict:
             or ledger.get("migration_aligned") is not True):
         raise ValueError("restored ledger not verified")
     db = json.loads((root / "db.json").read_text())
-    fields = {"public_tables", "public_tables_with_rls", "auth_users", "storage_metadata",
-              "migration_records", "admin_required_roles_present", "admin_prefixed_rpc_count",
-              "admin_identity_id_v1_present", "admin_identity_id_v1_service_role",
-              "admin_rpc_service_role_missing", "admin_rpc_anon_or_authenticated",
-              "admin_rpc_unexpected_acl_grantee", "public_function_public_execute",
-              "public_function_anon_or_authenticated", "public_table_anon_or_authenticated_dml",
-              "public_sequence_anon_or_authenticated", "postgres_app_default_acl_forbidden",
-              "enabled_direct_http_trigger_candidates"}
-    if not isinstance(db, dict) or set(db) != fields or any(type(v) is not int or v < 0 for v in db.values()):
+    if not isinstance(db, dict) or set(db) != DB_FIELDS or any(type(v) is not int or v < 0 for v in db.values()):
         raise ValueError("invalid aggregate response")
     cron = int((root / "cron.txt").read_text())
     net = int((root / "net.txt").read_text())
@@ -289,14 +368,11 @@ def score(root: Path, bucket: str) -> dict:
         and db["admin_required_roles_present"] == 3
         and db["admin_prefixed_rpc_count"] > 1
         and db["admin_identity_id_v1_present"] == 1
-        and not any(db[k] for k in (
-            "admin_identity_id_v1_service_role", "admin_rpc_service_role_missing",
-            "admin_rpc_anon_or_authenticated", "admin_rpc_unexpected_acl_grantee",
-            "public_function_public_execute", "public_function_anon_or_authenticated",
-            "public_table_anon_or_authenticated_dml", "public_sequence_anon_or_authenticated",
-            "postgres_app_default_acl_forbidden", "enabled_direct_http_trigger_candidates"))
+        and not any(db[k] for k in ZERO_REQUIRED)
         and cron == 0 and net == 0
     )
+    private_invoker = score_private_invokers(root, load_private_invoker_baseline())
+    db_ok = db_ok and private_invoker["matched"]
     defaults = json.loads((root / "defaults.json").read_text())
     default_acl = compare_default_acls(defaults, load_default_acl_baseline())
     default_ok = (
@@ -322,6 +398,10 @@ def score(root: Path, bucket: str) -> dict:
             "unexpected_empty": default_acl["unexpected_empty"],
         },
         "database": db,
+        "private_invoker": {
+            "status": private_invoker["status"],
+            "digest": private_invoker["digest"],
+        },
         "visible_active_cron_jobs": cron,
         "visible_pending_pg_net_requests": net,
         "inventory": {

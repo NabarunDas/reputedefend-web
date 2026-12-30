@@ -648,10 +648,14 @@ cases = simulate(
     [bucket_arn, *object_resources],
     ("s3:prefix", prefix),
 )
+def fail(reason):
+    print(reason)
+    raise SystemExit(reason)
+
 if decision(cases, "s3:ListBucket", bucket_arn) != "allowed":
-    raise SystemExit("list-not-allowed")
+    fail("list-not-allowed")
 if not objects_denied(cases):
-    raise SystemExit("object-action-not-denied")
+    fail("object-action-not-denied")
 
 other = simulate(
     "other",
@@ -659,12 +663,14 @@ other = simulate(
     [bucket_arn, *object_resources],
     ("s3:prefix", "other/"),
 )
-if decision(other, "s3:ListBucket", bucket_arn) == "allowed":
-    raise SystemExit("other-prefix-list-allowed")
+if decision(other, "s3:ListBucket", bucket_arn) not in denied:
+    fail("other-prefix-not-denied")
 if not objects_denied(other):
-    raise SystemExit("object-action-not-denied")
+    fail("object-action-not-denied")
 
-simulate("location", ["s3:GetBucketLocation"], [bucket_arn], None)
+location = simulate("location", ["s3:GetBucketLocation"], [bucket_arn], None)
+if decision(location, "s3:GetBucketLocation", bucket_arn) != "allowed":
+    fail("get-bucket-location-not-allowed")
 print("ok")
 PY
 }

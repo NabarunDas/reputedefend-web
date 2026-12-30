@@ -27,6 +27,7 @@ from overlay_sql_catalog import (  # noqa: E402
     execute_kind,
     function_signature,
     load_overlay_catalog,
+    parse_create_event_trigger,
     parse_create_trigger,
     quoted_do_body,
     relation_name,
@@ -417,6 +418,35 @@ def note_triggers(
     statement: str,
     catalog: dict[str, object] | None,
 ) -> None:
+    if re.search(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?EVENT\s+TRIGGER\b", statement, re.I):
+        parsed = parse_create_event_trigger(statement)
+        event_ids = catalog.get("event_trigger_ids") if catalog else {}
+        if parsed is None:
+            hits.append(finding(file, line, "trigger_execute", "ambiguous_event_trigger", False))
+            return
+        digest = parsed["id"]
+        if digest in (event_ids or {}):
+            hits.append(
+                finding(
+                    file,
+                    line,
+                    "trigger_execute",
+                    f"event_trigger:{digest}",
+                    True,
+                    "source_matched",
+                )
+            )
+            return
+        hits.append(
+            finding(
+                file,
+                line,
+                "trigger_execute",
+                f"unmatched_event_trigger:{digest}",
+                False,
+            )
+        )
+        return
     if not re.search(r"\bCREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\b", statement, re.I):
         return
     parsed = parse_create_trigger(statement)

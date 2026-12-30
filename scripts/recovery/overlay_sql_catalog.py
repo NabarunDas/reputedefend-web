@@ -64,8 +64,24 @@ def unquote_ident(value: str) -> str:
     return value.lower()
 
 
+def canonical_ident(token: str) -> str:
+    raw = token.strip()
+    match = IDENT_UNQUOTE.fullmatch(raw)
+    if match:
+        inner = match.group(1).replace('""', '"')
+        if inner == inner.lower() and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", inner):
+            return inner
+        return '"' + inner.replace('"', '""') + '"'
+    return raw.lower()
+
+
 def relation_name(raw: str) -> str:
     parts = [unquote_ident(part) for part in re.split(r"\s*\.\s*", raw)]
+    return ".".join(parts)
+
+
+def canonical_relation_name(raw: str) -> str:
+    parts = [canonical_ident(part) for part in re.split(r"\s*\.\s*", raw.strip()) if part.strip()]
     return ".".join(parts)
 
 
@@ -128,18 +144,68 @@ def take_paren_list(text: str, start: int) -> tuple[str, int] | None:
     return None
 
 
+def normalize_sql_fragment(text: str) -> str:
+    """Fold unquoted SQL; preserve case and whitespace inside strings and quoted idents."""
+    out: list[str] = []
+    i = 0
+    n = len(text)
+    while i < n:
+        dollar = skip_dollar_quote(text, i)
+        if dollar is not None:
+            out.append(text[i:dollar])
+            i = dollar
+            continue
+        ch = text[i]
+        if ch == "'":
+            j = skip_quoted(text, i, "'")
+            out.append(text[i:j])
+            i = j
+            continue
+        if ch == '"':
+            j = skip_quoted(text, i, '"')
+            out.append(canonical_ident(text[i:j]))
+            i = j
+            continue
+        if i + 1 < n and text[i : i + 2] == "--":
+            nl = text.find("\n", i)
+            i = n if nl == -1 else nl + 1
+            if out and out[-1] != " ":
+                out.append(" ")
+            continue
+        if i + 1 < n and text[i : i + 2] == "/*":
+            close = text.find("*/", i + 2)
+            i = n if close == -1 else close + 2
+            if out and out[-1] != " ":
+                out.append(" ")
+            continue
+        if ch.isspace():
+            if out and out[-1] != " ":
+                out.append(" ")
+            i += 1
+            continue
+        if ch.isalpha() or ch == "_":
+            j = i + 1
+            while j < n and (text[j].isalnum() or text[j] == "_"):
+                j += 1
+            out.append(text[i:j].lower())
+            i = j
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out).strip()
+
+
 def normalize_args(raw: str | None) -> str:
     if not raw:
         return "()"
     inner = raw.strip()
     if inner.startswith("(") and inner.endswith(")"):
         inner = inner[1:-1]
-    inner = re.sub(r"\s+", " ", inner).strip().lower()
-    return f"({inner})"
+    return f"({normalize_sql_fragment(inner)})"
 
 
 def function_signature(name: str, args: str | None) -> str:
-    return f"{relation_name(name)}{normalize_args(args)}"
+    return f"{canonical_relation_name(name)}{normalize_args(args)}"
 
 
 def strip_on_conflict_do(sql: str) -> str:
@@ -237,7 +303,7 @@ def _take_trigger_event(statement: str, i: int) -> tuple[str, int] | None:
             ident = _take_ident(statement, j)
             if ident is None:
                 return None
-            cols.append(relation_name(ident[0]))
+            cols.append(canonical_relation_name(ident[0]))
             j = _skip_ws_and_comments(statement, ident[1])
             if j < len(statement) and statement[j] == ",":
                 j += 1
@@ -253,7 +319,7 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
     match = CREATE_TRIGGER_HEAD_RE.search(statement)
     if not match:
         return None
-    trigger = relation_name(match.group("trigger"))
+    trigger = canonical_relation_name(match.group("trigger"))
     timing = re.sub(r"\s+", " ", match.group("timing")).strip().lower()
     i = match.end()
     events: list[str] = []
@@ -274,7 +340,7 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
     table_tok = _take_ident(statement, on)
     if table_tok is None:
         return None
-    table = relation_name(table_tok[0])
+    table = canonical_relation_name(table_tok[0])
     i = table_tok[1]
     while True:
         from_kw = _match_keyword(statement, i, "FROM")
@@ -325,7 +391,7 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
         taken = take_paren_list(statement, when_kw)
         if taken is None:
             return None
-        when_clause = re.sub(r"\s+", " ", taken[0]).strip().lower()
+        when_clause = normalize_sql_fragment(taken[0])
         i = taken[1]
     execute = _match_keyword(statement, i, "EXECUTE")
     if execute is None:
@@ -336,7 +402,7 @@ def parse_create_trigger(statement: str) -> dict[str, str] | None:
     fn_tok = _take_ident(statement, fn_kw)
     if fn_tok is None:
         return None
-    function = relation_name(fn_tok[0])
+    function = canonical_relation_name(fn_tok[0])
     args_taken = take_paren_list(statement, fn_tok[1])
     if args_taken is None:
         return None
@@ -363,12 +429,22 @@ CREATE_TRIGGER_START_RE = re.compile(
     r"CREATE\s+(?:OR\s+REPLACE\s+)?(?:CONSTRAINT\s+)?TRIGGER\b",
     re.IGNORECASE,
 )
+CREATE_EVENT_TRIGGER_START_RE = re.compile(
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?EVENT\s+TRIGGER\b",
+    re.IGNORECASE,
+)
+CREATE_EVENT_TRIGGER_HEAD_RE = re.compile(
+    r"CREATE\s+(?:OR\s+REPLACE\s+)?EVENT\s+TRIGGER\s+"
+    r"(?P<trigger>(?:\"[^\"]+\"|[A-Za-z_][A-Za-z0-9_]*))\s+"
+    r"ON\s+(?P<event>[A-Za-z_][A-Za-z0-9_]*)",
+    re.IGNORECASE,
+)
 
 
-def extract_create_trigger_statements(text: str) -> list[str]:
+def extract_statements_for(text: str, start_re: re.Pattern[str]) -> list[str]:
     statements: list[str] = []
     n = len(text)
-    for match in CREATE_TRIGGER_START_RE.finditer(text):
+    for match in start_re.finditer(text):
         i = match.start()
         j = i
         while j < n:
@@ -397,11 +473,69 @@ def extract_create_trigger_statements(text: str) -> list[str]:
     return statements
 
 
+def extract_create_trigger_statements(text: str) -> list[str]:
+    return extract_statements_for(text, CREATE_TRIGGER_START_RE)
+
+
+def parse_create_event_trigger(statement: str) -> dict[str, str] | None:
+    match = CREATE_EVENT_TRIGGER_HEAD_RE.search(statement)
+    if not match:
+        return None
+    trigger = canonical_relation_name(match.group("trigger"))
+    event = match.group("event").lower()
+    i = match.end()
+    when_clause = ""
+    when_kw = _match_keyword(statement, i, "WHEN")
+    if when_kw is not None:
+        taken = take_paren_list(statement, when_kw)
+        if taken is None:
+            return None
+        when_clause = normalize_sql_fragment(taken[0])
+        i = taken[1]
+    execute = _match_keyword(statement, i, "EXECUTE")
+    if execute is None:
+        return None
+    fn_kw = _match_keyword(statement, execute, "FUNCTION") or _match_keyword(statement, execute, "PROCEDURE")
+    if fn_kw is None:
+        return None
+    fn_tok = _take_ident(statement, fn_kw)
+    if fn_tok is None:
+        return None
+    function = canonical_relation_name(fn_tok[0])
+    args_taken = take_paren_list(statement, fn_tok[1])
+    if args_taken is None:
+        return None
+    args = normalize_args(args_taken[0])
+    identity = "|".join(["event_trigger", trigger, event, function, args, when_clause])
+    return {
+        "kind": "event_trigger",
+        "trigger": trigger,
+        "event": event,
+        "function": function,
+        "args": args,
+        "when": when_clause,
+        "identity": identity,
+        "id": catalog_id(identity),
+    }
+
+
 def parse_triggers(text: str) -> tuple[list[dict[str, str]], int]:
     parsed: list[dict[str, str]] = []
     ambiguous = 0
     for statement in extract_create_trigger_statements(text):
         item = parse_create_trigger(statement)
+        if item is None:
+            ambiguous += 1
+            continue
+        parsed.append(item)
+    return parsed, ambiguous
+
+
+def parse_event_triggers(text: str) -> tuple[list[dict[str, str]], int]:
+    parsed: list[dict[str, str]] = []
+    ambiguous = 0
+    for statement in extract_statements_for(text, CREATE_EVENT_TRIGGER_START_RE):
+        item = parse_create_event_trigger(statement)
         if item is None:
             ambiguous += 1
             continue
@@ -459,6 +593,7 @@ def catalog_has_anonymous_do(text: str) -> bool:
 def load_overlay_catalog(repo_root: Path) -> dict[str, object]:
     trigger_functions: set[str] = set()
     trigger_identities: dict[str, str] = {}
+    event_trigger_identities: dict[str, str] = {}
     plpgsql_functions: set[str] = set()
     body_hashes: dict[str, str] = {}
     anonymous_do_files: list[str] = []
@@ -467,11 +602,14 @@ def load_overlay_catalog(repo_root: Path) -> dict[str, object]:
         text = path.read_text(encoding="utf-8")
         rel = str(path.relative_to(repo_root))
         parsed, ambiguous = parse_triggers(text)
-        if ambiguous:
+        events, event_ambiguous = parse_event_triggers(text)
+        if ambiguous or event_ambiguous:
             ambiguous_trigger_files.append(rel)
         for item in parsed:
             trigger_functions.add(item["function"])
             trigger_identities[item["id"]] = item["identity"]
+        for item in events:
+            event_trigger_identities[item["id"]] = item["identity"]
         if catalog_has_anonymous_do(text):
             anonymous_do_files.append(rel)
         body_hashes.update(function_body_hashes(text))
@@ -479,6 +617,7 @@ def load_overlay_catalog(repo_root: Path) -> dict[str, object]:
     return {
         "trigger_functions": sorted(trigger_functions),
         "trigger_ids": trigger_identities,
+        "event_trigger_ids": event_trigger_identities,
         "plpgsql_execute_functions": sorted(plpgsql_functions),
         "function_body_hashes": body_hashes,
         "anonymous_do_files": anonymous_do_files,

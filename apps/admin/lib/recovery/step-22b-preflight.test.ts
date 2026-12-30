@@ -371,6 +371,8 @@ function seedBackup(
     dataExtra?: string
     iamGetObject?: string
     identityAllowsGetObject?: boolean
+    iamOtherList?: "implicitDeny" | "allowed" | "missing"
+    iamLocation?: "allowed" | "implicitDeny" | "missing"
   },
 ) {
   const createdAt = options?.createdAt ?? "2026-12-30T06:39:10Z"
@@ -432,22 +434,32 @@ function seedBackup(
     { EvalActionName: "s3:ListBucket", EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`, EvalDecision: "allowed" },
     ...objectResults,
   ]
+  const otherListDecision = options?.iamOtherList ?? "implicitDeny"
   const otherResults = [
-    { EvalActionName: "s3:ListBucket", EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`, EvalDecision: "implicitDeny" },
+    ...(otherListDecision === "missing"
+      ? []
+      : [{
+          EvalActionName: "s3:ListBucket",
+          EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`,
+          EvalDecision: otherListDecision,
+        }]),
     ...objectResults,
   ]
   writeFileSync(path.join(fixture.awsRoot, "iam-sim-cases.json"), `${JSON.stringify({ EvaluationResults: casesResults })}\n`)
   writeFileSync(path.join(fixture.awsRoot, "iam-sim-other.json"), `${JSON.stringify({ EvaluationResults: otherResults })}\n`)
+  const locationDecision = options?.iamLocation ?? "allowed"
   writeFileSync(
     path.join(fixture.awsRoot, "iam-sim-location.json"),
     `${JSON.stringify({
-      EvaluationResults: [
-        {
-          EvalActionName: "s3:GetBucketLocation",
-          EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`,
-          EvalDecision: "allowed",
-        },
-      ],
+      EvaluationResults: locationDecision === "missing"
+        ? []
+        : [
+            {
+              EvalActionName: "s3:GetBucketLocation",
+              EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`,
+              EvalDecision: locationDecision,
+            },
+          ],
     })}\n`,
   )
   writeFileSync(
@@ -752,6 +764,72 @@ describe("Step 22B SQL inspector", () => {
       const wrongArgs = inspectDump(dir)
       expect(wrongArgs.status).toBe(2)
       expect(JSON.parse(wrongArgs.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15000)
+
+  it("preserves string and quoted-identifier case and blocks event triggers", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-case-event-"))
+    try {
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.\"SET_UPDATED_AT\"();\n",
+      })
+      const quotedFn = inspectDump(dir)
+      expect(quotedFn.status).toBe(2)
+      expect(JSON.parse(quotedFn.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+      expect(quotedFn.stdout).not.toContain("SET_UPDATED_AT")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.status IN ('CLOSED','CANCELLED') AND OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const whenExact = inspectDump(dir)
+      expect(whenExact.status, whenExact.stderr).toBe(0)
+      expect(JSON.parse(whenExact.stdout).status).toBe("PASS")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_revoke_case_access AFTER UPDATE OF status ON public.cases FOR EACH ROW WHEN (NEW.status IN ('closed','CANCELLED') AND OLD.status IS DISTINCT FROM NEW.status) EXECUTE FUNCTION admin_private.revoke_case_access_on_case_status_v1();\n",
+      })
+      const whenCase = inspectDump(dir)
+      expect(whenCase.status).toBe(2)
+      expect(JSON.parse(whenCase.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
+      expect(whenCase.stdout).not.toContain("CLOSED")
+
+      const ident = spawnSync(
+        "python3",
+        ["-c", [
+          "import sys",
+          "sys.path.insert(0, 'scripts/recovery')",
+          "from overlay_sql_catalog import parse_create_trigger",
+          "a = parse_create_trigger(\"CREATE TRIGGER t BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.foo('UPPER');\");",
+          "b = parse_create_trigger(\"CREATE TRIGGER t BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.foo('upper');\");",
+          "assert a and b and a['id'] != b['id'] and a['args'] != b['args']",
+          "print('distinct')",
+        ].join("\n")],
+        { encoding: "utf8", cwd: repoRoot },
+      )
+      expect(ident.status, ident.stderr).toBe(0)
+      expect(ident.stdout).toContain("distinct")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE EVENT TRIGGER reject_drop ON sql_drop EXECUTE FUNCTION public.abort_any_command();\n",
+      })
+      const eventTrigger = inspectDump(dir)
+      expect(eventTrigger.status).toBe(2)
+      expect(JSON.parse(eventTrigger.stdout).unreviewed.some((item: { id: string }) => (
+        item.id.startsWith("unmatched_event_trigger") || item.id === "ambiguous_event_trigger"
+      ))).toBe(true)
+      expect(eventTrigger.stdout).not.toContain("abort_any_command")
+      expect(eventTrigger.stdout).not.toContain("sql_drop")
+
+      writeDump(dir, { schemaExtra: "CREATE TRIGGER incomplete BEFORE UPDATE ON public.cases;\n" })
+      const ambiguous = inspectDump(dir)
+      expect(ambiguous.status).toBe(2)
+      expect(JSON.parse(ambiguous.stdout).unreviewed.some((item: { id: string }) => item.id === "ambiguous_trigger")).toBe(true)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -1152,9 +1230,33 @@ describe("Step 22B read-only CloudShell preflight", () => {
       expect(recovery.stdout).toMatch(/iam_caller\s+PASS/)
       expect(recovery.awsLog).toContain("ContextKeyValues=cases/")
       expect(recovery.awsLog).toContain("ContextKeyValues=other/")
+      expect(recovery.awsLog).toContain("s3:GetBucketLocation")
       expect(recovery.awsLog).not.toContain("get-object")
     } finally {
       rmSync(fixture.root, { recursive: true, force: true })
     }
   })
+
+  it("fails closed when other-prefix or GetBucketLocation simulation results are missing", () => {
+    const otherFixture = createPreflightFixture()
+    const locationFixture = createPreflightFixture()
+    try {
+      seedBackup(otherFixture, { iamOtherList: "missing" })
+      const missingOther = runPreflight(otherFixture)
+      expect(missingOther.status).toBe(2)
+      expect(missingOther.stdout).toContain("s3_inventory_iam_simulation: BLOCKED")
+      expect(missingOther.output).toContain("other-prefix-not-denied")
+      expect(missingOther.awsLog).not.toContain("get-object")
+
+      seedBackup(locationFixture, { iamLocation: "missing" })
+      const missingLocation = runPreflight(locationFixture)
+      expect(missingLocation.status).toBe(2)
+      expect(missingLocation.stdout).toContain("s3_inventory_iam_simulation: BLOCKED")
+      expect(missingLocation.output).toContain("get-bucket-location-not-allowed")
+      expect(missingLocation.awsLog).not.toContain("get-object")
+    } finally {
+      rmSync(otherFixture.root, { recursive: true, force: true })
+      rmSync(locationFixture.root, { recursive: true, force: true })
+    }
+  }, 20000)
 })

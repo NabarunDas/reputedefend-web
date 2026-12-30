@@ -58,6 +58,15 @@ The 00:38 UTC scheduled build failed. **RPO corrected:** 01:33→03:38 ≈ 2.08h
 `wuruhkqptsrovzjrygkq`. Restore remains **DEFERRED**. Use the latest
 independently verified overlay-complete backup at rehearsal execution
 time (last archive-verified: `20261230T063910Z`). Do not restore from this runbook.
+Read-only CloudShell preflight is `scripts/recovery/step-22b-preflight.sh`
+(one copy-paste command in `docs/admin/step-22b-execution-plan.md`).
+TLS uses `openssl s_client -starttls postgres -verify_hostname` and
+`PGSSLMODE=verify-full`. IAM simulator results are `SIMULATION_ONLY`.
+Identity-policy explicit deny plus ListBucket is `REVIEW_REQUIRED`, not
+effective PASS. Restore requires the preflight-bound backup ID, archive
+SHA-256, and source commit, plus a clean detached checkout. Verify
+`git status` manually. Do not skip source-clean checks.
+Preflight is not a restore.
 
 ## What this rehearsal must prove
 

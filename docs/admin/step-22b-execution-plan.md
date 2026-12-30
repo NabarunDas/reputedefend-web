@@ -48,6 +48,7 @@ this file are accepted. The overlay-complete scheduled-backup wait is
 **PASS**. Restore is still not authorised.
 
 Related: `docs/admin/step-22b-recovery-rehearsal.md` (runbook),
+`scripts/recovery/step-22b-preflight.sh` (read-only CloudShell preflight),
 `scripts/recovery/restore-prod-backup-to-sandbox.sh` (CloudShell restore),
 `.github/workflows/prod-db-restore-rehearsal.yml` (hosted restore **disabled**).
 
@@ -191,7 +192,7 @@ Treat the restore project as **Production data in a disposable cell**.
 | AWS evidence | **No new bucket for inventory-only.** Do not reuse Production or DEV evidence buckets as write targets. |
 | GitHub restore workflow | Keep `EXPECTED_TARGET_PROJECT_REF: ""`. First rehearsal is CloudShell, not Actions. |
 | Source pin | `PINNED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq` (`ProfileRelaunch-Restore-22B`, org `ProfileRelaunch-Recovery`). `APPROVED_RESTORE_PROJECT_REF` must equal that constant and is **not** a sufficient control alone. |
-| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=require`, TLS required. Denylist and empty-target check preserved. |
+| Pooler hostname | `aws-[0-9]+-eu-west-2.pooler.supabase.com`, `PGSSLMODE=verify-full`, TLS `starttls postgres` + hostname verification. Denylist and empty-target check preserved. |
 
 ## Evidence outcomes (distinct; neither is a full PASS by itself)
 
@@ -224,8 +225,13 @@ Operator-only CloudShell in account `337909767363`:
 
 - `s3:ListBucket` on `profilerelaunch-evidence-prod-euw2-337909767363` prefix
   used by case objects (keys, sizes, ETags from listing)
+- IAM `simulate-principal-policy` is **SIMULATION_ONLY**, not effective
+  least-privilege proof. Effective inventory-only is proven from identity-policy
+  documents (`list-attached-role-policies` / `get-policy-version` / inline
+  role policies), then a `ListBucket` KeyCount only
 - **No** `s3:GetObject` (that permission also covers payload reads; AWS
-  `HeadObject` requires it). Do not attach payload-read for inventory-only
+  `HeadObject` requires it). Do not attach payload-read for inventory-only.
+  Never Get/Head/Put/Delete objects to test permissions
 - Optional `s3:GetObjectTagging` if `content_sha256` lives in tags; document
   whether it was needed
 - **No** Vercel OIDC, **no** `s3:DeleteObject`, **no** write on Production or
@@ -259,7 +265,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    `scripts/recovery/restore-prod-backup-to-sandbox.sh` (constant
    `PINNED_RESTORE_PROJECT_REF`, not only
    `APPROVED_RESTORE_PROJECT_REF`). Pooler regex is **eu-west-2**.
-   `PGSSLMODE=require`. Denylist
+   `PGSSLMODE=verify-full`. Denylist
    (`cxwwekdzkkjjbiyofrov`, `zxrpyhqjlkkyjphctiam`, `rmzozuiamjcclvtgutgd`,
    `mguynvowyhupycznwbyd`) and empty-target check
    `postgres|17|0|0|0|false` are preserved. Do **not** set
@@ -305,41 +311,74 @@ not authorise a Production apply.
 
 ## CloudShell preflight (read-only; does not restore)
 
-Operator CloudShell, account `337909767363`, region `eu-west-2`. Do **not**
-run the restore script until restore is separately approved. Do not
-`start-build`, update the backup stack, or paste dump SQL.
+Operator CloudShell, account `337909767363`, region `eu-west-2`. PostgreSQL
+17 client required. Do **not** run the restore script until restore is
+separately approved. Do not `start-build`, update the backup stack, write
+SQL, read evidence object bytes, or paste dump SQL.
 
-```bash
-aws sts get-caller-identity --query Account --output text
-# expect 337909767363
-
-git -C /path/to/reputedefend-web grep PINNED_RESTORE_PROJECT_REF scripts/recovery/restore-prod-backup-to-sandbox.sh
-# expect PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
-
-git -C /path/to/reputedefend-web grep EXPECTED_TARGET_PROJECT_REF .github/workflows/prod-db-restore-rehearsal.yml
-# expect EXPECTED_TARGET_PROJECT_REF: ""
-
-aws s3api list-objects-v2 \
-  --bucket profilerelaunch-prod-db-backups-euw2-20261005 \
-  --prefix completed/ \
-  --query 'sort_by(Contents,&LastModified)[-1].Key' --output text
-
-# Inspect the latest marker. Restore only if overlay-complete:
-aws s3 cp s3://profilerelaunch-prod-db-backups-euw2-20261005/completed/<BACKUP_ID>.json - \
-  | python3 -c 'import json,sys; m=json.load(sys.stdin); print(json.dumps({k:m.get(k) for k in ["created_at_utc","source_project_ref","ledger_digest","ledger_row_count","migration_aligned","previous_backup_gap_over_rpo"]}, indent=2))'
-```
+`scripts/recovery/step-22b-preflight.sh` selects the latest eligible
+overlay-complete Production backup, verifies checksum, manifest, 42-row
+ledger digest `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`
+and RPO versus rehearsal T0 (≤ 4 hours), inspects dump SQL privately with
+`scripts/recovery/inspect-backup-sql.py`
+(redacted findings only; fail closed on unreviewed outbound calls, scheduled
+jobs and provider secrets), verifies recovery project
+`wuruhkqptsrovzjrygkq`, TLS endpoint identity (`-starttls postgres`,
+`-verify_hostname`, trusted CA), clean `PGSSLMODE=verify-full` libpq
+settings, empty PostgreSQL 17 target `postgres|17|0|0|0|false`, and
+inventory-only evidence IAM. IAM simulator results are labelled
+`SIMULATION_ONLY` and are not effective least-privilege proof. Identity-policy
+unconditional explicit deny plus ListBucket is `REVIEW_REQUIRED`, not PASS:
+resource/session/SCP/access-point grants are unproven and need a separately
+evidenced restricted principal. No evidence object Get/Head/Put/Delete. It prints
+one consolidated **PASS** / **BLOCKED** report. **BLOCKED** is a valid
+preflight result. It is not a restore and not a recovered-state PASS.
 
 Eligible restore identity: `source_project_ref=cxwwekdzkkjjbiyofrov`,
 digest `4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2`,
 42 rows, `migration_aligned=true`, `previous_backup_gap_over_rpo=false`.
-Last independently archive-verified backup is `20261230T063910Z`. Use that
-ID **or a newer overlay-complete completed marker** at execution time.
+Last independently archive-verified backup is `20261230T063910Z`. The
+script uses that ID **or a newer overlay-complete completed marker** at
+execution time.
 
-When restore is separately approved (still CloudShell, not Actions):
+### One copy-paste CloudShell command
+
+Paste the whole block. It does not restore. T0 is “now” (preparation
+rehearsal, no write-freeze). The script then prompts for the Session pooler
+hostname of `ProfileRelaunch-Restore-22B` and the database password (hidden;
+SELECT empty-check only).
+
+```bash
+set -euo pipefail
+cd ~
+if [[ ! -d reputedefend-web/.git ]]; then git clone https://github.com/NabarunDas/reputedefend-web.git reputedefend-web; fi
+cd reputedefend-web
+git fetch origin cursor/step-22b-preflight-8c12
+git checkout --detach origin/cursor/step-22b-preflight-8c12
+git rev-parse HEAD
+git status --porcelain -- scripts/recovery .github/workflows/prod-db-restore-rehearsal.yml docs/admin/step-22b-execution-plan.md docs/admin/step-22b-recovery-rehearsal.md
+export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
+export STEP22B_REHEARSAL_T0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+bash scripts/recovery/step-22b-preflight.sh
+```
+
+After this preflight PR merges, the same command may use `origin/develop`
+instead of `origin/cursor/step-22b-preflight-8c12`. Paste the redacted
+**OVERALL** line plus gate names into #672. Do not paste dump SQL, passwords,
+pooler hostnames, or evidence object keys.
+
+When restore is separately approved (still CloudShell, not Actions). Use the
+preflight `bound_backup_id`, `bound_archive_sha256`, and `bound_source_commit`.
+Detached checkout must be clean (`git status --porcelain` empty on recovery
+scripts). Verify `git rev-parse HEAD` and `git status` manually. Do not skip
+those checks:
 
 ```bash
 export APPROVED_RESTORE_PROJECT_REF=wuruhkqptsrovzjrygkq
-bash scripts/recovery/restore-prod-backup-to-sandbox.sh <ELIGIBLE_BACKUP_ID>
+export STEP22B_APPROVED_BACKUP_ID=<bound_backup_id from reviewed preflight>
+export STEP22B_APPROVED_ARCHIVE_SHA256=<bound_archive_sha256 from reviewed preflight>
+export STEP22B_APPROVED_SOURCE_COMMIT=<bound_source_commit from reviewed preflight>
+bash scripts/recovery/restore-prod-backup-to-sandbox.sh "$STEP22B_APPROVED_BACKUP_ID"
 # Type: RESTORE wuruhkqptsrovzjrygkq
 # Pooler host must match aws-[0-9]+-eu-west-2.pooler.supabase.com
 ```
@@ -411,8 +450,9 @@ Operator checklist, names only. Missing Vercel flags are not sufficient.
 | 1 | Owner | Approve this plan, including **dedicated recovery org** (or evidenced project-scoped boundary) and **inventory-only / no unused bucket** | DEV-org placement chosen only because $0; cost or boundary rejected |
 | 2 | Owner | Create dedicated recovery org if needed; fresh `get_cost` on **that** id; confirm least-privilege | Quote missing; DEV MCP can still list the new org |
 | 3 | Owner | Create empty eu-west-2 project; record ref; do not attach Vercel | Project not empty or wrong org/region |
-| 4 | This source PR | Hard-pin `wuruhkqptsrovzjrygkq` in the restore script; eu-west-2 pooler; TLS; denylist + empty-check preserved; GitHub `EXPECTED_TARGET_PROJECT_REF` remains `""` | Env-only pin; eu-west-1 pooler; hosted workflow enabled |
-| 5 | Operator CloudShell | Private dump review, then restore with the pinned script | Empty-check fail; overlay digest fail; roles.sql shape change; executable side effects unreviewed |
+| 4 | Restore-ref pin PR | Hard-pin `wuruhkqptsrovzjrygkq` in the restore script; eu-west-2 pooler; TLS; denylist + empty-check preserved; GitHub `EXPECTED_TARGET_PROJECT_REF` remains `""` | Env-only pin; eu-west-1 pooler; hosted workflow enabled |
+| 4b | Operator CloudShell | Run `scripts/recovery/step-22b-preflight.sh` (one copy-paste command). Record PASS or BLOCKED. Do not restore. | Unreviewed SQL findings; RPO > 4h vs T0; non-empty target; GetObject allowed on evidence |
+| 5 | Operator CloudShell | After a **PASS** preflight and separate restore approval: private dump already reviewed by the preflight, then restore with the pinned script | Empty-check fail; overlay digest fail; roles.sql shape change; executable side effects unreviewed |
 | 6 | Operator | Aggregates, inventory listing, RPO vs T0, restore duration, inhibition re-check | Any outbound path found; inventory treated as full PASS |
 | 7 | Operator | Fill the evidence table in `step-22b-recovery-rehearsal.md`; comment on #672 | Secrets or dump SQL in the comment; single PASS covering bytes + RTO |
 | 8 | Operator | Cleanup of **newly created** resources only; verify deletion including versions | Production or DEV resources in the delete list |

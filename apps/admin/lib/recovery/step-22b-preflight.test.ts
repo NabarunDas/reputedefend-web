@@ -1,0 +1,863 @@
+import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import path from "node:path"
+import { describe, expect, it } from "vitest"
+import {
+  PRODUCTION_BASELINE_LEDGER_DIGEST,
+  pinnedProductionBaselineLedger,
+} from "./production-backup-ledger"
+
+const repoRoot = path.resolve(new URL("../../../..", import.meta.url).pathname)
+const preflightPath = path.join(repoRoot, "scripts/recovery/step-22b-preflight.sh")
+const inspectPath = path.join(repoRoot, "scripts/recovery/inspect-backup-sql.py")
+const preflight = readFileSync(preflightPath, "utf8")
+const inspect = readFileSync(inspectPath, "utf8")
+
+const PINNED = "wuruhkqptsrovzjrygkq"
+const DIGEST = PRODUCTION_BASELINE_LEDGER_DIGEST
+const BACKUP_ID = "20261230T063910Z"
+const EVIDENCE_BUCKET = "profilerelaunch-evidence-prod-euw2-337909767363"
+const BACKUP_BUCKET = "profilerelaunch-prod-db-backups-euw2-20261005"
+const EVIDENCE_KEY = "cases/do-not-print-this-customer-object.pdf"
+const POOLER = "aws-0-eu-west-2.pooler.supabase.com"
+const SECRET = "sk_live_thisvaluemustneverappear"
+
+const overlayLines = pinnedProductionBaselineLedger()
+  .map(row => `${row.version}|${row.name}`)
+  .join("\n")
+
+function overlayCopy(): string {
+  const rows = overlayLines
+    .split("\n")
+    .filter(Boolean)
+    .map(line => {
+      const [version, name] = line.split("|")
+      return [version, "\\N", name, "\\N", "\\N", "\\N"].join("\t")
+    })
+    .join("\n")
+  return [
+    'COPY "supabase_migrations"."schema_migrations" ("version", "statements", "name", "created_by", "idempotency_key", "rollback") FROM stdin;',
+    rows,
+    "\\.",
+    "",
+  ].join("\n")
+}
+
+function rolesSql(): string {
+  const lines = Array.from({ length: 15 }, (_, index) => `-- roles line ${index + 1}`)
+  lines[12] = 'GRANT SET ON PARAMETER "log_min_messages" TO authenticator;'
+  return `${lines.join("\n")}\n`
+}
+
+function manifest(id: string, createdAt: string, overrides: Record<string, unknown> = {}) {
+  return {
+    backup_format: "profilerelaunch-logical-v1",
+    backup_id: id,
+    source_project_ref: "cxwwekdzkkjjbiyofrov",
+    ledger_policy: "current_overlay_baseline",
+    ledger_digest: DIGEST,
+    ledger_row_count: 42,
+    overlay_version: "20261017114946",
+    previous_canonical: "20261014170000",
+    migration_aligned: true,
+    previous_backup_gap_over_rpo: false,
+    database_migration_head: "20261017114946|get_help_legacy_country_match_prod_v1",
+    created_at_utc: createdAt,
+    ...overrides,
+  }
+}
+
+function writeExecutable(file: string, body: string) {
+  writeFileSync(file, body, { mode: 0o755 })
+  chmodSync(file, 0o755)
+}
+
+function writeDump(dir: string, options?: { schemaExtra?: string; dataExtra?: string; roles?: string }) {
+  writeFileSync(path.join(dir, "roles.sql"), options?.roles ?? rolesSql())
+  writeFileSync(
+    path.join(dir, "schema.sql"),
+    `CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;\nCREATE TABLE public.cases (id uuid);\n${options?.schemaExtra ?? ""}`,
+  )
+  writeFileSync(
+    path.join(dir, "data.sql"),
+    `COPY public.cases (id) FROM stdin;\n00000000-0000-0000-0000-000000000001\n\\.\n${options?.dataExtra ?? ""}`,
+  )
+  writeFileSync(path.join(dir, "history_schema.sql"), "CREATE SCHEMA supabase_migrations;\n")
+  writeFileSync(path.join(dir, "history_data.sql"), overlayCopy())
+}
+
+function packArchive(
+  id: string,
+  createdAt: string,
+  dumpDir: string,
+  destDir: string,
+  options?: { innerCreatedAt?: string },
+) {
+  const payload = manifest(id, createdAt)
+  const inner = options?.innerCreatedAt ? manifest(id, options.innerCreatedAt) : payload
+  writeFileSync(path.join(dumpDir, "manifest.json"), `${JSON.stringify(inner, null, 2)}\n`)
+  const archive = path.join(destDir, `profilerelaunch-prod-db-${id}.tar.gz`)
+  const packed = spawnSync(
+    "tar",
+    ["-czf", archive, "roles.sql", "schema.sql", "data.sql", "history_schema.sql", "history_data.sql", "manifest.json"],
+    { cwd: dumpDir, encoding: "utf8" },
+  )
+  if (packed.status !== 0) throw new Error(packed.stderr)
+  const sha = createHash("sha256").update(readFileSync(archive)).digest("hex")
+  writeFileSync(path.join(destDir, `profilerelaunch-prod-db-${id}.tar.gz.sha256`), `${sha}\n`)
+  writeFileSync(path.join(destDir, "manifest.json"), `${JSON.stringify(payload, null, 2)}\n`)
+  writeFileSync(path.join(destDir, `${id}.json`), `${JSON.stringify(payload, null, 2)}\n`)
+  return payload
+}
+
+function inspectDump(dir: string) {
+  return spawnSync("python3", [inspectPath, "--dir", dir], { encoding: "utf8", cwd: repoRoot })
+}
+
+type PreflightResult = {
+  status: number | null
+  stdout: string
+  stderr: string
+  output: string
+  awsLog: string
+  psqlLog: string
+  opensslLog: string
+}
+
+function createPreflightFixture() {
+  const root = mkdtempSync(path.join(tmpdir(), "step22b-preflight-"))
+  const bin = path.join(root, "bin")
+  const awsRoot = path.join(root, "aws")
+  mkdirSync(bin)
+  mkdirSync(awsRoot)
+  writeExecutable(
+    path.join(bin, "aws"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "$*" >> "\${FAKE_AWS_LOG:?}"
+cmd="\${1:-}"
+shift || true
+if [[ "\$cmd" == "sts" && "\${1:-}" == "get-caller-identity" ]]; then
+  if [[ "\$*" == *Account* ]]; then
+    printf '%s\\n' "\${FAKE_ACCOUNT:-337909767363}"
+    exit 0
+  fi
+  if [[ "\$*" == *Arn* ]]; then
+    printf '%s\\n' "\${FAKE_CALLER_ARN:-arn:aws:sts::337909767363:assumed-role/CloudShellRole/session}"
+    exit 0
+  fi
+  exit 1
+fi
+if [[ "\$cmd" == "s3api" && "\${1:-}" == "list-objects-v2" ]]; then
+  bucket=""
+  while [[ \$# -gt 0 ]]; do
+    case "\$1" in
+      --bucket) bucket="\$2"; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  if [[ "\$bucket" == "${EVIDENCE_BUCKET}" ]]; then
+    cat "\$FAKE_AWS_ROOT/evidence-list.json"
+    exit 0
+  fi
+  cat "\$FAKE_AWS_ROOT/completed-list.json"
+  exit 0
+fi
+if [[ "\$cmd" == "s3api" && "\${1:-}" == "get-object" ]]; then
+  echo "get-object must not run" >&2
+  exit 1
+fi
+if [[ "\$cmd" == "s3api" && "\${1:-}" == "head-object" ]]; then
+  echo "head-object must not run" >&2
+  exit 1
+fi
+if [[ "\$cmd" == "s3" && "\${1:-}" == "cp" ]]; then
+  src="\$2"
+  dest="\$3"
+  if [[ "\$src" != s3://* ]]; then
+    echo "upload refused" >&2
+    exit 1
+  fi
+  rest="\${src#s3://}"
+  bucket="\${rest%%/*}"
+  key="\${rest#*/}"
+  if [[ "\$bucket" == "${EVIDENCE_BUCKET}" ]]; then
+    echo "evidence bytes refused" >&2
+    exit 1
+  fi
+  cp "\$FAKE_AWS_ROOT/s3/\$bucket/\$key" "\$dest"
+  exit 0
+fi
+if [[ "\$cmd" == "iam" ]]; then
+  sub="\${1:-}"
+  if [[ "\$sub" == "simulate-principal-policy" ]]; then
+    cat "\$FAKE_AWS_ROOT/iam-sim.json"
+    exit 0
+  fi
+  if [[ "\$sub" == "list-attached-role-policies" ]]; then
+    cat "\$FAKE_AWS_ROOT/iam-attached.json"
+    exit 0
+  fi
+  if [[ "\$sub" == "get-policy" ]]; then
+    printf '%s\\n' '{"Policy":{"DefaultVersionId":"v1"}}'
+    exit 0
+  fi
+  if [[ "\$sub" == "get-policy-version" ]]; then
+    cat "\$FAKE_AWS_ROOT/iam-policy-version.json"
+    exit 0
+  fi
+  if [[ "\$sub" == "list-role-policies" ]]; then
+    printf '%s\\n' '{"PolicyNames":[]}'
+    exit 0
+  fi
+  echo "unexpected iam invocation: \$*" >&2
+  exit 1
+fi
+if [[ "\$cmd" == "codebuild" || "\$cmd" == "cloudformation" ]]; then
+  echo "infrastructure change refused" >&2
+  exit 1
+fi
+echo "unexpected aws invocation: \$cmd \$*" >&2
+exit 1
+`,
+  )
+  writeExecutable(
+    path.join(bin, "timeout"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+shift
+exec "$@"
+`,
+  )
+  writeExecutable(
+    path.join(bin, "git"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+while [[ "\${1:-}" == "-C" ]]; do
+  shift 2
+done
+cmd="\${1:-}"
+shift || true
+if [[ "\$cmd" == "rev-parse" ]]; then
+  if [[ "\$*" == *"--abbrev-ref"* ]]; then
+    printf '%s\\n' "\${FAKE_GIT_ABBREV:-HEAD}"
+    exit 0
+  fi
+  printf '%s\\n' "\${FAKE_GIT_HEAD:-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}"
+  exit 0
+fi
+if [[ "\$cmd" == "status" ]]; then
+  if [[ "\${FAKE_GIT_STATUS_FAIL:-}" == "1" ]]; then
+    echo "git status failed" >&2
+    exit 1
+  fi
+  if [[ "\${FAKE_GIT_DIRTY:-}" == "1" ]]; then
+    printf '%s\\n' " M scripts/recovery/step-22b-preflight.sh"
+  fi
+  exit 0
+fi
+echo "unexpected git invocation: \$cmd \$*" >&2
+exit 1
+`,
+  )
+  writeExecutable(
+    path.join(bin, "openssl"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "\$*" >> "\${FAKE_OPENSSL_LOG:?}"
+if [[ "\${FAKE_TLS_FAIL:-}" == "1" ]]; then
+  echo "verify failed" >&2
+  exit 1
+fi
+exit 0
+`,
+  )
+  writeExecutable(
+    path.join(bin, "psql"),
+    `#!/usr/bin/env bash
+set -euo pipefail
+printf '%s\\n' "\$*" >> "\${FAKE_PSQL_LOG:?}"
+printf 'pgsslmode=%s\\n' "\${PGSSLMODE:-}" >> "\${FAKE_PSQL_LOG:?}"
+printf 'pguser=%s\\n' "\${PGUSER:-}" >> "\${FAKE_PSQL_LOG:?}"
+if [[ "\${1:-}" == "--version" ]]; then
+  echo "psql (PostgreSQL) 17.12"
+  exit 0
+fi
+if [[ "\$*" == *INSERT* || "\$*" == *UPDATE* || "\$*" == *DELETE* || "\$*" == *--file* || "\$*" == *COPY* ]]; then
+  echo "database write refused" >&2
+  exit 1
+fi
+if [[ "\${FAKE_PSQL_FAIL:-}" == "1" ]]; then
+  echo "connection failed" >&2
+  exit 1
+fi
+printf '%s\\n' "\${FAKE_EMPTY_CHECK:-postgres|17|0|0|0|false}"
+`,
+  )
+  return { root, bin, awsRoot }
+}
+
+function seedBackup(
+  fixture: ReturnType<typeof createPreflightFixture>,
+  options?: {
+    newestIneligible?: boolean
+    createdAt?: string
+    innerCreatedAt?: string
+    schemaExtra?: string
+    dataExtra?: string
+    iamGetObject?: string
+    identityAllowsGetObject?: boolean
+  },
+) {
+  const createdAt = options?.createdAt ?? "2026-12-30T06:39:10Z"
+  const dumpDir = path.join(fixture.root, "dump")
+  mkdirSync(dumpDir)
+  writeDump(dumpDir, { schemaExtra: options?.schemaExtra, dataExtra: options?.dataExtra })
+  const dayDir = path.join(fixture.awsRoot, "s3", BACKUP_BUCKET, "backups/2026/12/30", BACKUP_ID)
+  mkdirSync(dayDir, { recursive: true })
+  mkdirSync(path.join(fixture.awsRoot, "s3", BACKUP_BUCKET, "completed"), { recursive: true })
+  packArchive(BACKUP_ID, createdAt, dumpDir, dayDir, { innerCreatedAt: options?.innerCreatedAt })
+  writeFileSync(
+    path.join(fixture.awsRoot, "s3", BACKUP_BUCKET, "completed", `${BACKUP_ID}.json`),
+    readFileSync(path.join(dayDir, `${BACKUP_ID}.json`)),
+  )
+  const contents = [
+    { Key: `completed/${BACKUP_ID}.json`, LastModified: "2026-12-30T06:39:41.000Z" },
+  ]
+  if (options?.newestIneligible) {
+    const badId = "20261230T073910Z"
+    const bad = manifest(badId, "2026-12-30T07:39:10Z", {
+      ledger_row_count: 41,
+      migration_aligned: false,
+      ledger_digest: "0cda43e307616842bef9d2301fa2e9d893f3c2e55015ae27bbd2aa82ffff84d9",
+    })
+    writeFileSync(
+      path.join(fixture.awsRoot, "s3", BACKUP_BUCKET, "completed", `${badId}.json`),
+      `${JSON.stringify(bad, null, 2)}\n`,
+    )
+    contents.unshift({ Key: `completed/${badId}.json`, LastModified: "2026-12-30T07:39:41.000Z" })
+  }
+  writeFileSync(path.join(fixture.awsRoot, "completed-list.json"), `${JSON.stringify({ Contents: contents })}\n`)
+  writeFileSync(
+    path.join(fixture.awsRoot, "evidence-list.json"),
+    `${JSON.stringify({ KeyCount: 1, Contents: [{ Key: EVIDENCE_KEY }] })}\n`,
+  )
+  const getDecision = options?.iamGetObject ?? "implicitDeny"
+  const objectResources = [
+    `arn:aws:s3:::${EVIDENCE_BUCKET}/*`,
+    `arn:aws:s3:::${EVIDENCE_BUCKET}/cases/*`,
+  ]
+  const objectActions = [
+    "s3:GetObject",
+    "s3:GetObjectVersion",
+    "s3:PutObject",
+    "s3:DeleteObject",
+    "s3:DeleteObjectVersion",
+    "s3:RestoreObject",
+    "s3:ReplicateObject",
+    "s3:PutObjectAcl",
+  ]
+  const evaluationResults = [
+    { EvalActionName: "s3:ListBucket", EvalResourceName: `arn:aws:s3:::${EVIDENCE_BUCKET}`, EvalDecision: "allowed" },
+    ...objectActions.flatMap(action =>
+      objectResources.map(resource => ({
+        EvalActionName: action,
+        EvalResourceName: resource,
+        EvalDecision: action.startsWith("s3:Get") ? getDecision : "implicitDeny",
+      })),
+    ),
+  ]
+  writeFileSync(path.join(fixture.awsRoot, "iam-sim.json"), `${JSON.stringify({ EvaluationResults: evaluationResults })}\n`)
+  writeFileSync(
+    path.join(fixture.awsRoot, "iam-attached.json"),
+    `${JSON.stringify({
+      AttachedPolicies: [{ PolicyName: "inventory-list-only", PolicyArn: `arn:aws:iam::337909767363:policy/inventory-list-only` }],
+    })}\n`,
+  )
+  const objectStatement = options?.identityAllowsGetObject
+    ? { Effect: "Allow", Action: ["s3:GetObject"], Resource: `arn:aws:s3:::${EVIDENCE_BUCKET}/*` }
+    : { Effect: "Deny", Action: objectActions, Resource: `arn:aws:s3:::${EVIDENCE_BUCKET}/*` }
+  writeFileSync(
+    path.join(fixture.awsRoot, "iam-policy-version.json"),
+    `${JSON.stringify({
+      PolicyVersion: {
+        Document: {
+          Statement: [
+            { Effect: "Allow", Action: "s3:ListBucket", Resource: `arn:aws:s3:::${EVIDENCE_BUCKET}` },
+            objectStatement,
+          ],
+        },
+      },
+    })}\n`,
+  )
+}
+
+function runPreflight(
+  fixture: ReturnType<typeof createPreflightFixture>,
+  overrides: Record<string, string | undefined> = {},
+): PreflightResult {
+  const env = {
+    ...process.env,
+    PATH: `${fixture.bin}:${process.env.PATH}`,
+    APPROVED_RESTORE_PROJECT_REF: PINNED,
+    STEP22B_REHEARSAL_T0: "2026-12-30T08:00:00Z",
+    STEP22B_RESTORE_POOLER_HOST: POOLER,
+    PGPASSWORD: "fixture-password-not-a-secret-for-prod",
+    FAKE_AWS_ROOT: fixture.awsRoot,
+    FAKE_AWS_LOG: path.join(fixture.root, "aws.log"),
+    FAKE_OPENSSL_LOG: path.join(fixture.root, "openssl.log"),
+    FAKE_PSQL_LOG: path.join(fixture.root, "psql.log"),
+    FAKE_ACCOUNT: "337909767363",
+    FAKE_CALLER_ARN: "arn:aws:sts::337909767363:assumed-role/CloudShellRole/session",
+    FAKE_EMPTY_CHECK: "postgres|17|0|0|0|false",
+  } as NodeJS.ProcessEnv
+  for (const key of [
+    "PGHOSTADDR",
+    "PGSERVICE",
+    "PGSERVICEFILE",
+    "PGSYSCONFDIR",
+    "PGOPTIONS",
+    "PGPASSFILE",
+    "PGHOST",
+    "PGPORT",
+    "PGSSLMODE",
+    "PGSSLROOTCERT",
+    "PGCHANNELBINDING",
+    "PGSSLCERT",
+    "PGSSLKEY",
+    "PGSSLCRL",
+  ]) {
+    delete env[key]
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    if (value === undefined) {
+      const next = Object.fromEntries(Object.entries(env).filter(([name]) => name !== key))
+      Object.keys(env).forEach(name => {
+        if (!(name in next)) delete env[name]
+      })
+      Object.assign(env, next)
+    }
+    else env[key] = value
+  }
+  const result = spawnSync("bash", [preflightPath], {
+    cwd: repoRoot,
+    env,
+    encoding: "utf8",
+    timeout: 15000,
+  })
+  const stdout = result.stdout ?? ""
+  const stderr = result.stderr ?? ""
+  return {
+    status: result.status,
+    stdout,
+    stderr,
+    output: `${stdout}\n${stderr}`,
+    awsLog: existsSync(path.join(fixture.root, "aws.log")) ? readFileSync(path.join(fixture.root, "aws.log"), "utf8") : "",
+    psqlLog: existsSync(path.join(fixture.root, "psql.log")) ? readFileSync(path.join(fixture.root, "psql.log"), "utf8") : "",
+    opensslLog: existsSync(path.join(fixture.root, "openssl.log"))
+      ? readFileSync(path.join(fixture.root, "openssl.log"), "utf8")
+      : "",
+  }
+}
+
+describe("Step 22B SQL inspector", () => {
+  it("passes a reviewed overlay dump and redacts provider secrets", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-pass-"))
+    try {
+      writeDump(dir)
+      const passed = inspectDump(dir)
+      expect(passed.status, passed.stderr).toBe(0)
+      const body = JSON.parse(passed.stdout)
+      expect(body.status).toBe("PASS")
+      expect(body.unreviewed).toEqual([])
+      expect(body.reviewed).toEqual([
+        expect.objectContaining({ file: "roles.sql", line: 13, id: "roles_logging_grant", reviewed: true }),
+      ])
+
+      writeFileSync(path.join(dir, "schema.sql"), `CREATE EXTENSION pg_cron;\nSELECT cron.schedule('x', '* * * * *', 'select 1');\n`)
+      const cron = inspectDump(dir)
+      expect(cron.status).toBe(2)
+      const cronBody = JSON.parse(cron.stdout)
+      expect(cronBody.status).toBe("BLOCKED")
+      expect(cronBody.unreviewed.some((item: { id: string }) => item.id === "extension_pg_cron")).toBe(true)
+      expect(cron.stdout).not.toContain("cron.schedule")
+
+      writeDump(dir, { dataExtra: `COPY vault.secrets (name, secret) FROM stdin;\nstripe\t${SECRET}\n\\.\n` })
+      const secrets = inspectDump(dir)
+      expect(secrets.status).toBe(2)
+      expect(secrets.stdout).toContain("provider_secrets")
+      expect(secrets.stdout).not.toContain(SECRET)
+      expect(secrets.stderr).not.toContain(SECRET)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("fails closed on unreviewed extensions and outbound http", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-http-"))
+    try {
+      writeDump(dir, { schemaExtra: "CREATE EXTENSION IF NOT EXISTS http WITH SCHEMA extensions;\nSELECT extensions.http_post('https://example.invalid');\n" })
+      const result = inspectDump(dir)
+      expect(result.status).toBe(2)
+      const body = JSON.parse(result.stdout)
+      expect(body.unreviewed.some((item: { id: string }) => item.id === "extension_http")).toBe(true)
+      expect(body.unreviewed.some((item: { category: string }) => item.category === "outbound_http")).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks quoted identifiers, COPY PROGRAM, and psql meta-commands without printing dump text", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-quoted-"))
+    try {
+      writeDump(dir, { schemaExtra: `SELECT "net"."http_post"('https://example.invalid');\n` })
+      const quoted = inspectDump(dir)
+      expect(quoted.status).toBe(2)
+      const quotedBody = JSON.parse(quoted.stdout)
+      expect(quotedBody.status).toBe("BLOCKED")
+      expect(quotedBody.unreviewed.some((item: { id: string }) => item.id === "net_http" || item.id === "http_post")).toBe(true)
+      expect(quoted.stdout).not.toContain("https://example.invalid")
+      expect(quoted.stdout).not.toContain('"net"')
+
+      writeDump(dir, { schemaExtra: "COPY public.cases FROM PROGRAM 'curl https://example.invalid';\n" })
+      const copyProgram = inspectDump(dir)
+      expect(copyProgram.status).toBe(2)
+      const copyBody = JSON.parse(copyProgram.stdout)
+      expect(copyBody.unreviewed.some((item: { id: string }) => item.id === "copy_program")).toBe(true)
+      expect(copyProgram.stdout).not.toContain("curl")
+      expect(copyProgram.stdout).not.toContain("example.invalid")
+
+      writeDump(dir, { schemaExtra: "\\connect otherdb\n" })
+      const connect = inspectDump(dir)
+      expect(connect.status).toBe(2)
+      const connectBody = JSON.parse(connect.stdout)
+      expect(connectBody.unreviewed.some((item: { id: string }) => item.id === "psql_connect")).toBe(true)
+      expect(connect.stdout).not.toContain("otherdb")
+
+      writeDump(dir, { schemaExtra: "\\restrict fixture-token\n" })
+      const restrict = inspectDump(dir)
+      expect(restrict.status, restrict.stderr).toBe(0)
+      expect(JSON.parse(restrict.stdout).status).toBe("PASS")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks first-line quoted COPY, inline psql meta, comment-split COPY PROGRAM, and dynamic EXECUTE", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-residual-"))
+    try {
+      writeDump(dir)
+      writeFileSync(
+        path.join(dir, "data.sql"),
+        `COPY "vault"."secrets" (name, secret) FROM stdin;\nfixture\tnot-a-provider-secret\n\\.\n`,
+      )
+      const firstLine = inspectDump(dir)
+      expect(firstLine.status).toBe(2)
+      const firstBody = JSON.parse(firstLine.stdout)
+      expect(firstBody.unreviewed.some((item: { id: string }) => item.id === "copy_vault.secrets")).toBe(true)
+      expect(firstLine.stdout).not.toContain("not-a-provider-secret")
+
+      writeDump(dir, { schemaExtra: "SELECT 1; \\connect other_database\n" })
+      const inline = inspectDump(dir)
+      expect(inline.status).toBe(2)
+      expect(JSON.parse(inline.stdout).unreviewed.some((item: { id: string }) => item.id === "psql_connect")).toBe(true)
+      expect(inline.stdout).not.toContain("other_database")
+
+      writeDump(dir, { schemaExtra: "COPY public.test FROM /* note */ PROGRAM 'false';\n" })
+      const commented = inspectDump(dir)
+      expect(commented.status).toBe(2)
+      expect(JSON.parse(commented.stdout).unreviewed.some((item: { id: string }) => item.id === "copy_program")).toBe(true)
+      expect(commented.stdout).not.toContain("public.test")
+      expect(commented.stdout).not.toContain("'false'")
+
+      writeDump(dir, { schemaExtra: "DO $$ BEGIN EXECUTE 'SELECT 1'; END $$;\n" })
+      const dynamic = inspectDump(dir)
+      expect(dynamic.status).toBe(2)
+      const dynamicBody = JSON.parse(dynamic.stdout)
+      expect(dynamicBody.unreviewed.some((item: { id: string }) => item.id === "dynamic_do" || item.id === "dynamic_execute")).toBe(true)
+      expect(dynamic.stdout).not.toContain("SELECT 1")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it("labels outbound tokens hidden in comments or strings as REVIEW_REQUIRED and BLOCKED", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-hidden-"))
+    try {
+      writeDump(dir, { schemaExtra: "-- SELECT net.http_get('https://example.invalid');\n" })
+      const comment = inspectDump(dir)
+      expect(comment.status).toBe(2)
+      const commentBody = JSON.parse(comment.stdout)
+      expect(commentBody.status).toBe("BLOCKED")
+      expect(commentBody.review_required.some((item: { id: string; certainty: string }) => (
+        item.certainty === "review_required" && (item.id === "net_http" || item.id === "http_get")
+      ))).toBe(true)
+      expect(comment.stdout).not.toContain("https://example.invalid")
+      expect(comment.stdout).not.toContain("net.http_get")
+
+      writeDump(dir, { schemaExtra: "SELECT 'net.http_post';\n" })
+      const stringed = inspectDump(dir)
+      expect(stringed.status).toBe(2)
+      const stringBody = JSON.parse(stringed.stdout)
+      expect(stringBody.review_required.some((item: { certainty: string }) => item.certainty === "review_required")).toBe(true)
+      expect(stringed.stdout).not.toContain("net.http_post")
+
+      writeDump(dir, { schemaExtra: "SELECT $$net.http_get$$;\n" })
+      const dollar = inspectDump(dir)
+      expect(dollar.status).toBe(2)
+      expect(JSON.parse(dollar.stdout).review_required.length).toBeGreaterThan(0)
+
+      writeDump(dir, { schemaExtra: "\\timing\n" })
+      const unknown = inspectDump(dir)
+      expect(unknown.status).toBe(2)
+      const unknownBody = JSON.parse(unknown.stdout)
+      expect(unknownBody.review_required.some((item: { id: string }) => item.id === "psql_timing")).toBe(true)
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+})
+
+describe("Step 22B read-only CloudShell preflight", () => {
+  it("is syntactically valid and does not restore or write", () => {
+    const syntax = spawnSync("bash", ["-n", preflightPath], { encoding: "utf8" })
+    expect(syntax.status, syntax.stderr).toBe(0)
+    expect(preflight).toContain("does not restore")
+    expect(preflight).toContain('PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"')
+    expect(preflight).toContain("PGSSLMODE=\"verify-full\"")
+    expect(preflight).toContain("-starttls postgres")
+    expect(preflight).toContain("-verify_hostname")
+    expect(preflight).toContain("-verify_return_error")
+    expect(preflight).toContain("inner-manifest-mismatch")
+    expect(preflight).toContain("^aws-[0-9]+-eu-west-2\\.pooler\\.supabase\\.com$")
+    expect(preflight).toContain("postgres|17|0|0|0|false")
+    expect(preflight).toContain(EVIDENCE_BUCKET)
+    expect(preflight).toContain("simulate-principal-policy")
+    expect(preflight).toContain("SIMULATION_ONLY")
+    expect(preflight).toContain("s3_inventory_effective")
+    expect(preflight).toContain("REVIEW_REQUIRED")
+    expect(preflight).toContain("dirty working tree")
+    expect(preflight).toContain("status --porcelain")
+    expect(preflight).toContain("detached")
+    expect(preflight).not.toContain("STEP22B_SKIP_SOURCE_CLEAN_CHECK")
+    expect(preflight).toContain("inspect-backup-sql.py")
+    expect(preflight).not.toContain("start-build")
+    expect(preflight).not.toContain("restore-prod-backup-to-sandbox.sh <")
+    expect(preflight).not.toContain("--file")
+    expect(preflight).not.toMatch(/psql[^\n]*--file/)
+    expect(preflight).not.toMatch(/s3api get-object|s3api head-object/)
+    expect(preflight).toContain("Never GetObject, HeadObject, or copy evidence object bytes")
+    expect(inspect).toContain("Matched text is never printed")
+  })
+
+  it("rejects every restore target except the source-pinned recovery ref", () => {
+    const denied = [undefined, "", "mguynvowyhupycznwbyd", "cxwwekdzkkjjbiyofrov", "zxrpyhqjlkkyjphctiam"]
+    for (const ref of denied) {
+      const env = (
+        ref === undefined
+          ? Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== "APPROVED_RESTORE_PROJECT_REF"))
+          : { ...process.env, APPROVED_RESTORE_PROJECT_REF: ref }
+      ) as NodeJS.ProcessEnv
+      const result = spawnSync("bash", [preflightPath], {
+        encoding: "utf8",
+        env: { ...env, STEP22B_REHEARSAL_T0: "2026-12-30T08:00:00Z" },
+        timeout: 8000,
+      })
+      expect(result.status, `${ref ?? "(unset)"}: ${result.stderr}`).toBe(2)
+      expect(`${result.stdout}\n${result.stderr}`).toContain("must equal the source-pinned restore ref wuruhkqptsrovzjrygkq")
+    }
+  })
+
+  it("selects the latest eligible backup, verifies overlay digest and RPO, and reports REVIEW_REQUIRED for IAM", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture, { newestIneligible: true })
+      const result = runPreflight(fixture)
+      expect(result.status, result.output).toBe(2)
+      expect(result.stdout).toContain("OVERALL: REVIEW_REQUIRED")
+      expect(result.stdout).toContain(`backup_id: ${BACKUP_ID}`)
+      expect(result.stdout).toContain("ledger_digest")
+      expect(result.stdout).toContain(DIGEST)
+      expect(result.stdout).toContain("sql_inspection: PASS")
+      expect(result.stdout).toContain("empty_target: PASS")
+      expect(result.stdout).toContain("s3_inventory_iam_simulation: SIMULATION_ONLY")
+      expect(result.stdout).toContain("s3_inventory_effective: REVIEW_REQUIRED")
+      expect(result.stdout).toContain("bound_backup_id:")
+      expect(result.stdout).toContain("bound_archive_sha256:")
+      expect(result.stdout).toContain("bound_source_commit:")
+      expect(result.stdout).toContain("restore_executed: no")
+      expect(result.stdout).toContain("evidence_bytes_read: no")
+      expect(result.output).not.toContain(EVIDENCE_KEY)
+      expect(result.output).not.toContain(SECRET)
+      expect(result.awsLog).toContain("simulate-principal-policy")
+      expect(result.awsLog).toContain("list-attached-role-policies")
+      expect(result.awsLog).toContain("list-objects-v2")
+      expect(result.awsLog).not.toContain("get-object")
+      expect(result.awsLog).not.toContain("head-object")
+      expect(result.awsLog).not.toContain("start-build")
+      expect(result.awsLog).not.toContain(`s3 cp s3://${EVIDENCE_BUCKET}`)
+      expect(result.opensslLog).toContain("-starttls postgres")
+      expect(result.opensslLog).toContain("-verify_hostname")
+      expect(result.opensslLog).toContain("-verify_return_error")
+      expect(result.opensslLog).toContain("-CAfile")
+      expect(result.psqlLog).toContain("SELECT")
+      expect(result.psqlLog).toContain(`pguser=postgres.${PINNED}`)
+      expect(result.psqlLog).toContain("pgsslmode=verify-full")
+      expect(result.psqlLog).not.toContain("--file")
+      expect(result.psqlLog).not.toContain("INSERT")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks when RPO versus rehearsal T0 exceeds four hours", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture, { createdAt: "2026-12-30T06:39:10Z" })
+      const result = runPreflight(fixture, { STEP22B_REHEARSAL_T0: "2026-12-30T12:00:00Z" })
+      expect(result.status).toBe(2)
+      expect(result.stdout).toContain("OVERALL: BLOCKED")
+      expect(result.stdout).toMatch(/rpo_vs_t0\s+BLOCKED/)
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks unreviewed executable SQL and does not print dump text", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture, { schemaExtra: "CREATE EXTENSION pg_net;\nSELECT net.http_get('https://example.invalid');\n" })
+      const result = runPreflight(fixture)
+      expect(result.status).toBe(2)
+      expect(result.stdout).toContain("OVERALL: BLOCKED")
+      expect(result.output).toContain("UNREVIEWED")
+      expect(result.output).toContain("outbound_http")
+      expect(result.output).not.toContain("https://example.invalid")
+      expect(result.output).not.toContain("net.http_get")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks when evidence GetObject is not denied", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture, { iamGetObject: "allowed" })
+      const result = runPreflight(fixture)
+      expect(result.status).toBe(2)
+      expect(result.stdout).toContain("s3_inventory_iam_simulation: BLOCKED")
+      expect(result.stdout).toContain("s3_inventory_effective: BLOCKED")
+      expect(result.awsLog).not.toContain("get-object")
+      expect(result.output).not.toContain(EVIDENCE_KEY)
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("does not treat IAM simulation as effective inventory-only proof", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture, { identityAllowsGetObject: true })
+      const result = runPreflight(fixture)
+      expect(result.status).toBe(2)
+      expect(result.stdout).toContain("s3_inventory_iam_simulation: SIMULATION_ONLY")
+      expect(result.stdout).toContain("s3_inventory_effective: BLOCKED")
+      expect(result.awsLog).toContain("list-attached-role-policies")
+      expect(result.awsLog).toContain("get-policy-version")
+      expect(result.awsLog).not.toContain("get-object")
+      expect(result.output).not.toContain(EVIDENCE_KEY)
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("stops before the database when TLS verification fails", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const result = runPreflight(fixture, { FAKE_TLS_FAIL: "1" })
+      expect(result.status).toBe(2)
+      expect(result.stdout).toMatch(/tls_endpoint\s+BLOCKED/)
+      expect(result.output).toContain("database not contacted")
+      expect(result.opensslLog).toContain("-starttls postgres")
+      expect(result.psqlLog).not.toContain("SELECT")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks inherited PGHOSTADDR before contacting the database", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const result = runPreflight(fixture, { PGHOSTADDR: "10.0.0.1" })
+      expect(result.status).toBe(2)
+      expect(result.stdout).toMatch(/libpq_settings\s+BLOCKED/)
+      expect(result.output).toContain("inherited-PGHOSTADDR")
+      expect(result.psqlLog).not.toContain("SELECT")
+      expect(result.opensslLog).toBe("")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks a dirty working tree, a git status failure, and a non-detached HEAD", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const dirty = runPreflight(fixture, { FAKE_GIT_DIRTY: "1" })
+      expect(dirty.status).toBe(2)
+      expect(dirty.stdout).toMatch(/source_commit\s+BLOCKED/)
+      expect(dirty.output).toContain("dirty working tree")
+
+      const statusFail = runPreflight(fixture, { FAKE_GIT_STATUS_FAIL: "1" })
+      expect(statusFail.status).toBe(2)
+      expect(statusFail.output).toContain("git status failed")
+
+      const attached = runPreflight(fixture, { FAKE_GIT_ABBREV: "cursor/step-22b-preflight-8c12" })
+      expect(attached.status).toBe(2)
+      expect(attached.output).toContain("not detached HEAD")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("revalidates the inner archive manifest after extraction", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture, { innerCreatedAt: "2026-12-30T01:00:00Z" })
+      const result = runPreflight(fixture)
+      expect(result.status).toBe(2)
+      expect(result.stdout).toMatch(/backup_checksum_manifest\s+BLOCKED/)
+      expect(result.output).toContain("inner-manifest-mismatch")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+
+  it("blocks a non-empty or wrong-region recovery target", () => {
+    const fixture = createPreflightFixture()
+    try {
+      seedBackup(fixture)
+      const region = runPreflight(fixture, { STEP22B_RESTORE_POOLER_HOST: "aws-0-eu-west-1.pooler.supabase.com" })
+      expect(region.status).toBe(2)
+      expect(region.output).toContain("Unexpected pooler hostname")
+
+      const nonempty = runPreflight(fixture, { FAKE_EMPTY_CHECK: "postgres|17|3|1|2|true" })
+      expect(nonempty.status).toBe(2)
+      expect(nonempty.output).toContain("Target is not empty PostgreSQL 17")
+    } finally {
+      rmSync(fixture.root, { recursive: true, force: true })
+    }
+  })
+})

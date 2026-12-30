@@ -21,6 +21,34 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(result.stderr).toContain("Supply one UTC backup ID")
   })
 
+  it("rejects restore without a preflight-approved backup ID and hash", () => {
+    const result = spawnSync("bash", [scriptPath, "20261230T063910Z"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        APPROVED_RESTORE_PROJECT_REF: "wuruhkqptsrovzjrygkq",
+      } as NodeJS.ProcessEnv,
+    })
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain("STEP22B_APPROVED_BACKUP_ID")
+    expect(result.stdout).not.toContain("=== 1. Verify AWS account")
+  })
+
+  it("rejects restore without a preflight-approved source commit", () => {
+    const result = spawnSync("bash", [scriptPath, "20261230T063910Z"], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        APPROVED_RESTORE_PROJECT_REF: "wuruhkqptsrovzjrygkq",
+        STEP22B_APPROVED_BACKUP_ID: "20261230T063910Z",
+        STEP22B_APPROVED_ARCHIVE_SHA256: "a".repeat(64),
+      } as NodeJS.ProcessEnv,
+    })
+    expect(result.status).toBe(2)
+    expect(result.stderr).toContain("STEP22B_APPROVED_SOURCE_COMMIT")
+    expect(result.stdout).not.toContain("=== 1. Verify AWS account")
+  })
+
   it("rejects every restore target except the source-pinned recovery ref", () => {
     const pinned = script.match(/PINNED_RESTORE_PROJECT_REF="([a-z0-9]{20})"/)?.[1]
     expect(pinned).toBe("wuruhkqptsrovzjrygkq")
@@ -70,7 +98,16 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(script).toContain("rmzozuiamjcclvtgutgd")
     expect(script).toContain("zxrpyhqjlkkyjphctiam")
     expect(script).toContain('PGUSER="postgres.$RESTORE_REF"')
-    expect(script).toContain('PGSSLMODE="require"')
+    expect(script).toContain('PGSSLMODE="verify-full"')
+    expect(script).toContain("PGHOSTADDR")
+    expect(script).toContain("-starttls postgres")
+    expect(script).toContain("-verify_hostname")
+    expect(script).toContain("STEP22B_APPROVED_BACKUP_ID")
+    expect(script).toContain("STEP22B_APPROVED_ARCHIVE_SHA256")
+    expect(script).toContain("STEP22B_APPROVED_SOURCE_COMMIT")
+    expect(script).toContain("status --porcelain")
+    expect(script).toContain("clean detached checkout")
+    expect(script).not.toContain("STEP22B_SKIP_SOURCE_CLEAN_CHECK")
     expect(script).toContain('if [[ "$CHECK" != "postgres|17|0|0|0|false" ]]')
     expect(script).toContain('if [[ "$CONFIRM" != "RESTORE $RESTORE_REF" ]]')
     expect(script).toContain("^aws-[0-9]+-eu-west-2\\.pooler\\.supabase\\.com$")

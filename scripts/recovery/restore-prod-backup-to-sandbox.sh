@@ -27,13 +27,15 @@ PINNED_RESTORE_PROJECT_REF="wuruhkqptsrovzjrygkq"
 PINNED_RESTORE_ORG_NAME="ProfileRelaunch-Recovery"
 PINNED_RESTORE_REGION="eu-west-2"
 APPROVED_PRODUCTION_LEDGER_DIGEST="4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
-CLASSIFY_HELPER="$(cd "$(dirname "$0")" && pwd)/classify-production-ledger.py"
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+CLASSIFY_HELPER="$SCRIPT_DIR/classify-production-ledger.py"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ID="$1"
 BACKUP_DAY="$(printf '%s' "$ID" | cut -c1-4)/$(printf '%s' "$ID" | cut -c5-6)/$(printf '%s' "$ID" | cut -c7-8)"
 PREFIX="backups/$BACKUP_DAY/$ID"
 ARCHIVE="profilerelaunch-prod-db-$ID.tar.gz"
 
-for tool in aws jq tar sha256sum python3 psql; do
+for tool in aws jq tar sha256sum python3 psql openssl timeout git; do
   command -v "$tool" >/dev/null 2>&1 || {
     echo "STOP: Missing prerequisite: $tool" >&2
     exit 2
@@ -53,12 +55,57 @@ for denied in "$SOURCE_REF" "$CANONICAL_DEV_PROJECT_REF" "$LEGACY_DEV_PROJECT_RE
 done
 RESTORE_REF="$PINNED_RESTORE_PROJECT_REF"
 EXPECTED_TARGET_PROJECT_REF="$RESTORE_REF"
+APPROVED_ID="${STEP22B_APPROVED_BACKUP_ID:-}"
+APPROVED_SHA="${STEP22B_APPROVED_ARCHIVE_SHA256:-}"
+if [[ "$APPROVED_ID" != "$ID" ]]; then
+  echo "STOP: Restore ID must equal STEP22B_APPROVED_BACKUP_ID from a reviewed preflight" >&2
+  exit 2
+fi
+if [[ ! "$APPROVED_SHA" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "STOP: STEP22B_APPROVED_ARCHIVE_SHA256 from reviewed preflight is required" >&2
+  exit 2
+fi
+APPROVED_COMMIT="${STEP22B_APPROVED_SOURCE_COMMIT:-}"
+if [[ ! "$APPROVED_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "STOP: STEP22B_APPROVED_SOURCE_COMMIT from reviewed preflight is required" >&2
+  exit 2
+fi
+HEAD_COMMIT="$(git -C "$REPO_ROOT" rev-parse HEAD)" || {
+  echo "STOP: git rev-parse HEAD failed" >&2
+  exit 2
+}
+if [[ "$APPROVED_COMMIT" != "$HEAD_COMMIT" ]]; then
+  echo "STOP: HEAD must equal STEP22B_APPROVED_SOURCE_COMMIT from reviewed preflight" >&2
+  exit 2
+fi
+HEAD_NAME="$(git -C "$REPO_ROOT" rev-parse --abbrev-ref HEAD)" || {
+  echo "STOP: git rev-parse --abbrev-ref HEAD failed" >&2
+  exit 2
+}
+if [[ "$HEAD_NAME" != "HEAD" ]]; then
+  echo "STOP: Restore must run from a clean detached checkout of the reviewed commit" >&2
+  exit 2
+fi
+if ! SOURCE_DIRTY="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=no -- \
+  scripts/recovery \
+  .github/workflows/prod-db-restore-rehearsal.yml \
+  docs/admin/step-22b-execution-plan.md \
+  docs/admin/step-22b-recovery-rehearsal.md)"; then
+  echo "STOP: git status failed; cannot bind reviewed source" >&2
+  exit 2
+fi
+if [[ -n "$SOURCE_DIRTY" ]]; then
+  echo "STOP: Working tree is dirty; HEAD does not bind reviewed source" >&2
+  exit 2
+fi
 
 TMP="$(mktemp -d)"
 LOG="$(mktemp "$HOME/sec01-restore-$ID-XXXXXX.log")"
 START="$(date +%s)"
 cleanup() {
-  unset PGPASSWORD PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCONNECT_TIMEOUT || true
+  unset PGPASSWORD PGHOST PGPORT PGUSER PGDATABASE PGSSLMODE PGCONNECT_TIMEOUT \
+    PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE \
+    PGSSLROOTCERT PGCHANNELBINDING PGSSLCERT PGSSLKEY PGSSLCRL PGAPPNAME || true
   rm -rf -- "$TMP"
 }
 trap cleanup EXIT
@@ -89,6 +136,10 @@ EXPECTED="$(tr -d '[:space:]' < "$TMP/expected.sha256")"
 ACTUAL="$(sha256sum "$TMP/$ARCHIVE" | awk '{print $1}')"
 if [[ ! "$EXPECTED" =~ ^[0-9a-f]{64}$ || "$ACTUAL" != "$EXPECTED" ]]; then
   echo "STOP: Archive SHA-256 mismatch" >&2
+  exit 2
+fi
+if [[ "$ACTUAL" != "$APPROVED_SHA" ]]; then
+  echo "STOP: Archive SHA-256 is not the preflight-approved hash" >&2
   exit 2
 fi
 cmp -s "$TMP/manifest.json" "$TMP/completed.json" || {
@@ -172,6 +223,17 @@ print("PASS: One unsupported GRANT SET omitted; all other lines preserved")
 PY
 
 echo "=== 5. Connect only to the dedicated disposable Restore project ==="
+for var in PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE; do
+  if [[ -n "${!var:-}" ]]; then
+    echo "STOP: Inherited libpq routing variable $var could redirect the restore" >&2
+    exit 2
+  fi
+done
+for var in PGHOSTADDR PGSERVICE PGSERVICEFILE PGSYSCONFDIR PGOPTIONS PGPASSFILE \
+  PGHOST PGPORT PGSSLMODE PGSSLROOTCERT PGCHANNELBINDING PGSSLCERT PGSSLKEY PGSSLCRL \
+  PGPASSWORD PGUSER PGDATABASE PGCONNECT_TIMEOUT PGAPPNAME; do
+  unset "$var" || true
+done
 echo "Approved destination: $PINNED_RESTORE_PROJECT_NAME ($RESTORE_REF), $PINNED_RESTORE_REGION, org $PINNED_RESTORE_ORG_NAME"
 echo "Enter the Session pooler hostname from THAT project's Supabase Connect panel."
 IFS= read -r -p "Restore pooler hostname: " RESTORE_HOST < /dev/tty
@@ -179,12 +241,39 @@ if [[ ! "$RESTORE_HOST" =~ ^aws-[0-9]+-eu-west-2\.pooler\.supabase\.com$ ]]; the
   echo "STOP: Unexpected pooler hostname" >&2
   exit 2
 fi
+CA_FILE=""
+for candidate in /etc/ssl/certs/ca-certificates.crt /etc/pki/tls/certs/ca-bundle.crt /etc/ssl/cert.pem; do
+  if [[ -r "$candidate" ]]; then
+    CA_FILE="$candidate"
+    break
+  fi
+done
+if [[ -z "$CA_FILE" ]]; then
+  echo "STOP: No trusted CA bundle for TLS verification" >&2
+  exit 2
+fi
+if ! timeout 20 openssl s_client \
+  -starttls postgres \
+  -connect "${RESTORE_HOST}:5432" \
+  -servername "$RESTORE_HOST" \
+  -verify_hostname "$RESTORE_HOST" \
+  -verify_return_error \
+  -CAfile "$CA_FILE" \
+  </dev/null >/dev/null 2>/dev/null; then
+  echo "STOP: TLS endpoint identity check failed; database not contacted" >&2
+  exit 2
+fi
 export PGHOST="$RESTORE_HOST"
 export PGPORT="5432"
 export PGUSER="postgres.$RESTORE_REF"
 export PGDATABASE="postgres"
-export PGSSLMODE="require"
+export PGSSLMODE="verify-full"
+export PGSSLROOTCERT="$CA_FILE"
 export PGCONNECT_TIMEOUT="15"
+if [[ -n "${PGHOSTADDR:-}" || -n "${PGSERVICE:-}" || -n "${PGOPTIONS:-}" ]]; then
+  echo "STOP: Inherited libpq routing could redirect the restore" >&2
+  exit 2
+fi
 IFS= read -r -s -p "Restore DB password (hidden): " PGPASSWORD < /dev/tty
 printf '\n' > /dev/tty
 export PGPASSWORD

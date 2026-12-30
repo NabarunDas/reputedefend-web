@@ -24,7 +24,9 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "prod-db-backup-aws.sh",
     REPO / "scripts" / "prod-db-backup-verify-source.sh",
     REPO / "scripts" / "recovery" / "restore-prod-backup-to-sandbox.sh",
+    REPO / "scripts" / "recovery" / "step-22b-preflight.sh",
     REPO / "scripts" / "recovery" / "classify-production-ledger.py",
+    REPO / "scripts" / "recovery" / "inspect-backup-sql.py",
 ]
 
 

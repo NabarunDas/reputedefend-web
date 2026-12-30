@@ -221,6 +221,8 @@ describe("Production release candidate", () => {
     expect(runbook).toContain("wuruhkqptsrovzjrygkq")
     expect(runbook).toContain("ProfileRelaunch-Recovery")
     expect(runbook).toContain("Do not restore from this runbook")
+    expect(runbook).toContain("step-22b-preflight.sh")
+    expect(runbook).toContain("Preflight is not a restore")
   })
 
   it("keeps the Step 22B execution plan unexecuted and refuses the inactive restore project", () => {
@@ -260,6 +262,12 @@ describe("Production release candidate", () => {
     expect(plan).toContain("not** a sufficient control")
     expect(plan).toContain('EXPECTED_TARGET_PROJECT_REF`; it remains `""`')
     expect(plan).toContain("CloudShell preflight")
+    expect(plan).toContain("step-22b-preflight.sh")
+    expect(plan).toContain("STEP22B_REHEARSAL_T0")
+    expect(plan).toContain("inspect-backup-sql.py")
+    expect(plan).toContain("PASS")
+    expect(plan).toContain("BLOCKED")
+    expect(plan).toContain("One copy-paste CloudShell command")
     expect(plan).toContain("latest independently verified eligible")
     expect(plan).toContain("Do **not** provision a throwaway evidence bucket or a `PutObject` role")
     expect(plan).toContain("reference incident time")
@@ -272,7 +280,7 @@ describe("Production release candidate", () => {
     expect(plan).toContain("MCP `get_cost` still required on the new org id")
     expect(plan).toContain("all object versions and delete markers")
     expect(plan).toContain("eu-west-2")
-    expect(plan).toContain("PGSSLMODE=require")
+    expect(plan).toContain("PGSSLMODE=verify-full")
   })
 
   it("fails closed for hosted projects and does not accept a caller-supplied executor", () => {

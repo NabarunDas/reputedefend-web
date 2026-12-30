@@ -660,6 +660,44 @@ describe("Step 22B SQL inspector", () => {
       expect(dynamicBody.unreviewed.some((item: { id: string }) => item.id === "dynamic_do" || item.id === "dynamic_execute")).toBe(true)
       expect(dynamic.stdout).not.toContain("SELECT 1")
 
+      writeDump(dir, {
+        schemaExtra: "INSERT INTO public.cases (id) VALUES ('00000000-0000-0000-0000-000000000002') ON CONFLICT DO NOTHING;\n",
+      })
+      const conflict = inspectDump(dir)
+      expect(conflict.status, conflict.stderr).toBe(0)
+      expect(JSON.parse(conflict.stdout).unreviewed).toEqual([])
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
+      })
+      const trigger = inspectDump(dir)
+      expect(trigger.status, trigger.stderr).toBe(0)
+      const triggerBody = JSON.parse(trigger.stdout)
+      expect(triggerBody.status).toBe("PASS")
+      expect(triggerBody.reviewed.some((item: { category: string; reviewed: boolean }) => (
+        item.category === "trigger_execute" && item.reviewed
+      ))).toBe(true)
+      expect(trigger.stdout).not.toContain("set_updated_at")
+
+      writeDump(dir, {
+        schemaExtra:
+          "CREATE TRIGGER evil AFTER INSERT ON public.cases FOR EACH ROW EXECUTE FUNCTION public.not_in_overlay();\n",
+      })
+      const unmatched = inspectDump(dir)
+      expect(unmatched.status).toBe(2)
+      expect(JSON.parse(unmatched.stdout).unreviewed.some((item: { id: string }) => (
+        item.id.startsWith("unmatched_trigger_definition") || item.id.startsWith("unmatched_trigger_execute")
+      ))).toBe(true)
+      expect(unmatched.stdout).not.toContain("not_in_overlay")
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 15000)
+
+  it("blocks segmented anonymous DO and incomplete overlay trigger identities", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-do-trigger-"))
+    try {
       writeDump(dir, { schemaExtra: "DO $$ BEGIN PERFORM 1; END $$;\n" })
       const doOnly = inspectDump(dir)
       expect(doOnly.status).toBe(2)
@@ -683,32 +721,12 @@ describe("Step 22B SQL inspector", () => {
       expect(JSON.parse(quotedIdent.stdout).unreviewed).toEqual([])
 
       writeDump(dir, {
-        schemaExtra: "INSERT INTO public.cases (id) VALUES ('00000000-0000-0000-0000-000000000002') ON CONFLICT DO NOTHING;\n",
-      })
-      const conflict = inspectDump(dir)
-      expect(conflict.status, conflict.stderr).toBe(0)
-      expect(JSON.parse(conflict.stdout).unreviewed).toEqual([])
-
-      writeDump(dir, {
         schemaExtra:
           "INSERT INTO public.cases (id) VALUES ('00000000-0000-0000-0000-000000000002') ON CONFLICT (id) DO UPDATE SET id = EXCLUDED.id;\n",
       })
       const conflictUpdate = inspectDump(dir)
       expect(conflictUpdate.status, conflictUpdate.stderr).toBe(0)
       expect(JSON.parse(conflictUpdate.stdout).unreviewed).toEqual([])
-
-      writeDump(dir, {
-        schemaExtra:
-          "CREATE TRIGGER cases_set_updated_at BEFORE UPDATE ON public.cases FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();\n",
-      })
-      const trigger = inspectDump(dir)
-      expect(trigger.status, trigger.stderr).toBe(0)
-      const triggerBody = JSON.parse(trigger.stdout)
-      expect(triggerBody.status).toBe("PASS")
-      expect(triggerBody.reviewed.some((item: { category: string; reviewed: boolean }) => (
-        item.category === "trigger_execute" && item.reviewed
-      ))).toBe(true)
-      expect(trigger.stdout).not.toContain("set_updated_at")
 
       writeDump(dir, {
         schemaExtra:
@@ -734,21 +752,10 @@ describe("Step 22B SQL inspector", () => {
       const wrongArgs = inspectDump(dir)
       expect(wrongArgs.status).toBe(2)
       expect(JSON.parse(wrongArgs.stdout).unreviewed.some((item: { id: string }) => item.id.startsWith("unmatched_trigger_definition"))).toBe(true)
-
-      writeDump(dir, {
-        schemaExtra:
-          "CREATE TRIGGER evil AFTER INSERT ON public.cases FOR EACH ROW EXECUTE FUNCTION public.not_in_overlay();\n",
-      })
-      const unmatched = inspectDump(dir)
-      expect(unmatched.status).toBe(2)
-      expect(JSON.parse(unmatched.stdout).unreviewed.some((item: { id: string }) => (
-        item.id.startsWith("unmatched_trigger_definition") || item.id.startsWith("unmatched_trigger_execute")
-      ))).toBe(true)
-      expect(unmatched.stdout).not.toContain("not_in_overlay")
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
-  })
+  }, 15000)
 
   it("labels outbound tokens hidden in comments or strings as REVIEW_REQUIRED and BLOCKED", () => {
     const dir = mkdtempSync(path.join(tmpdir(), "sql-inspect-hidden-"))

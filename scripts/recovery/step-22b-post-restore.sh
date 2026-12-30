@@ -65,6 +65,9 @@ db() {
 db -c "SELECT version || '|' || name FROM supabase_migrations.schema_migrations ORDER BY version" >"$TMP/ledger.txt"
 python3 "$DIR/classify-production-ledger.py" lines --require-policy current_overlay_baseline \
   --require-digest "$LEDGER" <"$TMP/ledger.txt" >"$TMP/ledger.json" || stop "restored ledger does not match"
+# Missing roles must never make privilege predicates evaluate to NULL and
+# silently count zero violations. Check existence again inside the aggregate.
+[[ "$(db -c "SELECT to_regrole('service_role') IS NOT NULL AND to_regrole('anon') IS NOT NULL AND to_regrole('authenticated') IS NOT NULL")" == t ]] || stop "required Admin RPC roles missing"
 db >"$TMP/db.json" <<'SQL'
 WITH rpcs AS (
   SELECT p.oid,p.proowner,p.proacl
@@ -77,10 +80,11 @@ SELECT json_build_object(
   'auth_users',(SELECT count(*) FROM auth.users),
   'storage_metadata',(SELECT count(*) FROM storage.objects),
   'migration_records',(SELECT count(*) FROM supabase_migrations.schema_migrations),
+  'admin_required_roles_present',(SELECT count(*) FROM pg_roles WHERE rolname IN ('service_role','anon','authenticated')),
   'admin_prefixed_rpc_count',(SELECT count(*) FROM rpcs),
-  'admin_rpc_service_role_missing',(SELECT count(*) FROM rpcs WHERE NOT has_function_privilege('service_role',oid,'EXECUTE')),
-  'admin_rpc_anon_or_authenticated',(SELECT count(*) FROM rpcs WHERE has_function_privilege('anon',oid,'EXECUTE') OR has_function_privilege('authenticated',oid,'EXECUTE')),
-  'admin_rpc_unexpected_acl_grantee',(SELECT count(DISTINCT r.oid) FROM rpcs r CROSS JOIN LATERAL aclexplode(coalesce(r.proacl,acldefault('f',r.proowner))) a WHERE a.privilege_type='EXECUTE' AND a.grantee NOT IN (r.proowner,(SELECT oid FROM pg_roles WHERE rolname='service_role'))),
+  'admin_rpc_service_role_missing',(SELECT count(*) FROM rpcs WHERE NOT coalesce(has_function_privilege(to_regrole('service_role')::oid,oid,'EXECUTE'),false)),
+  'admin_rpc_anon_or_authenticated',(SELECT count(*) FROM rpcs WHERE coalesce(has_function_privilege(to_regrole('anon')::oid,oid,'EXECUTE'),true) OR coalesce(has_function_privilege(to_regrole('authenticated')::oid,oid,'EXECUTE'),true)),
+  'admin_rpc_unexpected_acl_grantee',(SELECT count(DISTINCT r.oid) FROM rpcs r CROSS JOIN LATERAL aclexplode(coalesce(r.proacl,acldefault('f',r.proowner))) a WHERE a.privilege_type='EXECUTE' AND a.grantee <> r.proowner AND a.grantee IS DISTINCT FROM to_regrole('service_role')::oid),
   'enabled_direct_http_trigger_candidates',(SELECT count(*) FROM pg_trigger t JOIN pg_proc p ON p.oid=t.tgfoid WHERE NOT t.tgisinternal AND t.tgenabled<>'D' AND (pg_get_triggerdef(t.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))' OR pg_get_functiondef(p.oid) ~* '(http_request|net[.]http_|http_(get|post|put|patch|delete))'))
 );
 SQL
@@ -97,6 +101,7 @@ esac
 # Never print keys or customer data. Read only metadata into private temp files.
 db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"
 unset PGPASSWORD
-aws s3api list-objects-v2 --bucket "$BUCKET" --prefix cases/ --region "$REGION" \
-  --query 'Contents[].Key' --output json >"$TMP/objects.json" || stop "evidence LIST failed"
+# Explicit service pagination; drop no truncation metadata and never score
+# a partial list. The helper writes keys only to the private temporary file.
+python3 "$DIR/step-22b-score-post-restore.py" list "$TMP/objects.json" "$BUCKET" "$REGION" || stop "evidence LIST failed or incomplete"
 python3 "$DIR/step-22b-score-post-restore.py" "$TMP" "$BUCKET"

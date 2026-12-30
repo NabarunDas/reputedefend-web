@@ -27,9 +27,12 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "recovery" / "step-22b-preflight.sh",
     REPO / "scripts" / "recovery" / "step-22b-operator.sh",
     REPO / "scripts" / "recovery" / "step-22b-post-restore.sh",
+    REPO / "scripts" / "recovery" / "step-22b-archive-review.sh",
     REPO / "scripts" / "recovery" / "step-22b-score-post-restore.py",
+    REPO / "scripts" / "recovery" / "review-archive-acl.py",
     REPO / "scripts" / "recovery" / "test-step-22b-post-restore.py",
     REPO / "scripts" / "recovery" / "test-restore-acl-fidelity.py",
+    REPO / "scripts" / "recovery" / "test-review-archive-acl.py",
     REPO / "scripts" / "recovery" / "classify-production-ledger.py",
     REPO / "scripts" / "recovery" / "inspect-backup-sql.py",
 ]

@@ -21,7 +21,9 @@ jobs:
           python3 -c "import yaml" 2>/dev/null || pip3 install --user pyyaml
           python3 scripts/recovery/validate-github-workflows.py
       - name: Step 22B recovery validation regression tests
-        run: python3 scripts/recovery/test-step-22b-post-restore.py
+        run: |
+          python3 scripts/recovery/test-step-22b-post-restore.py
+          python3 scripts/recovery/test-review-archive-acl.py
       - uses: actions/setup-node@v5
         with:
           node-version: "24"

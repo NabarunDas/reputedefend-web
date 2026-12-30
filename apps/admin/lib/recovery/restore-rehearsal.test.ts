@@ -136,6 +136,24 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(publicExecute).toContain("n.nspname='public'")
     expect(publicExecute).not.toContain("admin_private")
     expect(operator).not.toContain("acl_effect_reviewed == true")
+    expect(operator).toContain("preflight|restore|validate|archive-review")
+    expect(operator).toContain('bash "$DIR/step-22b-archive-review.sh"')
+    const archiveReview = readFileSync(
+      path.join(repoRoot, "scripts/recovery/step-22b-archive-review.sh"),
+      "utf8",
+    )
+    expect(archiveReview).toContain("PINNED_ARCHIVE_ID=\"20261230T183912Z\"")
+    expect(archiveReview).toContain(
+      "f98dbd190029248bee51a87d0e76de45fced2541fcc7f650e43ede0d55a414f1",
+    )
+    expect(archiveReview).toContain("012d69ea2222d5d4bd62cb4e1e24cb0a7ba2450d")
+    expect(archiveReview).toContain("ProfileRelaunchStep22BRecoveryExecution")
+    expect(archiveReview).not.toContain("RESTORE ")
+    expect(archiveReview).toContain("review-archive-acl.py")
+    expect(archiveReview).toContain('--archive "$TMP/$archive"')
+    expect(archiveReview).toContain("extracted directory bypass is not permitted")
+    expect(archiveReview).not.toContain("extractall")
+    expect(archiveReview).not.toContain("psql")
   })
 
   it("checks checksum and metadata before any SQL restore", () => {

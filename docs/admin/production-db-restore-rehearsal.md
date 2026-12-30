@@ -76,7 +76,9 @@ the approved current recovery point when actually running the utility.
    the selected archive ID, checksum and normalized ACL effect
    (`scripts/recovery/restore-acl-archive-review.json` pins
    `20261230T183912Z` with `acl_effect_reviewed=false`; not auto-ingested
-   PASS). Public-schema PUBLIC EXECUTE stays required 0;
+   PASS). CloudShell `step-22b-operator.sh archive-review` is the reusable
+   SHA-bound review against that pin (`--archive` hashes tar.gz bytes; `--sql`
+   / `--dir` are diagnostic only). Public-schema PUBLIC EXECUTE stays required 0;
    private invoker-security functions use the exact identity digest, not a
    count whitelist. Unexpected `admin_private` extension functions fail closed.
    Owner grants stay; empty `{}` overrides are not filtered.

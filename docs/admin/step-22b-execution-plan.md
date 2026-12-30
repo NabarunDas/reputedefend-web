@@ -320,9 +320,10 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    `supabase_admin` anywhere) are not modified. Do not claim managed schemas
    are universally unaffected. Dump SQL inspection is diagnostic only. A live
    catalog match is `LIVE_BASELINE_MATCH_ONLY`. Archive-bound fidelity for
-   `20261230T183912Z` stays REVIEW_REQUIRED until an operator completes a
-   read-only SHA-bound dump ACL-effect review. The committed identity pin is
-   not PASS.
+   `20261230T183912Z` stays REVIEW_REQUIRED until CloudShell
+   `step-22b-operator.sh archive-review` completes a read-only SHA-bound dump
+   ACL-effect review (redacted JSON; fail closed on unsupported statements).
+   The committed identity pin is not PASS.
    Transaction 2: migration history. Do not retry a half-applied restore.
    Do not restore again without owner approval. The replacement restore of
    `20261230T183912Z` applied neutralization before schema.
@@ -342,7 +343,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |
 | Direct anon/authenticated privileges on public sequences | 0 |
-| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers). Dump SQL heuristic is diagnostic only and never backup-time proof. Archive-bound fidelity for `20261230T183912Z` stays REVIEW_REQUIRED until SHA-bound dump ACL-effect review; `restore-acl-archive-review.json` is an identity pin with `acl_effect_reviewed=false`, not auto-ingested PASS |
+| Postgres application default ACLs | Live catalog match vs `scripts/recovery/restore-acl-default-baseline.json` scores `LIVE_BASELINE_MATCH_ONLY` (24 entries: 12 owner, 12 Data API table leftovers including TRUNCATE/REFERENCES/TRIGGER/MAINTAIN). Dump SQL heuristic and `--sql`/`--dir` fixtures are diagnostic only and never backup-time proof. Archive-bound fidelity for `20261230T183912Z` is `scripts/recovery/step-22b-operator.sh archive-review` (SHA-verified tar.gz bytes + restore source `012d69ea`; `review_mode=verified_archive`). `restore-acl-archive-review.json` is an identity pin with `acl_effect_reviewed=false`, not auto-ingested PASS. Default leftovers and existing-table TRUNCATE/REFERENCES/TRIGGER/MAINTAIN (`public_table_anon_or_authenticated_non_dml`, not zero-required) remain an outstanding Production security residual (Gate B G-B15). Do not infer severity from the default snapshot. |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |
@@ -455,6 +456,17 @@ That runs one `SimulatePrincipalPolicy` action/resource pair at a time and
 reports `EvalDecision`, matched statement SIDs, and `MissingContextValues`.
 It does not GetObject, change IAM, or treat simulation as effective
 inventory-only proof.
+
+Archive-bound default-ACL review (read-only; does not restore or contact the
+recovery database). Bind source first, then:
+
+```bash
+bash scripts/recovery/step-22b-operator.sh archive-review
+```
+
+Pinned to backup `20261230T183912Z` / SHA-256 `f98dbd19…` / restore source
+`012d69ea`. Output is redacted JSON. Unsupported `ALTER DEFAULT PRIVILEGES`
+fails closed. Do not paste dump SQL.
 
 When restore is separately approved (still CloudShell, not Actions). Use the
 preflight `bound_backup_id`, `bound_archive_sha256`, and `bound_source_commit`.

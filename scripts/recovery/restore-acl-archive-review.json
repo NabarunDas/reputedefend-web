@@ -13,7 +13,7 @@
   "notes": [
     "Identity pin for the replacement restore. Live catalog match, 41-second restore and 524-second RPO are recorded. This file is not backup-bound ACL-effect PASS.",
     "Do not auto-ingest this file as PASS. Caller-populated booleans are not proof of review.",
-    "Operator must complete a read-only, archive-SHA-bound normalized ACL-effect review of schema.sql ALTER DEFAULT PRIVILEGES against restore-acl-default-baseline.json (redacted/hash-only; no dump or personal data export), then supply STEP22B_ARCHIVE_REVIEW_FILE. Dump SQL heuristic remains diagnostic-only.",
+    "Operator must run scripts/recovery/step-22b-operator.sh archive-review (assumed ProfileRelaunchStep22BRecoveryExecution). That command binds 20261230T183912Z / SHA-256 f98dbd19… / restore source 012d69ea, hashes the tar.gz bytes, reads only DDL members in memory, replays dump ALTER DEFAULT PRIVILEGES against restore-acl-default-baseline.json, fails closed on unsupported statements including global defaults, and prints redacted/hash-only evidence (review_mode=verified_archive). Do not paste dump SQL. --sql/--dir fixtures and the dump SQL heuristic remain diagnostic-only. Supply STEP22B_ARCHIVE_REVIEW_FILE only from that command's output.",
     "Production and Recovery live catalogs matched five function groups after restore. That live match is LIVE_BASELINE_MATCH_ONLY, not backup-time proof."
   ]
 }

@@ -57,22 +57,18 @@ ALTER FUNCTION public.admin_revoke_demo() OWNER TO postgres;
 REVOKE ALL ON FUNCTION public.admin_revoke_demo() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.admin_revoke_demo() TO service_role WITH GRANT OPTION;
 
--- pg_dump emits ALTER DEFAULT PRIVILEGES after objects. Overlay revokes
--- selected DML/EXECUTE/USAGE+SELECT and leaves legitimate leftovers.
+-- pg_dump of the live Production catalog: owner grants plus Data API table
+-- leftovers. No Data API sequence defaults. No global/admin_private rows.
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT ALL ON TABLES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT ALL ON SEQUENCES TO postgres;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+  GRANT EXECUTE ON FUNCTIONS TO postgres;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   GRANT ALL ON TABLES TO anon, authenticated, service_role;
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
   REVOKE SELECT, INSERT, UPDATE, DELETE ON TABLES FROM anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  REVOKE USAGE, SELECT ON SEQUENCES FROM anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  GRANT EXECUTE ON FUNCTIONS TO anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
-  REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC;
 """
 
 SNAPSHOT_SQL = r"""
@@ -129,7 +125,6 @@ SELECT json_build_object(
     FROM pg_default_acl d
     JOIN pg_roles grantor ON grantor.oid = d.defaclrole
     LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
-    WHERE d.defaclacl IS NOT NULL AND d.defaclacl <> '{}'::aclitem[]
   ),
   'effective', json_build_object(
     'anon_cases_select', has_table_privilege('anon', 'public.cases', 'SELECT'),
@@ -378,9 +373,10 @@ class RestoreAclFidelityTest(unittest.TestCase):
 
     def application_defaults(self, snap: dict) -> list:
         return [item for item in snap["defaults"]
-                if item["grantor"] == "postgres"
-                and item["schema"] in ("", "public", "admin_private")
-                and item["entries"]]
+                if item["grantor"] == "postgres" and item["schema"] in ("", "public", "admin_private")]
+
+    def nonempty_application_defaults(self, snap: dict) -> list:
+        return [item for item in self.application_defaults(snap) if item["entries"]]
 
     def test_normalized_snapshot_matches_backup_baseline(self):
         source = self.snapshot("source")
@@ -388,38 +384,78 @@ class RestoreAclFidelityTest(unittest.TestCase):
         leaky = self.snapshot("leaky")
         self.assertEqual(source["objects"], restored["objects"])
         self.assertEqual(source["effective"], restored["effective"])
-        self.assertEqual(self.application_defaults(source), self.application_defaults(restored))
         self.assertNotEqual(source["objects"], leaky["objects"])
         self.assertNotEqual(source["effective"], leaky["effective"])
-        self.assertNotEqual(self.application_defaults(source), self.application_defaults(leaky))
         null_seq = next(item for item in restored["objects"] if item["identity"] == "null_acl_seq")
         self.assertTrue(null_seq["acl_null"])
         self.assertEqual(null_seq["owner"], "postgres")
         baseline = self.local_default_acl_baseline()
-        cmp_ok = scorer.compare_default_acls(self.application_defaults(restored), baseline)
-        self.assertEqual((cmp_ok["forbidden"], cmp_ok["missing_legitimate"], cmp_ok["unexpected"]), (0, 0, 0))
+        source_cmp = scorer.compare_default_acls(self.application_defaults(source), baseline)
+        self.assertEqual(
+            (source_cmp["forbidden"], source_cmp["missing_legitimate"],
+             source_cmp["unexpected"], source_cmp["unexpected_empty"]),
+            (0, 0, 0, 0),
+        )
+        public_restored = [
+            item for item in self.nonempty_application_defaults(restored) if item["schema"] == "public"
+        ]
+        restored_grants = scorer.compare_default_acls(public_restored, baseline)
+        self.assertEqual(
+            (restored_grants["forbidden"], restored_grants["missing_legitimate"], restored_grants["unexpected"]),
+            (0, 0, 0),
+        )
+        restored_all = scorer.compare_default_acls(self.application_defaults(restored), baseline)
+        empties = [item for item in self.application_defaults(restored) if not item["entries"]]
+        if empties:
+            self.assertGreater(restored_all["unexpected_empty"], 0)
         leftover_privs = {
             entry["privilege"]
-            for item in self.application_defaults(restored) if item["objtype"] == "r"
-            for entry in item["entries"]
+            for item in self.nonempty_application_defaults(restored) if item["objtype"] == "r"
+            for entry in item["entries"] if entry["grantee"] != "postgres"
         }
         self.assertTrue({"REFERENCES", "TRIGGER", "TRUNCATE"}.issubset(leftover_privs))
         self.assertNotIn("SELECT", leftover_privs)
+        seq_data_api = [
+            entry
+            for item in self.nonempty_application_defaults(restored) if item["objtype"] == "S"
+            for entry in item["entries"] if entry["grantee"] != "postgres"
+        ]
+        self.assertEqual(seq_data_api, [])
+        owner_privs = {
+            (item["objtype"], entry["privilege"])
+            for item in self.nonempty_application_defaults(source)
+            for entry in item["entries"] if entry["grantee"] == "postgres"
+        }
+        self.assertIn(("r", "SELECT"), owner_privs)
+        self.assertIn(("S", "USAGE"), owner_privs)
+        self.assertIn(("f", "EXECUTE"), owner_privs)
         expanded = scorer.compare_default_acls(self.application_defaults(leaky), baseline)
         self.assertGreater(expanded["forbidden"], 0)
-        missing_snap = json.loads(json.dumps(self.application_defaults(restored)))
+        missing_snap = json.loads(json.dumps(self.nonempty_application_defaults(source)))
         for item in missing_snap:
             item["entries"] = [e for e in item["entries"] if e["privilege"] != "TRUNCATE"]
         missing = scorer.compare_default_acls(missing_snap, baseline)
         self.assertGreater(missing["missing_legitimate"], 0)
-        unexpected_snap = json.loads(json.dumps(self.application_defaults(restored)))
+        unexpected_snap = json.loads(json.dumps(self.nonempty_application_defaults(source)))
         for item in unexpected_snap:
             for entry in item["entries"]:
-                if entry["privilege"] == "TRUNCATE":
+                if entry["privilege"] == "TRUNCATE" and entry["grantee"] != "postgres":
                     entry["grantable"] = True
         unexpected = scorer.compare_default_acls(unexpected_snap, baseline)
         self.assertGreater(unexpected["unexpected"], 0)
         self.assertGreater(unexpected["missing_legitimate"], 0)
+        empty_snap = json.loads(json.dumps(self.nonempty_application_defaults(source)))
+        empty_snap.append({"grantor": "postgres", "schema": "", "objtype": "r", "entries": []})
+        empty = scorer.compare_default_acls(empty_snap, baseline)
+        self.assertGreater(empty["unexpected_empty"], 0)
+        seq_update = json.loads(json.dumps(self.nonempty_application_defaults(source)))
+        seq_update.append({
+            "grantor": "postgres", "schema": "public", "objtype": "S",
+            "entries": [{"grantor": "postgres", "grantee": "anon", "privilege": "UPDATE", "grantable": False}],
+        })
+        extra_seq = scorer.compare_default_acls(seq_update, baseline)
+        self.assertGreater(extra_seq["unexpected"], 0)
+        self.assertEqual(extra_seq["forbidden"], 0)
 
     def local_default_acl_baseline(self) -> dict:
         baseline = deepcopy(scorer.load_default_acl_baseline())
@@ -473,6 +509,62 @@ class RestoreAclFidelityTest(unittest.TestCase):
         self.assertIn("'public', 'admin_private'", sql)
         self.assertNotIn("grantor.rolname = 'supabase_admin'", sql)
         self.assertNotIn("FOR ROLE supabase_admin", sql)
+        self.assertNotIn("grantee.oid = d.defaclrole", sql)
+        self.assertNotIn("REVOKE ALL ON TABLES FROM postgres", sql)
+        self.assertNotIn("REVOKE ALL ON SEQUENCES FROM postgres", sql)
+        self.assertNotIn("REVOKE ALL ON FUNCTIONS FROM postgres", sql)
+
+    def test_owner_default_privileges_preserved_after_neutralize(self):
+        self.cluster.sql("CREATE TABLE public.owner_probe (id int)", db="fixed")
+        self.cluster.sql("CREATE SEQUENCE public.owner_seq", db="fixed")
+        self.cluster.sql(
+            "CREATE FUNCTION public.owner_fn() RETURNS int LANGUAGE sql AS $$ SELECT 1; $$",
+            db="fixed",
+        )
+        self.addCleanup(lambda: self.cluster.sql(
+            "DROP TABLE IF EXISTS public.owner_probe; DROP SEQUENCE IF EXISTS public.owner_seq; DROP FUNCTION IF EXISTS public.owner_fn()",
+            db="fixed",
+        ))
+        for priv in ("SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE"):
+            self.assertEqual(
+                self.cluster.sql(f"SELECT has_table_privilege('postgres', 'public.owner_probe', '{priv}')", db="fixed"),
+                "t",
+            )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_table_privilege('anon', 'public.owner_probe', 'SELECT')", db="fixed"),
+            "f",
+        )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_table_privilege('anon', 'public.owner_probe', 'TRUNCATE')", db="fixed"),
+            "t",
+        )
+        for priv in ("USAGE", "SELECT", "UPDATE"):
+            self.assertEqual(
+                self.cluster.sql(f"SELECT has_sequence_privilege('postgres', 'public.owner_seq', '{priv}')", db="fixed"),
+                "t",
+            )
+            self.assertEqual(
+                self.cluster.sql(f"SELECT has_sequence_privilege('anon', 'public.owner_seq', '{priv}')", db="fixed"),
+                "f",
+            )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_function_privilege('postgres', 'public.owner_fn()', 'EXECUTE')", db="fixed"),
+            "t",
+        )
+        self.assertEqual(
+            self.cluster.sql("SELECT has_function_privilege('anon', 'public.owner_fn()', 'EXECUTE')", db="fixed"),
+            "f",
+        )
+
+    def test_archive_dump_must_replay_live_owner_grants(self):
+        replay = scorer.dump_replays_live_default_acls(BASELINE_DUMP)
+        self.assertTrue(replay["consistent"], replay)
+        overlay = (ROOT.parents[1] / "supabase/migrations/20261004223358_data_api_default_privileges_hardening_v1.sql").read_text()
+        overlay_report = scorer.dump_replays_live_default_acls(overlay)
+        self.assertFalse(overlay_report["consistent"])
+        self.assertIn("missing_owner_table_grant", overlay_report["reasons"])
+        restore = RESTORE.read_text()
+        self.assertIn('dump-acl "$TMP/schema.sql"', restore)
 
     def test_global_neutralize_preserves_managed_schema_posture(self):
         """Global postgres defaults are additive. Neutralize them for restore

@@ -131,9 +131,18 @@ class ValidationTest(unittest.TestCase):
     def test_default_acl_baseline_detects_missing_and_expanded_grants(self):
         baseline = scorer.load_default_acl_baseline()
         matching = scorer.defaults_snapshot_from_baseline(baseline)
+        self.assertEqual(len(baseline["required_legitimate"]), 24)
+        owner = [e for e in baseline["required_legitimate"] if e["grantee"] == "postgres"]
+        leftovers = [e for e in baseline["required_legitimate"] if e["grantee"] != "postgres"]
+        self.assertEqual(len(owner), 12)
+        self.assertEqual(len(leftovers), 12)
+        self.assertTrue(all(e["objtype"] == "r" for e in leftovers))
+        self.assertFalse(any(e["objtype"] == "S" and e["grantee"] != "postgres" for e in baseline["required_legitimate"]))
         self.assertEqual(self.result()["default_acl"]["status"], "PASS")
+        self.assertEqual(self.result()["default_acl"]["unexpected_empty"], 0)
         expanded = json.loads(json.dumps(matching))
-        expanded[0]["entries"].append({
+        table_leftover = next(item for item in expanded if item["objtype"] == "r" and item["entries"][0]["grantee"] == "anon")
+        table_leftover["entries"].append({
             "grantor": "postgres", "grantee": "anon", "privilege": "SELECT", "grantable": False,
         })
         self.write(defaults=expanded)
@@ -141,23 +150,48 @@ class ValidationTest(unittest.TestCase):
         self.assertEqual(got["status"], "REVIEW_REQUIRED")
         self.assertGreater(got["forbidden"], 0)
         missing = json.loads(json.dumps(matching))
-        missing[0]["entries"] = [e for e in missing[0]["entries"] if e["privilege"] != "TRUNCATE"]
+        for item in missing:
+            item["entries"] = [e for e in item["entries"] if e["privilege"] != "TRUNCATE"]
         self.write(defaults=missing)
         got = self.result()["default_acl"]
         self.assertEqual(got["status"], "REVIEW_REQUIRED")
         self.assertGreater(got["missing_legitimate"], 0)
         leftover_privs = {e["privilege"] for item in matching for e in item["entries"]}
-        self.assertTrue({"MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE", "UPDATE"}.issubset(leftover_privs))
+        self.assertTrue({"MAINTAIN", "REFERENCES", "TRIGGER", "TRUNCATE", "SELECT", "USAGE", "EXECUTE"}.issubset(leftover_privs))
         unexpected = json.loads(json.dumps(matching))
-        for entry in unexpected[0]["entries"]:
-            if entry["privilege"] == "TRUNCATE":
-                entry["grantable"] = True
+        for item in unexpected:
+            for entry in item["entries"]:
+                if entry["privilege"] == "TRUNCATE" and entry["grantee"] != "postgres":
+                    entry["grantable"] = True
         self.write(defaults=unexpected)
         got = self.result()["default_acl"]
         self.assertEqual(got["status"], "REVIEW_REQUIRED")
         self.assertEqual(got["forbidden"], 0)
         self.assertGreater(got["unexpected"], 0)
         self.assertGreater(got["missing_legitimate"], 0)
+        empty = json.loads(json.dumps(matching))
+        empty.append({"grantor": "postgres", "schema": "", "objtype": "r", "entries": []})
+        self.write(defaults=empty)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["unexpected_empty"], 0)
+        missing_owner = json.loads(json.dumps(matching))
+        missing_owner = [item for item in missing_owner if not (
+            item["objtype"] == "f" and item["entries"] and item["entries"][0]["grantee"] == "postgres")]
+        self.write(defaults=missing_owner)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertGreater(got["missing_legitimate"], 0)
+        seq_update = json.loads(json.dumps(matching))
+        seq_update.append({
+            "grantor": "postgres", "schema": "public", "objtype": "S",
+            "entries": [{"grantor": "postgres", "grantee": "anon", "privilege": "UPDATE", "grantable": False}],
+        })
+        self.write(defaults=seq_update)
+        got = self.result()["default_acl"]
+        self.assertEqual(got["status"], "REVIEW_REQUIRED")
+        self.assertEqual(got["forbidden"], 0)
+        self.assertGreater(got["unexpected"], 0)
 
     def test_missing_defaults_snapshot_fails_closed(self):
         (self.root / "defaults.json").unlink()
@@ -179,6 +213,7 @@ class ValidationTest(unittest.TestCase):
         self.assertIn("SELECT','INSERT','UPDATE','DELETE'", shell)
         self.assertNotIn("'TRUNCATE'", shell.split("postgres_app_default_acl_forbidden")[1].split("enabled_direct_http")[0])
         self.assertGreater(shell.count("aclexplode"), 3)
+        self.assertNotIn("defaclacl <> '{}'", shell)
 
     def test_operator_role_guard_stops_on_false_or_missing_result(self):
         shell = Path(__file__).with_name("step-22b-post-restore.sh").read_text()

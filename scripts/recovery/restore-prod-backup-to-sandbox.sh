@@ -31,6 +31,7 @@ APPROVED_RECOVERY_ROLE="ProfileRelaunchStep22BRecoveryExecution"
 PINNED_SUPABASE_CA_SHA256="807025ad50d4ed219d2c9c7d299c004f824eb00cf7f65afef607d07b72e6cafa"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 CLASSIFY_HELPER="$SCRIPT_DIR/classify-production-ledger.py"
+SCORE_HELPER="$SCRIPT_DIR/step-22b-score-post-restore.py"
 NEUTRALIZE_DEFAULT_ACLS="$SCRIPT_DIR/neutralize-restore-default-acls.sql"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 ID="$1"
@@ -216,6 +217,11 @@ if [[ "$copy_digest" != "$manifest_digest" ]]; then
   exit 2
 fi
 echo "PASS: SHA-256, six archive members, overlay ledger, manifest and source verified"
+if python3 "$SCORE_HELPER" dump-acl "$TMP/schema.sql" >>"$LOG"; then
+  echo "PASS: Archive ALTER DEFAULT PRIVILEGES replays the live Production default-ACL snapshot"
+else
+  echo "REVIEW_REQUIRED: Archive default ACLs are not consistent with the live Production snapshot. Do not score restored defaults as PASS against that snapshot; reconcile privately."
+fi
 
 echo "=== 4. Apply reviewed managed-role workaround in temporary copy ==="
 python3 - "$TMP/roles.sql" "$TMP/roles-restore.sql" <<'PY'

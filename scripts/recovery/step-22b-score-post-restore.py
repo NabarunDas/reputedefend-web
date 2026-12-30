@@ -2,6 +2,7 @@
 """Collect complete S3 LIST and score private Step 22B results; never print keys."""
 import csv
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -10,14 +11,30 @@ LEDGER = "4d5649d3a8f0c412efb2f471839ca36c0072ef537cdac779836e35c1f9f466d2"
 HEAD = "20261017114946|get_help_legacy_country_match_prod_v1"
 BASELINE_PATH = Path(__file__).with_name("restore-acl-default-baseline.json")
 APP_SCHEMAS = ("", "public", "admin_private")
+LIVE_POLICY = "live_production_catalog_2026-12-30"
+EXPECTED_LEGITIMATE = 24
+EXPECTED_OWNER = 12
+EXPECTED_TABLE_LEFTOVERS = 12
 
 
 def load_default_acl_baseline() -> dict:
     baseline = json.loads(BASELINE_PATH.read_text())
-    if not isinstance(baseline, dict) or baseline.get("policy") != "overlay_20261004223358_plus_hosted_leftovers":
+    if not isinstance(baseline, dict) or baseline.get("policy") != LIVE_POLICY:
         raise ValueError("reviewed default-ACL baseline missing")
-    if not isinstance(baseline.get("required_legitimate"), list) or not isinstance(baseline.get("forbidden"), dict):
+    if baseline.get("source") != "live_source_snapshot" or baseline.get("not_backup_time_proof") is not True:
+        raise ValueError("default-ACL baseline is not a labeled live source snapshot")
+    required = baseline.get("required_legitimate")
+    if not isinstance(required, list) or not isinstance(baseline.get("forbidden"), dict):
         raise ValueError("invalid default-ACL baseline")
+    if not isinstance(baseline.get("empty_overrides"), list):
+        raise ValueError("invalid empty-override baseline")
+    owner = [e for e in required if isinstance(e, dict) and e.get("grantee") == "postgres"]
+    leftovers = [e for e in required if isinstance(e, dict) and e.get("grantee") in ("anon", "authenticated", "service_role")]
+    seq_data_api = [e for e in leftovers if e.get("objtype") == "S"]
+    if (len(required) != EXPECTED_LEGITIMATE or len(owner) != EXPECTED_OWNER
+            or len(leftovers) != EXPECTED_TABLE_LEFTOVERS or seq_data_api
+            or any(e.get("objtype") != "r" for e in leftovers)):
+        raise ValueError("live default-ACL snapshot shape invalid")
     return baseline
 
 
@@ -28,28 +45,33 @@ def _entry_tuple(schema: str, objtype: str, entry: dict) -> tuple:
     )
 
 
-def application_default_entries(snapshot) -> set[tuple]:
+def application_default_state(snapshot) -> tuple[set[tuple], set[tuple]]:
+    """Return (grants, empty override keys). Empty `{}` rows are first-class."""
     if not isinstance(snapshot, list):
         raise ValueError("invalid default-ACL snapshot")
-    rows: set[tuple] = set()
+    grants: set[tuple] = set()
+    empty: set[tuple] = set()
     for item in snapshot:
         if not isinstance(item, dict) or item.get("grantor") != "postgres":
             continue
         schema = item.get("schema")
         objtype = item.get("objtype")
         entries = item.get("entries")
-        if schema not in APP_SCHEMAS or objtype not in ("r", "S", "f") or not isinstance(entries, list) or not entries:
+        if schema not in APP_SCHEMAS or objtype not in ("r", "S", "f") or not isinstance(entries, list):
+            continue
+        if not entries:
+            empty.add(("postgres", schema, objtype))
             continue
         for entry in entries:
             if not isinstance(entry, dict):
                 raise ValueError("invalid default-ACL entry")
-            rows.add(_entry_tuple(schema, objtype, entry))
-    return rows
+            grants.add(_entry_tuple(schema, objtype, entry))
+    return grants, empty
 
 
 def compare_default_acls(snapshot, baseline: dict) -> dict:
-    """Distinguish forbidden expanded grants from reviewed leftover privileges."""
-    actual = application_default_entries(snapshot)
+    """Compare restored defaults to the live Production catalog snapshot."""
+    actual, actual_empty = application_default_state(snapshot)
     forbidden_spec = baseline["forbidden"]
     forbidden = 0
     non_forbidden: set[tuple] = set()
@@ -64,31 +86,82 @@ def compare_default_acls(snapshot, baseline: dict) -> dict:
         if not isinstance(entry, dict):
             raise ValueError("invalid legitimate default-ACL entry")
         legitimate.add(_entry_tuple(entry["schema"], entry["objtype"], entry))
+    expected_empty = set()
+    for item in baseline.get("empty_overrides", []):
+        if not isinstance(item, dict):
+            raise ValueError("invalid empty-override baseline")
+        expected_empty.add((item["grantor"], item["schema"], item["objtype"]))
     missing = sorted(legitimate - actual)
     unexpected = sorted(non_forbidden - legitimate)
+    unexpected_empty = sorted(actual_empty - expected_empty)
+    missing_empty = sorted(expected_empty - actual_empty)
     return {
         "forbidden": forbidden,
         "missing_legitimate": len(missing),
         "unexpected": len(unexpected),
+        "unexpected_empty": len(unexpected_empty),
+        "missing_empty": len(missing_empty),
         "missing": missing,
         "extra": unexpected,
+        "extra_empty": unexpected_empty,
     }
 
 
 def defaults_snapshot_from_baseline(baseline: dict) -> list[dict]:
     grouped: dict[tuple, list] = {}
     for entry in baseline["required_legitimate"]:
-        key = (entry["grantor"], entry["schema"], entry["objtype"])
+        key = (entry["grantor"], entry["schema"], entry["objtype"], entry["grantee"])
         grouped.setdefault(key, []).append({
             "grantor": entry["grantor"],
             "grantee": entry["grantee"],
             "privilege": entry["privilege"],
             "grantable": entry["grantable"],
         })
-    return [
+    rows = [
         {"grantor": grantor, "schema": schema, "objtype": objtype, "entries": entries}
-        for (grantor, schema, objtype), entries in grouped.items()
+        for (grantor, schema, objtype, _grantee), entries in grouped.items()
     ]
+    for grantor, schema, objtype in (
+        (item["grantor"], item["schema"], item["objtype"])
+        for item in baseline.get("empty_overrides", [])
+    ):
+        rows.append({"grantor": grantor, "schema": schema, "objtype": objtype, "entries": []})
+    return rows
+
+
+def dump_replays_live_default_acls(sql: str) -> dict:
+    """Confirm dump ALTER DEFAULT PRIVILEGES can replay the live snapshot.
+
+    Live catalog is not backup-time proof. Missing owner GRANTs or leftover
+    Data API sequence grants mean the archive is not consistent with this
+    rehearsal baseline.
+    """
+    if not isinstance(sql, str) or not sql.strip():
+        raise ValueError("invalid dump SQL")
+    text = re.sub(r"\s+", " ", sql).lower()
+    public = r"alter default privileges for role postgres in schema public"
+    owner_tables = bool(re.search(public + r" grant all on tables to postgres\b", text))
+    owner_seqs = bool(re.search(public + r" grant all on sequences to postgres\b", text))
+    owner_fns = bool(re.search(
+        public + r" grant (?:all on functions|execute on functions) to postgres\b", text))
+    seq_to_data_api = bool(re.search(
+        public + r" grant all on sequences to [^;]*\b(anon|authenticated|service_role)\b", text))
+    seq_revoke_update = bool(re.search(
+        public + r" revoke [^;]*\bupdate\b[^;]* on sequences from [^;]*\b(anon|authenticated|service_role)\b", text))
+    reasons = []
+    if not owner_tables:
+        reasons.append("missing_owner_table_grant")
+    if not owner_seqs:
+        reasons.append("missing_owner_sequence_grant")
+    if not owner_fns:
+        reasons.append("missing_owner_function_grant")
+    if seq_to_data_api and not seq_revoke_update:
+        reasons.append("data_api_sequence_update_leftover")
+    return {
+        "consistent": not reasons,
+        "policy": LIVE_POLICY,
+        "reasons": reasons,
+    }
 
 
 def collect_inventory(fetch_page) -> dict:
@@ -197,7 +270,13 @@ def score(root: Path, bucket: str) -> dict:
     )
     defaults = json.loads((root / "defaults.json").read_text())
     default_acl = compare_default_acls(defaults, load_default_acl_baseline())
-    default_ok = default_acl["forbidden"] == 0 and default_acl["missing_legitimate"] == 0 and default_acl["unexpected"] == 0
+    default_ok = (
+        default_acl["forbidden"] == 0
+        and default_acl["missing_legitimate"] == 0
+        and default_acl["unexpected"] == 0
+        and default_acl["unexpected_empty"] == 0
+        and default_acl["missing_empty"] == 0
+    )
     db_ok = db_ok and default_ok
     inventory_ok = not (invalid or missing or extra or db["storage_metadata"])
     zero = not rows and not objects and db["storage_metadata"] == 0
@@ -209,6 +288,7 @@ def score(root: Path, bucket: str) -> dict:
             "forbidden": default_acl["forbidden"],
             "missing_legitimate": default_acl["missing_legitimate"],
             "unexpected": default_acl["unexpected"],
+            "unexpected_empty": default_acl["unexpected_empty"],
         },
         "database": db,
         "visible_active_cron_jobs": cron,
@@ -239,6 +319,10 @@ def main():
             result = list_evidence(sys.argv[3], sys.argv[4])
             Path(sys.argv[2]).write_text(json.dumps(result))
             return 0
+        if len(sys.argv) == 3 and sys.argv[1] == "dump-acl":
+            report = dump_replays_live_default_acls(Path(sys.argv[2]).read_text())
+            print(json.dumps(report, indent=2, sort_keys=True))
+            return 0 if report["consistent"] else 2
         if len(sys.argv) != 3:
             raise ValueError("wrong arguments")
         report = score(Path(sys.argv[1]), sys.argv[2])

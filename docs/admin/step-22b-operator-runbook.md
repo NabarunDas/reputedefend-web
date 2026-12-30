@@ -36,16 +36,17 @@ Owner/operator terminal evidence, reviewed independently:
   those destination grants. Overlay `20261004223358` only changes future
   defaults. Do not GRANT/REVOKE on the live sandbox to force PASS. Source-only
   correction is `scripts/recovery/neutralize-restore-default-acls.sql` applied
-  after roles and before schema. Post-restore scoring compares application
-  default ACLs to `scripts/recovery/restore-acl-default-baseline.json`:
-  overlay-revoked Data API DML/EXECUTE/USAGE+SELECT fail, but leftover
-  MAINTAIN/REFERENCES/TRIGGER/TRUNCATE (tables) and sequence UPDATE from
-  overlay `20261004223358` plus hosted Production inspection must remain.
-  Do not force restored defaults to zero. Postgres global neutralize is
-  required and additive; schema-specific managed defaults stay. Do **not**
-  restore again without owner approval. The restored copy stays
-  REVIEW_REQUIRED until a separately approved re-restore with that
-  correction.
+  after roles and before schema. Neutralize revokes dest Data API/PUBLIC
+  defaults only; never REVOKE ALL FROM postgres owner just to drop a row.
+  Post-restore scoring compares application default ACLs to the live
+  Production catalog snapshot in
+  `scripts/recovery/restore-acl-default-baseline.json` (24 entries: 12 owner
+  grants, 12 Data API table leftovers; no sequence Data API grants). Explicit
+  empty `{}` overrides are not filtered. Use that snapshot only after the
+  chosen archive dump replays it; otherwise leave default-ACL fidelity
+  REVIEW_REQUIRED and reconcile privately. Do **not** restore again without
+  owner approval. The restored copy stays REVIEW_REQUIRED until a separately
+  approved re-restore with that correction.
 - Evidence bytes and full-service RTO are **not verified**. Do not infer them
   from the 59-second database duration. Do not delete recovery resources before
   final evidence is recorded and cleanup is separately approved.

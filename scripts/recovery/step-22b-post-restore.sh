@@ -125,8 +125,7 @@ SELECT coalesce(json_agg(json_build_object(
 )), '[]'::json)
 FROM pg_default_acl d
 JOIN pg_roles grantor ON grantor.oid = d.defaclrole
-LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace
-WHERE d.defaclacl IS NOT NULL AND d.defaclacl <> '{}'::aclitem[];
+LEFT JOIN pg_namespace ns ON ns.oid = d.defaclnamespace;
 SQL
 # Never print keys or customer data. Read only metadata into private temp files.
 db -c 'COPY (SELECT storage_bucket, storage_key, content_sha256 IS NOT NULL FROM public.case_document_versions) TO STDOUT WITH CSV' >"$TMP/refs.csv"

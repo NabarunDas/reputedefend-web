@@ -306,11 +306,17 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
    for restore creator `postgres` in `public`/`admin_private` **and** postgres
    global defaults (`defaclnamespace=0`) via
    `scripts/recovery/neutralize-restore-default-acls.sql` + schema + data.
-   Global defaults are additive: neutralizing them is required so public CREATE
-   does not inherit dest Data API grants, and it also changes postgres-created
-   objects in schemas that have no schema-specific default. Schema-specific
-   managed defaults (`postgres` IN SCHEMA `auth`, `supabase_admin` anywhere)
-   are not modified. Do not claim managed schemas are universally unaffected.
+   Reset dest extras relative to acldefault: REVOKE PUBLIC and Data API roles
+   only. Never REVOKE ALL FROM the postgres owner/grantor just to erase a
+   catalog row; dump replay keeps owner grants. Empty dest `{}` rows stay
+   visible. Global defaults are additive: neutralizing Data API globals is
+   required so public CREATE does not inherit dest grants, and it also changes
+   postgres-created objects in schemas with no schema-specific default.
+   Schema-specific managed defaults (`postgres` IN SCHEMA `auth`,
+   `supabase_admin` anywhere) are not modified. Do not claim managed schemas
+   are universally unaffected. Confirm the chosen archive dump replays the
+   live Production default-ACL snapshot before scoring restored defaults as
+   PASS against it.
    Transaction 2: migration history. Do not retry a half-applied restore.
    Do not restore again without owner approval. The 30 Dec 2026 sandbox still
    carries destination-inherited Data API grants until a separately approved
@@ -330,7 +336,7 @@ backup acceptance, org/cost/least-privilege approval, and this pin PR:
 | Direct anon/authenticated EXECUTE on public functions | 0 |
 | Direct anon/authenticated DML on public tables | 0 |
 | Direct anon/authenticated privileges on public sequences | 0 |
-| Postgres application default ACLs | Match `scripts/recovery/restore-acl-default-baseline.json`: overlay-revoked DML/EXECUTE/USAGE+SELECT must be absent; hosted leftover MAINTAIN/REFERENCES/TRIGGER/TRUNCATE (tables) and UPDATE (sequences) must remain; missing or unexpected grants fail |
+| Postgres application default ACLs | Match live Production catalog snapshot in `scripts/recovery/restore-acl-default-baseline.json` (24 entries: 12 postgres owner grants, 12 Data API table leftovers; no sequence Data API grants; no global/admin_private rows). Owner defaults must remain. Explicit empty `{}` overrides are not the same as a missing row. Use that snapshot only after the chosen archive dump replays it; otherwise REVIEW_REQUIRED |
 | Auth users | count only |
 | Storage.objects | count only (logical backup has no evidence bytes) |
 | Evidence inventory | distinct status; nonempty does not yield recovered-state PASS |

@@ -1,7 +1,7 @@
 /**
  * Batch 2B Production migration reconciliation.
  *
- * Classifies the 199 canonical repository migrations against the independently
+ * Classifies the 200 canonical repository migrations against the independently
  * verified Production ledger. It never connects to Production, never applies a
  * migration, never changes environment variables, and never authorises an apply.
  */
@@ -248,7 +248,7 @@ export const PRODUCTION_POST_MIGRATION_CHECKS = [
   "PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED is false and no Production payment cron exists.",
   "Production outbound mail remains disabled: COMMUNICATIONS_SEND_ENABLED unset, no Production mail cron.",
   "Billing and other automation flags remain off.",
-  "pendingMigrations() in the repository remains empty.",
+  "pendingMigrations() contains only 20261230120000_public_table_privilege_hardening_v1.sql (source overlay, not applied to hosted DEV or Production).",
 ] as const
 
 const DEV_ONLY = new Set<string>(PRODUCTION_DEV_ONLY_VERSIONS)

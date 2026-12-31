@@ -5,7 +5,7 @@ Source-only, pinned package. Machine-readable copy:
 
 This document does **not** authorise hosted SQL, environment-variable
 changes, service activation, a Production apply, or a merge to `main`.
-It was prepared against develop `aa0466d5e9ae40321d80eeb2e68a91ad864de561`
+It was prepared against develop `cf6353d3a54b714b2e33de456fe4452b1a068632`
 using the Batch 2B reconciliation in
 `docs/admin/production-migration-reconciliation.md`. Batch 2B remains a
 classification record: `PRODUCTION_PREFLIGHT.authorisedToApply` and
@@ -23,19 +23,19 @@ an approved Step 22B target.
 
 | Fact | Value |
 | --- | --- |
-| Develop SHA | `aa0466d5e9ae40321d80eeb2e68a91ad864de561` |
-| Candidate digest | `df84d409e3dd61be3253e477d04fb4dfaba447a14a095a31969c8c14339432e2` |
+| Develop SHA | `cf6353d3a54b714b2e33de456fe4452b1a068632` |
+| Candidate digest | `40c1078f84ed74aeb490b8724df7918c05e2f8a6e7d1079b9d61afd0c780bdeb` |
 | Production project | ProfileRelaunch-prod `cxwwekdzkkjjbiyofrov` |
 | Verified Production ledger | 42 rows; latest overlay `20261017114946` `get_help_legacy_country_match_prod_v1`; previous canonical `20261014170000` |
 | Overlay SQL in the repository | No. Preserve it. Do not replay it. Do not copy it into `supabase/migrations`. |
 | Overlay rehearsal fixture | `docs/customer/proposed-intake-country-key-v1.sql` SHA-256 `49fb697ed300fcbb9360e29cd4e2eb93013f1db5e393cb368055a7ada44c69a5`. Hosted byte identity is **not** verified. |
 | DEV-only infrastructure `20261223232003` | Excluded |
-| Apply steps | 148 (6 overlay-blocked restatements + 2 SQL restatements + 140 original SQL) |
+| Apply steps | 149 (6 overlay-blocked restatements + 2 SQL restatements + 141 original SQL) |
 | Withheld | 1 (`20261031120000` DEV pack retry dispatcher) |
 | Excluded (including overlay-adjacent DEV files and infrastructure) | 10 |
-| Expected resulting ledger if ever applied | 190 rows, ending at `20261228140000` `customer_portal_evidence_message_status_v1` |
+| Expected resulting ledger if ever applied | 191 rows, ending at `20261230120000` `public_table_privilege_hardening_v1` |
 | Authorised to apply on hosted Production | No |
-| Disposable rehearsal | Internally constructed in-memory PGlite: 41-row canonical prefix, overlay fixture, country-match probe, 148 apply steps, country-match probe again. Not Step 22B. |
+| Disposable rehearsal | Internally constructed in-memory PGlite: 41-row canonical prefix, overlay fixture, country-match probe, 149 apply steps, country-match probe again. Not Step 22B. |
 
 The digest hashes
 `reservedVersion:sourceVersion:action:sourceSha256:renderedSqlSha256` for
@@ -327,3 +327,4 @@ source file bytes.
 | `20261227160000` | `20261227160000` | `apply_original_sql` | `bfe0be058a594f1269004125271a2f60470051007145c38de98dee3d2390ee8e` |
 | `20261228120000` | `20261228120000` | `apply_original_sql` | `b9c5fa7beea24d6f03b8522ab678b002acd111aca15bd69a3ff242a506f7c837` |
 | `20261228140000` | `20261228140000` | `apply_original_sql` | `45d78eac36caec17132a2692d352b9cd73ce2dd47e7251f986c9e69b7518dad8` |
+| `20261230120000` | `20261230120000` | `apply_original_sql` | `7b74bd0b262c47cfd2bfda4fdbd2c6b658a37a89aa7bf5fd8f826ac7e1d6b244` |

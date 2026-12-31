@@ -336,7 +336,7 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261230120000_public_table_privilege_hardening_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

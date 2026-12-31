@@ -5,6 +5,12 @@ import {
   productionCandidateApplySteps,
   rehearseProductionCandidate,
 } from "./production-candidate"
+import {
+  G_B15_DEFAULT_LEFTOVER_SQL,
+  G_B15_DIRECT_TABLE_LEFTOVER_SQL,
+  G_B15_EFFECTIVE_TABLE_LEFTOVER_SQL,
+  G_B15_SERVICE_ROLE_DML_SQL,
+} from "./g-b15-privileges"
 
 let db: Awaited<ReturnType<typeof rehearseProductionCandidate>>["db"]
 let result: Awaited<ReturnType<typeof rehearseProductionCandidate>>["result"]
@@ -91,5 +97,12 @@ describe("Production candidate disposable rehearsal", () => {
     expect(await count("select count(*)::int as n from public.customers")).toBe(0)
     expect(await count("select count(*)::int as n from public.cases")).toBe(0)
     expect(await count("select count(*)::int as n from admin_private.telloya_offer_mail_test_recipients")).toBe(0)
+  })
+
+  it("applies G-B15 leftover revocation without dropping service_role DML", async () => {
+    expect(await count(G_B15_DIRECT_TABLE_LEFTOVER_SQL)).toBe(0)
+    expect(await count(G_B15_EFFECTIVE_TABLE_LEFTOVER_SQL)).toBe(0)
+    expect(await count(G_B15_DEFAULT_LEFTOVER_SQL)).toBe(0)
+    expect(await count(G_B15_SERVICE_ROLE_DML_SQL)).toBeGreaterThan(0)
   })
 })

@@ -51,7 +51,7 @@ import {
 } from "./production-candidate-sql"
 
 /** develop SHA this candidate was prepared against. Not an apply authorisation. */
-export const PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA = "aa0466d5e9ae40321d80eeb2e68a91ad864de561"
+export const PRODUCTION_CANDIDATE_BASE_DEVELOP_SHA = "cf6353d3a54b714b2e33de456fe4452b1a068632"
 
 /** Label only. Not an apply target callers can pass in. */
 export const DISPOSABLE_REHEARSAL_EXECUTOR = "pglite-in-memory"

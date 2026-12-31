@@ -166,7 +166,8 @@ describe("SEC-01 isolated restore runbook", () => {
     expect(operatorRunbook).toContain("Effective inherited grants and per-function RPC purpose/allowlist")
     expect(operatorRunbook).toContain("**Observed 30 Dec 2026**")
     expect(operatorRunbook).toContain("not a future guarantee")
-    expect(operatorRunbook).toContain("Gate B **G-B15** remains an outstanding Production security finding")
+    expect(operatorRunbook).toContain("Gate B **G-B15** remains an outstanding **hosted** Production security")
+    expect(operatorRunbook).toContain("20261230120000_public_table_privilege_hardening_v1.sql")
     expect(operatorRunbook).not.toContain("RESTORE Production")
     const rehearsal = readFileSync(
       path.join(repoRoot, "docs/admin/step-22b-recovery-rehearsal.md"),

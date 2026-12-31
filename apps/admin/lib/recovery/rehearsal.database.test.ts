@@ -2,6 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, preparePlatform, repositoryMigrationFilenames } from "./harness"
 import { appliedMigrationHead, manifestFilenames, migrationChain, migrationHead } from "./manifest"
+import {
+  G_B15_DEFAULT_LEFTOVER_SQL,
+  G_B15_DIRECT_TABLE_LEFTOVER_SQL,
+  G_B15_EFFECTIVE_TABLE_LEFTOVER_SQL,
+  G_B15_SERVICE_ROLE_DML_SQL,
+} from "./g-b15-privileges"
 import { rehearsalBucket, rehearsalIdPrefix, rehearsalIds, rehearsalMarker, rehearsalSubmissionKeys, seedRehearsalDataset } from "./dataset"
 import { captureFingerprint, compareFingerprints, fingerprintHasOrphans, type Fingerprint } from "./fingerprint"
 import { reconcileEvidenceStorage, storageRecoveryBlocked, type EvidenceRecord, type StorageObject } from "./storage"
@@ -48,7 +54,7 @@ afterAll(async () => { await db.close() })
 describe("rebuilding the whole schema from zero", () => {
   it("applies every migration in the repository, in order, with nothing cherry-picked", () => {
     expect(manifestFilenames()).toEqual(repositoryMigrationFilenames())
-    expect(migrationChain).toHaveLength(199)
+    expect(migrationChain).toHaveLength(200)
     // A clean rebuild includes the seven historical DEV statements, Step 10B,
     // Step 12A, DEV-applied E2E-02, E2E-03 and E2E-04, and the DEV mail claim.
     // It does not replay applied statements on a live database
@@ -79,8 +85,8 @@ describe("rebuilding the whole schema from zero", () => {
     // were applied once and must not be replayed.
     // Do not replay 20261101200000. Do not apply 20261101200000 to Production.
     // Production stays at SEC-08.
-    expect(migrationHead.filename).toBe("20261228140000_customer_portal_evidence_message_status_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261230120000_public_table_privilege_hardening_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     expect(appliedMigrationHead.filename).toBe("20261228140000_customer_portal_evidence_message_status_v1.sql")
@@ -698,6 +704,46 @@ describe("failure injection", () => {
       `insert into admin_private.job_command_receipts(request_id,actor_id,fingerprint,response)
        values('${rehearsalSubmissionKeys.commandRequest}','${rehearsalIds.adminUser}','other','{}')`,
     )).toMatch(/duplicate key|unique/i)
+  })
+
+  it("revokes leftover TRUNCATE/REFERENCES/TRIGGER/MAINTAIN including inherited grants", async () => {
+    expect(await count(G_B15_DIRECT_TABLE_LEFTOVER_SQL)).toBe(0)
+    expect(await count(G_B15_EFFECTIVE_TABLE_LEFTOVER_SQL)).toBe(0)
+    expect(await count(G_B15_DEFAULT_LEFTOVER_SQL)).toBe(0)
+    expect(await count(G_B15_SERVICE_ROLE_DML_SQL)).toBeGreaterThan(0)
+    await db.exec("create role g_b15_inherited in role authenticated")
+    const inherited = await rows<{ n: number }>(`
+      select count(*)::int as n
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_roles o on o.oid = c.relowner
+      where n.nspname = 'public'
+        and c.relkind in ('r', 'p')
+        and o.rolname = 'postgres'
+        and (
+          has_table_privilege('g_b15_inherited', c.oid, 'TRUNCATE')
+          or has_table_privilege('g_b15_inherited', c.oid, 'REFERENCES')
+          or has_table_privilege('g_b15_inherited', c.oid, 'TRIGGER')
+        )
+    `)
+    expect(inherited[0]?.n).toBe(0)
+    await db.exec(`
+      create table public.g_b15_probe (id int primary key);
+      alter table public.g_b15_probe owner to postgres;
+    `)
+    const probe = await rows<{ n: number }>(`
+      select count(*)::int as n
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      cross join (values ('anon'), ('authenticated'), ('service_role'), ('g_b15_inherited')) as r(rolname)
+      where n.nspname = 'public' and c.relname = 'g_b15_probe'
+        and (
+          has_table_privilege(r.rolname, c.oid, 'TRUNCATE')
+          or has_table_privilege(r.rolname, c.oid, 'REFERENCES')
+          or has_table_privilege(r.rolname, c.oid, 'TRIGGER')
+        )
+    `)
+    expect(probe[0]?.n).toBe(0)
   })
 
   it("refuses to let a restore write a provider token into the database", async () => {

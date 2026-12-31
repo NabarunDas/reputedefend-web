@@ -64,9 +64,10 @@ modify Production, DEV, or the restored sandbox. Do **not** restore again.
   `REVIEW_REQUIRED`, separate from G-B15, evidence bytes and RTO.
 - Gate B **G-B15** remains an outstanding **hosted** Production security
   finding (default leftovers `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN`;
-  recovery existing-table metric 0 is not live Production proof). Source
-  overlay `20261230120000_public_table_privilege_hardening_v1.sql` is prepared
-  and is **not** applied to hosted Production or canonical DEV. Historical
+  recovery existing-table metric 0 is not live Production proof). Overlay
+  `20261230120000_public_table_privilege_hardening_v1.sql` is applied once to
+  canonical DEV. Never replay it. It is **not** applied to hosted Production.
+  Historical
   `restore-acl-default-baseline.json` for backup `20261230T183912Z` is
   unchanged. Evidence bytes and full-service RTO remain **not verified**.
   Cleanup is **not approved**. Overall `REVIEW_REQUIRED`.
@@ -316,8 +317,11 @@ public and global), including PUBLIC, without revoking `service_role` DML,
 without rewriting unrelated role memberships, and without modifying
 `supabase_admin` or Supabase-managed schemas. Extension-managed tables are
 skipped. Unresolved effective leftovers, including a Data API role inheriting
-them from another role, fail closed. It is not applied to hosted Production or
-canonical DEV from this source-only change. Recovery-catalog existing-table
+them from another role, fail closed. It is applied once to canonical DEV.
+Never replay it. It is not applied to hosted Production from this source-only
+change. Independently verified on DEV: 149 application tables retain RLS;
+effective unnecessary privileges are zero for anon, authenticated and
+service_role; legitimate service_role DML is unchanged. Recovery-catalog existing-table
 metric `public_table_anon_or_authenticated_non_dml` was 0 and is not
 independent live Production proof. Do not infer severity from the default
 snapshot. Direct PUBLIC/anon/authenticated EXECUTE counters 0 is a narrow dated

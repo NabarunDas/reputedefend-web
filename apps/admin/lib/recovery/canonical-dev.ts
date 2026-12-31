@@ -97,20 +97,17 @@ export const CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS = {
   filename: "20261228140000_customer_portal_evidence_message_status_v1.sql",
 } as const
 
-/**
- * Gate B G-B15 source overlay. Not applied to hosted canonical DEV or
- * Production. Do not replay. Do not apply from this source-only change.
- */
+/** Applied once to canonical DEV. Never replay. Do not apply to Production. */
 export const PUBLIC_TABLE_PRIVILEGE_HARDENING = {
   version: "20261230120000",
   filename: "20261230120000_public_table_privilege_hardening_v1.sql",
 } as const
 
 export const CANONICAL_DEV_LEDGER = {
-  hostedEntryCount: 200,
+  hostedEntryCount: 201,
   repositoryCanonicalVersionCount: 200,
-  appliedCanonicalVersionCount: 199,
-  latestAppliedVersion: CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS.version,
+  appliedCanonicalVersionCount: 200,
+  latestAppliedVersion: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
   latestCanonicalVersion: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
   latestRepositoryVersion: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
   extraInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
@@ -133,8 +130,28 @@ export const CANONICAL_DEV_LEDGER = {
     INTAKE_PRESERVE_CUSTOMER_IDENTITY.version,
     CUSTOMER_PORTAL_MESSAGE_ACTION_STATUS.version,
     CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS.version,
+    PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
   ],
-  pendingVersions: [PUBLIC_TABLE_PRIVILEGE_HARDENING.version] as const,
+  pendingVersions: [] as const,
+} as const
+
+/**
+ * Independently verified G-B15 apply on canonical DEV. Do not replay the
+ * overlay. Production leftovers remain until an authorised apply.
+ */
+export const CANONICAL_DEV_G_B15_APPLY_EVIDENCE = {
+  verifiedOn: "2026-12-31",
+  overlay: PUBLIC_TABLE_PRIVILEGE_HARDENING.filename,
+  hostedEntryCount: 201,
+  appliedCanonicalVersionCount: 200,
+  existingDevOnlyInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version,
+  applicationTableCount: 149,
+  rlsEnabledOnAllApplicationTables: true,
+  dataApiRoles: ["anon", "authenticated", "service_role"] as const,
+  effectiveUnnecessaryPrivileges: 0,
+  serviceRoleDmlUnchanged: true,
+  neverReplay: true,
+  productionUnchanged: true,
 } as const
 
 /** Independently verified customer allowance remaining-seconds on canonical DEV after 20261226010000. */
@@ -210,13 +227,13 @@ export const VERIFIED_PRODUCTION = {
   canonicalVersionCount: 41,
   latestMigration: PRODUCTION_SPECIFIC_LEDGER_ENTRY,
   previousCanonicalMigration: HISTORICAL_PRODUCTION_HEAD,
-  targetCanonicalDevHead: CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS.version,
+  targetCanonicalDevHead: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
   awsApprovedMigrationHead: HISTORICAL_PRODUCTION_HEAD.version,
   independentlyQueriedThisReview: true,
 } as const
 
 export const CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT =
-  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-28. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 200 versions and ends at 20261230120000. appliedMigrationHead is 20261228140000. pendingMigrations() contains 20261230120000_public_table_privilege_hardening_v1.sql. That overlay is source-only and is not applied to hosted canonical DEV or Production. 20261228140000_customer_portal_evidence_message_status_v1.sql is applied once to canonical DEV. Never replay 20261228140000. Do not apply it to Production. Never replay 20261228120000. Do not apply it to Production. Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not replay 20261226200000. Do not apply 20261226200000 to Production. The hosted canonical DEV ledger has 200 entries: 199 applied repository versions plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226180000. Do not apply 20261226180000 to Production. Independently verified Production ProfileRelaunch-prod (cxwwekdzkkjjbiyofrov) on 2026-12-28 records 42 migrations. Latest is production-specific 20261017114946 get_help_legacy_country_match_prod_v1, which is not in the repository chain and must be preserved. Previous canonical is the authorised historical baseline 20261014170000 evidence_content_sha256_v1. This Batch 2B change does not apply Production migrations."
+  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-31. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 200 versions and ends at 20261230120000. appliedMigrationHead is 20261230120000. pendingMigrations() is empty. 20261230120000_public_table_privilege_hardening_v1.sql is applied once to canonical DEV. Never replay 20261230120000. Do not apply it to Production. Independently verified on 2026-12-31: hosted ledger 201 entries comprising 200 canonical migrations and one existing DEV-only infrastructure entry 20261223232003. All 149 application tables retain RLS. Effective unnecessary TRUNCATE/REFERENCES/TRIGGER/MAINTAIN privileges are zero for anon, authenticated and service_role. Legitimate service_role SELECT/INSERT/UPDATE/DELETE permissions are unchanged. 20261228140000_customer_portal_evidence_message_status_v1.sql is applied once to canonical DEV. Never replay 20261228140000. Do not apply it to Production. Never replay 20261228120000. Do not apply it to Production. Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not replay 20261226200000. Do not apply 20261226200000 to Production. The hosted canonical DEV ledger has 201 entries: 200 applied repository versions plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226180000. Do not apply 20261226180000 to Production. Independently verified Production ProfileRelaunch-prod (cxwwekdzkkjjbiyofrov) on 2026-12-28 records 42 migrations. Latest is production-specific 20261017114946 get_help_legacy_country_match_prod_v1, which is not in the repository chain and must be preserved. Previous canonical is the authorised historical baseline 20261014170000 evidence_content_sha256_v1. This Batch 2B change does not apply Production migrations."
 
 export const CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT =
   "Automatic DEV customer-mail recovery is not a GitHub Actions schedule. The database function checks for eligible queued mail and returns without an HTTP call when the count is zero. Canonical DEV independently verified on 2026-12-25 has pg_cron and pg_net enabled, with active job dev-mail-dispatch-recovery on */5 * * * *. The last five recorded executions between 19:55 and 20:15 UTC on 25 December succeeded. Develop Preview records DEV_MAIL_DISPATCH_SCHEDULE_INSTALLED=true, COMMUNICATIONS_SEND_ENABLED=true and JOB_PROVIDER_MODE=production. Successful cron execution does not prove delivery of every queued email. Queued communications present at apply time remain held in admin_private.dev_mail_legacy_hold. Newly generated eligible DEV mail uses the same pipeline as Production without a per-session activation row. Payment confirmations stay on the DEV payment-event worker. Production mail is unchanged and remains separately disabled."

@@ -30,7 +30,7 @@ outstanding.
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
 | CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
-| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and hosted G-B15 remain outstanding. Source overlay `20261230120000` is prepared and not applied. |
+| AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and hosted Production G-B15 remain outstanding. Overlay `20261230120000` is applied once to canonical DEV. Never replay it. Production leftovers remain until an authorised apply. |
 | Recurring checks | PARTIAL | Isolation, secrets-shape and RLS tests already run in CI. This PR adds production `npm audit` and Dependabot. SAST/secret-scanning products are not installed. |
 
 ## Method
@@ -287,8 +287,11 @@ in this PR unless marked external.
   `SELECT`/`INSERT`/`UPDATE`/`DELETE`, including legitimate `service_role`
   DML. `supabase_admin` default privileges and Supabase-managed roles/schemas
   are reviewed separately and are **not** modified. The overlay is
-  `appliedToDev: false` and is **not** applied to hosted canonical DEV or
-  Production from this source-only change. Historical
+  `appliedToDev: true` after an independently verified canonical DEV apply.
+  Never replay it. Do **not** apply it to Production from this source-only
+  change. Independently verified on DEV: 149 application tables retain RLS;
+  effective unnecessary privileges are zero for anon, authenticated and
+  service_role; legitimate service_role DML is unchanged. Historical
   `scripts/recovery/restore-acl-default-baseline.json` is pinned by SHA-256
   `36b2f67812d0cd7fc0b9f5bd99d8ce38b40c0ea56417afd15452d8840fe6951f` and is
   unchanged. Effective inherited grants, PUBLIC/global default ACLs and
@@ -297,8 +300,10 @@ in this PR unless marked external.
   recovery bindings, encrypted Vercel Production/generic-preview URLs,
   evidence bytes and RTO remain separate REVIEW_REQUIRED / NOT_VERIFIED
   items.
-- **Hosted status:** Outstanding on Production until an authorised apply.
-  Do **not** GRANT/REVOKE on hosted databases from this PR. Do not restore
+- **Hosted status:** Applied once on canonical DEV (`profilerelaunch-clean-dev`).
+  Hosted ledger 201 entries (200 canonical + 1 DEV-only). Outstanding on
+  Production until an authorised apply. Do **not** replay the overlay. Do
+  **not** GRANT/REVOKE on hosted databases from this PR. Do not restore
   again to clear it.
 - **Owner:** engineering.
 
@@ -365,9 +370,10 @@ is appropriate. Confirm the backup role cannot write evidence buckets
    (G-B13). Isolated logical restore is recorded; do not restore again.
 6. **Before telephony activation:** Retell segregation (G-B12).
 7. **Outstanding Production security:** G-B15 leftover
-   TRUNCATE/REFERENCES/TRIGGER/MAINTAIN. Source overlay
-   `20261230120000` is prepared; hosted Production/DEV are unchanged.
-   Historical backup ACL evidence is unchanged. Not an authorised apply.
+   TRUNCATE/REFERENCES/TRIGGER/MAINTAIN. Overlay `20261230120000` is
+   applied once to canonical DEV. Never replay it. Hosted Production is
+   unchanged. Historical backup ACL evidence is unchanged. Not an
+   authorised Production apply.
 8. **Later / residual:** DEV versioning, CORS headers, DEV Customer
    scan-gate, DEV leaked-password advisor, Vite/jsdom toolchain.
 

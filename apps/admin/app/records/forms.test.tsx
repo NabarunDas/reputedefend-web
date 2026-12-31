@@ -10,6 +10,20 @@ const fetchMock=vi.fn()
 beforeEach(()=>{vi.stubGlobal("fetch",fetchMock);fetchMock.mockReset();navigation.push.mockReset();navigation.refresh.mockReset()})
 afterEach(()=>{cleanup();vi.unstubAllGlobals()})
 describe("record forms",()=>{
+ it("marks the save form busy from the in-flight request",async()=>{
+  let finish:(value:{ok:boolean;status:number;json:()=>Promise<{message:string;id:string}>})=>void=()=>{}
+  fetchMock.mockImplementation(()=>new Promise(resolve=>{finish=resolve}))
+  const {container}=render(<RecordForm entity="client" />)
+  fireEvent.change(screen.getByLabelText("Full name"),{target:{value:"Alex"}})
+  fireEvent.change(screen.getByLabelText("Email address"),{target:{value:"alex@example.com"}})
+  fireEvent.change(screen.getByRole("textbox",{name:/Reason for this change/}),{target:{value:"Customer confirmed these details."}})
+  const form=container.querySelector("form")!
+  expect(form.getAttribute("aria-busy")).toBeNull()
+  fireEvent.submit(form)
+  await waitFor(()=>expect(form.getAttribute("aria-busy")).toBe("true"))
+  finish({ok:true,status:200,json:async()=>({message:"Saved",id})})
+  await waitFor(()=>expect(form.getAttribute("aria-busy")).toBeNull())
+ })
  it("submits explicit fields with an idempotency key and prevents repeated save after success",async()=>{
   fetchMock.mockResolvedValue({ok:true,status:200,json:async()=>({message:"Saved",id})})
   const {container}=render(<RecordForm entity="client" />)

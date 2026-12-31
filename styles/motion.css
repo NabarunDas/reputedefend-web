@@ -1,0 +1,87 @@
+/* Shared motion contract for premium UI (issue #672).
+   Durations stay in 120–220ms. Transitions use transform/opacity only. */
+:root {
+  --motion-fast: 140ms;
+  --motion-base: 180ms;
+  --motion-slow: 220ms;
+  --motion-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0.01ms;
+    --motion-base: 0.01ms;
+    --motion-slow: 0.01ms;
+  }
+}
+
+@keyframes motion-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes motion-button-progress {
+  0% {
+    transform: scaleX(0.12);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scaleX(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleX(1);
+    opacity: 0.25;
+  }
+}
+
+@keyframes motion-skeleton-pulse {
+  0%, 100% { opacity: 0.62; }
+  50% { opacity: 1; }
+}
+
+.connectivity-notice {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line, #dfe5dc);
+  border-radius: 12px;
+  background: var(--paper, #f7f8f3);
+  color: var(--ink, #10261f);
+}
+
+.connectivity-notice.is-clear {
+  display: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+button[aria-busy="true"],
+form[aria-busy="true"] button[type="submit"] {
+  position: relative;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button[aria-busy="true"]::after,
+  form[aria-busy="true"] button[type="submit"]::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2px;
+    background: currentColor;
+    transform-origin: left center;
+    animation: motion-button-progress 1.1s var(--motion-ease) infinite;
+    pointer-events: none;
+  }
+}

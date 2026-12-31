@@ -57,4 +57,18 @@ describe("EnquiryReviewForm", () => {
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This enquiry is not available for your account."))
   })
+
+  it("marks the review form busy while a type=button save is in flight", async () => {
+    let release: (value: { ok: boolean; status: number; json: () => Promise<{ message: string }> }) => void = () => {}
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => { release = resolve })))
+    render(<EnquiryReviewForm selector={selector} status="new" note={null} />)
+    const form = screen.getByRole("form")
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    expect(form).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByRole("button", { name: "Saving reviewed…" })).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByRole("button", { name: "Mark resolved" })).toBeDisabled()
+    release({ ok: true, status: 200, json: async () => ({ message: "Marked reviewed." }) })
+    await waitFor(() => expect(form.getAttribute("aria-busy")).toBeNull())
+    expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeEnabled()
+  })
 })

@@ -848,6 +848,7 @@ form button { margin: 1rem 0; }
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-card);
+  transform-origin: top right;
 }
 
 .portal-switch-menu ul {
@@ -1004,17 +1005,21 @@ html[data-portal-session="checking"] .portal-idle-warning {
   visibility: hidden;
 }
 
-html[data-portal-session="checking"]::before {
-  content: "Checking your session…";
+html[data-portal-session="checking"] .connectivity-notice,
+html[data-portal-session="held"] .connectivity-notice {
+  display: none;
+}
+
+.portal-session-checking {
   position: fixed;
   z-index: 80;
   inset: 0;
   display: grid;
   place-items: center;
+  margin: 0;
   padding: 1.5rem;
   background: var(--paper);
   color: var(--ink);
-  font: 1rem/1.5 system-ui, sans-serif;
 }
 
 .portal-sign-out button.secondary {
@@ -3141,7 +3146,11 @@ button.guided-submit { margin: 0.25rem 0 0; }
     box-shadow: var(--shadow-card);
   }
 
-  .portal-more-menu.is-open { display: grid; }
+  .portal-more-menu.is-open {
+    display: grid;
+    transform-origin: top right;
+    animation: motion-menu-in var(--motion-base) var(--motion-ease);
+  }
 
   .portal-more-menu .portal-nav-link { border-radius: var(--radius-sm); }
 }
@@ -3330,6 +3339,7 @@ button.guided-submit { margin: 0.25rem 0 0; }
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 12%, transparent);
+  transform-origin: top right;
 }
 
 .products-account-item {
@@ -5595,6 +5605,43 @@ button.login-text-action:disabled {
   min-height: 40vh;
 }
 
+.portal-content-pending::before,
+.portal-content-pending::after {
+  content: "";
+  display: block;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--line) 72%, white);
+}
+
+.portal-content-pending::before {
+  width: min(16rem, 70%);
+  height: 1.1rem;
+  margin: 0 0 1rem;
+}
+
+.portal-content-pending::after {
+  width: 100%;
+  height: 8rem;
+  margin: 0 0 1rem;
+  border-radius: var(--radius-md);
+}
+
+.state-loading {
+  min-height: 10rem;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .products-account-menu,
+  .portal-switch-menu {
+    animation: motion-menu-in var(--motion-base) var(--motion-ease);
+  }
+
+  .portal-content-pending::before,
+  .portal-content-pending::after {
+    animation: motion-skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
 .telloya-app-main > .telloya-page,
 .portal-private > .telloya-page {
   width: 100%;
@@ -7746,15 +7793,39 @@ button.login-text-action:disabled {
 }
 
 .setup-q-hours-toggle {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: 0.25rem;
   padding: 0.15rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: color-mix(in srgb, var(--paper) 70%, white);
+  position: relative;
+  isolation: isolate;
+}
+
+.setup-q-hours-toggle::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  top: 0.15rem;
+  bottom: 0.15rem;
+  left: 0.15rem;
+  width: calc((100% - 0.3rem - 0.25rem) / 2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--green) 14%, white);
+  transform: translateX(0);
+  transition: transform var(--motion-base) var(--motion-ease);
+  pointer-events: none;
+}
+
+.setup-q-hours-toggle:has(button:last-of-type.is-active)::before {
+  transform: translateX(calc(100% + 0.25rem));
 }
 
 .setup-q-hours-toggle button {
+  position: relative;
+  z-index: 1;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -7763,13 +7834,21 @@ button.login-text-action:disabled {
   font: inherit;
   font-size: 0.85rem;
   font-weight: 650;
-  min-height: 2rem;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0.25rem 0.7rem;
+  transition: color var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
 }
 
 .setup-q-hours-toggle button.is-active {
-  background: color-mix(in srgb, var(--green) 14%, white);
+  background: transparent;
   color: var(--green-dark);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .setup-q-hours-toggle button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
 .setup-q-hours-list li.is-closed {

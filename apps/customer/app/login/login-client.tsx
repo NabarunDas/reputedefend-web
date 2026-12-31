@@ -9,6 +9,7 @@ import { CUSTOMER_OTP_PATTERN } from "@/lib/otp"
 import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "../../../../lib/security/turnstile-public"
 import { TurnstileField, type TurnstileFieldHandle } from "../../../../lib/security/turnstile-widget"
 import { OtpInput } from "./otp-input"
+import { ConnectivityNotice } from "../../../../lib/connectivity-notice"
 
 async function postJson(path: string, body: Record<string, unknown>) {
   const response = await fetch(path, {
@@ -174,7 +175,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
 
   if (phase === "done") {
     return (
-      <LoginGateway phase="done">
+      <LoginGateway phase="done" live={!preview}>
         <section className="login-auth-card" data-phase="done">
           <SignInSteps current="code" />
           <h1>You&apos;re signed in</h1>
@@ -186,7 +187,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
 
   if (phase === "email") {
     return (
-      <LoginGateway phase="email">
+      <LoginGateway phase="email" live={!preview}>
         <section className="login-auth-card" data-phase="email">
           <SignInSteps current="email" />
           <p className="login-mobile-step">Step 1 of 2 · Email</p>
@@ -248,7 +249,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
   }
 
   return (
-    <LoginGateway phase="code">
+    <LoginGateway phase="code" live={!preview}>
       <section className="login-auth-card" data-phase="code">
         <SignInSteps current="code" />
         <div className="login-verify-mark" aria-hidden="true">
@@ -302,7 +303,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
   )
 }
 
-function LoginGateway({ phase, children }: { phase: "email" | "code" | "done"; children: ReactNode }) {
+function LoginGateway({ phase, live = true, children }: { phase: "email" | "code" | "done"; live?: boolean; children: ReactNode }) {
   return (
     <div className="login-gateway" data-phase={phase}>
       <aside className="login-brand-panel" aria-label={`${brandName} customer portal`}>
@@ -327,6 +328,7 @@ function LoginGateway({ phase, children }: { phase: "email" | "code" | "done"; c
         <p className="login-brand-foot">Connected by {brandName}.</p>
       </aside>
       <div className="login-auth-panel">
+        {live ? <ConnectivityNotice /> : null}
         {children}
         <div className="login-mobile-portfolio">
           <p className="login-mobile-portfolio-label">Our products</p>

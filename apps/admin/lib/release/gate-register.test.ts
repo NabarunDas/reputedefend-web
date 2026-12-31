@@ -52,6 +52,17 @@ describe("issue #672 remaining-gates register", () => {
     expect(GATE_REGISTER.find(entry => entry.id === "G-B-07")?.status).toBe("PASS")
     expect(GATE_REGISTER.find(entry => entry.id === "G-B-12")?.nextAction).toContain("Do not restore again")
     expect(GATE_REGISTER.find(entry => entry.id === "G-C-05")?.nextAction).toContain("#697")
+    const privilegeOverlay = GATE_REGISTER.find(entry => entry.id === "G-B-06")
+    expect(privilegeOverlay?.status).toBe("PASS")
+    expect(privilegeOverlay?.evidence).toContain("Dated hosted-201 privilege-overlay checkpoint")
+    expect(privilegeOverlay?.evidence).toContain("hosted 202")
+    expect(privilegeOverlay?.evidence).toContain("not a claim that the current hosted ledger is still 201")
+    const browserWalks = GATE_REGISTER.find(entry => entry.id === "G-C-02")
+    expect(browserWalks?.status).toBe("ACTION_REQUIRED")
+    expect(browserWalks?.evidenceClass).toBe("hosted")
+    expect(browserWalks?.evidence).toContain("Independently verified DEV apply of 20261231120000")
+    expect(browserWalks?.evidence).toContain("Hosted retest of G-C-02 is still outstanding")
+    expect(browserWalks?.evidence).not.toContain("source-only until hosted DEV apply")
   })
 
   it("lists every register row in the operator document with matching verdicts", () => {

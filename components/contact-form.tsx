@@ -13,6 +13,7 @@ import { sendLeadConversion } from "@/lib/analytics"
 import { HoneypotField } from "@/components/honeypot-field"
 import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@/lib/security/turnstile-public"
 import { TurnstileField, type TurnstileFieldHandle } from "@/lib/security/turnstile-widget"
+import { ConnectivityNotice } from "@/lib/connectivity-notice"
 import styles from "./contact-form.module.css"
 
 export const SUCCESS_COPY = {
@@ -177,6 +178,7 @@ export function ContactForm({ turnstile }: { turnstile?: { siteKey: string } }) 
       aria-busy={status === "loading"}
       aria-label="General enquiry"
     >
+      <ConnectivityNotice />
       <div>
         <p className={styles.formEyebrow}>General enquiry</p>
         <h2 className={styles.formTitle}>Send us a message</h2>

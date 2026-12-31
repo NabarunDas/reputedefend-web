@@ -3,7 +3,7 @@ import React from "react"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
-import { PortalIdleGuard } from "@/app/portal/idle-guard"
+import { PortalIdleGuard, PORTAL_SESSION_CONFIRM_TIMEOUT_MS } from "@/app/portal/idle-guard"
 
 const replaceExpired = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({ usePathname: () => "/portal" }))
@@ -169,6 +169,9 @@ describe("unattended portal expiry", () => {
     expect(name?.getAttribute("aria-hidden")).toBe("true")
     expect(name?.hasAttribute("inert")).toBe(true)
     expect(name?.textContent).toBe("Mina Cole")
+    if (state === "checking") {
+      expect(screen.getByRole("status").textContent).toBe("Checking your session.")
+    }
   }
 
   it("conceals content and the header name when the idle deadline passes, then redirects once", async () => {
@@ -338,5 +341,67 @@ describe("unattended portal expiry", () => {
     const reads = sessionReads().length
     await advance(10_000)
     expect(sessionReads()).toHaveLength(reads)
+  })
+
+  it("holds a hung session check, ignores a late success, and opens after retry", async () => {
+    const body = deadlines(5_000)
+    const extended = {
+      ...body,
+      lastActivityAt: new Date(Date.now()).toISOString(),
+      idleExpiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    }
+    await openUntil(body, () => hang())
+    await advance(5_000)
+    expectConcealed("checking")
+    expect(sessionReads().at(-1)?.[1]).toEqual(expect.objectContaining({ signal: expect.any(AbortSignal) }))
+    await advance(PORTAL_SESSION_CONFIRM_TIMEOUT_MS)
+    expectConcealed("held")
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy()
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(activityWrites()).toHaveLength(0)
+    pending[0](jsonResponse(extended))
+    await advance(0)
+    expectConcealed("held")
+    expect(document.documentElement.dataset.portalSession).toBe("held")
+
+    fetchMock.mockImplementation((url: string) => {
+      if (url !== "/api/portal/auth/session") return hang()
+      return Promise.resolve(jsonResponse(extended))
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await advance(0)
+    expect(document.documentElement.dataset.portalSession).toBeUndefined()
+    expect(document.querySelector(".portal-private")?.hasAttribute("aria-hidden")).toBe(false)
+    expect(activityWrites()).toHaveLength(0)
+    expect(replaceExpired).not.toHaveBeenCalled()
+  })
+
+  it("ends the page on a current 401 and does not let a stale hung success reveal it", async () => {
+    const body = deadlines(5_000)
+    const extended = {
+      ...body,
+      lastActivityAt: new Date(Date.now()).toISOString(),
+      idleExpiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+    }
+    await openUntil(body, () => hang())
+    await advance(5_000)
+    expectConcealed("checking")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    expect(sessionReads()).toHaveLength(3)
+    await advance(PORTAL_SESSION_CONFIRM_TIMEOUT_MS)
+    expectConcealed("held")
+    pending[0](jsonResponse(extended))
+    await advance(0)
+    expectConcealed("held")
+    expect(replaceExpired).not.toHaveBeenCalled()
+
+    fetchMock.mockImplementation((url: string) => {
+      if (url !== "/api/portal/auth/session") return hang()
+      return Promise.resolve(jsonResponse({ message: "ended" }, 401))
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await advance(0)
+    expect(replaceExpired).toHaveBeenCalledTimes(1)
+    expect(activityWrites()).toHaveLength(0)
   })
 })

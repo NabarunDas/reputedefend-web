@@ -75,8 +75,10 @@ export function HomeHero() {
           <p className={styles.lead}>{homepageHero.lead}</p>
           <div className={styles.actions}>
             <Link className={styles.primaryButton} href={homepageHero.primaryHref}>
-              {homepageHero.primaryCta}
-              <ArrowUpRight aria-hidden="true" size={18} />
+              <span className={styles.ctaMagnet}>
+                {homepageHero.primaryCta}
+                <ArrowUpRight aria-hidden="true" size={18} />
+              </span>
             </Link>
             <Link className={styles.secondaryButton} href={homepageHero.secondaryHref}>
               {homepageHero.secondaryCta}
@@ -243,8 +245,10 @@ export function HomePricing() {
       <p className={styles.pricingNote}>{homepagePricingPreview.note}</p>
       <div className={styles.actions}>
         <Link className={styles.primaryButton} href={homepagePricingPreview.primaryHref}>
-          {homepagePricingPreview.primaryCta}
-          <ArrowUpRight aria-hidden="true" size={18} />
+          <span className={styles.ctaMagnet}>
+            {homepagePricingPreview.primaryCta}
+            <ArrowUpRight aria-hidden="true" size={18} />
+          </span>
         </Link>
         <Link className={styles.ghostButton} href={homepagePricingPreview.secondaryHref}>
           {homepagePricingPreview.secondaryCta}

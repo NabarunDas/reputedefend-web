@@ -7,6 +7,7 @@ import { PortalChromeProvider } from "@/app/portal/portal-chrome-provider"
 import { brandAppleIcon, brandIcon, brandName } from "@/lib/brand"
 import { loadPortalHeaderName } from "@/lib/portal/account/header"
 import { resolvePortalChromeDecision } from "@/lib/portal/chrome-decision"
+import "../../../styles/motion.css"
 import "./globals.css"
 import "./telloya-design.css"
 

@@ -7,6 +7,7 @@ import { CUSTOMER_OTP_PATTERN } from "@/lib/otp"
 import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "../../../../../../lib/security/turnstile-public"
 import { TurnstileField, type TurnstileFieldHandle } from "../../../../../../lib/security/turnstile-widget"
 import { OtpInput } from "../../otp-input"
+import { ConnectivityNotice } from "../../../../../../lib/connectivity-notice"
 
 async function postJson(path: string, body: Record<string, unknown>) {
   const response = await fetch(path, {
@@ -181,6 +182,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
       <p className="eyebrow">CUSTOMER PORTAL</p>
       <h1>Sign in with your invitation</h1>
       <p className="lead">We&apos;ll email an eight-digit code. This page does not sign you in by itself.</p>
+      <ConnectivityNotice />
       <form onSubmit={sendCode} aria-busy={pending === "send"}>
         {error ? <p className="notice-danger" role="alert">{error}</p> : null}
         {turnstile?.siteKey ? (
@@ -202,6 +204,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
     <p className="eyebrow">CUSTOMER PORTAL</p>
     <h1>Check your email</h1>
     <p className="lead" role="status">{INVITED_LOGIN_MESSAGE}</p>
+    <ConnectivityNotice />
     <form onSubmit={verify} aria-busy={pending === "verify"}>
       <label htmlFor="invited-portal-code">Eight-digit code</label>
       <OtpInput id="invited-portal-code" value={code} onChange={setCode} inputRef={codeInput} invalid={Boolean(error)} describedBy={error ? "invited-code-error" : undefined} />

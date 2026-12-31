@@ -476,6 +476,16 @@ a.button-primary[aria-disabled="true"] {
   .site-header .button-primary svg { width: 14px; height: 14px; }
 }
 
+.loading-skeleton {
+  transform-origin: left center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .loading-skeleton {
+    animation: motion-skeleton-pulse 1.6s ease-in-out infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after {

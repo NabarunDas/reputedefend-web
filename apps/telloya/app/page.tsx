@@ -123,7 +123,7 @@ export default function Home() {
           <p className={styles.heroCompatibility}>{homepageHeroCompatibility(managedEnabled)}</p>
           <div className={styles.heroActions}>
             <Link className={styles.primaryCta} href={hero.primaryHref}>
-              {hero.primaryCta} <ArrowUpRight size={19} aria-hidden="true" />
+              <span className={styles.ctaMagnet}>{hero.primaryCta} <ArrowUpRight size={19} aria-hidden="true" /></span>
             </Link>
             <Link className={styles.glassCta} href={hero.secondaryHref}>
               {hero.secondaryCta} <ArrowRight size={18} aria-hidden="true" />
@@ -154,7 +154,7 @@ export default function Home() {
             <p className={styles.demoInviteNote}>{personalisedDemo.reassurance}</p>
           </div>
           <Link href={personalisedDemo.href} className={styles.primaryCta}>
-            {personalisedDemo.cta} <ArrowUpRight size={19} aria-hidden="true" />
+            <span className={styles.ctaMagnet}>{personalisedDemo.cta} <ArrowUpRight size={19} aria-hidden="true" /></span>
           </Link>
         </section>
 
@@ -226,7 +226,7 @@ export default function Home() {
             </p>
             <div className={styles.connectionActions}>
               <Link href={connectionChoice.href} className={styles.primaryCta}>
-                {connectionChoice.cta} <ArrowRight size={18} aria-hidden="true" />
+                <span className={styles.ctaMagnet}>{connectionChoice.cta} <ArrowRight size={18} aria-hidden="true" /></span>
               </Link>
               <Link href={connectionChoice.enquireHref} className={styles.glassCta}>
                 {connectionChoice.enquireCta} <ArrowRight size={18} aria-hidden="true" />
@@ -391,7 +391,7 @@ export default function Home() {
         <section className={styles.finalCta} aria-labelledby="final-title">
           <div className={styles.finalGlow} aria-hidden="true" />
           <div className={styles.finalCopy}><Eyebrow>A better first impression</Eyebrow><h2 id="final-title">See how Telloya can <em>work for your business.</em></h2><p>{finalCta.title}</p></div>
-          <Link href={finalCta.href} className={styles.primaryCta}>{finalCta.cta}<ArrowUpRight size={19} aria-hidden="true" /></Link>
+          <Link href={finalCta.href} className={styles.primaryCta}><span className={styles.ctaMagnet}>{finalCta.cta}<ArrowUpRight size={19} aria-hidden="true" /></span></Link>
         </section>
       </div>
     </div>

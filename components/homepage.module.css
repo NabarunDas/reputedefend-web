@@ -134,7 +134,15 @@
   font-weight: 750;
   min-height: 48px;
   min-width: 44px;
-  transition: transform 240ms ease-out, background-color 240ms ease-out, border-color 240ms ease-out, color 240ms ease-out;
+  transition: background-color var(--motion-slow) var(--motion-ease), border-color var(--motion-slow) var(--motion-ease), color var(--motion-slow) var(--motion-ease);
+}
+
+.ctaMagnet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  transition: transform var(--motion-fast) var(--motion-ease);
 }
 
 .home .primaryButton {
@@ -193,6 +201,7 @@
   background: color-mix(in srgb, var(--paper) 6%, transparent);
   padding: 22px 22px 20px;
   min-width: 0;
+  transition: transform var(--motion-slow) var(--motion-ease);
 }
 
 .caseChrome {
@@ -878,15 +887,21 @@
 .formPanel textarea,
 .formPanel select { min-width: 0; width: 100%; }
 
-@media (hover: hover) {
+@media (hover: hover) and (pointer: fine) {
+  .home .primaryButton:hover .ctaMagnet { transform: translateY(-2px); }
+  .caseVisual:hover { transform: rotate(-0.4deg); }
   .home .primaryButton:hover {
     background: var(--ink);
     border-color: var(--ink);
     color: var(--paper);
-    transform: translateY(-2px);
   }
 
-  .heroBand .primaryButton:hover,
+  .heroBand .primaryButton:hover {
+    background: var(--paper);
+    border-color: var(--paper);
+    color: var(--ink);
+  }
+
   .primaryOnDark:hover,
   .serviceCtaLight:hover {
     background: var(--paper);
@@ -1067,5 +1082,7 @@
 
   .home a:hover,
   .home a:focus-visible,
-  .home a:hover svg { transform: none !important; }
+  .home a:hover svg,
+  .caseVisual:hover { transform: none !important; }
+  .home .primaryButton:hover .ctaMagnet { transform: none !important; }
 }

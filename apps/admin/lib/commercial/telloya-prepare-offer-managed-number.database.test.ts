@@ -59,9 +59,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-    "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
-  ])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

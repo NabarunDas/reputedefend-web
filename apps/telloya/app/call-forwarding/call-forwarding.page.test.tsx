@@ -80,6 +80,9 @@ describe("Call Forwarding Help Centre pages", () => {
     expect(screen.queryByRole("link", { name: "Open EE guide" })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole("button", { name: "Business telephone" }))
     expect(screen.getByText(/No provider matches/i)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Reset filters" }))
+    expect(screen.getByRole("link", { name: "Open EE guide" })).toBeInTheDocument()
+    expect(screen.getByLabelText("Search providers")).toHaveFocus()
   })
 
   it("places the support CTA beside compatibility on restricted and unsupported guides", async () => {

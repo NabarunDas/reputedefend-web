@@ -420,6 +420,7 @@
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  transition: background-color var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease), border-color var(--motion-fast) var(--motion-ease);
 }
 
 .filterButton, .copyButton {
@@ -454,6 +455,11 @@
   border: 1px dashed rgba(218,255,198,.35);
   border-radius: 18px;
   padding: 22px;
+}
+
+.emptyResults .filterButton {
+  display: inline-flex;
+  margin: 12px 0 0;
 }
 
 .cardMeta {

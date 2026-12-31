@@ -12,6 +12,7 @@ import { sendLeadConversion } from "@/lib/analytics"
 import { HoneypotField } from "@/components/honeypot-field"
 import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@/lib/security/turnstile-public"
 import { TurnstileField, type TurnstileFieldHandle } from "@/lib/security/turnstile-widget"
+import { ConnectivityNotice } from "@/lib/connectivity-notice"
 import styles from "./enquiry-form.module.css"
 
 const SEND_ERROR = "We couldn't send this enquiry right now. Your information is still on this page. Please try again shortly."
@@ -149,6 +150,7 @@ export function EnquiryForm({ source = "homepage", caseMode = false, submitLabel
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate aria-busy={status === "loading"}>
+      <ConnectivityNotice />
       {showSummary && (
         <div ref={summaryRef} tabIndex={-1} role="alert" className={styles.summary}>
           {deliveryError ? <p>{statusText || SEND_ERROR}</p> : null}

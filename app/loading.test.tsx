@@ -27,5 +27,6 @@ describe("shared loading skeleton", () => {
     expect(region).toHaveAttribute("aria-busy", "true")
     expect(screen.getByText("Loading")).toHaveClass("eyebrow")
     expect(screen.getByText("This should only take a moment.")).toBeInTheDocument()
+    expect(container.querySelector(".loading-skeleton")).toBeTruthy()
   })
 })

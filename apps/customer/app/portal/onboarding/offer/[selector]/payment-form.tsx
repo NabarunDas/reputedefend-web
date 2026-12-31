@@ -33,8 +33,10 @@ export function ContinueToSecurePayment({ selector }: { selector: string }) {
   }
 
   return (
-    <form onSubmit={start}>
-      <button className="portal-button" type="submit" disabled={pending}>Continue to secure payment</button>
+    <form onSubmit={start} aria-busy={pending || undefined}>
+      <button className="portal-button" type="submit" disabled={pending} aria-busy={pending || undefined}>
+        {pending ? "Opening secure payment…" : "Continue to secure payment"}
+      </button>
       {message ? <p className="onboarding-banner" role="alert">{message}</p> : null}
     </form>
   )

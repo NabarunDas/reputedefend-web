@@ -11,21 +11,20 @@ const signoff = readFileSync(
 
 describe("ProfileRelaunch DEV QA sign-off", () => {
   it("records the applied canonical DEV ledger and both journey rehearsals", () => {
-    expect(appliedMigrationHead.version).toBe("20261230120000")
+    expect(appliedMigrationHead.version).toBe("20261231120000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-    "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
-  ])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
     expect(CANONICAL_DEV.projectRef).toBe("zxrpyhqjlkkyjphctiam")
-    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(201)
+    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(202)
     expect(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount).toBe(201)
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20261231120000"])
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
+    expect(signoff).toContain("`20261231120000`")
     expect(signoff).toContain("`20261230120000`")
     expect(signoff).toContain("`20261228140000`")
+    expect(signoff).toContain("202")
     expect(signoff).toContain("201")
-    expect(signoff).toContain("200")
     expect(signoff).toContain("pendingMigrations()")
     expect(signoff).toContain("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
     expect(signoff).toContain("acceptance-walk.database.test.ts")

@@ -599,4 +599,35 @@ describe("Telephone connection help", () => {
     expect(screen.getByText(/Telloya is preparing this telephone connection/)).toBeTruthy()
     expect(screen.queryByRole("heading", { name: "Need help forwarding your calls?" })).toBeNull()
   })
+
+  it("marks confirmation busy while the save is in flight", async () => {
+    let release: (value: { ok: boolean; status: number; json: () => Promise<{ message: string }> }) => void = () => {}
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => { release = resolve })))
+    render(
+      <ConnectionForm
+        reference="VC-26-W6WUPJ"
+        businessName="ABC Plumbing"
+        locations={[{
+          locationId: "a033a000-0000-4000-8000-000000000024",
+          locationName: "ABC Plumbing",
+          configurationVersion: 1,
+          releaseId: "a033a000-0000-4000-8000-000000000044",
+          stage: "ready",
+          e164: "+441632960441",
+          forwardingLabel: "Unanswered calls",
+          carrierName: "EE",
+          existingNumberMasked: "ending 4410",
+          customerConfirmed: false,
+          withdrawn: false,
+        }]}
+      />,
+    )
+    fireEvent.click(screen.getByRole("checkbox", { name: "I have kept the original settings" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "I know how to restore them" }))
+    fireEvent.click(screen.getByRole("button", { name: "I've set up call forwarding" }))
+    expect(screen.getByRole("button", { name: "Saving confirmation…" })).toHaveAttribute("aria-busy", "true")
+    release({ ok: true, status: 200, json: async () => ({ message: "Saved." }) })
+    await waitFor(() => expect(screen.getByRole("button", { name: "I've set up call forwarding" }).getAttribute("aria-busy")).toBeNull())
+    vi.unstubAllGlobals()
+  })
 })

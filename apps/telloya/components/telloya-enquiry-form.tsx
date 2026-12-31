@@ -18,6 +18,7 @@ import { sendTelloyaLeadConversion } from "@/lib/analytics"
 import { ENQUIRY_FETCH_TIMEOUT_MS, enquiryFetchTimedOut } from "@/lib/enquiry-http"
 import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@shared/security/turnstile-public"
 import { TurnstileField, type TurnstileFieldHandle } from "@shared/security/turnstile-widget"
+import { ConnectivityNotice } from "@shared/connectivity-notice"
 
 type PlanTierInterest = TelloyaPlanTier | ""
 type EnquiryPathway = "advice" | "detailed"
@@ -761,6 +762,7 @@ export function TelloyaEnquiryForm({
 
   return (
     <form className={styles.form} onSubmit={submitEnquiry} noValidate aria-busy={status === "loading"}>
+      <ConnectivityNotice />
       {!demoRequest && <div ref={progressRef} className={styles.progress}>
         <p className={styles.progressLabel} id={`${formId}-progress`}>Step {step} of 2</p>
         <div className={styles.progressTrack} role="progressbar" aria-valuemin={1} aria-valuemax={2} aria-valuenow={step} aria-labelledby={`${formId}-progress`}>

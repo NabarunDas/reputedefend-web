@@ -22,3 +22,12 @@ export async function loadGuard(): Promise<GuardList> {
     adjustments: result.adjustments || [],
   }
 }
+
+/** Search-only: return the RPC payload without empty-array fallbacks so missing subscriptions are unavailable, not a complete miss. */
+export async function loadGuardSearch(): Promise<unknown> {
+  await requireStaff()
+  const token = (await cookies()).get(sessionCookie)!.value
+  const result = await backend().rpc<unknown>("admin_guard_list_v1", { p_token: tokenHash(token) })
+  if (result === null) redirect("/login")
+  return result
+}

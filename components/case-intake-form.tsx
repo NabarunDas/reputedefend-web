@@ -25,6 +25,7 @@ import { TurnstileField, type TurnstileFieldHandle } from "@/lib/security/turnst
 import { CountryCombobox } from "@/components/country-combobox"
 import { countryLabel } from "@/lib/countries"
 import { brandName } from "@/lib/brand"
+import { ConnectivityNotice } from "@/lib/connectivity-notice"
 import styles from "./case-intake.module.css"
 
 export const STEP_TITLES = {
@@ -410,6 +411,7 @@ export function CaseIntakeForm({ initialService = "", initialSupportModel = "", 
 
   return (
     <form className={styles.form} onSubmit={submitCase} noValidate aria-busy={status === "loading"}>
+      <ConnectivityNotice />
       <div className={styles.progress}>
         <p className={styles.progressLabel} id={`${formId}-progress`}>Step {step} of 4</p>
         <div className={styles.progressTrack} role="progressbar" aria-valuemin={1} aria-valuemax={4} aria-valuenow={step} aria-labelledby={`${formId}-progress`}>

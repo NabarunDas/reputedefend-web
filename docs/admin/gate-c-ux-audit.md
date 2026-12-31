@@ -102,7 +102,7 @@ The expanded isolated Managed Review remaining-journey fixture is `RV-26-MRVWQ2`
 | G-C-A7 | Contact-recovery task always offered | Documented UX-9 limitation. |
 | G-C-A10 | Finance sidebar has no distinct Money link | Money still owns mutations at `/money`; Finance overview links through. |
 | G-C-A11 | “Continue to Step 7” jargon | Journey-internal; CaseFlow labels remain the next-action authority. |
-| G-C-A13 | No route-level `loading.tsx` | Global `error.tsx` exists; slow RSC shows a blank main. |
+| G-C-A13 | No route-level `loading.tsx` | Source `apps/admin/app/loading.tsx` added in the Premium UI + Core UI States batch (issue #672). Hosted/device confirmation and Gate C sign-off remain outstanding; this is not PASS. |
 | G-C-C9 | Multi-flag Telloya journey | Calm closed UI when flags mismatch; ops must enable a coherent set. |
 | G-C-T5 | Older marketing docs contradict live copy | Historical M-01/M-04A still say “Never Misses a Call”; live headline does not. Treat `launch-claims` tests as source of truth. |
 | G-C-T7 | Call Forwarding Help is footer-only | Substantial help centre; discoverability is a polish item. |

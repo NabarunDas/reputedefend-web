@@ -43,6 +43,7 @@ describe("Gitleaks wrapper", () => {
     expect(script).toContain("GITLEAKS_ARCHIVE_SHA256=")
     expect(script).toContain("GITLEAKS_BINARY_SHA256=")
     expect(script).toContain("gitleaks-verify-archive.py")
+    expect(verify).toContain("PASS: checksum")
     expect(script).toContain("trap cleanup EXIT")
     expect(script).toContain("rm -rf")
     expect(script).not.toContain("--exit-code 0")

@@ -28,8 +28,11 @@ jobs:
           python3 scripts/recovery/test-step-22b-post-restore.py
           python3 scripts/recovery/test-review-archive-acl.py
           python3 scripts/recovery/test-gitleaks-wrapper.py
+          python3 scripts/recovery/test-semgrep-wrapper.py
       - name: Gitleaks committed files and history
         run: bash scripts/recovery/run-gitleaks.sh
+      - name: Semgrep first-party SAST
+        run: bash scripts/recovery/run-semgrep.sh
 
       - uses: actions/setup-node@v5
         with:
@@ -38,8 +41,10 @@ jobs:
       - run: npm ci
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
+      - name: Full dependency audit including dev and build
+        run: npm audit --audit-level=high
       - name: Limited first-party SAST, credential-shape scan and workflow permissions
-        run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts lib/release/gitleaks.test.ts
+        run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts lib/release/gitleaks.test.ts lib/release/semgrep.test.ts
       - name: Install PostgreSQL and PostgREST for the intake mail claim test
         run: |
           # The default runner resolver has failed to resolve the Ubuntu archive

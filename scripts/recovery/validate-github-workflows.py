@@ -43,6 +43,9 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "recovery" / "gitleaks-summarize.py",
     REPO / "scripts" / "recovery" / "gitleaks-verify-archive.py",
     REPO / "scripts" / "recovery" / "test-gitleaks-wrapper.py",
+    REPO / "scripts" / "recovery" / "run-semgrep.sh",
+    REPO / "scripts" / "recovery" / "semgrep-summarize.py",
+    REPO / "scripts" / "recovery" / "test-semgrep-wrapper.py",
 ]
 
 

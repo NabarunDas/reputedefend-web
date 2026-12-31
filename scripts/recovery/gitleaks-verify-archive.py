@@ -36,7 +36,7 @@ def main(argv: list[str] | None = None) -> int:
         print("usage: gitleaks-verify-archive.py ARCHIVE SHA256", file=sys.stderr)
         return 2
     verify_archive(Path(args[0]), args[1])
-    print("PASS: gitleaks checksum")
+    print("PASS: checksum")
     return 0
 
 

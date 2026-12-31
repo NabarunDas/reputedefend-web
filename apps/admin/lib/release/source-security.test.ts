@@ -82,7 +82,12 @@ describe("CI/CD workflow and job permissions", () => {
     expect(readdirSync(join(repoRoot, ".github/workflows"))).toEqual(
       expect.arrayContaining(["admin-foundation.yml", ...OIDC_WORKFLOWS]),
     )
-    expect(readFileSync(join(WORKFLOW_DIRECTORY, "admin-foundation.yml"), "utf8")).toContain("fetch-depth: 0")
+    const foundation = readFileSync(join(WORKFLOW_DIRECTORY, "admin-foundation.yml"), "utf8")
+    const foundationLines = foundation.split("\n").map(line => line.trim())
+    expect(foundation).toContain("fetch-depth: 0")
+    expect(foundationLines).toContain("run: npm audit --omit=dev --audit-level=high")
+    expect(foundationLines).toContain("run: npm audit --audit-level=high")
+    expect(foundation).toContain("Full dependency audit including dev and build")
   })
 
   it("rejects job-level permission escalation", () => {

@@ -1,0 +1,15 @@
+# Generated and vendor trees. Semgrep also receives --exclude for these in CI.
+node_modules/
+.next/
+coverage/
+dist/
+out/
+
+# Individually verified false positives: these files only fetch http://127.0.0.1
+# against a locally spawned Next process in CI smoke/header probes. They are
+# not production HTTP clients.
+scripts/smoke-admin.mjs
+scripts/smoke-customer.mjs
+scripts/smoke-marketing.mjs
+scripts/smoke-telloya.mjs
+apps/admin/lib/security/controlled-test-headers.server.test.ts

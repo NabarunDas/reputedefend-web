@@ -33,6 +33,8 @@ export type TelloyaEmailInventoryRow = {
   subject: string
   previewText: string
   customerFacing: boolean
+  /** Seven setup/connection notices: DRAFT catalogue preview only, no send path. */
+  draftCataloguePreview?: true
 }
 
 export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
@@ -75,6 +77,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: SETUP_PREFERENCES_READY_SUBJECT,
     previewText: SETUP_PREFERENCES_READY_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_PREFERENCES_CONFIRMED",
@@ -83,6 +86,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: SETUP_PREFERENCES_CONFIRMED_SUBJECT,
     previewText: SETUP_PREFERENCES_CONFIRMED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_RECEPTIONIST_REVIEW",
@@ -107,6 +111,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: TELLOYA_CONNECTION_READY_SUBJECT,
     previewText: TELLOYA_CONNECTION_READY_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
@@ -131,6 +136,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: SETUP_ASSISTANCE_ACK_SUBJECT,
     previewText: SETUP_ASSISTANCE_ACK_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_CONSULTATION_ARRANGED",
@@ -139,6 +145,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: SETUP_CONSULTATION_ARRANGED_SUBJECT,
     previewText: SETUP_CONSULTATION_ARRANGED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_CONSULTATION_RESCHEDULED",
@@ -147,6 +154,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: SETUP_CONSULTATION_RESCHEDULED_SUBJECT,
     previewText: SETUP_CONSULTATION_RESCHEDULED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_CONSULTATION_CANCELLED",
@@ -155,6 +163,7 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     subject: SETUP_CONSULTATION_CANCELLED_SUBJECT,
     previewText: SETUP_CONSULTATION_CANCELLED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "HUMAN_SUPPORT",

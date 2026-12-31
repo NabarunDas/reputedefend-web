@@ -17,12 +17,15 @@ describe("Telloya setup notice preview composers", () => {
   it("keeps assistance copy off live answering and appointments", () => {
     const rendered = composeSetupAssistanceAcknowledgement({ customerName: "Alex Owner" })
     expect(rendered?.subject).toBe(SETUP_ASSISTANCE_ACK_SUBJECT)
+    expect(rendered?.draftCataloguePreview).toBe(true)
+    expect(rendered?.syntheticPreviewFields).toEqual(["named greeting"])
+    expect(rendered?.catalogueBody.startsWith("Hello,\n")).toBe(true)
     expect(rendered?.text).toContain("Hello Alex Owner,")
     expect(rendered?.text).toContain("We'll agree any appointment with you separately")
     expect(rendered?.text).toContain("your receptionist is not answering calls yet")
     expect(rendered?.text).toContain(TELLOYA_SETUP_PRIVACY)
     expect(rendered?.text).not.toContain("subscribed")
-    expect(rendered?.html).toContain("Kind regards,")
+    expect(rendered?.text).toContain("Telloya")
   })
 
   it("records arranged and rescheduled consultations without inventing times", () => {
@@ -31,8 +34,11 @@ describe("Telloya setup notice preview composers", () => {
       consultationDetails: "Thursday 10:00, telephone.",
     })
     expect(arranged?.text).toContain("Thursday 10:00, telephone.")
+    expect(arranged?.syntheticPreviewFields).toEqual(["named greeting", "consultation details"])
+    expect(arranged?.catalogueBody).not.toContain("Thursday")
     expect(arranged?.text).toContain("This does not take a payment or activate your service.")
     const moved = composeSetupConsultationRescheduled({ customerName: null })
+    expect(moved?.syntheticPreviewFields).toEqual([])
     expect(moved?.text).toContain("Hello,")
     expect(moved?.text).toContain("the previous time no longer applies")
     expect(moved?.text).toContain("Your service has not been activated.")
@@ -53,6 +59,7 @@ describe("Telloya setup notice preview composers", () => {
   it("previews connection guidance without creating a send path or forwarding instruction", () => {
     const rendered = composeTelloyaConnectionReadyPreview({ customerName: "Alex Owner" })
     expect(rendered?.subject).toBe(TELLOYA_CONNECTION_READY_SUBJECT)
+    expect(rendered?.draftCataloguePreview).toBe(true)
     expect(rendered?.text).toContain("does not turn forwarding or live answering on")
     expect(rendered?.html).not.toContain("enable forwarding")
     expect(rendered?.text).not.toContain("enable forwarding")

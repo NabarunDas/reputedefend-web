@@ -1,8 +1,10 @@
 /**
- * Branded preview of the activation confirmation.
+ * Branded layout for the activation confirmation.
  * Version 1 stays the closed draft. Version 2 is the historical live-service
  * notice. Version 3 is the DEV operational-testing wording. Templates stay
- * DRAFT until a separate approval. This composer does not send mail.
+ * DRAFT until a separate approval. `apps/admin/lib/commercial/telloya-activation.ts`
+ * uses this renderer for approved-version preview and welcome_queue, so it must
+ * not rewrite historic v1/v2/v3 bodies.
  */
 import { createHash } from "node:crypto"
 import {
@@ -149,12 +151,6 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   const blocks: CustomerEmailBlock[] = []
   if (structured) {
     blocks.push({ type: "paragraph", text: greeting })
-    if (
-      state === "production"
-      && !templateBody.includes(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
-    ) {
-      blocks.push({ type: "paragraph", text: TELLOYA_ACTIVATION_PRODUCTION_WELCOME })
-    }
     blocks.push({ type: "paragraph", text: place })
     if (receptionistLine) {
       blocks.push({ type: "paragraph", text: receptionistLine })
@@ -214,6 +210,28 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
     return null
   }
   return { ...rendered, subject }
+}
+
+/**
+ * Future genuine-production sample only. Not used by welcome_queue or by
+ * approved v1/v2/v3 paths. Does not approve or relabel any activation template.
+ */
+export function renderTelloyaActivationProductionWelcomeDraftPreview(
+  fields: TelloyaActivationPreviewFields,
+): { html: string; text: string; subject: string } | null {
+  const templateBody = present(fields.templateBody, 4000)
+  if (!templateBody || !templateBody.includes(TELLOYA_ACTIVATION_LIVE_SENTENCE)) return null
+  if (templateBody.includes(TELLOYA_ACTIVATION_DEV_SENTENCE)) return null
+  if (templateBody.includes("Live answering stays off")) return null
+  const draftedBody = templateBody.includes(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
+    ? templateBody
+    : `${TELLOYA_ACTIVATION_PRODUCTION_WELCOME}\n\n${templateBody}`
+  return renderTelloyaActivationConfirmation({
+    ...fields,
+    templateBody: draftedBody,
+    lane: "production",
+    activationState: "production",
+  })
 }
 
 export function telloyaActivationFingerprint(input: {

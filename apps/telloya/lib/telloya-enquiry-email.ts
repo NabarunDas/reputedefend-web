@@ -45,7 +45,12 @@ function isPersonalisedDemo(requestIntent: string | undefined) {
 
 /** Internal operational notification only. Do not reuse as customer-facing copy. */
 const personalisedDemoBoundary = "Requesting a demonstration does not confirm an appointment."
-const customerDemoBoundary = "Your appointment will be agreed with you separately."
+const customerDemoOpening =
+  "Thank you for your interest in Telloya! We're delighted you're exploring how an AI receptionist could work for your business."
+const customerDemoArrange =
+  "We'll review your requirements and get in touch to arrange your personalised demonstration, tailored to your business."
+const customerDemoBoundary =
+  "There's no commitment at this stage. We'll agree a suitable time with you first; no appointment has been booked yet."
 
 export function telloyaCustomerAcknowledgement(ref: string, requestIntent?: string, customerName?: string | null) {
   const personalisedDemo = isPersonalisedDemo(requestIntent)
@@ -58,18 +63,8 @@ export function telloyaCustomerAcknowledgement(ref: string, requestIntent?: stri
     blocks: personalisedDemo
       ? [
           { type: "paragraph", text: greeting },
-          {
-            type: "paragraph",
-            text: "Thank you for your interest in Telloya! We're delighted you're exploring how an AI receptionist could work for your business.",
-          },
-          {
-            type: "paragraph",
-            text: "We'll review your requirements and get in touch to arrange a suitable time for your personalised demonstration, tailored to your business.",
-          },
-          {
-            type: "paragraph",
-            text: "There's no commitment at this stage, and we'll agree a time with you first.",
-          },
+          { type: "paragraph", text: customerDemoOpening },
+          { type: "paragraph", text: customerDemoArrange },
           { type: "paragraph", text: customerDemoBoundary },
           { type: "paragraph", text: "Warm regards," },
           { type: "paragraph", text: "The Telloya team" },

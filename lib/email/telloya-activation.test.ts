@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest"
 import { TELLOYA_CTA_GREEN, TELLOYA_HEADER_FOREST } from "./telloya-brand"
 import {
   renderTelloyaActivationConfirmation,
+  renderTelloyaActivationProductionWelcomeDraftPreview,
   TELLOYA_ACTIVATION_CLOSING,
   TELLOYA_ACTIVATION_DASHBOARD_CTA,
   TELLOYA_ACTIVATION_DEV_SENTENCE,
   TELLOYA_ACTIVATION_LIVE_SENTENCE,
+  TELLOYA_ACTIVATION_PRODUCTION_WELCOME,
   TELLOYA_ACTIVATION_SIGN_OFF,
   telloyaActivationDashboardHref,
   telloyaActivationPlaceLine,
@@ -92,7 +94,7 @@ describe("Telloya activation confirmation composer", () => {
     expect(count(rendered!.text, "Hello Alex Owner,")).toBe(1)
     expect(count(rendered!.text, "ABC Plumbing")).toBe(1)
     expect(rendered?.text).toContain(TELLOYA_ACTIVATION_LIVE_SENTENCE)
-    expect(rendered?.text).toContain("Welcome to Telloya! Your receptionist is ready to support your business.")
+    expect(rendered?.text).not.toContain(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
     expect(rendered?.text).not.toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
     expect(rendered?.html).toContain(telloyaActivationDashboardHref("production"))
   })
@@ -140,5 +142,36 @@ describe("Telloya activation confirmation composer", () => {
     expect(rendered?.text).toContain("Live answering stays off.")
     expect(rendered?.text).not.toContain(TELLOYA_ACTIVATION_LIVE_SENTENCE)
     expect(rendered?.text).not.toContain(TELLOYA_ACTIVATION_DEV_SENTENCE)
+    expect(rendered?.text).not.toContain(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
+  })
+
+  it("keeps the proposed production welcome on a labelled draft preview only", () => {
+    const live = renderTelloyaActivationConfirmation({
+      ...shared,
+      templateSubject: "Your Telloya receptionist is now answering",
+      templateBody: TELLOYA_ACTIVATION_LIVE_SENTENCE,
+      templateVersion: 2,
+      lane: "production",
+      activationState: "production",
+    })
+    const drafted = renderTelloyaActivationProductionWelcomeDraftPreview({
+      ...shared,
+      templateSubject: "Your Telloya receptionist is now answering",
+      templateBody: TELLOYA_ACTIVATION_LIVE_SENTENCE,
+      templateVersion: 2,
+      lane: "production",
+      activationState: "production",
+    })
+    expect(live?.text).not.toContain(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
+    expect(drafted?.text).toContain(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
+    expect(drafted?.text).toContain(TELLOYA_ACTIVATION_LIVE_SENTENCE)
+    expect(renderTelloyaActivationProductionWelcomeDraftPreview({
+      ...shared,
+      templateSubject: "Your Telloya DEV operational testing note",
+      templateBody: TELLOYA_ACTIVATION_DEV_SENTENCE,
+      templateVersion: 3,
+      lane: "dev",
+      activationState: "dev_testing",
+    })).toBeNull()
   })
 })

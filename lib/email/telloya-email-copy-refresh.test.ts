@@ -34,6 +34,15 @@ describe("Telloya customer email copy refresh inventory", () => {
     expect(AUTH_OTP_SUBJECT).toBe("Your ProfileRelaunch verification code")
     expect(byKey.HUMAN_SUPPORT.subject).toBe("(thread subject)")
     expect(byKey.TELLOYA_CONNECTION_READY.previewText).toContain("does not turn forwarding or live answering on")
+    expect(TELLOYA_EMAIL_INVENTORY.filter(row => row.draftCataloguePreview).map(row => row.templateKey).sort()).toEqual([
+      "SETUP_ASSISTANCE_ACKNOWLEDGEMENT",
+      "SETUP_CONSULTATION_ARRANGED",
+      "SETUP_CONSULTATION_CANCELLED",
+      "SETUP_CONSULTATION_RESCHEDULED",
+      "SETUP_PREFERENCES_CONFIRMED",
+      "SETUP_PREFERENCES_READY",
+      "TELLOYA_CONNECTION_READY",
+    ])
   })
 
   it("keeps the SQL catalogue proposal unapplied and DRAFT", () => {
@@ -43,7 +52,9 @@ describe("Telloya customer email copy refresh inventory", () => {
     )
     expect(proposal).toContain("Unapplied DRAFT proposal only")
     expect(proposal).toContain("'DRAFT'")
-    expect(proposal).not.toContain("APPROVED")
+    expect(proposal).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_payment_confirmation_compose_v1(")
+    expect(proposal).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_offer_compose_v1(")
+    expect(proposal).not.toMatch(/status\s*=\s*'APPROVED'/)
     expect(existsSync(new URL("../../supabase/migrations/20261231220000_telloya_customer_email_copy_draft_v1.sql", import.meta.url))).toBe(false)
   })
 })

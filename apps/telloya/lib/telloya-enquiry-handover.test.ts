@@ -304,8 +304,8 @@ describe("Telloya enquiry handover", () => {
     const acknowledgement = sent.find((message) => message.kind === "customer-ack")
     expect(acknowledgement?.subject).toBe(`Thanks for requesting your Telloya demo — ${reference}`)
     expect(acknowledgement?.text).toContain("Let's bring your AI receptionist to life")
-    expect(acknowledgement?.text).toContain("We'll review your requirements and get in touch to arrange a suitable time")
-    expect(acknowledgement?.text).toContain("Your appointment will be agreed with you separately.")
+    expect(acknowledgement?.text).toContain("We'll review your requirements and get in touch to arrange your personalised demonstration, tailored to your business.")
+    expect(acknowledgement?.text).toContain("no appointment has been booked yet.")
     expect(sent.find((message) => message.kind === "internal")?.text).toContain(
       "Requesting a demonstration does not confirm an appointment.",
     )

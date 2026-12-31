@@ -8,7 +8,7 @@ import { composeTelloyaEnquiryEmail } from "./telloya-enquiry"
 import { composeTelloyaOfferEmail } from "./telloya-offer"
 import { composeTelloyaPaymentConfirmationEmail } from "./telloya-payment"
 import { composeTelloyaReceptionistReviewEmail } from "./telloya-receptionist-review"
-import { renderTelloyaActivationConfirmation } from "./telloya-activation"
+import { renderTelloyaActivationConfirmation, renderTelloyaActivationProductionWelcomeDraftPreview } from "./telloya-activation"
 import { renderTelloyaControlledTestNotice } from "./telloya-test-notice"
 import {
   composeSetupAssistanceAcknowledgement,
@@ -148,6 +148,24 @@ describe("Telloya customer email previews", () => {
         slug: "activation-live",
         ...(() => {
           const rendered = renderTelloyaActivationConfirmation({
+            customerName: "Alex Owner",
+            businessName: "ABC Plumbing",
+            locationName: "Workshop",
+            receptionistName: "Maya",
+            recipient: "alex@example.test",
+            templateSubject: "Your Telloya receptionist is now answering",
+            templateBody: "Your Telloya receptionist is now answering calls for this location.",
+            templateVersion: 2,
+            lane: "production",
+            activationState: "production",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "activation-production-welcome-draft",
+        ...(() => {
+          const rendered = renderTelloyaActivationProductionWelcomeDraftPreview({
             customerName: "Alex Owner",
             businessName: "ABC Plumbing",
             locationName: "Workshop",

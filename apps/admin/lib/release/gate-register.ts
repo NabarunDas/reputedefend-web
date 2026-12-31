@@ -57,7 +57,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "npm audit --omit=dev --audit-level=high is 0 vulnerabilities after scoped pins cross-spawn@7=7.1.2 and semver@7=7.8.6. CI runs that audit.",
+      "npm audit --omit=dev --audit-level=high is 0 vulnerabilities after scoped pins cross-spawn@7=7.1.2 and semver@7=7.8.6. CI runs that production audit and a full-tree npm audit --audit-level=high covering dev/build.",
     nextAction: "Keep the production audit in CI. Do not blanket-pin semver or cross-spawn.",
   },
   {
@@ -195,7 +195,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "Full npm audit is 0 after version-scoped pins: vite@8=8.3.8, js-yaml@4=4.3.3, parse5@8=8.1.1, typescript-eslint@8 and @typescript-eslint/*@8=8.73.0, minimatch@11=11.0.31. Production --omit=dev remains 0. CI production gate is still --omit=dev --audit-level=high.",
+      "Full npm audit is 0 after version-scoped pins: vite@8=8.3.8, js-yaml@4=4.3.3, parse5@8=8.1.1, typescript-eslint@8 and @typescript-eslint/*@8=8.73.0, minimatch@11=11.0.31. Production --omit=dev remains 0. CI runs both npm audit --omit=dev --audit-level=high and npm audit --audit-level=high on the full tree.",
     nextAction: "Keep version-scoped pins. Do not blanket-pin vite, minimatch, or typescript-eslint. Do not expose vitest/vite to the network.",
   },
   {
@@ -225,7 +225,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "scripts/recovery/run-semgrep.sh runs maintained Semgrep 1.190.0 against first-party JS/TS/React/Next and security-audit packs. The manylinux wheel SHA-256 is pinned. Reports are fail-closed: missing/invalid reports, scanner errors, or ERROR/HIGH/CRITICAL findings fail CI. Matched snippets are never printed. Confirmed GCM authTagLength is set on AES-256-GCM token crypto. Localhost-only smoke HTTP fetches are individually ignored. Remaining WARNING findings are documented residuals, not production HTTP or untagged GCM. This is not CodeQL or GitHub code scanning and not Gate B sign-off. Limited first-party rules (G-B-03) stay in CI.",
+      "scripts/recovery/run-semgrep.sh runs maintained Semgrep 1.190.0 against first-party JS/TS/React/Next and security-audit packs. The manylinux wheel SHA-256 is pinned. Reports are fail-closed: missing/invalid reports, JSON scanner errors even when the process exits 0, invalid severity, scanner process errors, or ERROR/HIGH/CRITICAL findings fail CI. Matched snippets are never printed. Confirmed GCM authTagLength is set on AES-256-GCM token crypto. Localhost-only smoke HTTP fetches are individually ignored. Remaining WARNING findings are documented residuals, not production HTTP or untagged GCM. This is not CodeQL or GitHub code scanning and not Gate B sign-off. Limited first-party rules (G-B-03) stay in CI.",
     nextAction: "Keep Semgrep in CI. Do not treat this as GitHub Code Scanning or Gate B sign-off.",
   },
   {

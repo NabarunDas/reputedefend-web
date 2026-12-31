@@ -41,6 +41,8 @@ jobs:
       - run: npm ci
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
+      - name: Full dependency audit including dev and build
+        run: npm audit --audit-level=high
       - name: Limited first-party SAST, credential-shape scan and workflow permissions
         run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts lib/release/gitleaks.test.ts lib/release/semgrep.test.ts
       - name: Install PostgreSQL and PostgREST for the intake mail claim test

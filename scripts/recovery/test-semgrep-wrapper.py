@@ -47,6 +47,57 @@ class SummarizeFailClosed(unittest.TestCase):
         self.assertEqual(summarize.evaluate(report, 2), summarize.EXIT_ERROR)
         self.assertEqual(summarize.evaluate(report, 127), summarize.EXIT_ERROR)
 
+    def test_json_scanner_errors_fail_even_when_status_is_zero(self) -> None:
+        report = self.write_report(
+            "errors.json",
+            {
+                "results": [],
+                "errors": [
+                    {
+                        "type": "SourceParseError",
+                        "level": "error",
+                        "path": "apps/admin/lib/x.ts",
+                        "message": "eval(secret_should_not_appear)",
+                    }
+                ],
+            },
+        )
+        self.assertEqual(summarize.evaluate(report, 0), summarize.EXIT_ERROR)
+
+    def test_invalid_severity_is_an_error(self) -> None:
+        report = self.write_report(
+            "severity.json",
+            {
+                "results": [
+                    {
+                        "check_id": "javascript.lang.security.audit.eval-detected",
+                        "path": "apps/admin/lib/x.ts",
+                        "start": {"line": 4},
+                        "extra": {"severity": "BANANA", "lines": "eval(secret_should_not_appear)"},
+                    }
+                ],
+                "errors": [],
+            },
+        )
+        self.assertEqual(summarize.evaluate(report, 0), summarize.EXIT_ERROR)
+
+    def test_missing_severity_is_an_error(self) -> None:
+        report = self.write_report(
+            "no-severity.json",
+            {
+                "results": [
+                    {
+                        "check_id": "javascript.lang.security.audit.eval-detected",
+                        "path": "apps/admin/lib/x.ts",
+                        "start": {"line": 8},
+                        "extra": {"lines": "eval(secret_should_not_appear)"},
+                    }
+                ],
+                "errors": [],
+            },
+        )
+        self.assertEqual(summarize.evaluate(report, 0), summarize.EXIT_ERROR)
+
     def test_high_critical_findings_fail_closed(self) -> None:
         report = self.write_report(
             "leaked.json",
@@ -88,6 +139,21 @@ class SummarizeFailClosed(unittest.TestCase):
     def test_clean_report_passes(self) -> None:
         report = self.write_report("clean.json", {"results": [], "errors": []})
         self.assertEqual(summarize.evaluate(report, 0), 0)
+
+    def test_reduce_errors_omits_message_text(self) -> None:
+        rows = summarize.reduce_errors(
+            [
+                {
+                    "type": "SourceParseError",
+                    "level": "error",
+                    "path": "x.ts",
+                    "message": "eval(secret_should_not_appear)",
+                }
+            ]
+        )
+        blob = json.dumps(rows)
+        self.assertNotIn("secret_should_not_appear", blob)
+        self.assertEqual(rows, ["x.ts:error:SourceParseError"])
 
     def test_reduce_findings_omits_matched_text(self) -> None:
         rows = summarize.reduce_findings(

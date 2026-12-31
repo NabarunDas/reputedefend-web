@@ -39,7 +39,7 @@ function sqlBody(sql: string): string {
 }
 
 describe("G-B15 public table privilege hardening", () => {
-  it("records the overlay as applied to canonical DEV with empty pendingMigrations()", () => {
+  it("records the overlay as applied to canonical DEV with one later pending overlay", () => {
     expect(findMigration(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)).toMatchObject({
       version: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
       appliedToDev: true,
@@ -47,12 +47,14 @@ describe("G-B15 public table privilege hardening", () => {
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+    "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
+  ])
     expect(appliedMigrationHead.version).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.version)
     expect(appliedMigrationHead.filename).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)
-    expect(migrationHead.filename).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)
-    expect(migrationHead.appliedToDev).toBe(true)
-    expect(migrationChain).toHaveLength(200)
+    expect(migrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationChain).toHaveLength(201)
   })
 
   it("revokes leftover table privileges without touching DML, supabase_admin, memberships or managed schemas", () => {

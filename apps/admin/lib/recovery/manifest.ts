@@ -4,7 +4,9 @@
  * Current verified state (2026-12-31): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 200 repository
  * migration versions are applied there through 20261230120000.
- * The repository chain has 200 versions. pendingMigrations() is empty.
+ * The repository chain has 201 versions. pendingMigrations() contains
+ * 20261231120000_telloya_enquiry_review_historical_access_v1.sql. Do not
+ * apply it without owner approval. Do not apply it to Production.
  * Never replay 20261230120000. Do not apply it to Production.
  * Never replay 20261228140000. Do not apply it to Production.
  * Never replay 20261228120000. Do not apply it to Production.
@@ -3269,6 +3271,27 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.cases",
     },
   },
+  {
+    // Source-only. Do not apply to hosted DEV without owner approval. Do
+    // not apply to Production. Never replay previously applied files.
+    // Aligns customer_portal_telloya_enquiry_review_v1 with the historical-
+    // access predicate used by the enquiry read RPC so entitled owned
+    // historical enquiries can be reviewed while the service is
+    // operationally suspended. Cancellation, revoked or expired entitlement,
+    // setup and other negatives stay denied. EXECUTE remains
+    // service_role-only. Review history stays append-only.
+    version: "20261231120000",
+    filename: "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
+    step: "Telloya historical enquiry review",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya historical enquiry review",
+      probe: "public.customer_portal_telloya_enquiry_review_v1",
+    },
+  },
 ]
 
 /**
@@ -3281,8 +3304,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-31): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 201 entries, latest applied version
- * `20261230120000`. Repository chain 200 versions. pendingMigrations() is
- * empty. Never replay 20261230120000. Do not apply it to Production.
+ * `20261230120000`. Repository chain 201 versions. pendingMigrations()
+ * contains 20261231120000_telloya_enquiry_review_historical_access_v1.sql.
+ * Do not apply it without owner approval. Do not apply it to Production.
+ * Never replay 20261230120000. Do not apply it to Production.
  * Never replay 20261228140000. Do not apply it to Production. Never replay
  * 20261228120000. Do not apply it to Production. Never replay
  * 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and
@@ -3620,6 +3645,7 @@ export {
   PACK_DRAFT_ACTIVATION_GATE,
   PRODUCTION_SPECIFIC_LEDGER_ENTRY,
   PUBLIC_TABLE_PRIVILEGE_HARDENING,
+  TELLOYA_ENQUIRY_REVIEW_HISTORICAL_ACCESS,
   CUSTOMER_PORTAL_GOOGLE_ACCESS,
   RECOVERY_EMAIL_ORIGIN,
   USAGE_SECONDS_METERING,

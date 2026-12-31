@@ -11,8 +11,8 @@ import { evidenceButtonLabel, evidenceButtonSentence } from "../../../../../lib/
 import { messagesReturnStorageKey } from "@/lib/portal/messages/present"
 import type { CustomerMessageDetail, CustomerMessagePage, CustomerMessageThread } from "@/lib/portal/messages/parse"
 
-const nav = vi.hoisted(() => ({ pathname: "/portal/messages" }))
-vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(),
+const nav = vi.hoisted(() => ({ pathname: "/portal/messages", search: "" }))
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(nav.search),
   usePathname: () => nav.pathname, useRouter: () => ({ push: vi.fn() }) }))
 
 const selector = `mc-${"ab".repeat(32)}`
@@ -44,6 +44,7 @@ function page(threads: CustomerMessageThread[], next: CustomerMessagePage["nextC
 afterEach(() => {
   cleanup()
   nav.pathname = "/portal/messages"
+  nav.search = ""
   sessionStorage.clear()
   window.location.hash = ""
   window.history.replaceState(null, "", "/portal/messages")
@@ -178,9 +179,18 @@ describe("messages page", () => {
   it("uses the empty state only when the read succeeded and there is nothing to show", async () => {
     render(<MessagesView portalContext={portalContext} page={page([])} earlier={false} />)
     expect(screen.getByText("You don't have any messages yet.")).toBeTruthy()
+    expect(screen.getByText("Case updates and document requests will appear here.")).toBeTruthy()
     expect(screen.getByRole("link", { name: "Contact support" })).toHaveAttribute("href", "https://profilerelaunch.com/contact")
     expect(screen.queryByText(portalContext)).toBeNull()
     expect(screen.queryByText("We couldn't load your messages")).toBeNull()
+  })
+
+  it("uses Telloya empty copy without inventing a case inbox", async () => {
+    nav.search = "product=telloya"
+    render(<MessagesView portalContext={portalContext} page={page([])} earlier={false} />)
+    expect(screen.getByText("You don't have any messages yet.")).toBeTruthy()
+    expect(screen.getByText("Telloya updates and support replies will appear here.")).toBeTruthy()
+    expect(screen.queryByText("Case updates and document requests will appear here.")).toBeNull()
   })
 
   it("says when an earlier page is empty and when the current page is not the whole history", async () => {

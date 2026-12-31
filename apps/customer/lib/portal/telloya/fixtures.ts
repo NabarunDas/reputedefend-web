@@ -366,7 +366,7 @@ export function telloyaSettingsFixture(state: TelloyaFixtureState = "active"): T
     supportHref: "/portal/messages",
     notes: [
       "These capabilities describe what Telloya can capture for your business.",
-      "Plan changes and cancellation are arranged through ProfileRelaunch support.",
+      "Plan changes and cancellation are arranged through ProfileRelaunch support. This page cannot change your plan or cancel the service.",
       "Telephone and receptionist changes are handled with ProfileRelaunch.",
     ],
   }

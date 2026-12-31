@@ -521,7 +521,7 @@ export const PORTAL_ROUTES: readonly PortalRoute[] = [
     origin: "matching-origin-and-json",
     contentType: "application/json",
     effect: "mutation",
-    authority: "The review route re-checks the portal gate, CUSTOMER_TELLOYA_WORKSPACE_ENABLED, origin, content type, the trusted provider lane, and the portal session, then calls customer_portal_telloya_enquiry_review_v1 for that session. It appends a reviewed or resolved note for one owned operational enquiry. It does not send a message, book a visit, or accept a tenant id from the browser.",
+    authority: "The review route re-checks the portal gate, CUSTOMER_TELLOYA_WORKSPACE_ENABLED, origin, content type, the trusted provider lane, and the portal session, then calls customer_portal_telloya_enquiry_review_v1 for that session. It appends a reviewed or resolved note for one owned historical enquiry, including while the service is operationally suspended. It does not send a message, book a visit, activate the service, or accept a tenant id from the browser.",
     unauthenticated: "Gate off is 404. Workspace flag or lane off is 403 and does not call the command. Gate on without a portal session is 401. An action session is not accepted.",
     proxyClass: "session-mutation",
   },

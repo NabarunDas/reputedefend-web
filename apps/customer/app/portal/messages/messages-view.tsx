@@ -204,7 +204,9 @@ export function MessagesView({ page, earlier, portalContext }: { page: CustomerM
         ) : (
           <div className="state-panel messages-empty">
             <p>You don&apos;t have any messages yet.</p>
-            <p>Case updates and document requests will appear here.</p>
+            <p>{product === "telloya"
+              ? "Telloya updates and support replies will appear here."
+              : "Case updates and document requests will appear here."}</p>
             <p>
               <a href={SETUP_CONTACT_SUPPORT_HREF} rel="noopener noreferrer" target="_blank">
                 Contact support

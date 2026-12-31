@@ -56,4 +56,22 @@ describe("GitHub workflow syntax", () => {
     expect(result.stdout).toContain("prod-db-restore-rehearsal.yml")
     expect(result.stdout).toContain("PASS: GitHub workflow YAML and shell syntax")
   })
+
+  it("keeps every workflow on contents: read and refuses leftover checkout credentials", () => {
+    const files = readdirSync(workflowDir).filter(name => name.endsWith(".yml") || name.endsWith(".yaml"))
+    for (const name of files) {
+      const source = readFileSync(path.join(workflowDir, name), "utf8")
+      const loaded = yaml.load(source) as { permissions?: Record<string, unknown> }
+      expect(loaded.permissions?.contents, name).toBe("read")
+      expect(source).not.toContain("pull_request_target")
+      if (name === "prod-db-backup.yml" || name === "prod-db-restore-rehearsal.yml") {
+        expect(loaded.permissions?.["id-token"]).toBe("write")
+      } else {
+        expect(loaded.permissions?.["id-token"]).toBeUndefined()
+      }
+      if (/uses:\s+actions\/checkout@/.test(source)) {
+        expect(source).toContain("persist-credentials: false")
+      }
+    }
+  })
 })

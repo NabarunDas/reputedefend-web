@@ -38,7 +38,7 @@ export function parseBounceClassification(eventType: string, data: unknown): Bou
 export function verifyResendSignature(rawBody: string, id: string, timestamp: string, signatureHeader: string, secret: string): boolean {
   if (!id || !timestamp || !signatureHeader || !secret) return false
   try {
-    new Resend("re_webhook_verify_only").webhooks.verify({
+    new Resend("unused").webhooks.verify({
       payload: rawBody,
       webhookSecret: secret,
       headers: { id, timestamp, signature: signatureHeader },

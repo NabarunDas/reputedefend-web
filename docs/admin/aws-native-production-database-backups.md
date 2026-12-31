@@ -146,7 +146,7 @@ without putting the URL in `argv`, then re-check restore compatibility. `PGPASSW
 does not replace `--db-url` for this CLI.
 
 Fixture mode (`BACKUP_RUNNER_ALLOW_FIXTURE=1`) exists for local tests and accepts only
-`postgresql://fixture:...@127.0.0.1:5432/postgres`. The CloudFormation project does not set
+`postgresql://fixture@127.0.0.1:5432/postgres`. The CloudFormation project does not set
 it. Fixture mode refuses the production pooler URL shape.
 
 ## Privileged execution

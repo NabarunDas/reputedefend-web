@@ -104,9 +104,13 @@ credential-scope findings and outstanding hosted checks are in
 `docs/admin/environment-resource-matrix.md`. Partial hosted results are in
 `docs/admin/environment-isolation-verification.md`. Partial Gate B inventory is
 in `docs/admin/gate-b-security-audit.md`. Gate C findings are in
-`docs/admin/gate-c-ux-audit.md`. Gate A hosted observation, Gate B and Gate C
-remain `ACTION_REQUIRED`. This repository does not execute Production SQL,
-change hosted configuration, rotate credentials or activate live services.
+`docs/admin/gate-c-ux-audit.md`. Remaining Gate A, B and C sub-items after
+PR #696 are in `docs/admin/production-readiness-gates.md` (PASS, BLOCKED or
+ACTION_REQUIRED with evidence class source, hosted or owner). Gate A hosted
+observation, Gate B and Gate C remain `ACTION_REQUIRED`. This repository
+does not execute Production SQL, change hosted configuration, rotate
+credentials or activate live services. Do not repeat the completed database
+restore. Do not start issue #697 from that register.
 
 ## Environment contract
 

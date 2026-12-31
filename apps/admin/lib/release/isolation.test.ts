@@ -256,6 +256,8 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     expect(item("security.source-runtime-audit")?.requirement).toContain("Gate B")
     expect(item("security.source-runtime-audit")?.evidence).toContain("code inspection alone")
     expect(item("security.source-runtime-audit")?.evidence).toContain("gate-b-security-audit.md")
+    expect(item("security.source-runtime-audit")?.evidence).toContain("production-readiness-gates.md")
+    expect(item("isolation.infra-verification")?.evidence).toContain("production-readiness-gates.md")
     expect(readFileSync(
       fileURLToPath(new URL("../../../../docs/admin/gate-b-security-audit.md", import.meta.url)),
       "utf8",
@@ -274,6 +276,7 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     expect(item("ux.journey-audit")?.status).toBe("ACTION_REQUIRED")
     expect(item("ux.journey-audit")?.requirement).toContain("Gate C")
     expect(item("ux.journey-audit")?.evidence).toContain("Code inspection alone is not Gate C sign-off")
+    expect(item("ux.journey-audit")?.evidence).toContain("production-readiness-gates.md")
     expect(readFileSync(fileURLToPath(new URL("../../../../docs/admin/gate-c-ux-audit.md", import.meta.url)), "utf8")).toContain("ACTION_REQUIRED")
   })
 })

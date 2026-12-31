@@ -16,6 +16,8 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Validate GitHub workflow YAML and shell
         run: |
           python3 -c "import yaml" 2>/dev/null || pip3 install --user pyyaml
@@ -31,6 +33,8 @@ jobs:
       - run: npm ci
       - name: Production dependency audit
         run: npm audit --omit=dev --audit-level=high
+      - name: Source SAST, secret scan and workflow permissions
+        run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts
       - name: Install PostgreSQL and PostgREST for the intake mail claim test
         run: |
           # The default runner resolver has failed to resolve the Ubuntu archive

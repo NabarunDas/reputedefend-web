@@ -37,12 +37,17 @@ afterEach(() => {
 describe("ContinueToSecurePayment", () => {
   it("redirects only to a trusted Checkout URL and never claims payment or entitlement", async () => {
     const checkoutUrl = "https://checkout.stripe.com/c/pay/cs_test_abc"
-    fetchMock.mockResolvedValue({
+    let release: (value: { ok: boolean; json: () => Promise<{ status: string; checkoutUrl: string }> }) => void = () => {}
+    fetchMock.mockImplementation(() => new Promise(resolve => { release = resolve }))
+    const { container } = render(<ContinueToSecurePayment selector="VC-26-AB2347" />)
+    const form = container.querySelector("form")
+    fireEvent.click(screen.getByRole("button", { name: "Continue to secure payment" }))
+    expect(form).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByRole("button", { name: "Opening secure payment…" })).toHaveAttribute("aria-busy", "true")
+    release({
       ok: true,
       json: async () => ({ status: "ready", checkoutUrl }),
     })
-    render(<ContinueToSecurePayment selector="VC-26-AB2347" />)
-    fireEvent.click(screen.getByRole("button", { name: "Continue to secure payment" }))
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1))
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]

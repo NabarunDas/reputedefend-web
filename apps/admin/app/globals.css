@@ -91,7 +91,7 @@ button, input, textarea, select { font: inherit; }
   margin-left: auto;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: flex-end;
   gap: .75rem;
   min-width: 0;
@@ -316,9 +316,14 @@ button, input, textarea, select { font: inherit; }
 .login-main {
   min-height: 100vh;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
   padding: 3rem 1rem;
+}
+
+.login-main > .connectivity-notice {
+  width: min(28rem, 100%);
 }
 
 .login-panel {
@@ -1542,7 +1547,7 @@ summary { cursor: pointer; }
 }
 .header-crumbs { min-width: 0; flex: 1 1 8rem; }
 .header-crumbs ol { display: flex; flex-wrap: wrap; gap: .35rem .45rem; list-style: none; margin: 0; padding: 0; color: var(--muted); font-size: .92rem; }
-.header-crumbs li { display: flex; align-items: center; gap: .45rem; }
+.header-crumbs li { display: flex; align-items: center; gap: .45rem; min-width: 0; }
 .header-crumbs li + li::before { content: "/"; color: #9aada3; }
 .header-crumbs a { color: var(--muted); text-decoration: none; }
 .header-crumbs a:hover { color: var(--green-dark); }
@@ -1552,13 +1557,23 @@ summary { cursor: pointer; }
   .header-actions { flex: 0 1 auto; min-width: 0; }
   .header-search { flex: 0 1 12rem; width: 12rem; max-width: 12rem; }
 }
+@media (min-width: 1024px) {
+  .admin-header { flex-wrap: nowrap; align-items: center; }
+  .header-actions { flex-wrap: nowrap; }
+  .header-crumbs ol { flex-wrap: nowrap; overflow: hidden; }
+  .header-crumbs a, .header-crumbs span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
   .header-search {
-    transition: width var(--motion-base) var(--motion-ease), max-width var(--motion-base) var(--motion-ease);
+    transition: width var(--motion-base) var(--motion-ease), max-width var(--motion-base) var(--motion-ease), flex-basis var(--motion-base) var(--motion-ease);
   }
   .header-search:is(:hover, :focus-within) {
-    flex: 0 1 20rem;
-    width: 20rem;
+    flex: 1 1 12rem;
+    width: min(20rem, 100%);
     max-width: 20rem;
   }
 }

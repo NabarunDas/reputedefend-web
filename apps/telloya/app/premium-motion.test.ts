@@ -20,9 +20,12 @@ describe("telloya premium motion", () => {
   })
 
   it("tilts decorative cards only for fine hover pointers", () => {
-    expect(homepage).toContain(".benefitCard:hover { transform: translateY(-4px) rotate(-0.35deg); }")
-    expect(homepage).toContain(".industryTile:hover { transform: translateY(-4px) rotate(0.35deg); }")
-    expect(homepage).toContain(".processSteps li:hover, .benefitCard:hover, .industryTile:hover, .primaryCta:hover .ctaMagnet { transform: none !important; }")
+    expect(homepage).toContain(".processSteps li:hover, .benefitCard:hover, .industryTile:hover { transform: translateY(-4px);")
+    expect(homepage).not.toContain(".benefitCard:hover { transform: translateY(-4px) rotate(-0.35deg); }")
+    expect(homepage).not.toContain(".industryTile:hover { transform: translateY(-4px) rotate(0.35deg); }")
+    expect(homepage).toContain(".benefitCard:hover .benefitIcon { transform: rotate(-0.35deg); }")
+    expect(homepage).toContain(".industryTile:hover .industryArt { transform: rotate(0.35deg); }")
+    expect(homepage).toContain(".processSteps li:hover, .benefitCard:hover, .industryTile:hover, .benefitCard:hover .benefitIcon, .industryTile:hover .industryArt, .primaryCta:hover .ctaMagnet { transform: none !important; }")
   })
 
   it("glides directory filter pills with the shared duration tokens", () => {

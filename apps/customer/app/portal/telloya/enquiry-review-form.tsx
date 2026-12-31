@@ -14,12 +14,12 @@ export function EnquiryReviewForm({
 }) {
   const [message, setMessage] = useState<string | null>(note)
   const [current, setCurrent] = useState(status)
-  const [pending, setPending] = useState(false)
+  const [pending, setPending] = useState<"reviewed" | "resolved" | null>(null)
   const key = useRef<string | null>(null)
 
   async function save(next: "reviewed" | "resolved", form: HTMLFormElement) {
     if (pending) return
-    setPending(true)
+    setPending(next)
     setMessage(null)
     if (!key.current) key.current = crypto.randomUUID()
     const body = new FormData(form)
@@ -42,14 +42,14 @@ export function EnquiryReviewForm({
     } catch {
       setMessage("We couldn’t save that just now. Please try again shortly.")
     } finally {
-      setPending(false)
+      setPending(null)
     }
   }
 
   const headingId = `telloya-review-heading-${selector}`
   const noteId = `enquiry-review-note-${selector}`
   return (
-    <form className="telloya-panel-card" aria-labelledby={headingId} onSubmit={event => event.preventDefault()}>
+    <form className="telloya-panel-card" aria-labelledby={headingId} aria-busy={pending !== null || undefined} onSubmit={event => event.preventDefault()}>
       <h2 id={headingId}>Your follow-up</h2>
       <p>
         {current === "resolved"
@@ -61,11 +61,11 @@ export function EnquiryReviewForm({
       <label htmlFor={noteId}>Follow-up note, optional</label>
       <textarea id={noteId} name="note" maxLength={500} rows={3} defaultValue={note ?? ""} />
       <div className="telloya-review-actions">
-        <button type="button" className="rx-secondary" disabled={pending} onClick={event => save("reviewed", event.currentTarget.form!)}>
-          Mark reviewed
+        <button type="button" className="rx-secondary" disabled={pending !== null} aria-busy={pending === "reviewed" || undefined} onClick={event => save("reviewed", event.currentTarget.form!)}>
+          {pending === "reviewed" ? "Saving reviewed…" : "Mark reviewed"}
         </button>
-        <button type="button" className="rx-primary" disabled={pending} onClick={event => save("resolved", event.currentTarget.form!)}>
-          Mark resolved
+        <button type="button" className="rx-primary" disabled={pending !== null} aria-busy={pending === "resolved" || undefined} onClick={event => save("resolved", event.currentTarget.form!)}>
+          {pending === "resolved" ? "Saving resolved…" : "Mark resolved"}
         </button>
       </div>
       {message ? <p role="status">{message}</p> : null}

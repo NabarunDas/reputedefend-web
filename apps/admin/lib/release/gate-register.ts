@@ -106,7 +106,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "20261230120000_public_table_privilege_hardening_v1.sql applied once to profilerelaunch-clean-dev. Hosted ledger 201. pendingMigrations() empty. 149 application tables retain RLS. Effective leftovers 0 for Data API roles. Never replay.",
+      "20261230120000_public_table_privilege_hardening_v1.sql applied once to profilerelaunch-clean-dev. Dated hosted-201 privilege-overlay checkpoint at that G-B15 apply. Current canonical DEV ledger is hosted 202 (201 applied + DEV-only 20261223232003). pendingMigrations() empty. 149 application tables retain RLS. Effective leftovers 0 for Data API roles. Never replay. This PASS is the dated overlay checkpoint, not a claim that the current hosted ledger is still 201.",
     nextAction: "Do not replay. Do not apply to Production from this register.",
   },
   {
@@ -254,7 +254,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Signed-in browser acceptance walks",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Historical enquiry review while suspended is source-only until hosted DEV apply and retest of G-C-02.",
+    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231120000 is recorded (appliedToDev true; hosted ledger 202 = 201 applied + DEV-only 20261223232003; pending empty). Hosted retest of G-C-02 is still outstanding.",
     nextAction: "Walk Admin, Customer and Telloya on develop Preview. Do not enable enquiry, Stripe live or live answering.",
   },
   {

@@ -17,6 +17,7 @@ describe("core UI states applicability", () => {
     expect(idleGuard).toContain("Checking your session.")
     expect(idleGuard).not.toMatch(/if \(phase === "checking"\) return null/)
     expect(connectivity).toContain("You’re offline. Check your connection and try again.")
+    expect(connectivity).toContain("is-clear")
     expect(connectivity).toContain("navigator.onLine")
     expect(connectivity).not.toContain("localStorage")
     expect(connectivity).not.toContain("serviceWorker")
@@ -25,6 +26,11 @@ describe("core UI states applicability", () => {
     expect(search).toContain("Clear search")
     expect(search).toContain("Some search sources could not be read")
     expect(directory).toContain("Reset filters")
+    expect(directory).toContain('document.getElementById("provider-search")?.focus()')
+    expect(idleGuard).toContain("PORTAL_SESSION_CONFIRM_TIMEOUT_MS")
+    expect(readFileSync(new URL("../apps/customer/app/portal/telloya/enquiry-review-form.tsx", import.meta.url), "utf8")).toContain("Saving reviewed…")
+    expect(readFileSync(new URL("../apps/customer/app/portal/onboarding/offer/[selector]/payment-form.tsx", import.meta.url), "utf8")).toContain("Opening secure payment…")
+    expect(readFileSync(new URL("../apps/customer/app/portal/onboarding/setup/[reference]/connection/connection-form.tsx", import.meta.url), "utf8")).toContain("Saving confirmation…")
   })
 
   it("does not invent a favourite control or a hold-to-confirm gesture", () => {

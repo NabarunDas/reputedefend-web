@@ -25,10 +25,14 @@ function getServerSnapshot() {
  */
 export function ConnectivityNotice() {
   const online = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)
-  if (online) return null
   return (
-    <p className="connectivity-notice" role="status">
-      You’re offline. Check your connection and try again.
+    <p
+      className={online ? "connectivity-notice is-clear" : "connectivity-notice"}
+      role={online ? undefined : "status"}
+      aria-live="polite"
+      aria-hidden={online ? true : undefined}
+    >
+      {online ? null : "You’re offline. Check your connection and try again."}
     </p>
   )
 }

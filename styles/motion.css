@@ -55,6 +55,15 @@
   color: var(--ink, #10261f);
 }
 
+.connectivity-notice.is-clear {
+  display: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  height: 0;
+  overflow: hidden;
+}
+
 button[aria-busy="true"],
 form[aria-busy="true"] button[type="submit"] {
   position: relative;

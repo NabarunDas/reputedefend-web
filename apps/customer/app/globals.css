@@ -1001,10 +1001,13 @@ html[data-portal-session="checking"] .portal-private,
 html[data-portal-session="held"] .portal-private,
 html[data-portal-session="checking"] .customer-header-context,
 html[data-portal-session="held"] .customer-header-context,
-html[data-portal-session="checking"] .portal-idle-warning,
+html[data-portal-session="checking"] .portal-idle-warning {
+  visibility: hidden;
+}
+
 html[data-portal-session="checking"] .connectivity-notice,
 html[data-portal-session="held"] .connectivity-notice {
-  visibility: hidden;
+  display: none;
 }
 
 .portal-session-checking {
@@ -2388,7 +2391,6 @@ main.customer-main > section .document-list a {
   }
 
   button:hover:not(:disabled) { transform: none; }
-  .setup-q-hours-toggle button:active:not(:disabled) { transform: none; }
 
   .customer-header.is-stuck { backdrop-filter: none; }
 }
@@ -7832,7 +7834,8 @@ button.login-text-action:disabled {
   font: inherit;
   font-size: 0.85rem;
   font-weight: 650;
-  min-height: 2rem;
+  min-height: 44px;
+  min-width: 44px;
   padding: 0.25rem 0.7rem;
   transition: color var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
 }
@@ -7842,8 +7845,10 @@ button.login-text-action:disabled {
   color: var(--green-dark);
 }
 
-.setup-q-hours-toggle button:active:not(:disabled) {
-  transform: scale(0.97);
+@media (prefers-reduced-motion: no-preference) {
+  .setup-q-hours-toggle button:active:not(:disabled) {
+    transform: scale(0.97);
+  }
 }
 
 .setup-q-hours-list li.is-closed {

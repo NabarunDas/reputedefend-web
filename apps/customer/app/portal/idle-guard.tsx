@@ -11,6 +11,7 @@ type Phase = "open" | "checking" | "held"
 const CHECKING = "checking"
 const SESSION_URL = "/api/portal/auth/session"
 const CONFIRM_FAILED = "We couldn't confirm your session. Try again."
+export const PORTAL_SESSION_CONFIRM_TIMEOUT_MS = 8_000
 
 function sensitiveNodes() {
   return [document.querySelector(".portal-private"), document.querySelector(".customer-header-context")]
@@ -118,8 +119,15 @@ export function PortalIdleGuard() {
   }
 
   async function runConfirm(ticket: number) {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      if (flight.current !== ticket || ticket !== generation.current || redirected.current) return
+      generation.current += 1
+      controller.abort()
+      hold(CONFIRM_FAILED)
+    }, PORTAL_SESSION_CONFIRM_TIMEOUT_MS)
     try {
-      const response = await fetch(SESSION_URL, { method: "GET", credentials: "same-origin", cache: "no-store" })
+      const response = await fetch(SESSION_URL, { method: "GET", credentials: "same-origin", cache: "no-store", signal: controller.signal })
       if (ticket !== generation.current || redirected.current) return
       if (response.status === 401) {
         expireDocument()
@@ -131,6 +139,8 @@ export function PortalIdleGuard() {
         hold(CONFIRM_FAILED)
         return
       }
+      window.clearTimeout(timer)
+      if (flight.current === ticket) flight.current = null
       remember(deadlines)
       setPhase("open")
       revealPortal()
@@ -138,6 +148,7 @@ export function PortalIdleGuard() {
       if (ticket !== generation.current || redirected.current) return
       hold(CONFIRM_FAILED)
     } finally {
+      window.clearTimeout(timer)
       if (flight.current === ticket) flight.current = null
     }
   }

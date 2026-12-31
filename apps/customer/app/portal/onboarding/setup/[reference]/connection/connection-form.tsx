@@ -415,7 +415,7 @@ export function ConnectionForm({
       {canCorrectDetails ? (
         <details className="cx-correct">
           <summary>Correct the provider or business number</summary>
-          <form className="cx-save" onSubmit={event => { event.preventDefault(); void saveDetails() }}>
+          <form className="cx-save" aria-busy={pending || undefined} onSubmit={event => { event.preventDefault(); void saveDetails() }}>
             <label>Business number
               <input value={businessTelephone} onChange={event => setBusinessTelephone(event.target.value)} autoComplete="tel" placeholder="+441242555010" />
             </label>
@@ -444,13 +444,13 @@ export function ConnectionForm({
                 <input value={carrierName} onChange={event => setCarrierName(event.target.value)} autoComplete="organization" />
               </label>
             )}
-            <button type="submit" className="cx-primary" disabled={pending}>Save connection details</button>
+            <button type="submit" className="cx-primary" disabled={pending} aria-busy={pending || undefined}>{pending ? "Saving connection details…" : "Save connection details"}</button>
             {message ? <p role="status">{message}</p> : null}
           </form>
         </details>
       ) : null}
       {canEnterDetails ? (
-        <form className="cx-save" onSubmit={event => { event.preventDefault(); void saveDetails() }}>
+        <form className="cx-save" aria-busy={pending || undefined} onSubmit={event => { event.preventDefault(); void saveDetails() }}>
           <label>Business number
             <input value={businessTelephone} onChange={event => setBusinessTelephone(event.target.value)} autoComplete="tel" placeholder="+441242555010" />
           </label>
@@ -479,7 +479,7 @@ export function ConnectionForm({
               <input value={carrierName} onChange={event => setCarrierName(event.target.value)} autoComplete="organization" />
             </label>
           )}
-          <button type="submit" className="cx-primary" disabled={pending}>Save connection details</button>
+          <button type="submit" className="cx-primary" disabled={pending} aria-busy={pending || undefined}>{pending ? "Saving connection details…" : "Save connection details"}</button>
           {message ? <p role="status">{message}</p> : null}
           <PortalLink href={supportHref}>I need help with this</PortalLink>
         </form>
@@ -488,13 +488,13 @@ export function ConnectionForm({
         <div className="cx-actions">
           <label className="cx-check"><input type="checkbox" checked={keptSettings} onChange={event => setKeptSettings(event.target.checked)} /> I have kept the original settings</label>
           <label className="cx-check"><input type="checkbox" checked={canRestore} onChange={event => setCanRestore(event.target.checked)} /> I know how to restore them</label>
-          <button type="button" className="cx-primary" disabled={pending || !keptSettings || !canRestore} onClick={() => void submit("confirm")}>I&apos;ve set up call forwarding</button>
+          <button type="button" className="cx-primary" disabled={pending || !keptSettings || !canRestore} aria-busy={pending || undefined} onClick={() => void submit("confirm")}>{pending ? "Saving confirmation…" : "I've set up call forwarding"}</button>
           <PortalLink href={supportHref}>I need help with this</PortalLink>
         </div>
       ) : null}
       {place.releaseId && confirmed ? (
         <div className="cx-actions">
-          <button type="button" className="cx-secondary" disabled={pending} onClick={() => void submit("withdraw")}>I&apos;ve switched forwarding off</button>
+          <button type="button" className="cx-secondary" disabled={pending} aria-busy={pending || undefined} onClick={() => void submit("withdraw")}>{pending ? "Saving…" : "I've switched forwarding off"}</button>
           <PortalLink href={supportHref}>I need help with this</PortalLink>
         </div>
       ) : null}

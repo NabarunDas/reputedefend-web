@@ -87,6 +87,7 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
               setQuery("")
               setCategory("all")
               setIncludeLegacy(false)
+              document.getElementById("provider-search")?.focus()
             }}
           >
             Reset filters

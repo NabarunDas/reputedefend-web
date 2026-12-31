@@ -16,7 +16,12 @@ describe("customer premium motion", () => {
     expect(css).toContain("transform: translateX(calc(100% + 0.25rem))")
     expect(css).toContain(".setup-q-hours-toggle button:active:not(:disabled)")
     expect(css).toContain("transform: scale(0.97)")
-    expect(css).toContain(".setup-q-hours-toggle button:active:not(:disabled) { transform: none; }")
+    expect(css).toContain("min-height: 44px")
+    expect(css).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.setup-q-hours-toggle button:active:not\(:disabled\) \{\s*transform: scale\(0\.97\);/)
+    const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
+    const reduceBlock = reduce.slice(0, reduce.indexOf("@media (prefers-reduced-motion: no-preference)"))
+    expect(reduceBlock).not.toContain(".setup-q-hours-toggle")
+    expect(css).not.toContain(".setup-q-hours-toggle button:active:not(:disabled) { transform: none; }")
   })
 
   it("opens account and product menus from the top-right anchor", () => {

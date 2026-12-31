@@ -322,8 +322,10 @@ function PortalChromeFrame({
               : <RecoveryNav onNavigate={() => closeMenu(false)} />}
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
-        {visualFixture ? null : <ConnectivityNotice />}
-        <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
+        <div className="portal-private telloya-app-main" inert={backgroundInert}>
+          {visualFixture ? null : <ConnectivityNotice />}
+          {children}
+        </div>
         {telloyaApp ? (
           <TelloyaTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
         ) : guardApp ? (
@@ -358,8 +360,10 @@ function PortalChromeFrame({
         </div>
       )}
       {visualFixture ? null : <PortalIdleGuard />}
-      {visualFixture ? null : <ConnectivityNotice />}
-      <div className="portal-private">{children}</div>
+      <div className="portal-private">
+        {visualFixture ? null : <ConnectivityNotice />}
+        {children}
+      </div>
     </div>
   )
 }

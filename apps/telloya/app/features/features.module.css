@@ -277,21 +277,45 @@
 }
 
 /* Technical cards */
+.technicalGrid,
+.portalGrid,
+.futureGrid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
 .technicalCard {
   padding: 26px;
   font-size: .92rem;
   color: #d2e4d8;
   line-height: 1.62;
   text-align: center;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 /* Future features */
 .futureCard {
   padding: 28px;
+  min-width: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
+  border: 1px solid var(--glass-line);
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(11,82,54,.35), rgba(4,36,28,.55));
 }
 
 .futureCard h3 {
   margin-bottom: 14px;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 1.22rem;
+  font-weight: 500;
+  color: #fffdf6;
+  letter-spacing: -.02em;
+  line-height: 1.25;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .futureCard p {
@@ -389,6 +413,21 @@
 }
 
 /* Responsive */
+@media (min-width: 760px) {
+  .technicalGrid,
+  .portalGrid,
+  .futureGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .portalGrid,
+  .futureGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 760px) {
   .workflowSteps {
     grid-template-columns: 1fr;

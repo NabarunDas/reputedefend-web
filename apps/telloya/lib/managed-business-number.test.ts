@@ -7,6 +7,7 @@ import {
   managedBusinessNumberAddon,
   managedBusinessNumberChargePence,
   managedBusinessNumberExhaustionCopy,
+  managedBusinessNumberFreephoneCopy,
   parseConnectionQueryParam,
   telloyaManagedBusinessNumberEnabled,
   telloyaMonthlyTotalPence,
@@ -21,6 +22,11 @@ describe("Managed Business Number catalogue", () => {
     expect(managedBusinessNumberExhaustionCopy).toMatch(/Once all included mobile routing minutes are exhausted/)
     expect(managedBusinessNumberExhaustionCopy).toMatch(/subject to your AI receptionist allowance/)
     expect(managedBusinessNumberExhaustionCopy).not.toMatch(/If you use all/)
+    expect(managedBusinessNumberFreephoneCopy.question).toBe("Interested in an 0800 Freephone number?")
+    expect(managedBusinessNumberFreephoneCopy.invitation).toMatch(/individual quote/)
+    expect(managedBusinessNumberFreephoneCopy.boundary).toMatch(/not included/)
+    expect(managedBusinessNumberFreephoneCopy.boundary).toMatch(/not promised on current Production/)
+    expect(managedBusinessNumberFreephoneCopy.boundary).not.toMatch(/\bis live\b|available now/i)
   })
 
   it("matches the agreed Basic, Growth and Pro validation table", () => {

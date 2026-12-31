@@ -295,6 +295,7 @@
 }
 
 .setupCard {
+  min-width: 0;
   border: 1px solid var(--glass-line);
   padding: 28px;
   border-radius: 22px;
@@ -317,6 +318,8 @@
   line-height: 1.25;
   letter-spacing: -.02em;
   margin-bottom: 12px;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .setupCard p {
@@ -324,6 +327,8 @@
   color: #adc9b7;
   line-height: 1.62;
   margin: 0;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .setupNote {

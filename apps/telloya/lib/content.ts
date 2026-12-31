@@ -34,7 +34,7 @@ export const personalisedDemoOffer = {
 import { DEV_CUSTOMER_PORTAL_HREF } from "../../../lib/customer-portal-href"
 import { getCustomerPortalHref } from "@/lib/customer-portal"
 import { vatStatement } from "./legal-notices"
-import { managedBusinessNumberExhaustionCopy } from "./managed-business-number"
+import { managedBusinessNumberExhaustionCopy, managedBusinessNumberFreephoneCopy } from "./managed-business-number"
 import { telloyaPlans, relaunchGuardAddon, managedBusinessNumberAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, standardEntitlement, commercialCopy, coreTelloyaCapabilities } from "./pricing"
 
 // Homepage content
@@ -111,29 +111,28 @@ export const homepageContent = {
   },
   connectionChoice: {
     eyebrow: "Connection options",
-    title: "Your business. Your number. Your choice.",
-    lead: "Connect Telloya with the number you already use, or add a dedicated UK business number.",
+    title: "No call forwarding? No problem.",
+    lead:
+      "Two ways to connect Telloya. Keep your existing number where supported conditional forwarding is available — your telephone provider may charge for forwarded calls. Or use a dedicated UK business number that rings your existing mobile first.",
+    priceLead: "Managed Business Number",
+    priceAmount: `+${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}/month`,
     price: `Managed Business Number +${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}/month`,
-    cta: "Explore your connection options",
+    cta: "Explore Managed Business Number",
     href: "/business-number",
+    enquireCta: "Ask about a business number",
+    enquireHref: "/enquire?connection=managed",
     options: [
       {
         title: "Keep your existing number",
-        text: "Connect Telloya using your provider's call forwarding service. Your telephone provider may charge for forwarded calls.",
+        text: "Use supported conditional forwarding of unanswered calls from the number you already have. Your telephone provider may charge for forwarded calls.",
         cta: "See call-forwarding help",
         href: "/call-forwarding",
       },
       {
-        title: "Call forwarding not available?",
-        text: "Telloya can provide a dedicated business number that rings your existing mobile first.",
+        title: "Dedicated UK business number",
+        text: `A dedicated number rings your existing mobile first while ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes remain. If the call is not accepted, Telloya answers, subject to your AI receptionist allowance. Direct calls to your original mobile are not intercepted. You advertise the new number; callers must dial it.`,
         cta: "See Managed Business Number",
         href: "/business-number",
-      },
-      {
-        title: "Want a professional business number?",
-        text: "Get a dedicated UK business number without needing another handset.",
-        cta: "Ask about a business number",
-        href: "/enquire?connection=managed",
       },
     ],
     note: "Callers must use the managed business number to reach Telloya this way. Direct calls to your original mobile are not intercepted.",
@@ -225,7 +224,7 @@ export const homepageContent = {
       pricePeriod: "/month additional",
       label: "Optional add-on",
       description:
-        "Ideal if your network doesn't support call forwarding or you want a dedicated business number.",
+        "No call forwarding? No problem. A dedicated UK business number rings your existing mobile first, then Telloya can answer if the call is not accepted.",
       features: [
         "Dedicated UK business number",
         "Calls ring your existing mobile first, while routing minutes remain available",
@@ -278,7 +277,7 @@ export const homepageContent = {
       "One connection option is conditional forwarding of unanswered calls from your existing number. Whether a provider offers that feature depends on the customer's telephone provider and location. Your telephone provider may charge for forwarded calls. Compatibility is checked before a service is agreed. An enquiry does not start forwarding.",
     managedNetworkQuestion: {
       q: "What if my mobile network doesn't support call forwarding?",
-      a: `Telloya offers another option. With our optional Managed Business Number, you receive a dedicated UK business number that rings your existing mobile first. If you cannot answer, your AI receptionist can take the call, subject to your AI receptionist allowance. Available for an additional ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, without needing to configure call forwarding.`,
+      a: `No call forwarding? No problem. With our optional Managed Business Number, you receive a dedicated UK business number that rings your existing mobile first while ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes remain. If you cannot answer, your AI receptionist can take the call, subject to your AI receptionist allowance. Available for an additional ${formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)} per month, without needing to configure call forwarding. Direct calls to your original mobile are not intercepted.`,
       cta: "Explore Managed Business Number",
       href: managedBusinessNumberAddon.infoPath,
     },
@@ -414,7 +413,7 @@ export const howItWorksContent = {
     withManaged: {
       title: "How you connect Telloya",
       lead:
-        "You can keep your existing number with call forwarding where your provider supports it, or use an optional dedicated business number. Availability and the setup steps depend on the connection method you agree.",
+        "No call forwarding? No problem. Keep your existing number where supported conditional forwarding is available — your telephone provider may charge for forwarded calls — or use an optional dedicated business number that rings your existing mobile first.",
       steps: [
         {
           title: "Existing number",
@@ -424,7 +423,7 @@ export const howItWorksContent = {
         {
           title: "Dedicated business number",
           description:
-            "Telloya arranges a dedicated UK business number and connects it to the mobile you already use. You do not need to configure call forwarding.",
+            `Telloya arranges a dedicated UK business number that rings the mobile you already use first, while ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes remain. If the call is not accepted, Telloya answers, subject to your AI receptionist allowance. You do not need to configure call forwarding. Direct calls to your original mobile are not intercepted.`,
         },
         {
           title: "Test the agreed connection",
@@ -573,6 +572,34 @@ export const featuresContent = {
       "Voice, accent and language combinations are requests, not a guaranteed catalogue",
     ],
   },
+  portalAtLaunch: {
+    eyebrow: "Customer portal",
+    title: "Usage and history at launch",
+    lead:
+      "These views are prepared for launch. They are not live on current Production. They become available after release approval, when a verified customer portal is enabled for the account.",
+    items: [
+      {
+        title: "Usage for the current billing period",
+        description:
+          "Included, used and remaining AI receptionist minutes for the current billing period.",
+        availability: "After release",
+      },
+      {
+        title: "Completed call history",
+        description:
+          "Completed calls for the selected location, with status and duration. Recordings and transcripts are not included.",
+        availability: "After release",
+      },
+      {
+        title: "Captured enquiry history",
+        description:
+          "Captured enquiry details, newest first, including the request, callback preference, summary and answers where recorded.",
+        availability: "After release",
+      },
+    ],
+    note:
+      "Availability depends on release approval and an enabled verified customer portal. Extra minutes remain opt-in with a customer-defined spending cap. SMS notifications are not included.",
+  },
   future: {
     eyebrow: "Roadmap",
     title: "Planned enhancements",
@@ -587,11 +614,6 @@ export const featuresContent = {
         title: "SMS notifications",
         description: "Alerts when a new enquiry comes in",
         timeline: "Under consideration",
-      },
-      {
-        title: "Customer call history",
-        description: "Call history, enquiry summaries and minute usage visibility are planned enhancements to the customer portal.",
-        timeline: "Planned",
       },
       {
         title: "Advanced call routing",
@@ -952,7 +974,7 @@ export const pricingContent = {
     eyebrow: "Optional add-on — not required",
     title: managedBusinessNumberAddon.name,
     lead:
-      `A dedicated UK business number for businesses that cannot use call forwarding, or that want a professional number without another handset. ${commercialCopy.managedNumberPriceBasis} ${commercialCopy.managedNumberIndependence}`,
+      `No call forwarding? No problem. Keep your existing number where supported conditional forwarding is available, or use a dedicated UK business number that rings your existing mobile first. ${commercialCopy.managedNumberPriceBasis} ${commercialCopy.managedNumberIndependence}`,
     monthlyPriceGbp: managedBusinessNumberAddon.monthlyPriceGbp,
     infoPath: managedBusinessNumberAddon.infoPath,
     enquireHref: "/enquire?connection=managed",
@@ -977,6 +999,7 @@ export const pricingContent = {
       })),
     note:
       "Callers must dial the new managed business number. Direct calls to the original mobile are not intercepted. Routing minutes remaining at the end of a billing period expire. There are no additional mobile routing overage charges.",
+    freephone: `${managedBusinessNumberFreephoneCopy.question} ${managedBusinessNumberFreephoneCopy.invitation} ${managedBusinessNumberFreephoneCopy.boundary}`,
   },
   comparison: {
     eyebrow: "Compare plans",
@@ -991,7 +1014,9 @@ export const pricingContent = {
         ["Enquiry collection", true, true, true],
         ["Lead summaries", true, true, true],
         ["Business configuration", true, true, true],
-        ["Usage visibility", "Planned", "Planned", "Planned"],
+        ["Usage visibility", "After release", "After release", "After release"],
+        ["Call history", "After release", "After release", "After release"],
+        ["Enquiry history", "After release", "After release", "After release"],
         ["Voice, accent and language", "Request", "Request", "Request"],
         ["Operating locations", String(standardEntitlement.operatingLocations), String(standardEntitlement.operatingLocations), String(standardEntitlement.operatingLocations)],
         ["Receptionist numbers", String(standardEntitlement.receptionistNumbers), String(standardEntitlement.receptionistNumbers), String(standardEntitlement.receptionistNumbers)],
@@ -999,6 +1024,8 @@ export const pricingContent = {
     },
     customNote:
       "Custom is quoted separately when you need more than one operating location or receptionist number, or a minute allowance outside Basic, Growth and Pro.",
+    portalNote:
+      "Usage visibility, completed call history and captured enquiry history become available after release approval, when a verified customer portal is enabled. They are not live on current Production. Call recordings are not included. SMS notifications are not included.",
   },
   overage: {
     eyebrow: "Additional usage",

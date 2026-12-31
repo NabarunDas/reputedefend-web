@@ -6,7 +6,7 @@ import { featureStatusPresentation, featuresContent } from "@/lib/content"
 import { telloyaManagedBusinessNumberEnabled } from "@/lib/managed-business-number"
 import styles from "./features.module.css"
 
-const { seo, hero, workflow, features, technical, future, managedRouting, cta } = featuresContent
+const { seo, hero, workflow, features, technical, portalAtLaunch, future, managedRouting, cta } = featuresContent
 const workflowIcons = [PhoneIncoming, MessageSquare, CheckCircle2] as const
 
 export const metadata: Metadata = {
@@ -105,6 +105,26 @@ export default function Features() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className={`${styles.sectionWrap} ${styles.section}`} aria-labelledby="portal-title">
+          <div className={styles.sectionHeader}>
+            <p className={styles.eyebrow}>{portalAtLaunch.eyebrow}</p>
+            <h2 id="portal-title" className={styles.sectionTitle}>
+              Usage and history <em>at launch.</em>
+            </h2>
+            <p className={styles.sectionLead}>{portalAtLaunch.lead}</p>
+          </div>
+          <div className={styles.portalGrid}>
+            {portalAtLaunch.items.map((item) => (
+              <article key={item.title} className={styles.futureCard}>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+                <span className={styles.timeline}>{item.availability}</span>
+              </article>
+            ))}
+          </div>
+          <p className={styles.futureNote}>{portalAtLaunch.note}</p>
         </section>
 
         {/* Future */}

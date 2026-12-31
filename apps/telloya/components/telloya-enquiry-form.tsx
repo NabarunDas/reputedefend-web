@@ -9,7 +9,11 @@ import styles from "./telloya-enquiry-form.module.css"
 import type { TelloyaEnquiryRequest, TelloyaEnquiryResponse, TelloyaEnquiryCapabilities } from "@/lib/enquiry-contract"
 import { legalIdentity } from "@/lib/legal"
 import { telloyaPlans, relaunchGuardAddon, managedBusinessNumberAddon, overagePolicy, calculateCombinedPrice, formatGbpPrice, formatMinutes, commercialCopy, type TelloyaPlanTier } from "@/lib/pricing"
-import type { TelloyaEnquiryConnectionPreference, TelloyaEnquiryForwardingSupport } from "@/lib/managed-business-number"
+import {
+  managedBusinessNumberFreephoneCopy,
+  type TelloyaEnquiryConnectionPreference,
+  type TelloyaEnquiryForwardingSupport,
+} from "@/lib/managed-business-number"
 import { sendTelloyaLeadConversion } from "@/lib/analytics"
 import { ENQUIRY_FETCH_TIMEOUT_MS, enquiryFetchTimedOut } from "@/lib/enquiry-http"
 import { TURNSTILE_ACTIONS, TURNSTILE_TOKEN_FIELD, TURNSTILE_USER_MESSAGE } from "@shared/security/turnstile-public"
@@ -1199,7 +1203,7 @@ export function TelloyaEnquiryForm({
               <fieldset className={styles.options} aria-describedby={`${formId}-connection-note`}>
                 <legend>How would you like to connect Telloya to your business?</legend>
                 <p id={`${formId}-connection-note`} className={styles.sectionNote}>
-                  You can change this later. Selecting a dedicated number records interest only and does not create a charge.
+                  You can change this later. Selecting a dedicated number records interest only and does not create a charge. {managedBusinessNumberFreephoneCopy.question} {managedBusinessNumberFreephoneCopy.invitation} {managedBusinessNumberFreephoneCopy.boundary}
                 </p>
                 {([
                   ["existing", "Keep my existing telephone number", "Included."],

@@ -106,18 +106,21 @@ describe("international and voice wording", () => {
     expect(marketing).toContain(commercialCopy.voiceProvider)
     expect(marketing).not.toMatch(/Retell|OpenAI|GPT-|Anthropic|in partnership with/i)
     expect(featuresContent.future.items.map((item) => item.title)).not.toContain("Multi-language support")
-    const history = featuresContent.future.items.find((item) => item.title === "Customer call history")
-    expect(history?.description).toMatch(/planned enhancements to the customer portal/i)
-    expect(history?.description).not.toMatch(/\bis live\b|available now/i)
+    const usage = featuresContent.portalAtLaunch.items.find((item) => item.title === "Usage for the current billing period")
+    expect(usage?.description).toMatch(/Included, used and remaining/)
+    expect(usage?.availability).toBe("After release")
+    expect(featuresContent.portalAtLaunch.lead).not.toMatch(/\bis live\b|available now/i)
   })
 })
 
 describe("capability boundaries", () => {
-  it("keeps call history planned and does not promise emergency dispatch or successful answering", () => {
+  it("keeps call history after release and does not promise emergency dispatch or successful answering", () => {
     expect(featuresContent.features.map((feature) => feature.title as string)).not.toContain("Usage visibility")
-    const history = featuresContent.future.items.find((item) => item.title === "Customer call history")
-    expect(history?.description).toMatch(/planned enhancements to the customer portal/i)
-    expect(history?.description).not.toMatch(/\bis live\b|available now/i)
+    const history = featuresContent.portalAtLaunch.items.find((item) => item.title === "Completed call history")
+    expect(history?.description).toMatch(/Recordings and transcripts are not included/)
+    expect(history?.availability).toBe("After release")
+    expect(featuresContent.portalAtLaunch.lead).toMatch(/not live on current Production/)
+    expect(featuresContent.portalAtLaunch.lead).not.toMatch(/\bis live\b|available now/i)
     expect(marketing).not.toMatch(/Never miss a boiler|Handle emergency calls|dispatch an engineer or provide an emergency response is included/i)
     expect(industriesContent.hero.lead).toMatch(/You assess the enquiry and decide what happens next/i)
     expect(industriesContent.industries.map((industry) => industry.tagline).join(" ")).not.toMatch(/Never miss|emergency calls/i)

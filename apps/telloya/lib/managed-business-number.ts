@@ -6,6 +6,7 @@
  */
 
 import {
+  formatGbpPrice,
   managedBusinessNumberAddon as catalogueAddon,
   relaunchGuardAddon,
 } from "./pricing"
@@ -33,6 +34,13 @@ export const managedBusinessNumberExhaustionCopy =
 
 export const managedBusinessNumberAdvertiseCopy =
   "Callers must dial the new managed business number to benefit from Telloya's routing. Calls made directly to the original mobile are not intercepted."
+
+export const managedBusinessNumberFreephoneCopy = {
+  question: "Interested in an 0800 Freephone number?",
+  invitation: "Ask us to check availability and prepare an individual quote.",
+  boundary:
+    `An 0800 or freephone number is not included in the ${formatGbpPrice(catalogueAddon.monthlyPriceGbp)} Managed Business Number add-on, is not a standard entitlement, and is not promised on current Production. Provisioning, inbound tariff, routing and availability still need to be confirmed.`,
+} as const
 
 /**
  * Fail-closed public release control. Exactly "true" enables Managed Business

@@ -1,3 +1,5 @@
+import { managedBusinessNumberAddon } from "@/lib/pricing"
+
 export const callForwardingLanding = {
   seo: {
     title: "UK Call Forwarding Help Centre",
@@ -71,12 +73,14 @@ export const callForwardingLanding = {
     note: "Alternative connection options are subject to availability and compatibility.",
   },
   managedAlternative: {
-    heading: "Unable to forward your calls? There's another way.",
+    heading: "No call forwarding? No problem.",
     body:
-      "Telloya can provide a dedicated UK business number that rings your existing mobile first. If you cannot answer, Telloya can handle the enquiry. No call forwarding configuration is required.",
+      `Telloya can provide a dedicated UK business number that rings your existing mobile first while ${managedBusinessNumberAddon.routingMinutesPerPeriod.toLocaleString("en-GB")} eligible UK mobile routing minutes remain. If the call is not accepted, Telloya can handle the enquiry, subject to your AI receptionist allowance. Direct calls to your original mobile are not intercepted. No call forwarding configuration is required.`,
     priceLabel: "Optional add-on",
     cta: "Explore Managed Business Number",
     href: "/business-number",
+    enquireCta: "Ask about a business number",
+    enquireHref: "/enquire?connection=managed",
     note:
       "This does not override your telephone provider's terms, and it does not guarantee compatibility. We'll confirm what is possible before a service is agreed.",
   },

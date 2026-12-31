@@ -514,12 +514,14 @@ describe("Page Structure and Accessibility", () => {
     ).toBe(true)
   })
 
-  it("labels dashboard usage as planned and does not promise local-currency checkout", async () => {
+  it("labels dashboard usage as after release and does not promise local-currency checkout", async () => {
     const Pricing = (await import("@/app/pricing/page")).default
     render(<Pricing />)
     expect(screen.queryByText("Usage visibility in a customer dashboard (planned)")).not.toBeInTheDocument()
     expect(screen.getAllByText("Usage visibility").length).toBeGreaterThan(0)
-    expect(screen.getAllByText("Planned").length).toBeGreaterThanOrEqual(3)
+    expect(screen.getAllByText("After release").length).toBeGreaterThanOrEqual(9)
+    expect(screen.getByText(/not live on current Production/i)).toBeInTheDocument()
+    expect(screen.queryByText(/^Planned$/)).not.toBeInTheDocument()
     expect(screen.getAllByText(/does not offer local-currency checkout or conversion/i).length).toBeGreaterThan(0)
     expect(screen.queryByText(/unused minutes do not roll over/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/exchange rate will be shown at checkout/i)).not.toBeInTheDocument()

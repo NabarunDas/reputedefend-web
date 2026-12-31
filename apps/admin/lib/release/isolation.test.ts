@@ -270,6 +270,13 @@ describe("DEV operations refuse Production resources even when labels are wrong"
     expect(rootPackage.overrides?.["semver@7"]).toBe("7.8.6")
     expect(rootPackage.overrides?.["cross-spawn"]).toBeUndefined()
     expect(rootPackage.overrides?.["cross-spawn@7"]).toBe("7.1.2")
+    expect(rootPackage.overrides?.vite).toBeUndefined()
+    expect(rootPackage.overrides?.["vite@8"]).toBe("8.3.8")
+    expect(rootPackage.overrides?.["js-yaml@4"]).toBe("4.3.3")
+    expect(rootPackage.overrides?.["parse5@8"]).toBe("8.1.1")
+    expect(rootPackage.overrides?.["typescript-eslint@8"]).toBe("8.73.0")
+    expect(rootPackage.overrides?.["minimatch@11"]).toBe("11.0.31")
+    expect(rootPackage.overrides?.minimatch).toBeUndefined()
   })
 
   it("keeps Gate C UX review unpassed and documented", () => {

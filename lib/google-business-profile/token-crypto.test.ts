@@ -17,6 +17,7 @@ describe("token encryption", () => {
     expect(serialised).not.toContain(payload.refreshToken)
     expect(serialised).not.toContain(key)
     expect(encrypted.keyVersion).toBe("v1")
+    expect(Buffer.from(encrypted.authTag, "base64")).toHaveLength(16)
   })
 
   it("round-trips only with the same key", () => {

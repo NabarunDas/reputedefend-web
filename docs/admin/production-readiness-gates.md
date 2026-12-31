@@ -41,10 +41,10 @@ hosted decision before that live capability).
 | `G-B-12` | Evidence-byte recovery and full-service RTO (G-B13) | ACTION_REQUIRED | hosted | Inventory `PASS_REFERENCE_ONLY`. `evidence_bytes_read` false. full-service RTO `NOT_VERIFIED`. Isolated DB restore is not core-service RTO. |
 | `G-B-13` | Recovery project cleanup | ACTION_REQUIRED | owner | Replacement recovery `mwslcylayvqjiwdldwos` retained until separately approved cleanup. Not listed by DEV MCP. |
 | `G-B-14` | Independent Gate B sign-off | ACTION_REQUIRED | owner | Issue #672: code inspection alone does not pass the gate. `security.source-runtime-audit` stays `ACTION_REQUIRED`. Source scans in this PR are not hosted sign-off. |
-| `G-B-15` | Dev/build toolchain audit residuals (G-B9) | ACTION_REQUIRED | source | Full `npm audit` still reports Vite/jsdom/minimatch toolchain findings. They are not in the production `--omit=dev` tree. CI production gate is `--omit=dev --audit-level=high`. |
+| `G-B-15` | Dev/build toolchain audit residuals (G-B9) | PASS | source | Full `npm audit` is 0 after version-scoped pins `vite@8=8.3.8`, `js-yaml@4=4.3.3`, `parse5@8=8.1.1`, `typescript-eslint@8` / `@typescript-eslint/*@8=8.73.0`, `minimatch@11=11.0.31`. Production `--omit=dev` remains 0. |
 | `G-B-16` | Stripe live onboarding (G-B4) | BLOCKED | owner | Live `acct_1UGQfzBfWVcp5azv` is Activate Payments onboarding. Production webhook route is 503 disabled. `STRIPE_LIVE_ACTIVATION` absent. |
 | `G-B-17` | Retell / telephony activation (G-B12) | BLOCKED | owner | Production workspace `org_ac0HdsWQidq2UTNC` exists empty and unbound. DEV workspace `org_uHC8IrjtrZ0Xk4Dl` unchanged. No live calls. |
-| `G-B-18` | Comprehensive SAST product | ACTION_REQUIRED | source | No CodeQL, Semgrep, or equivalent comprehensive SAST product is installed. G-B-03 is a limited first-party rule set only. |
+| `G-B-18` | Comprehensive SAST product | PASS | source | Maintained Semgrep 1.190.0 (pinned wheel SHA-256) scans first-party JS/TS/React/Next and security-audit packs. Missing/invalid reports, scanner errors, and ERROR/HIGH/CRITICAL findings fail closed. Confirmed GCM `authTagLength` is set. Localhost smoke HTTP fetches are individually ignored. Remaining WARNING findings are documented residuals. Not CodeQL / GitHub code scanning. |
 | `G-B-19` | Gitleaks committed-tree and history scan | PASS | source | Maintained Gitleaks scans the working tree (`--no-git`) and git history. Archive SHA-256 is pinned. Missing/invalid reports, scanner errors, and findings fail closed. `--redact` is set. Reports are reduced to rule, file and line; secret values are never printed. Allowlist is verified fixtures only. |
 
 ## Gate C — UX, UI and functionality
@@ -76,14 +76,21 @@ Do not execute these from this repository change:
 - Public enquiry enablement (G-C-05).
 - Legal publication (G-C-06).
 - Signed-in browser and AT/device passes (G-C-02, G-C-03).
-- Comprehensive SAST product decision (G-B-18).
 
 Do not start issue #697 marketing changes from this register.
 
 Limited first-party SAST (G-B-03) and the credential-shape walk (G-B-04) are not
-comprehensive SAST or secret scanning. Gitleaks (G-B-19) covers committed files
-and history; it is still not GitHub Secret Protection or Gate B sign-off.
+comprehensive SAST or secret scanning. Semgrep (G-B-18) is the maintained SAST
+product in CI; it is still not CodeQL, GitHub code scanning, or Gate B sign-off.
+Gitleaks (G-B-19) covers committed files and history; it is still not GitHub
+Secret Protection or Gate B sign-off.
+
+Remaining Semgrep WARNING residuals (not ERROR/HIGH/CRITICAL): script-tag
+unknown-value matches in test fixtures (`receive.test.ts`, `messages-view.test.tsx`,
+`telloya-test-notice.test.ts`); dynamic `urllib` in Asterisk routing helpers
+(`telloya_routing/client.py`, `register_retell.py`). Those helpers are not the
+production web runtime.
 
 ## Counts
 
-10 PASS, 14 ACTION_REQUIRED, 4 BLOCKED. Overall Gate A/B/C remain unpassed.
+12 PASS, 12 ACTION_REQUIRED, 4 BLOCKED. Overall Gate A/B/C remain unpassed.

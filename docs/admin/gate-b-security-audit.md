@@ -29,9 +29,9 @@ outstanding.
 | Dependencies / lockfile | PARTIAL | Production `npm audit --omit=dev` reported cross-spawn (critical, Windows spawn) and semver (moderate). This PR pins **version-scoped** 7.x overrides (`cross-spawn@7`, `semver@7`). 6.x `semver` consumers stay on patched 6.3.2. Vite/parse5/minimatch remain in the full (dev) audit. |
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
-| CI/CD / IaC | PASS with residuals | Workflows are `contents: read` (backup/restore add `id-token: write`). Job-level escalation is rejected. checkout `persist-credentials` is `false`. `pull_request_target` is absent. Dependabot, production `npm audit --omit=dev --audit-level=high`, limited first-party SAST rules, and Gitleaks (tree + history, redacted) run in CI. Residual: no comprehensive SAST product (CodeQL/Semgrep) is installed. |
+| CI/CD / IaC | PASS with residuals | Workflows are `contents: read` (backup/restore add `id-token: write`). Job-level escalation is rejected. checkout `persist-credentials` is `false`. `pull_request_target` is absent. Dependabot, production `npm audit --omit=dev --audit-level=high`, limited first-party SAST rules, maintained Semgrep (pinned wheel, fail-closed high/critical), and Gitleaks (tree + history, redacted) run in CI. Residual: GitHub Code Scanning / CodeQL is not enabled. |
 | AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and hosted Production G-B15 remain outstanding. Overlay `20261230120000` is applied once to canonical DEV. Never replay it. Production leftovers remain until an authorised apply. |
-| Recurring checks | PASS with residuals | Isolation, RLS, limited first-party SAST rules, limited credential-shape scanning, Gitleaks (committed tree and history, secret values never printed), production `npm audit --omit=dev --audit-level=high`, Dependabot, and workflow **and job** permission checks run in CI. Limited first-party rules are not comprehensive SAST. Gitleaks is not GitHub Secret Protection. Neither is Gate B sign-off. Comprehensive SAST remains ACTION_REQUIRED (G-B-18). |
+| Recurring checks | PASS with residuals | Isolation, RLS, limited first-party SAST rules, limited credential-shape scanning, maintained Semgrep (G-B-18), Gitleaks (committed tree and history, secret values never printed), production `npm audit --omit=dev --audit-level=high`, full `npm audit` 0 after version-scoped toolchain pins, Dependabot, and workflow **and job** permission checks run in CI. Limited first-party rules are not comprehensive SAST. Semgrep is not CodeQL or GitHub code scanning. Gitleaks is not GitHub Secret Protection. None of these is Gate B sign-off. |
 
 ## Method
 
@@ -99,8 +99,8 @@ in this PR unless marked external.
     (all dev).
 - **Audit (this environment, after scoped pins):** production
   `npm audit --omit=dev --audit-level=high` — 0 vulnerabilities, exit 0.
-  Full `npm audit` — 9 findings (7 moderate, 1 high, 1 critical), all
-  toolchain: Vite RCE, parse5, minimatch / typescript-eslint (G-B9).
+  Full `npm audit` — 0 vulnerabilities after version-scoped toolchain pins
+  (G-B9 / G-B-15).
 - **Owner:** engineering. **Deadline:** this PR.
 
 ### G-B3 — Production Auth Site URL was `http://localhost:3000`
@@ -183,20 +183,17 @@ in this PR unless marked external.
 
 ### G-B9 — Dev/build audit findings (Vite RCE, parse5, minimatch, typescript-eslint)
 
-- **Severity:** Critical/High/Medium on paper; **not in the production
-  `npm audit --omit=dev` tree**. Not dismissed solely because they are
-  dev-only.
-- **Evidence:** Full `npm audit` after scoped pins: 9 findings
-  (Vite 8.3.0–8.3.6 network-exposed dev-server RCE, critical; parse5
-  7.0.0–8.1.0 DoS via jsdom, high; minimatch 7.0.0–11.0.7 plus
-  typescript-eslint ≤8.72.2, moderate).
-- **Impact:** Vite RCE requires a network-exposed `vite`/`vitest` server.
-  CI and Vercel production builds do not serve that. parse5/minimatch sit
-  under jsdom and eslint, which are not shipped in the production bundle.
-- **Remediation:** Do not expose `vitest`/`vite` to the network. Do not
-  major-upgrade Vite in this batch. Track until a vitest line ships a
-  patched Vite and typescript-eslint clears minimatch. CI
-  `npm audit --omit=dev` is the production gate, not a full-tree pass.
+- **Severity:** Previously critical/high/moderate on the full tree; **not in
+  the production `npm audit --omit=dev` tree**. Patched in source.
+- **Evidence:** Version-scoped overrides `vite@8=8.3.8`, `js-yaml@4=4.3.3`,
+  `parse5@8=8.1.1`, `typescript-eslint@8` and `@typescript-eslint/*@8=8.73.0`,
+  `minimatch@11=11.0.31`. Full `npm audit` and production `--omit=dev` are
+  both 0. `minimatch@3` (eslint) is unchanged.
+- **Impact:** Toolchain only. CI and Vercel production builds do not serve
+  a Vite dev server.
+- **Remediation:** Applied. Residual: do not expose `vitest`/`vite` to the
+  network; do not blanket-pin `vite` or `minimatch`. CI production gate
+  remains `npm audit --omit=dev --audit-level=high`.
 
 ### G-B10 — Production Security Advisor informational RLS-without-policy
 

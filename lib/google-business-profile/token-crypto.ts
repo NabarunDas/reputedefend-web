@@ -3,6 +3,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 // AES-256-GCM. The key never leaves the server process and is never written to
 // the connection table, so ciphertext alone is not enough to recover a token.
 const algorithm = "aes-256-gcm"
+const gcmOptions = { authTagLength: 16 } as const
 
 export type EncryptedToken = {
   ciphertext: string
@@ -22,7 +23,7 @@ export function encryptTokenPayload(input: {
   iv?: Buffer
 }): EncryptedToken {
   const iv = input.iv ?? randomBytes(12)
-  const cipher = createCipheriv(algorithm, derive(input.key), iv)
+  const cipher = createCipheriv(algorithm, derive(input.key), iv, gcmOptions)
   const body = Buffer.concat([cipher.update(JSON.stringify(input.payload), "utf8"), cipher.final()])
   return {
     ciphertext: body.toString("base64"),
@@ -36,7 +37,12 @@ export function encryptTokenPayload(input: {
 // a caller cannot leak crypto detail through an error message.
 export function decryptTokenPayload<T>(input: { encrypted: EncryptedToken; key: string }): T | null {
   try {
-    const decipher = createDecipheriv(algorithm, derive(input.key), Buffer.from(input.encrypted.iv, "base64"))
+    const decipher = createDecipheriv(
+      algorithm,
+      derive(input.key),
+      Buffer.from(input.encrypted.iv, "base64"),
+      gcmOptions,
+    )
     decipher.setAuthTag(Buffer.from(input.encrypted.authTag, "base64"))
     const body = Buffer.concat([
       decipher.update(Buffer.from(input.encrypted.ciphertext, "base64")),

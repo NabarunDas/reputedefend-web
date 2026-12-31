@@ -30,13 +30,17 @@ describe("issue #672 remaining-gates register", () => {
       "G-B-04",
       "G-B-05",
       "G-B-06",
+      "G-B-15",
+      "G-B-18",
       "G-B-19",
       "G-C-01",
     ])
     expect(GATE_REGISTER.find(entry => entry.id === "G-B-03")?.title).toMatch(/Limited first-party SAST/)
     expect(GATE_REGISTER.find(entry => entry.id === "G-B-04")?.title).toMatch(/Limited first-party credential-shape/)
-    expect(GATE_REGISTER.find(entry => entry.id === "G-B-18")?.status).toBe("ACTION_REQUIRED")
+    expect(GATE_REGISTER.find(entry => entry.id === "G-B-15")?.status).toBe("PASS")
+    expect(GATE_REGISTER.find(entry => entry.id === "G-B-18")?.status).toBe("PASS")
     expect(GATE_REGISTER.find(entry => entry.id === "G-B-18")?.title).toMatch(/Comprehensive SAST/)
+    expect(GATE_REGISTER.find(entry => entry.id === "G-B-18")?.evidence).toMatch(/Semgrep/)
     expect(GATE_REGISTER.find(entry => entry.id === "G-B-19")?.title).toMatch(/Gitleaks/)
     expect(gateRegisterByStatus("BLOCKED").map(entry => entry.id)).toEqual([
       "G-B-16",
@@ -60,8 +64,8 @@ describe("issue #672 remaining-gates register", () => {
       expect(registerDoc).toContain(`| ${entry.status} |`)
       counts[entry.status] += 1
     }
-    expect(counts.PASS).toBe(10)
+    expect(counts.PASS).toBe(12)
     expect(counts.BLOCKED).toBe(4)
-    expect(counts.ACTION_REQUIRED).toBe(14)
+    expect(counts.ACTION_REQUIRED).toBe(12)
   })
 })

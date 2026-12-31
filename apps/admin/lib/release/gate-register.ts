@@ -192,11 +192,11 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     id: "G-B-15",
     gate: "B",
     title: "Dev/build toolchain audit residuals (G-B9)",
-    status: "ACTION_REQUIRED",
+    status: "PASS",
     evidenceClass: "source",
     evidence:
-      "Full npm audit still reports Vite/jsdom/minimatch toolchain findings. They are not in the production --omit=dev tree. CI production gate is --omit=dev --audit-level=high.",
-    nextAction: "Do not expose vitest/vite to the network. Track until patched lines ship. Not a Production runtime pin.",
+      "Full npm audit is 0 after version-scoped pins: vite@8=8.3.8, js-yaml@4=4.3.3, parse5@8=8.1.1, typescript-eslint@8 and @typescript-eslint/*@8=8.73.0, minimatch@11=11.0.31. Production --omit=dev remains 0. CI production gate is still --omit=dev --audit-level=high.",
+    nextAction: "Keep version-scoped pins. Do not blanket-pin vite, minimatch, or typescript-eslint. Do not expose vitest/vite to the network.",
   },
   {
     id: "G-B-16",
@@ -222,11 +222,11 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     id: "G-B-18",
     gate: "B",
     title: "Comprehensive SAST product",
-    status: "ACTION_REQUIRED",
+    status: "PASS",
     evidenceClass: "source",
     evidence:
-      "No CodeQL, Semgrep, or equivalent comprehensive SAST product is installed. G-B-03 is a limited first-party rule set only and does not satisfy issue #672 first-party SAST coverage.",
-    nextAction: "Owner decides whether to add a maintained SAST product. Limited first-party rules stay in CI regardless.",
+      "scripts/recovery/run-semgrep.sh runs maintained Semgrep 1.190.0 against first-party JS/TS/React/Next and security-audit packs. The manylinux wheel SHA-256 is pinned. Reports are fail-closed: missing/invalid reports, scanner errors, or ERROR/HIGH/CRITICAL findings fail CI. Matched snippets are never printed. Confirmed GCM authTagLength is set on AES-256-GCM token crypto. Localhost-only smoke HTTP fetches are individually ignored. Remaining WARNING findings are documented residuals, not production HTTP or untagged GCM. This is not CodeQL or GitHub code scanning and not Gate B sign-off. Limited first-party rules (G-B-03) stay in CI.",
+    nextAction: "Keep Semgrep in CI. Do not treat this as GitHub Code Scanning or Gate B sign-off.",
   },
   {
     id: "G-B-19",

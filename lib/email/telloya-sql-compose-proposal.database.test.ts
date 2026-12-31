@@ -1,17 +1,17 @@
 /**
- * Isolated PGlite coverage for the unapplied Telloya customer-email SQL
- * proposal. Does not connect to hosted DEV or Production and does not apply
- * the proposal to the migration ledger.
+ * Isolated PGlite coverage for the canonical Telloya customer-email copy
+ * migration. Uses the hosted mixed APPROVED/DRAFT fixture. Does not connect
+ * to hosted DEV or Production and does not apply the file remotely.
  */
 import { readFileSync } from "node:fs"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { TELLOYA_PAYMENT_CONFIRMATION_LIVE_OFF, TELLOYA_PAYMENT_CONFIRMATION_OPENING } from "./telloya-payment"
 import { composeTelloyaOfferEmail, TELLOYA_OFFER_COMPOSER_CONTRACT_V2 } from "./telloya-offer"
-import { TELLOYA_SETUP_CATALOGUE_PROPOSAL } from "./telloya-setup-catalogue-proposal"
+import { TELLOYA_SETUP_CATALOGUE_PROPOSAL, sqlLiteral } from "./telloya-setup-catalogue-proposal"
 
-const proposal = readFileSync(
-  new URL("../../docs/admin/20261231220000_telloya_customer_email_copy_draft_v1.sql", import.meta.url),
+const migration = readFileSync(
+  new URL("../../supabase/migrations/20261231230000_telloya_customer_email_copy_draft_v1.sql", import.meta.url),
   "utf8",
 )
 const paymentSource = readFileSync(
@@ -20,6 +20,10 @@ const paymentSource = readFileSync(
 )
 const offerSource = readFileSync(
   new URL("../../supabase/migrations/20261223200000_telloya_operational_e2e_v1.sql", import.meta.url),
+  "utf8",
+)
+const pointer = readFileSync(
+  new URL("../../docs/admin/20261231220000_telloya_customer_email_copy_draft_v1.sql", import.meta.url),
   "utf8",
 )
 
@@ -34,8 +38,12 @@ function extractMarked(sql: string, begin: string, end: string) {
 }
 
 const PRELUDE = `
+CREATE ROLE anon;
+CREATE ROLE authenticated;
+CREATE ROLE service_role;
 CREATE SCHEMA IF NOT EXISTS admin_private;
 CREATE TABLE admin_private.communication_templates (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   template_key text NOT NULL,
   version integer NOT NULL,
   name text NOT NULL,
@@ -43,7 +51,9 @@ CREATE TABLE admin_private.communication_templates (
   body_text_template text NOT NULL,
   status text NOT NULL,
   reason text,
-  PRIMARY KEY (template_key, version)
+  approved_at timestamptz,
+  approval_source text,
+  UNIQUE (template_key, version)
 );
 CREATE FUNCTION admin_private.telloya_offer_html_v1(p_value text) RETURNS text
 LANGUAGE sql IMMUTABLE SET search_path = ''
@@ -71,20 +81,72 @@ AS $$
 $$;
 `
 
-function seedBaseSql() {
+function v1Id(key: string) {
+  const index = TELLOYA_SETUP_CATALOGUE_PROPOSAL.findIndex(row => row.templateKey === key)
+  return `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`
+}
+
+function seedMixedSql() {
+  const v1Rows = TELLOYA_SETUP_CATALOGUE_PROPOSAL.map(row => `
+    INSERT INTO admin_private.communication_templates (
+      id, template_key, version, name, subject_template, body_text_template, status, reason, approved_at, approval_source
+    ) VALUES (
+      '${v1Id(row.templateKey)}',
+      '${row.templateKey}',
+      1,
+      ${sqlLiteral(row.name)},
+      ${sqlLiteral(row.originalV1Subject)},
+      $seed$${row.expectedBaseBody}$seed$,
+      'APPROVED',
+      'hosted v1 approval',
+      '2026-12-20T00:00:00Z',
+      'ADMIN'
+    );
+  `)
+  const v2Rows = TELLOYA_SETUP_CATALOGUE_PROPOSAL.filter(row => row.expectedBaseVersion === 2).map(row => `
+    INSERT INTO admin_private.communication_templates (
+      template_key, version, name, subject_template, body_text_template, status, reason
+    ) VALUES (
+      '${row.templateKey}',
+      2,
+      ${sqlLiteral(row.name)},
+      ${sqlLiteral(row.expectedBaseSubject)},
+      $seed$${row.expectedBaseBody}$seed$,
+      'DRAFT',
+      'hosted v2 draft'
+    );
+  `)
+  return [...v1Rows, ...v2Rows].join("\n")
+}
+
+function seedRebuildSql() {
   return TELLOYA_SETUP_CATALOGUE_PROPOSAL.map(row => `
     INSERT INTO admin_private.communication_templates (
       template_key, version, name, subject_template, body_text_template, status, reason
     ) VALUES (
       '${row.templateKey}',
-      ${row.expectedBaseVersion},
-      '${row.name.replaceAll("'", "''")}',
-      '${row.expectedBaseSubject.replaceAll("'", "''")}',
+      1,
+      ${sqlLiteral(row.name)},
+      ${sqlLiteral(row.originalV1Subject)},
       $seed$${row.expectedBaseBody}$seed$,
       'DRAFT',
-      'verified base'
+      'source rebuild v1'
     );
-  `).join("\n")
+  `).concat(
+    TELLOYA_SETUP_CATALOGUE_PROPOSAL.filter(row => row.expectedBaseVersion === 2).map(row => `
+      INSERT INTO admin_private.communication_templates (
+        template_key, version, name, subject_template, body_text_template, status, reason
+      ) VALUES (
+        '${row.templateKey}',
+        2,
+        ${sqlLiteral(row.name)},
+        ${sqlLiteral(row.expectedBaseSubject)},
+        $seed$${row.expectedBaseBody}$seed$,
+        'DRAFT',
+        'source rebuild v2'
+      );
+    `),
+  ).join("\n")
 }
 
 async function freshDb() {
@@ -93,72 +155,177 @@ async function freshDb() {
   return db
 }
 
-describe("unapplied Telloya customer email SQL proposal", () => {
+describe("canonical Telloya customer email copy migration", () => {
   const db = new PGlite()
+  let beforeRows: Array<{
+    id: string
+    template_key: string
+    version: number
+    status: string
+    subject_template: string
+    approved_at: string | null
+    approval_source: string | null
+  }>
 
   beforeAll(async () => {
     await db.exec(PRELUDE)
-    await db.exec(seedBaseSql())
-    await db.exec(proposal)
+    await db.exec(seedMixedSql())
+    beforeRows = (await db.query<{
+      id: string
+      template_key: string
+      version: number
+      status: string
+      subject_template: string
+      approved_at: string | null
+      approval_source: string | null
+    }>(
+      `SELECT id, template_key, version, status, subject_template, approved_at, approval_source
+       FROM admin_private.communication_templates
+       ORDER BY template_key, version`,
+    )).rows
+    await db.exec(migration)
   }, 30_000)
 
   afterAll(async () => {
     await db.close()
   })
 
-  it("keeps the proposal out of supabase/migrations and does not approve rows", () => {
-    expect(proposal).toContain("Unapplied DRAFT proposal only")
-    expect(proposal).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_payment_confirmation_compose_v1(")
-    expect(proposal).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_offer_compose_v1(")
-    expect(proposal).toContain("p_managed_text text DEFAULT NULL")
-    expect(proposal).not.toContain("telloya_offer_mail_compose_v2")
-    expect(proposal).not.toMatch(/status\s*=\s*'APPROVED'/)
-    expect(proposal).toContain("'DRAFT'")
-    expect(proposal).toContain("fingerprint=sha256:2f93f390e5429ada0ffc7746ee99ae1c0ab4d44edaeac8687dd8337f8b8d507b")
+  it("is a pending canonical migration that inserts DRAFT only and does not approve rows", () => {
+    expect(migration).toContain("Forward canonical Telloya customer-email copy migration")
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_payment_confirmation_compose_v1(")
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_offer_compose_v1(")
+    expect(migration).toContain("p_managed_text text DEFAULT NULL")
+    expect(migration).not.toContain("telloya_offer_mail_compose_v2")
+    expect(migration).not.toMatch(/UPDATE\s+admin_private\.communication_templates/i)
+    expect(migration).not.toMatch(/SET\s+status\s*=\s*'APPROVED'/i)
+    expect(migration).toContain("'DRAFT'")
+    expect(migration).toContain("fingerprint=sha256:2f93f390e5429ada0ffc7746ee99ae1c0ab4d44edaeac8687dd8337f8b8d507b")
+    expect(pointer).toContain("20261231230000_telloya_customer_email_copy_draft_v1.sql")
+    expect(pointer).toContain("pending hosted review")
+    expect(pointer).not.toContain("BEGIN;")
   })
 
-  it("inserts explicit DRAFT versions once and is repeat-safe", async () => {
-    const first = await db.query<{ template_key: string; version: number; status: string }>(
-      `SELECT template_key, version, status
+  it("preserves hosted approvals and inserts seven new DRAFT rows only", async () => {
+    const after = (await db.query<{
+      id: string
+      template_key: string
+      version: number
+      status: string
+      subject_template: string
+      body_text_template: string
+      approved_at: string | null
+      approval_source: string | null
+    }>(
+      `SELECT id, template_key, version, status, subject_template, body_text_template, approved_at, approval_source
        FROM admin_private.communication_templates
        ORDER BY template_key, version`,
-    )
-    await db.exec(proposal)
-    const second = await db.query<{ template_key: string; version: number; status: string }>(
-      `SELECT template_key, version, status
-       FROM admin_private.communication_templates
-       ORDER BY template_key, version`,
-    )
-    expect(second.rows).toEqual(first.rows)
-    expect(first.rows.every(row => row.status === "DRAFT")).toBe(true)
+    )).rows
+
+    expect(beforeRows).toHaveLength(10)
+    expect(after).toHaveLength(17)
+    for (const previous of beforeRows) {
+      expect(after).toContainEqual(expect.objectContaining(previous))
+    }
+    expect(after.filter(row => row.status === "APPROVED")).toHaveLength(7)
+    expect(after.filter(row => row.status === "DRAFT" && beforeRows.every(previous => previous.id !== row.id))).toHaveLength(7)
+
     for (const row of TELLOYA_SETUP_CATALOGUE_PROPOSAL) {
-      expect(first.rows).toContainEqual({
+      const inserted = after.find(item => item.template_key === row.templateKey && item.version === row.proposedVersion)
+      expect(inserted).toMatchObject({
+        status: "DRAFT",
+        subject_template: row.proposedSubject,
+        body_text_template: row.proposedBody,
+        approved_at: null,
+      })
+      const active = after
+        .filter(item => item.template_key === row.templateKey && item.status === "APPROVED")
+        .sort((left, right) => right.version - left.version)[0]
+      expect(active).toMatchObject({ version: 1, status: "APPROVED", id: v1Id(row.templateKey) })
+    }
+  })
+
+  it("is repeat-safe on the mixed fixture", async () => {
+    const first = (await db.query<{ template_key: string; version: number; status: string; id: string }>(
+      `SELECT template_key, version, status, id
+       FROM admin_private.communication_templates
+       ORDER BY template_key, version`,
+    )).rows
+    await db.exec(migration)
+    const second = (await db.query<{ template_key: string; version: number; status: string; id: string }>(
+      `SELECT template_key, version, status, id
+       FROM admin_private.communication_templates
+       ORDER BY template_key, version`,
+    )).rows
+    expect(second).toEqual(first)
+  })
+
+  it("also applies on a source-rebuild DRAFT fixture", async () => {
+    const rebuild = await freshDb()
+    await rebuild.exec(seedRebuildSql())
+    await rebuild.exec(migration)
+    const rows = (await rebuild.query<{ template_key: string; version: number; status: string }>(
+      `SELECT template_key, version, status FROM admin_private.communication_templates ORDER BY template_key, version`,
+    )).rows
+    expect(rows.filter(row => row.status === "DRAFT")).toHaveLength(17)
+    expect(rows.filter(row => row.status === "APPROVED")).toHaveLength(0)
+    for (const row of TELLOYA_SETUP_CATALOGUE_PROPOSAL) {
+      expect(rows).toContainEqual({
         template_key: row.templateKey,
         version: row.proposedVersion,
         status: "DRAFT",
       })
     }
-    expect(first.rows.some(row => row.template_key === "TELLOYA_CONNECTION_READY" && row.version === 2)).toBe(true)
+    await rebuild.close()
   })
 
-  it("fails when CONNECTION_READY is missing and when an approved row would change", async () => {
+  it("fails closed on missing, drifted, conflicting or unexpected catalogue state", async () => {
     const missing = await freshDb()
-    await missing.exec(seedBaseSql())
+    await missing.exec(seedMixedSql())
     await missing.exec(`DELETE FROM admin_private.communication_templates WHERE template_key = 'TELLOYA_CONNECTION_READY'`)
-    await expect(missing.exec(proposal)).rejects.toThrow(/missing catalogue key\(s\): TELLOYA_CONNECTION_READY/)
+    await expect(missing.exec(migration)).rejects.toThrow(/missing catalogue key\(s\): TELLOYA_CONNECTION_READY/)
     await missing.close()
 
-    const approved = await freshDb()
-    await approved.exec(seedBaseSql())
-    await approved.exec(`UPDATE admin_private.communication_templates SET status = 'APPROVED' WHERE template_key = 'SETUP_CONSULTATION_ARRANGED'`)
-    await expect(approved.exec(proposal)).rejects.toThrow(/approved\/retired row\(s\) must not change/)
-    await approved.close()
-
     const drifted = await freshDb()
-    await drifted.exec(seedBaseSql())
+    await drifted.exec(seedMixedSql())
     await drifted.exec(`UPDATE admin_private.communication_templates SET body_text_template = 'changed' WHERE template_key = 'SETUP_CONSULTATION_ARRANGED' AND version = 1`)
-    await expect(drifted.exec(proposal)).rejects.toThrow(/drifted from verified base/)
+    await expect(drifted.exec(migration)).rejects.toThrow(/v1 drifted from verified original/)
     await drifted.close()
+
+    const conflict = await freshDb()
+    await conflict.exec(seedMixedSql())
+    await conflict.exec(`
+      INSERT INTO admin_private.communication_templates (
+        template_key, version, name, subject_template, body_text_template, status, reason
+      ) VALUES (
+        'SETUP_ASSISTANCE_ACKNOWLEDGEMENT', 3, 'Setup assistance acknowledgement',
+        'We''ve received your Telloya setup request', 'Hello, this is not the proposed body and it is long enough.',
+        'DRAFT', 'conflict'
+      )
+    `)
+    await expect(conflict.exec(migration)).rejects.toThrow(/exists with different content/)
+    await conflict.close()
+
+    const unexpected = await freshDb()
+    await unexpected.exec(seedMixedSql())
+    await unexpected.exec(`
+      INSERT INTO admin_private.communication_templates (
+        template_key, version, name, subject_template, body_text_template, status, reason
+      ) VALUES (
+        'SETUP_CONSULTATION_ARRANGED', 4, 'Setup consultation arranged',
+        'Your Telloya setup consultation is arranged', $body$Hello,
+
+Your setup consultation is arranged for the time and method agreed with your setup team. Please use the details shown in Setup Centre.
+
+This is not a booking engine confirmation, a payment step, or service activation.
+
+Your answers are used to personalise and operate your AI receptionist. How we handle personal information — including processing by service providers — is described in our privacy notice.
+
+Telloya$body$,
+        'DRAFT', 'unexpected'
+      )
+    `)
+    await expect(unexpected.exec(migration)).rejects.toThrow(/unexpected version\(s\): 4/)
+    await unexpected.close()
   })
 
   it("composes payment confirmation with the TypeScript opening and keeps live-off, amounts, origin and escaping", async () => {
@@ -284,9 +451,9 @@ describe("unapplied Telloya customer email SQL proposal", () => {
     expect(paymentSource).not.toContain("Thank you for choosing Telloya!")
     expect(offerSource).toContain("Review your offer in the Customer Portal.")
     expect(offerSource).not.toContain("Review the offer in the Customer Portal.")
-    expect(extractMarked(proposal, "-- PAYMENT_COMPOSE_PROPOSAL_BEGIN", "-- PAYMENT_COMPOSE_PROPOSAL_END"))
+    expect(extractMarked(migration, "-- PAYMENT_COMPOSE_PROPOSAL_BEGIN", "-- PAYMENT_COMPOSE_PROPOSAL_END"))
       .toContain("telloya_payment_confirmation_compose_v1")
-    expect(extractMarked(proposal, "-- OFFER_COMPOSE_PROPOSAL_BEGIN", "-- OFFER_COMPOSE_PROPOSAL_END"))
+    expect(extractMarked(migration, "-- OFFER_COMPOSE_PROPOSAL_BEGIN", "-- OFFER_COMPOSE_PROPOSAL_END"))
       .toContain("p_managed_text text DEFAULT NULL")
   })
 })

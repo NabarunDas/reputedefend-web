@@ -1,8 +1,12 @@
 /**
- * Unapplied DRAFT catalogue copy for seven Telloya notices.
- * These rows stay DRAFT. Named greetings and consultation dates are synthetic
- * preview-only: the database templates begin with "Hello," and have no
- * placeholders. This module does not send mail or approve templates.
+ * DRAFT catalogue copy for seven Telloya notices.
+ * Canonical SQL lives in
+ * supabase/migrations/20261231230000_telloya_customer_email_copy_draft_v1.sql.
+ * That file is source-reviewed and not applied to hosted DEV from this change.
+ * These rows stay DRAFT until a separate settings approval. Named greetings
+ * and consultation dates are synthetic preview-only: the database templates
+ * begin with "Hello," and have no placeholders. This module does not send
+ * mail or approve templates.
  */
 
 export const TELLOYA_SETUP_PRIVACY =
@@ -20,7 +24,9 @@ export type TelloyaSetupCatalogueKey =
 export type TelloyaSetupCatalogueProposal = {
   templateKey: TelloyaSetupCatalogueKey
   name: string
+  originalV1Subject: string
   expectedBaseVersion: number
+  expectedBaseStatus: "APPROVED" | "DRAFT"
   expectedBaseSubject: string
   expectedBaseBody: string
   proposedVersion: number
@@ -53,7 +59,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "SETUP_ASSISTANCE_ACKNOWLEDGEMENT",
     name: "Setup assistance acknowledgement",
+    originalV1Subject: "We have your Telloya setup help request",
     expectedBaseVersion: 2,
+    expectedBaseStatus: "DRAFT",
     expectedBaseSubject: "We've received your Telloya setup request",
     expectedBaseBody: ASSISTANCE_V1_BODY,
     proposedVersion: 3,
@@ -64,7 +72,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "SETUP_CONSULTATION_ARRANGED",
     name: "Setup consultation arranged",
+    originalV1Subject: "Your Telloya setup consultation is arranged",
     expectedBaseVersion: 1,
+    expectedBaseStatus: "APPROVED",
     expectedBaseSubject: "Your Telloya setup consultation is arranged",
     expectedBaseBody: ARRANGED_V1_BODY,
     proposedVersion: 2,
@@ -75,7 +85,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "SETUP_CONSULTATION_RESCHEDULED",
     name: "Setup consultation rescheduled",
+    originalV1Subject: "Your Telloya setup consultation has been rescheduled",
     expectedBaseVersion: 1,
+    expectedBaseStatus: "APPROVED",
     expectedBaseSubject: "Your Telloya setup consultation has been rescheduled",
     expectedBaseBody: RESCHEDULED_V1_BODY,
     proposedVersion: 2,
@@ -86,7 +98,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "SETUP_CONSULTATION_CANCELLED",
     name: "Setup consultation cancelled",
+    originalV1Subject: "Your Telloya setup consultation has been cancelled",
     expectedBaseVersion: 1,
+    expectedBaseStatus: "APPROVED",
     expectedBaseSubject: "Your Telloya setup consultation has been cancelled",
     expectedBaseBody: CANCELLED_V1_BODY,
     proposedVersion: 2,
@@ -97,7 +111,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "SETUP_PREFERENCES_READY",
     name: "Final preferences ready for review",
+    originalV1Subject: "Your AI receptionist is ready for your review",
     expectedBaseVersion: 2,
+    expectedBaseStatus: "DRAFT",
     expectedBaseSubject: "Your Telloya business preferences are ready to review",
     expectedBaseBody: PREFERENCES_READY_V1_BODY,
     proposedVersion: 3,
@@ -108,7 +124,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "SETUP_PREFERENCES_CONFIRMED",
     name: "Customer preferences confirmed",
+    originalV1Subject: "We have your confirmed Telloya receptionist preferences",
     expectedBaseVersion: 2,
+    expectedBaseStatus: "DRAFT",
     expectedBaseSubject: "Your Telloya business preferences are confirmed",
     expectedBaseBody: PREFERENCES_CONFIRMED_V1_BODY,
     proposedVersion: 3,
@@ -119,7 +137,9 @@ export const TELLOYA_SETUP_CATALOGUE_PROPOSAL: readonly TelloyaSetupCataloguePro
   {
     templateKey: "TELLOYA_CONNECTION_READY",
     name: "Connection ready",
+    originalV1Subject: "Your Telloya connection is ready to review",
     expectedBaseVersion: 1,
+    expectedBaseStatus: "APPROVED",
     expectedBaseSubject: "Your Telloya connection is ready to review",
     expectedBaseBody: CONNECTION_READY_V1_BODY,
     proposedVersion: 2,

@@ -1,15 +1,15 @@
 import Link from "next/link"
 import { commercialSetupQueueEnabled } from "@/lib/commercial/setup-queue-flag"
 import { loadSetupQueue } from "@/lib/commercial/setup-queue"
-import { allocatedNumberLabel } from "@/lib/commercial/telloya-service-status"
+import { allocatedNumberLabel, setupServiceLabel } from "@/lib/commercial/telloya-service-status"
 import { loadTelloyaOperations } from "@/lib/commercial/telloya-operational-monitor"
 import { enquiryStates } from "@/lib/enquiries/model"
 import { listEnquiries } from "@/lib/enquiries/queries"
-import { loadGuard } from "@/lib/guard/queries"
+import { loadGuardSearch } from "@/lib/guard/queries"
 import { requireStaff } from "@/lib/require-staff"
 import { loadSearch } from "@/lib/reports/queries"
 import { EmptyState, PageHeader } from "../ui"
-import { collectSearchSources, presentSearch } from "./search-workspace"
+import { collectSearchSources, presentSearch, retrySearchHref } from "./search-workspace"
 
 export const metadata = { title: "Search" }
 
@@ -33,9 +33,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     search: () => loadSearch(q.slice(0, 100), cursor || null),
     enquiries: () => listEnquiries({ state: "all", q: q.slice(0, 100), time: null, before: null, filter: "all" }),
     setup: () => loadSetupQueue(),
-    guard: () => loadGuard(),
+    guard: () => loadGuardSearch(),
     operations: () => loadTelloyaOperations(),
   }))
+  const retry = retrySearchHref(q, cursor, view.indexInvalid?.reason !== "invalid_cursor")
   return <section className="page">
     <PageHeader title="Search" description="Customers, businesses, locations, cases, enquiries, and subscriptions already on record." />
     <form method="get" className="filters" role="search">
@@ -44,8 +45,11 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     </form>
     {q && q.length < 2 && <p role="status">Enter at least two characters. Try a business or customer name, or a case, enquiry or subscription reference.</p>}
     {view.indexInvalid && <p role="status">{view.indexInvalid.reason === "invalid_cursor" ? "That page link is invalid." : "The search query is not valid."}</p>}
-    {ready && view.sourcesUnavailable && (
-      <p role="status">Some search sources could not be read. Matches below are only from sources that responded.</p>
+    {ready && view.allSourcesUnavailable && (
+      <p role="status">None of the search sources could be read. This is not a complete search result. <Link href={retry}>Try search again</Link></p>
+    )}
+    {ready && view.sourcesUnavailable && !view.allSourcesUnavailable && (
+      <p role="status">Some search sources could not be read. Matches below are only from sources that responded. <Link href={retry}>Try search again</Link></p>
     )}
     {ready && view.searchedOnlyEmpty && (
       <EmptyState>
@@ -81,10 +85,10 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
     </section>}
     {ready && <section className="panel">
       <h2>Subscriptions</h2>
-      {view.setupNotSearched ? <p>The setup queue is not enabled, so Telloya subscriptions in setup were not searched.</p> : view.setupUnavailable ? <p>The setup queue could not be read.</p> : view.setupRows.length === 0 ? <p>No paid subscription in setup matches this query.</p> : (
+      {view.setupNotSearched ? <p>The setup queue is not enabled, so Telloya subscriptions in setup were not searched.</p> : view.setupUnavailable || view.allSourcesUnavailable ? <p>The setup queue could not be read.</p> : view.setupRows.length === 0 ? <p>No paid subscription in setup matches this query.</p> : (
         <ul className="search-results">{view.setupRows.map(item => <li key={item.subscriptionId ?? item.reference}>
           <Link href={`/telloya/setup/${encodeURIComponent(item.reference)}`}>{item.businessName}</Link>
-          <span className="muted">{[item.customerName, item.locations.map(location => location.locationName).filter(Boolean).join(", ") || "No location", item.product, item.reference].filter(Boolean).join(" · ")}</span>
+          <span className="muted">{[item.customerName, item.locations.map(location => location.locationName).filter(Boolean).join(", ") || "No location", item.product, item.reference, setupServiceLabel(item)].filter(Boolean).join(" · ")}</span>
           <span className="search-workspace">Opens in Telloya setup</span>
         </li>)}</ul>
       )}

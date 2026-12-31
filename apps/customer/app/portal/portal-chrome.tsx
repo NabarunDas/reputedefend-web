@@ -323,7 +323,7 @@ function PortalChromeFrame({
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>
-          {visualFixture ? null : <ConnectivityNotice />}
+          <ConnectivityNotice />
           {children}
         </div>
         {telloyaApp ? (
@@ -361,7 +361,7 @@ function PortalChromeFrame({
       )}
       {visualFixture ? null : <PortalIdleGuard />}
       <div className="portal-private">
-        {visualFixture ? null : <ConnectivityNotice />}
+        <ConnectivityNotice />
         {children}
       </div>
     </div>

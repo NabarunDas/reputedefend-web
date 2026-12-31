@@ -11,44 +11,30 @@ function hoursRules() {
   return css.slice(start, end)
 }
 
-describe("hours toggle press geometry", () => {
+describe("hours toggle source geometry", () => {
   afterEach(() => {
     document.querySelectorAll("style").forEach(node => node.remove())
     document.body.innerHTML = ""
   })
 
-  it("computes a 44px hit area and identity transform while pressed under reduced motion", () => {
-    Object.defineProperty(window, "matchMedia", {
-      configurable: true,
-      value: (query: string) => ({
-        matches: query.includes("prefers-reduced-motion: reduce") && !query.includes("no-preference"),
-        media: query,
-        addEventListener() {},
-        removeEventListener() {},
-        addListener() {},
-        removeListener() {},
-        dispatchEvent() { return false },
-      }),
-    })
+  it("keeps a 44px hit area in source CSS and does not squash under the reduce-motion cascade", () => {
+    expect(hoursRules()).toContain("min-height: 44px")
+    expect(hoursRules()).toContain("min-width: 44px")
+    expect(hoursRules()).toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.setup-q-hours-toggle button:active:not\(:disabled\) \{\s*transform: scale\(0\.97\);/)
+    const reduce = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"))
+    const reduceBlock = reduce.slice(0, reduce.indexOf("@media (prefers-reduced-motion: no-preference)"))
+    expect(reduceBlock).not.toContain(".setup-q-hours-toggle")
     const style = document.createElement("style")
-    style.textContent = `${hoursRules()}
-      @media (prefers-reduced-motion: reduce) {
-        .setup-q-hours-toggle button.is-pressed { transform: none; }
-      }
-      @media (prefers-reduced-motion: no-preference) {
-        .setup-q-hours-toggle button.is-pressed { transform: scale(0.97); }
-      }`
+    style.textContent = hoursRules()
     document.head.appendChild(style)
     const wrap = document.createElement("div")
     wrap.className = "setup-q-hours-toggle"
     const button = document.createElement("button")
-    button.className = "is-pressed"
     button.textContent = "Open"
     wrap.appendChild(button)
     document.body.appendChild(wrap)
     const computed = getComputedStyle(button)
     expect(Number.parseFloat(computed.minHeight)).toBeGreaterThanOrEqual(44)
     expect(Number.parseFloat(computed.minWidth)).toBeGreaterThanOrEqual(44)
-    expect(["none", "matrix(1, 0, 0, 1, 0, 0)", ""]).toContain(computed.transform)
   })
 })

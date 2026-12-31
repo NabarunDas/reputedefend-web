@@ -1,3 +1,5 @@
+import { setupServiceLabel, type SetupServiceLabel } from "@/lib/commercial/telloya-service-status"
+
 export type SearchHit = { id: string; label: string; category: string; href: string }
 
 export type SearchIndexSuccess = {
@@ -21,6 +23,9 @@ export type EnquirySearchRow = {
   source?: string
 }
 
+const operationalStatuses = ["not_started", "setup_started", "awaiting_verification", "active", "suspended"] as const
+type OperationalStatus = (typeof operationalStatuses)[number]
+
 export type SetupSearchRow = {
   subscriptionId?: string | null
   reference: string
@@ -28,6 +33,9 @@ export type SetupSearchRow = {
   customerName: string
   product: string
   locations: Array<{ locationName: string }>
+  operationalStatus: OperationalStatus
+  checklist: Array<{ key: string; state: "complete" | "planned" }>
+  serviceLabel: SetupServiceLabel
 }
 
 export type GuardSearchRow = {
@@ -102,6 +110,10 @@ function text(value: unknown): string {
   return typeof value === "string" ? value : ""
 }
 
+function isOperationalStatus(value: unknown): value is OperationalStatus {
+  return typeof value === "string" && (operationalStatuses as readonly string[]).includes(value)
+}
+
 export function parseSearchIndex(value: unknown): SearchIndexSuccess | SearchIndexInvalid | null {
   if (!isRecord(value) || typeof value.status !== "string") return null
   if (value.status === "invalid") {
@@ -115,6 +127,8 @@ export function parseSearchIndex(value: unknown): SearchIndexSuccess | SearchInd
     }
     results.push({ id: item.id, label: item.label, category: item.category, href: item.href })
   }
+  if ("hasMore" in value && value.hasMore !== true && value.hasMore !== false) return null
+  if (value.hasMore === true && (typeof value.nextCursor !== "string" || value.nextCursor.length === 0)) return null
   return {
     status: "success",
     results,
@@ -145,9 +159,21 @@ export function parseSetupRows(value: unknown): SetupSearchRow[] | null {
   const rows: SetupSearchRow[] = []
   for (const item of value) {
     if (!isRecord(item) || typeof item.reference !== "string" || typeof item.businessName !== "string") return null
-    const locations = Array.isArray(item.locations)
-      ? item.locations.flatMap(location => isRecord(location) && typeof location.locationName === "string" ? [{ locationName: location.locationName }] : [])
-      : []
+    if (!isOperationalStatus(item.operationalStatus) || !Array.isArray(item.checklist) || !Array.isArray(item.locations)) return null
+    const checklist: Array<{ key: string; state: "complete" | "planned" }> = []
+    for (const step of item.checklist) {
+      if (!isRecord(step) || typeof step.key !== "string" || (step.state !== "complete" && step.state !== "planned")) return null
+      checklist.push({ key: step.key, state: step.state })
+    }
+    const locations: Array<{ locationName: string }> = []
+    for (const location of item.locations) {
+      if (!isRecord(location) || typeof location.locationName !== "string") return null
+      locations.push({ locationName: location.locationName })
+    }
+    const operationalStatus = item.operationalStatus
+    const providerLane = item.providerLane === "dev" || item.providerLane === "production"
+      ? item.providerLane
+      : item.providerLane === null ? null : undefined
     rows.push({
       subscriptionId: typeof item.subscriptionId === "string" ? item.subscriptionId : null,
       reference: item.reference,
@@ -155,6 +181,9 @@ export function parseSetupRows(value: unknown): SetupSearchRow[] | null {
       customerName: text(item.customerName),
       product: text(item.product),
       locations,
+      operationalStatus,
+      checklist,
+      serviceLabel: setupServiceLabel({ operationalStatus, checklist, providerLane }),
     })
   }
   return rows
@@ -227,6 +256,7 @@ function matchesNeedle(parts: Array<string | null | undefined>, needle: string) 
 export type SearchView = {
   ready: boolean
   sourcesUnavailable: boolean
+  allSourcesUnavailable: boolean
   setupUnavailable: boolean
   setupNotSearched: boolean
   completeMiss: boolean
@@ -252,7 +282,7 @@ export function presentSearch(q: string, sources: SettledSearch): SearchView {
   const enquiryTotal = sources.enquiries.kind === "success" ? sources.enquiries.value.length : 0
   const setupRows = sources.setup.kind === "success"
     ? sources.setup.value.filter(item => matchesNeedle(
-      [item.businessName, item.customerName, item.reference, item.product, ...item.locations.map(location => location.locationName)],
+      [item.businessName, item.customerName, item.reference, item.product, item.serviceLabel, ...item.locations.map(location => location.locationName)],
       needle,
     )).slice(0, 20)
     : []
@@ -271,7 +301,7 @@ export function presentSearch(q: string, sources: SettledSearch): SearchView {
   const enabled = [sources.index, sources.enquiries, sources.setup, sources.guard, sources.operations]
     .filter(source => source.kind !== "skipped")
   const sourcesUnavailable = enabled.some(source => source.kind === "unavailable")
-    || (sources.index.kind === "success" && sources.index.value.status !== "success" && sources.index.value.status !== "invalid")
+  const allSourcesUnavailable = enabled.length > 0 && enabled.every(source => source.kind === "unavailable")
   const setupNotSearched = sources.setup.kind === "skipped" && sources.setup.reason === "setup-disabled"
   const zeroMatches = (index?.results.length ?? 0) === 0
     && enquiryRows.length === 0
@@ -283,10 +313,11 @@ export function presentSearch(q: string, sources: SettledSearch): SearchView {
   return {
     ready: sources.index.kind !== "skipped" || sources.enquiries.kind !== "skipped",
     sourcesUnavailable,
+    allSourcesUnavailable,
     setupUnavailable: sources.setup.kind === "unavailable",
     setupNotSearched,
-    completeMiss: enabledSucceeded && !setupNotSearched && zeroMatches && !sourcesUnavailable && !indexInvalid,
-    searchedOnlyEmpty: enabledSucceeded && setupNotSearched && zeroMatches && !sourcesUnavailable && !indexInvalid,
+    completeMiss: enabledSucceeded && !setupNotSearched && zeroMatches && !sourcesUnavailable && !indexInvalid && !allSourcesUnavailable,
+    searchedOnlyEmpty: enabledSucceeded && setupNotSearched && zeroMatches && !sourcesUnavailable && !indexInvalid && !allSourcesUnavailable,
     index,
     indexInvalid,
     enquiryRows,
@@ -295,4 +326,10 @@ export function presentSearch(q: string, sources: SettledSearch): SearchView {
     guardSubscriptions,
     operationRows,
   }
+}
+
+export function retrySearchHref(q: string, cursor: string, keepCursor: boolean) {
+  const params = new URLSearchParams({ q })
+  if (keepCursor && cursor) params.set("cursor", cursor)
+  return `/search?${params.toString()}`
 }

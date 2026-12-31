@@ -9,9 +9,9 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 | Fact | Value |
 | --- | --- |
 | Applied head | `20261230120000` |
-| Repository canonical migrations | 200 |
-| Hosted ledger entries | 201 (200 canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | empty |
+| Repository canonical migrations | 201 |
+| Hosted ledger entries | 201 (200 applied canonical + 1 DEV-only `20261223232003`) |
+| `pendingMigrations()` | `20261231120000_telloya_enquiry_review_historical_access_v1.sql` |
 | Flags on `20261230120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
 
 Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.

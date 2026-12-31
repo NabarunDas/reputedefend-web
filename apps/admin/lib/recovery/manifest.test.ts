@@ -24,14 +24,25 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20261230120000_public_table_privilege_hardening_v1.sql")
-    expect(migrationHead.version).toBe("20261230120000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
+    expect(migrationHead.version).toBe("20261231120000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261226180000_profilerelaunch_recovery_email_origin_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
       safeToReplay: false,
     })
+    expect(findMigration("20261231120000_telloya_enquiry_review_historical_access_v1.sql")).toMatchObject({
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+    })
+    const reviewHistoricalSql = readFileSync(new URL("20261231120000_telloya_enquiry_review_historical_access_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(reviewHistoricalSql)).toBe(13678)
+    expect(createHash("md5").update(reviewHistoricalSql).digest("hex")).toBe("4dda5f71bb2b3af44ec5210865c87d5b")
+    expect(createHash("sha256").update(reviewHistoricalSql).digest("hex")).toBe("a0cd585fe21e50e78001c46f2236949064d0d9dd41c9befd5e283cb385e55deb")
+    expect(reviewHistoricalSql).toContain("customer_portal_telloya_historical_access_v1")
+    expect(reviewHistoricalSql).not.toMatch(/IN\s*\(\s*'active'\s*,\s*'pilot'\s*,\s*'suspended'\s*\)/)
     const lifecycleSql = readFileSync(new URL("20261214120000_commercial_subscription_lifecycle_reads_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(lifecycleSql)).toBe(33275)
     expect(createHash("md5").update(lifecycleSql).digest("hex")).toBe("48a18fd3b36bbdaf054bf9d2a69e563e")
@@ -81,7 +92,7 @@ describe("the migration chain manifest", () => {
     expect(Buffer.byteLength(handoverSql)).toBe(82240)
     expect(createHash("md5").update(handoverSql).digest("hex")).toBe("2235ba113bdfd0c5f81c7d10fd755a43")
     expect(createHash("sha256").update(handoverSql).digest("hex")).toBe("eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const connectionAgreementSql = readFileSync(new URL("20261220210000_telloya_connection_agreement_v1.sql", directory), "utf8")
@@ -379,7 +390,9 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations()).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
+    "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
+  ])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -558,7 +571,7 @@ describe("the migration chain manifest", () => {
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.containsDataChange).toBe(true)
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.appliedToDev).toBe(true)
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261209160000_telloya_voice_operations_v1.sql")?.verification).toEqual({
@@ -701,9 +714,13 @@ describe("the migration chain manifest", () => {
       category: "portal evidence message status",
       probe: "admin_private.customer_portal_linked_action_status_v1",
     })
-    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+    expect(findMigration(appliedMigrationHead.filename)?.verification).toEqual({
       category: "public table privilege hardening",
       probe: "public.cases",
+    })
+    expect(findMigration(migrationHead.filename)?.verification).toEqual({
+      category: "Telloya historical enquiry review",
+      probe: "public.customer_portal_telloya_enquiry_review_v1",
     })
     expect(findMigration("20261228120000_customer_portal_message_action_status_v1.sql")?.verification).toEqual({
       category: "portal message action status",

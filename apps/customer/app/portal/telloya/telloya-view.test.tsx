@@ -265,6 +265,8 @@ describe("Telloya workspace views", () => {
     expect(screen.getByRole("link", { name: "Email us about changes" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(screen.getByRole("link", { name: "View messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.queryByRole("link", { name: "Contact support" })).toBeNull()
+    expect(screen.getByText(/This page cannot change your plan or cancel the service/)).toBeTruthy()
+    expect(screen.queryByText(/invent self-service/i)).toBeNull()
   })
 
   it("keeps telephone setup help off the dashboard", () => {

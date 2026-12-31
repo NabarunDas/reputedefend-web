@@ -24,13 +24,13 @@ migration.
 
 `validateMigrationHistory` remains DEV-chain shaped. A correct 42-row
 Production transcription is therefore `diverged` there
-(`applied_not_in_remote` for the 159 missing canonical versions). A complete
+(`applied_not_in_remote` for the 160 missing canonical versions). A complete
 DEV ledger plus the Production overlay is also `diverged`
 (`production_apply_not_authorised`). `mayApplyMigrations` is false whenever
 `environmentKind` is `production`. Use `validateProductionBaseline` for this
 ledger. `mayApplyProductionMigrations` always returns false.
 
-## Classification of the 200 canonical versions
+## Classification of the 201 canonical versions
 
 Every repository version is classified exactly once. None is authorised to
 apply in this change.

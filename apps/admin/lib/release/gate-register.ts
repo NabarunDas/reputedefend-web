@@ -254,7 +254,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Signed-in browser acceptance walks",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk.",
+    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Historical enquiry review while suspended is source-only until hosted DEV apply and retest of G-C-02.",
     nextAction: "Walk Admin, Customer and Telloya on develop Preview. Do not enable enquiry, Stripe live or live answering.",
   },
   {

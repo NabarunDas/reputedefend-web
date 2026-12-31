@@ -150,20 +150,20 @@ describe("Production release candidate", () => {
     const held = productionCandidateWithheldSteps()
     const sources = [...apply, ...held].map(step => step.sourceVersion).filter(version => /^\d{14}$/.test(version) && version !== DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)
     expect(new Set(sources).size).toBe(sources.length)
-    expect(sources).toHaveLength(159)
+    expect(sources).toHaveLength(160)
     const counts = candidateCounts()
     expect(counts).toEqual({
       overlayPreserved: 1,
       restated: 8,
-      originalSql: 141,
-      apply: 149,
+      originalSql: 142,
+      apply: 150,
       withheld: 1,
       excluded: 10,
-      expectedLedgerRows: 191,
-      missingFromProduction: 159,
+      expectedLedgerRows: 192,
+      missingFromProduction: 160,
       recoveredBusinessSchema: 4,
     })
-    expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(159)
+    expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(160)
     expect(productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion)).toEqual([
       "20261031120000",
     ])
@@ -199,7 +199,7 @@ describe("Production release candidate", () => {
   })
 
   it("pins a digest of the ordered apply path", () => {
-    expect(productionCandidateDigest()).toBe("40c1078f84ed74aeb490b8724df7918c05e2f8a6e7d1079b9d61afd0c780bdeb")
+    expect(productionCandidateDigest()).toBe("b280b742a6d014107d23ac78e940a4adbe5588d7b0455dd45bfdbba7c2b6efa7")
   })
 
   it("records the pinned candidate and unexecuted Step 22B runbook", () => {

@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { TelloyaEnquiryForm } from "@/components/telloya-enquiry-form"
+import { personalisedDemoOffer } from "@/lib/content"
 import { getEnquiryCapabilities } from "@/lib/enquiry-contract"
 import { legalIdentity } from "@/lib/legal"
 import { turnstileBrowserConfig } from "@shared/security/turnstile"
@@ -69,7 +70,7 @@ export default async function EnquirePage({
           </h1>
           <p className={styles.heroLead}>
             {demoRequest
-              ? "Tell us about your business and what you would like your AI receptionist to say. We'll prepare a demonstration and arrange a time for you to call."
+              ? personalisedDemoOffer.description
               : "Tell us about your business. We'll discuss your calls, the questions you'd like asked, and which Telloya plan fits."}
           </p>
         </div>
@@ -92,24 +93,12 @@ export default async function EnquirePage({
                   <h2 id="next-title">What happens next</h2>
                   <ol>
                     {demoRequest ? (
-                      <>
-                        <li>
-                          <span className={styles.step} aria-hidden="true">1</span>
-                          <p>Tell us about your business — Share what you would like your AI receptionist to say and ask.</p>
+                      personalisedDemoOffer.steps.map((step, index) => (
+                        <li key={step}>
+                          <span className={styles.step} aria-hidden="true">{index + 1}</span>
+                          <p>{step}</p>
                         </li>
-                        <li>
-                          <span className={styles.step} aria-hidden="true">2</span>
-                          <p>We prepare your personalised demo — We&apos;ll configure an example around your requirements.</p>
-                        </li>
-                        <li>
-                          <span className={styles.step} aria-hidden="true">3</span>
-                          <p>We arrange your demo call — We&apos;ll contact you with a suitable time and our demonstration telephone number.</p>
-                        </li>
-                        <li>
-                          <span className={styles.step} aria-hidden="true">4</span>
-                          <p>Experience Telloya yourself — Call the number, have a real AI conversation and decide whether you&apos;d like to proceed.</p>
-                        </li>
-                      </>
+                      ))
                     ) : (
                       <>
                         <li>

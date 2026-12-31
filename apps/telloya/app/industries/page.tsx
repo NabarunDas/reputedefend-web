@@ -1,12 +1,13 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { 
+import {
   ArrowUpRight,
+  Car,
+  Flame,
+  Home,
+  Sparkles,
   Wrench,
   Zap,
-  Headphones,
-  ShieldCheck,
-  Sparkles 
 } from "lucide-react"
 import { absolutePageTitle, pageSocialMetadata } from "@/lib/brand"
 import { industriesContent } from "@/lib/content"
@@ -15,7 +16,13 @@ import styles from "./industries.module.css"
 
 const { seo, hero, exampleNotice, businessNumber, industries, universal, cta } = industriesContent
 
-const industryIcons = [Wrench, Zap, Headphones, ShieldCheck, Sparkles] as const
+const industryIcons = {
+  Plumbing: Wrench,
+  "Heating Engineers": Flame,
+  Electricians: Zap,
+  Garages: Car,
+  "Property Maintenance": Home,
+} as const
 
 export const metadata: Metadata = {
   title: absolutePageTitle(seo.title),
@@ -56,8 +63,8 @@ export default function Industries() {
           </div>
         ) : null}
         {/* Industries */}
-        {industries.map((industry, index) => {
-          const Icon = industryIcons[index] ?? Sparkles
+        {industries.map((industry) => {
+          const Icon = industryIcons[industry.name as keyof typeof industryIcons] ?? Sparkles
           const exampleId = `example-${industry.name.toLowerCase().replace(/\s+/g, "-")}`
           return (
             <section

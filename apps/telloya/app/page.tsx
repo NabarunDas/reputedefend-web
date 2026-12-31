@@ -7,9 +7,11 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
+  Car,
   ClipboardList,
   Clock3,
-  Headphones,
+  Flame,
+  Home as HomeIcon,
   PhoneCall,
   ShieldCheck,
   Sparkles,
@@ -38,7 +40,14 @@ export const metadata: Metadata = {
 }
 
 const benefitIcons = [PhoneCall, ClipboardList, ShieldCheck, Clock3] as const
-const industryIcons = [Wrench, Zap, Headphones, ShieldCheck, Sparkles] as const
+const industryIcons = {
+  Plumbers: Wrench,
+  "Heating engineers": Flame,
+  Electricians: Zap,
+  Garages: Car,
+  "Property maintenance": HomeIcon,
+  "Local service businesses": Sparkles,
+} as const
 
 /**
  * The approved console photograph is the SCENERY, not a card or a screenshot
@@ -283,11 +292,14 @@ export default function Home() {
             <p>{audience.lead}</p>
           </div>
           <div className={styles.industryGrid}>
-            {audience.industries.map((industry, index) => {
-              const Icon = industryIcons[index] ?? Wrench
+            {audience.industries.map((industry) => {
+              const Icon = industryIcons[industry.name as keyof typeof industryIcons] ?? Wrench
               return <Link href={industry.href} className={styles.industryTile} key={industry.name}>
                 <span className={styles.industryArt}><Icon size={44} strokeWidth={1.2} aria-hidden="true" /></span>
-                <span className={styles.industryLabel}>{industry.name}<ArrowUpRight size={17} aria-hidden="true" /></span>
+                <span className={styles.industryLabel}>
+                  <span className={styles.industryName}>{industry.name}</span>
+                  <ArrowUpRight size={17} aria-hidden="true" />
+                </span>
               </Link>
             })}
           </div>

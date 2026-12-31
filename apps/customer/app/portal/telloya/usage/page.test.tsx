@@ -34,6 +34,7 @@ import TelloyaUsagePage from "./page"
 
 const session = { present: true }
 const FOREIGN = `tl-${"ab".repeat(32)}`
+const OWNED = `tl-${"cd".repeat(32)}`
 const ownSetup = {
   status: "ready" as const,
   subscriptions: [{
@@ -41,6 +42,8 @@ const ownSetup = {
     product: "Telloya",
     financialStatus: "verified",
     operationalStatus: "awaiting_verification",
+    periodStart: "2020-01-01T00:00:00.000Z",
+    periodEnd: "2099-01-01T00:00:00.000Z",
   }],
 }
 
@@ -76,6 +79,46 @@ describe("Telloya usage route authorization", () => {
     await expect(TelloyaUsagePage({
       searchParams: Promise.resolve({ location: FOREIGN }),
     })).rejects.toThrow("redirect:/portal/products")
+    expect(loadTelloyaUsage).toHaveBeenCalledWith(FOREIGN)
+    expect(readSetupHandover).not.toHaveBeenCalled()
+    expect(loadSetupHandover).not.toHaveBeenCalled()
+  })
+
+  it("rejects empty, whitespace, and repeated location params before the usage RPC", async () => {
+    enableWorkspace()
+    readSetupHandover.mockResolvedValue(ownSetup)
+    const malformed: Array<string | string[]> = ["", "   ", [FOREIGN], [FOREIGN, "garbage"], "not-a-selector"]
+    for (const location of malformed) {
+      loadTelloyaUsage.mockReset()
+      readSetupHandover.mockClear()
+      await expect(TelloyaUsagePage({
+        searchParams: Promise.resolve({ location }),
+      })).rejects.toThrow("redirect:/portal/products")
+      expect(loadTelloyaUsage).not.toHaveBeenCalled()
+      expect(readSetupHandover).not.toHaveBeenCalled()
+      expect(loadSetupHandover).not.toHaveBeenCalled()
+    }
+  })
+
+  it("sends a signed-out visitor with a malformed location to login without the usage RPC", async () => {
+    enableWorkspace()
+    session.present = false
+    await expect(TelloyaUsagePage({
+      searchParams: Promise.resolve({ location: "" }),
+    })).rejects.toThrow("redirect:/login")
+    expect(loadTelloyaUsage).not.toHaveBeenCalled()
+    expect(readSetupHandover).not.toHaveBeenCalled()
+  })
+
+  it("shows authorized usage for a valid explicit selector without a setup fallback", async () => {
+    enableWorkspace()
+    loadTelloyaUsage.mockResolvedValue({ status: "ready", data: telloyaUsageFixture("active") })
+    render(await TelloyaUsagePage({
+      searchParams: Promise.resolve({ location: OWNED }),
+    }))
+    expect(screen.getByText("94 min")).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull()
+    expect(loadTelloyaUsage).toHaveBeenCalledWith(OWNED)
     expect(readSetupHandover).not.toHaveBeenCalled()
     expect(loadSetupHandover).not.toHaveBeenCalled()
   })
@@ -104,7 +147,9 @@ describe("Telloya usage route authorization", () => {
     vi.stubEnv("CUSTOMER_PORTAL_ENABLED", "true")
     vi.stubEnv("CUSTOMER_PRODUCTS_HUB_ENABLED", "true")
     vi.stubEnv("CUSTOMER_TELLOYA_WORKSPACE_ENABLED", "false")
-    render(await TelloyaUsagePage({ searchParams: Promise.resolve({}) }))
+    render(await TelloyaUsagePage({
+      searchParams: Promise.resolve({ location: "" }),
+    }))
     expect(screen.getByRole("heading", { name: "Telloya is not available yet" })).toBeTruthy()
     expect(loadTelloyaUsage).not.toHaveBeenCalled()
     expect(readSetupHandover).not.toHaveBeenCalled()
@@ -128,6 +173,22 @@ describe("Telloya usage route authorization", () => {
     expect(screen.getByText(/still being set up/i)).toBeTruthy()
     expect(screen.getByRole("link", { name: "View payments and receipts" })).toHaveAttribute("href", "/portal/payments?product=telloya")
     expect(screen.getByRole("link", { name: "Continue setup" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(loadSetupHandover).not.toHaveBeenCalled()
+  })
+
+  it("sends an expired paid period to My Products instead of the setup panel", async () => {
+    enableWorkspace()
+    loadTelloyaUsage.mockResolvedValue({ status: "unauthorized" })
+    readSetupHandover.mockResolvedValue({
+      status: "ready",
+      subscriptions: [{
+        ...ownSetup.subscriptions[0],
+        periodStart: "2025-01-01T00:00:00.000Z",
+        periodEnd: "2025-12-31T00:00:00.000Z",
+      }],
+    })
+    await expect(TelloyaUsagePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("redirect:/portal/products")
+    expect(readSetupHandover).toHaveBeenCalledTimes(1)
     expect(loadSetupHandover).not.toHaveBeenCalled()
   })
 

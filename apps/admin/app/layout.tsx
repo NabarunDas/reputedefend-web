@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { isProductionAdminEnvironment } from "@/lib/auth/config"
 import { AdminShell } from "./admin-shell"
+import "../../../styles/motion.css"
 import "./globals.css"
 
 export const dynamic = "force-dynamic"

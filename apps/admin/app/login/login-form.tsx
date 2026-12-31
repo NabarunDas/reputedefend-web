@@ -77,7 +77,7 @@ export function LoginForm({ turnstile }: { turnstile?: { siteKey: string } } = {
   }, [sent, code, busy, submit])
   return <>
     <p>We’ll send a sign-in code to the registered admin email.</p>
-    {sent && <form onSubmit={event => { event.preventDefault(); void submit("verify") }}>
+    {sent && <form onSubmit={event => { event.preventDefault(); void submit("verify") }} aria-busy={busy || undefined}>
       <label htmlFor="code">Eight-digit code</label>
       <OtpInput id="code" value={code} describedBy="code-help" onChange={setCode} inputRef={codeInput} />
       <p id="code-help" className="muted">Use your latest code within 10 minutes. You have five attempts.</p>
@@ -86,7 +86,7 @@ export function LoginForm({ turnstile }: { turnstile?: { siteKey: string } } = {
     {turnstile?.siteKey ? (
       <TurnstileField ref={turnstileRef} siteKey={turnstile.siteKey} action={TURNSTILE_ACTIONS.adminLogin} className="turnstile-field" />
     ) : null}
-    <button type="button" className={sent ? "secondary" : ""} disabled={busy || cooldown > 0} onClick={() => void submit("send")}>
+    <button type="button" className={sent ? "secondary" : ""} disabled={busy || cooldown > 0} aria-busy={busy || undefined} onClick={() => void submit("send")}>
       {cooldown > 0 ? `Send another code in ${cooldown}s` : busy ? "Please wait…" : sent ? "Send another code" : "Send sign-in code"}
     </button>
     <p role="status" aria-live="polite">{message}</p>

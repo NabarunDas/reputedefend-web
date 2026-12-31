@@ -7,6 +7,7 @@ import { AdminNav } from "./admin-nav"
 import { EnquiryLineProvider, useEnquiryLine } from "./admin-enquiry-line"
 import { breadcrumbsFor, workspaceForPath } from "./admin-nav-model"
 import { SignOut } from "./sign-out"
+import { ConnectivityNotice } from "../../../lib/connectivity-notice"
 
 const logo = {
   src: "/brand/profile-relaunch-logo.png",
@@ -123,8 +124,12 @@ function AdminShellFrame({ children, environment = null }: { children: ReactNode
     setMenuPath(null)
   }
 
+  const visualFixture = pathname.includes("/visual")
   if (pathname === "/login") {
-    return <main id="main-content" className="login-main" tabIndex={-1}>{children}</main>
+    return <main id="main-content" className="login-main" tabIndex={-1}>
+      {visualFixture ? null : <ConnectivityNotice />}
+      {children}
+    </main>
   }
 
   const backgroundInert = narrow && open ? true : undefined
@@ -192,6 +197,9 @@ function AdminShellFrame({ children, environment = null }: { children: ReactNode
       <AdminNav pathname={pathname} onNavigate={() => closeMenu(false)} />
       <Link className="sidebar-help" href="/administration" onClick={() => closeMenu(false)}>Administration</Link>
     </aside>
-    <main id="main-content" className="admin-main" tabIndex={-1} inert={backgroundInert}>{children}</main>
+    <main id="main-content" className="admin-main" tabIndex={-1} inert={backgroundInert}>
+      {visualFixture ? null : <ConnectivityNotice />}
+      {children}
+    </main>
   </div>
 }

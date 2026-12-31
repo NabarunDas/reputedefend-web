@@ -39,7 +39,7 @@ export function CommandForm({ endpoint, payload, children, destination, actionUr
     } catch { setMessage("We couldn’t confirm the change. Reload the record before trying again."); setUncertain(true) }
     finally { setBusy(false) }
   }
-  return <form className="record-form" onSubmit={submit}><fieldset disabled={busy || uncertain || completed}>{children}<button type="submit" className={submitClass} aria-label={submitName}>{busy ? "Saving…" : submitLabel}</button></fieldset><p role="status">{message}</p>{(uncertain || (completed && resetKey === undefined)) && <button type="button" className="secondary" onClick={() => window.location.reload()}>Reload record</button>}</form>
+  return <form className="record-form" onSubmit={submit} aria-busy={busy || undefined}><fieldset disabled={busy || uncertain || completed}>{children}<button type="submit" className={submitClass} aria-label={submitName}>{busy ? "Saving…" : submitLabel}</button></fieldset><p role="status">{message}</p>{(uncertain || (completed && resetKey === undefined)) && <button type="button" className="secondary" onClick={() => window.location.reload()}>Reload record</button>}</form>
 }
 export function Reason({ label = "Reason for this change", name = "reason", maxLength = 1000 }: { label?: string; name?: string; maxLength?: number }) {
   const [count, setCount] = useState(0)

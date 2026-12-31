@@ -11,6 +11,7 @@ import {
   type MonitoringFieldErrors,
 } from "@/lib/monitoring/validation"
 import type { MonitoringIntakeInput } from "@/lib/monitoring/snapshot"
+import { ConnectivityNotice } from "@/lib/connectivity-notice"
 import styles from "./case-intake.module.css"
 import lockStyles from "./start-monitoring-form.module.css"
 
@@ -297,6 +298,7 @@ export function StartMonitoringForm() {
 
   return (
     <form className={styles.form} onSubmit={submitRequest} noValidate aria-busy={sending}>
+      <ConnectivityNotice />
       <div>
         <h2 ref={headingRef} tabIndex={-1} className={styles.stepTitle}>Tell us which profile to monitor</h2>
         <p className={styles.visuallyHidden} aria-live="polite">{statusText}</p>

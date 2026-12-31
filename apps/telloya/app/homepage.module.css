@@ -180,8 +180,15 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 16px;
   min-height: 54px; border-radius: 99px; padding: 14px 28px;
   font-size: .94rem; line-height: 1.2; font-weight: 760; text-decoration: none;
-  transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease, background-color .25s ease;
+  transition: box-shadow var(--motion-slow) var(--motion-ease), border-color var(--motion-slow) var(--motion-ease), background-color var(--motion-slow) var(--motion-ease);
   white-space: nowrap;
+}
+.ctaMagnet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  transition: transform var(--motion-fast) var(--motion-ease);
 }
 .primaryCta {
   color: #082316; background: linear-gradient(150deg, #d8ffaf 0%, #b8fb78 100%);
@@ -194,8 +201,10 @@
   box-shadow: inset 0 1px 0 rgba(255,255,255,.11), 0 16px 26px rgba(0,0,0,.18);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
-.primaryCta:hover, .glassCta:hover { transform: translateY(-3px); }
 .primaryCta:hover { box-shadow: 0 0 52px rgba(188,250,119,.5), 0 18px 38px rgba(0,0,0,.28); }
+@media (hover: hover) and (pointer: fine) {
+  .primaryCta:hover .ctaMagnet { transform: translateY(-2px); }
+}
 .glassCta:hover { border-color: #c5f6ac; background: rgba(36,93,57,.50); }
 .page :is(a,button,summary):focus-visible { outline: 3px solid #d9ff94; outline-offset: 5px; }
 .heroScroll { position: absolute; bottom: 42px; left: max(32px, calc((100vw - 1280px)/2)); display: inline-flex; align-items:center; gap:10px; font-size:.68rem; letter-spacing:.16em; text-transform:uppercase; color:rgba(230,252,218,.7); transform:rotate(0deg); }
@@ -258,8 +267,12 @@
 .processIntro h2 { margin-bottom: 0; }
 .processIntro > p { max-width: min(24rem, 100%); margin: 16px 0 0; color: #e7f4e4; font-size: clamp(1.12rem, 1.6vw, 1.4rem); line-height: 1.35; letter-spacing: -.02em; }
 .processSteps { list-style:none; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:13px; padding:0; margin:0; }
-.processSteps li { border: 1px solid var(--glass-line); padding:28px 24px; border-radius:22px; background:linear-gradient(145deg,rgba(11,82,54,.46),rgba(4,36,28,.70)); box-shadow:inset 0 1px rgba(255,255,255,.07); transition: transform .25s, border-color .25s; }
-.processSteps li:hover, .benefitCard:hover, .industryTile:hover { transform: translateY(-4px); border-color:rgba(208,255,177,.44); }
+.processSteps li { border: 1px solid var(--glass-line); padding:28px 24px; border-radius:22px; background:linear-gradient(145deg,rgba(11,82,54,.46),rgba(4,36,28,.70)); box-shadow:inset 0 1px rgba(255,255,255,.07); transition: transform var(--motion-slow) var(--motion-ease), border-color var(--motion-slow) var(--motion-ease); }
+@media (hover: hover) and (pointer: fine) {
+  .processSteps li:hover, .benefitCard:hover, .industryTile:hover { transform: translateY(-4px); border-color:rgba(208,255,177,.44); }
+  .benefitCard:hover { transform: translateY(-4px) rotate(-0.35deg); }
+  .industryTile:hover { transform: translateY(-4px) rotate(0.35deg); }
+}
 .stepNum { display:flex; align-items:center; justify-content:center; border:1px solid rgba(171,251,123,.34); width:42px; height:42px; border-radius:13px; margin-bottom:25px; background:rgba(123,236,104,.09); }
 .processSteps h3 {font-size:1.06rem; color:#eaf9e7; margin-bottom:12px; }
 .processSteps p {font-size:.86rem; color:#adc9b7; line-height:1.65; margin:0; }
@@ -277,7 +290,7 @@
 .connectionPriceAmount { white-space:nowrap; }
 .benefits { padding-block:95px; }
 .benefitGrid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
-.benefitCard { position:relative; min-height:212px; padding:26px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(135deg,rgba(17,82,53,.55),rgba(4,41,30,.57)); box-shadow: inset 0 1px rgba(241,255,226,.09); transition: transform .25s,border-color .25s; }
+.benefitCard { position:relative; min-height:212px; padding:26px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(135deg,rgba(17,82,53,.55),rgba(4,41,30,.57)); box-shadow: inset 0 1px rgba(241,255,226,.09); transition: transform var(--motion-slow) var(--motion-ease),border-color var(--motion-slow) var(--motion-ease); }
 .benefitIcon {display:grid; place-items:center; border-radius:15px; width:50px; height:50px; color:#c9ff9a; background:rgba(150,248,119,.12); margin-bottom:27px; }
 .benefitCard h3 {font-size:1.05rem; margin-bottom:10px; }
 .benefitCard p {font-size:.84rem; line-height:1.55; color:#b1cbb9; margin:0; }
@@ -302,7 +315,7 @@
 .filmLink { display:inline-flex; align-items:center; gap:8px; margin-top:18px; color:#c9ff9a; font-weight:700; border-bottom:1px solid rgba(193,250,148,.38); padding-bottom:4px; }
 .industries {padding-block:96px; border-bottom:1px solid rgba(198,242,188,.16); }
 .industryGrid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
-.industryTile {min-height:184px; border:1px solid var(--glass-line); background:linear-gradient(145deg,#0d4832,#00271e); border-radius:21px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition: transform .25s,border-color .25s; }
+.industryTile {min-height:184px; border:1px solid var(--glass-line); background:linear-gradient(145deg,#0d4832,#00271e); border-radius:21px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition: transform var(--motion-slow) var(--motion-ease),border-color var(--motion-slow) var(--motion-ease); }
 .industryArt {height:120px; display:grid;place-items:center;color:#c4f3a0;background: radial-gradient(ellipse 65% 60% at 50% 75%,rgba(89,206,98,.23),transparent), radial-gradient(ellipse 55% 54% at 50% 50%,rgba(137,234,118,.12),transparent); }
 .industryTile:nth-child(2) .industryArt {background:radial-gradient(ellipse 60% 54% at 55% 68%,rgba(114,255,139,.31),transparent); }
 .industryTile:nth-child(4) .industryArt {background:radial-gradient(ellipse 60% 54% at 55% 68%,rgba(109,186,132,.25),transparent); }
@@ -421,4 +434,5 @@
 }
 @media (prefers-reduced-motion:reduce){
   .page *, .page *::before, .page *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important;}
+  .processSteps li:hover, .benefitCard:hover, .industryTile:hover, .primaryCta:hover .ctaMagnet { transform: none !important; }
 }

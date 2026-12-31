@@ -16,6 +16,7 @@ import { TelloyaNav, TelloyaPhaseProvider, TelloyaTabBar } from "./telloya/tello
 import { RecoveryNav, RecoveryTabBar } from "./recovery/recovery-nav"
 import { GuardNav, GuardTabBar } from "./guard/guard-nav"
 import { useAdoptPortalChrome, usePortalChromeMemory } from "./portal-chrome-provider"
+import { ConnectivityNotice } from "../../../../lib/connectivity-notice"
 
 function telloyaVisualDestination(surface: string | null): string {
   if (surface === "calls") return "Call history"
@@ -321,6 +322,7 @@ function PortalChromeFrame({
               : <RecoveryNav onNavigate={() => closeMenu(false)} />}
         </aside>
         {visualFixture ? null : <PortalIdleGuard />}
+        {visualFixture ? null : <ConnectivityNotice />}
         <div className="portal-private telloya-app-main" inert={backgroundInert}>{children}</div>
         {telloyaApp ? (
           <TelloyaTabBar onMore={() => (open ? closeMenu(true) : setMenuPath(pathname))} />
@@ -356,6 +358,7 @@ function PortalChromeFrame({
         </div>
       )}
       {visualFixture ? null : <PortalIdleGuard />}
+      {visualFixture ? null : <ConnectivityNotice />}
       <div className="portal-private">{children}</div>
     </div>
   )

@@ -48,9 +48,17 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
       <label>Query<input name="q" minLength={2} maxLength={100} defaultValue={q} autoComplete="off" /></label>
       <button>Search</button>
     </form>
-    {q && q.length < 2 && <p role="status">Enter at least two characters.</p>}
+    {q && q.length < 2 && <p role="status">Enter at least two characters. Try a business or customer name, or a case, enquiry or subscription reference.</p>}
     {result?.status === "invalid" && <p role="status">{result.reason === "invalid_cursor" ? "That page link is invalid." : "The search query is not valid."}</p>}
-    {result?.status === "success" && !result.results?.length && enquiryRows.length === 0 && setupRows.length === 0 && guardSubscriptions.length === 0 && operationRows.length === 0 && <EmptyState>No matching records in the allowed fields.</EmptyState>}
+    {ready && ((result != null && result.status !== "success" && result.status !== "invalid") || setup === null || guard === null || operations === null) && (
+      <p role="status">Some search sources could not be read. Matches below are only from sources that responded.</p>
+    )}
+    {result?.status === "success" && !result.results?.length && enquiryRows.length === 0 && setupRows.length === 0 && guardSubscriptions.length === 0 && operationRows.length === 0 && setup !== null && guard !== null && operations !== null && (
+      <EmptyState>
+        No matching records for “{q}” in the allowed fields. Try a business or customer name, or a case, enquiry or subscription reference.{" "}
+        <Link href="/search">Clear search</Link>
+      </EmptyState>
+    )}
     {!!result?.results?.length && <section className="panel">
       <h2>Results</h2>
       <p className="muted">The shared index returns the record label, type and link. Customer, location and status are shown on the enquiry, setup and subscription matches below, where those relationships are on the record.</p>

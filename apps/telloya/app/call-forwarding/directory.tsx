@@ -79,7 +79,18 @@ export function ProviderDirectory({ providers }: { providers: DirectoryCard[] })
 
       {results.length === 0 ? (
         <p className={styles.emptyResults}>
-          No provider matches that search. Try another name or speak to our team.
+          No provider matches that search. Try another name, choose All, or reset filters.
+          <button
+            type="button"
+            className={styles.filterButton}
+            onClick={() => {
+              setQuery("")
+              setCategory("all")
+              setIncludeLegacy(false)
+            }}
+          >
+            Reset filters
+          </button>
         </p>
       ) : (
         <>

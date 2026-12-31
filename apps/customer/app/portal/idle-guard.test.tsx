@@ -169,6 +169,9 @@ describe("unattended portal expiry", () => {
     expect(name?.getAttribute("aria-hidden")).toBe("true")
     expect(name?.hasAttribute("inert")).toBe(true)
     expect(name?.textContent).toBe("Mina Cole")
+    if (state === "checking") {
+      expect(screen.getByRole("status").textContent).toBe("Checking your session.")
+    }
   }
 
   it("conceals content and the header name when the idle deadline passes, then redirects once", async () => {

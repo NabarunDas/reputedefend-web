@@ -281,7 +281,11 @@ export function PortalIdleGuard() {
   }, [])
 
   const warn = clock ? portalExpiryWarning(clock, now) : false
-  if (phase === "checking") return null
+  if (phase === "checking") {
+    return (
+      <p className="portal-session-checking" role="status">Checking your session.</p>
+    )
+  }
   if (phase === "held") {
     return (
       <div className="portal-idle-warning" role="status">

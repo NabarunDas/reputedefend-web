@@ -40,6 +40,9 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "recovery" / "classify-production-ledger.py",
     REPO / "scripts" / "recovery" / "inspect-backup-sql.py",
     REPO / "scripts" / "recovery" / "run-gitleaks.sh",
+    REPO / "scripts" / "recovery" / "gitleaks-summarize.py",
+    REPO / "scripts" / "recovery" / "gitleaks-verify-archive.py",
+    REPO / "scripts" / "recovery" / "test-gitleaks-wrapper.py",
 ]
 
 

@@ -235,7 +235,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "scripts/recovery/run-gitleaks.sh runs maintained Gitleaks against the working tree (--no-git) and git history. --redact is set. Reports are reduced to rule, file and line; secret values are never printed. CI after fetch-depth 0.",
+      "scripts/recovery/run-gitleaks.sh runs maintained Gitleaks against the working tree (--no-git) and git history. The archive SHA-256 is pinned. Reports are fail-closed: missing, invalid, scanner errors, or findings fail CI. --redact is set. Reports are reduced to rule, file and line; secret values are never printed. Temporary reports are deleted. Allowlist is verified fixtures only, not *.test.*. CI after fetch-depth 0.",
     nextAction: "Keep Gitleaks in CI. This is not GitHub Secret Protection and not Gate B sign-off.",
   },
   {

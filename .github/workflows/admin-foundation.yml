@@ -23,12 +23,14 @@ jobs:
         run: |
           python3 -c "import yaml" 2>/dev/null || pip3 install --user pyyaml
           python3 scripts/recovery/validate-github-workflows.py
-      - name: Gitleaks committed files and history
-        run: bash scripts/recovery/run-gitleaks.sh
       - name: Step 22B recovery validation regression tests
         run: |
           python3 scripts/recovery/test-step-22b-post-restore.py
           python3 scripts/recovery/test-review-archive-acl.py
+          python3 scripts/recovery/test-gitleaks-wrapper.py
+      - name: Gitleaks committed files and history
+        run: bash scripts/recovery/run-gitleaks.sh
+
       - uses: actions/setup-node@v5
         with:
           node-version: "24"

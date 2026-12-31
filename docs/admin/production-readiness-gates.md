@@ -45,7 +45,7 @@ hosted decision before that live capability).
 | `G-B-16` | Stripe live onboarding (G-B4) | BLOCKED | owner | Live `acct_1UGQfzBfWVcp5azv` is Activate Payments onboarding. Production webhook route is 503 disabled. `STRIPE_LIVE_ACTIVATION` absent. |
 | `G-B-17` | Retell / telephony activation (G-B12) | BLOCKED | owner | Production workspace `org_ac0HdsWQidq2UTNC` exists empty and unbound. DEV workspace `org_uHC8IrjtrZ0Xk4Dl` unchanged. No live calls. |
 | `G-B-18` | Comprehensive SAST product | ACTION_REQUIRED | source | No CodeQL, Semgrep, or equivalent comprehensive SAST product is installed. G-B-03 is a limited first-party rule set only. |
-| `G-B-19` | Gitleaks committed-tree and history scan | PASS | source | Maintained Gitleaks scans the working tree (`--no-git`) and git history. `--redact` is set. Reports are reduced to rule, file and line; secret values are never printed. |
+| `G-B-19` | Gitleaks committed-tree and history scan | PASS | source | Maintained Gitleaks scans the working tree (`--no-git`) and git history. Archive SHA-256 is pinned. Missing/invalid reports, scanner errors, and findings fail closed. `--redact` is set. Reports are reduced to rule, file and line; secret values are never printed. Allowlist is verified fixtures only. |
 
 ## Gate C — UX, UI and functionality
 

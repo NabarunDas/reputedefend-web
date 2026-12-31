@@ -1,87 +1,72 @@
 #!/usr/bin/env bash
 # Scan the working tree and git history with Gitleaks. Never print secret values.
+# Fail closed on scanner errors, missing/invalid reports, checksum mismatch, or secrets.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 GITLEAKS_VERSION="${GITLEAKS_VERSION:-8.24.3}"
+GITLEAKS_ARCHIVE_SHA256="${GITLEAKS_ARCHIVE_SHA256:-9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c}"
+GITLEAKS_BINARY_SHA256="${GITLEAKS_BINARY_SHA256:-e18325d568268b6efb6cd0cc721f8bea5667f4cd1c8d03618ab61987f41269ad}"
 REPORT_DIR="${GITLEAKS_REPORT_DIR:-$(mktemp -d)}"
-GITLEAKS_BIN="${GITLEAKS_BIN:-}"
+KEEP_REPORTS="${GITLEAKS_KEEP_REPORTS:-0}"
 
-summarize() {
-  python3 - "$1" "$2" <<'PY'
-import json, sys
-
-def load(path):
-    try:
-        data = json.load(open(path, encoding="utf-8"))
-    except FileNotFoundError:
-        return []
-    return data if isinstance(data, list) else []
-
-rows = []
-for path in sys.argv[1:]:
-    for item in load(path):
-        if not isinstance(item, dict):
-            continue
-        rows.append({
-            "rule": item.get("RuleID") or item.get("Description") or "unknown",
-            "file": item.get("File") or item.get("Path") or "",
-            "line": item.get("StartLine") or 0,
-        })
-if rows:
-    print("GITLEAKS_FINDINGS", len(rows), file=sys.stderr)
-    for row in rows:
-        print(f"{row['file']}:{row['line']}:{row['rule']}", file=sys.stderr)
-    raise SystemExit(1)
-print("PASS: gitleaks tree and history (redacted, no findings)")
-PY
+cleanup() {
+  if [[ "$KEEP_REPORTS" != "1" ]]; then
+    rm -rf "$REPORT_DIR"
+  fi
 }
+trap cleanup EXIT
 
-install_gitleaks() {
-  if [[ -n "$GITLEAKS_BIN" && -x "$GITLEAKS_BIN" ]]; then
-    echo "$GITLEAKS_BIN"
-    return
+run_detect() {
+  local report="$1"
+  shift
+  set +e
+  "$@" --report-path "$report" >/dev/null
+  local status=$?
+  set -e
+  if [[ "$status" -ne 0 && "$status" -ne 1 ]]; then
+    echo "ERROR: gitleaks scanner error (exit ${status})" >&2
+    exit 2
   fi
-  if command -v gitleaks >/dev/null 2>&1; then
-    command -v gitleaks
-    return
-  fi
-  local archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-  local url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
-  local dest="${REPORT_DIR}/gitleaks"
-  curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -o "${REPORT_DIR}/${archive}" "$url"
-  tar -xzf "${REPORT_DIR}/${archive}" -C "$REPORT_DIR" gitleaks
-  chmod +x "$dest"
-  echo "$dest"
+  printf '%s\n' "$status"
 }
 
 cd "$REPO_ROOT"
 mkdir -p "$REPORT_DIR"
-bin="$(install_gitleaks)"
 
-# Working tree, including committed files. stdout discarded so a secret never prints.
-"$bin" detect \
-  --source "$REPO_ROOT" \
-  --no-git \
-  --redact \
-  --no-banner \
-  --log-level error \
-  --exit-code 0 \
-  --report-format json \
-  --report-path "${REPORT_DIR}/gitleaks-tree.json" \
-  --config "${REPO_ROOT}/.gitleaks.toml" \
-  >/dev/null
+archive="${REPORT_DIR}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+url="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 -o "$archive" "$url"
+python3 "${REPO_ROOT}/scripts/recovery/gitleaks-verify-archive.py" "$archive" "$GITLEAKS_ARCHIVE_SHA256"
+tar -xzf "$archive" -C "$REPORT_DIR" gitleaks
+chmod +x "${REPORT_DIR}/gitleaks"
+python3 "${REPO_ROOT}/scripts/recovery/gitleaks-verify-archive.py" "${REPORT_DIR}/gitleaks" "$GITLEAKS_BINARY_SHA256"
+bin="${REPORT_DIR}/gitleaks"
 
-# Full git history of committed blobs.
-"$bin" detect \
-  --source "$REPO_ROOT" \
-  --redact \
-  --no-banner \
-  --log-level error \
-  --exit-code 0 \
-  --report-format json \
-  --report-path "${REPORT_DIR}/gitleaks-history.json" \
-  --config "${REPO_ROOT}/.gitleaks.toml" \
-  >/dev/null
+tree_report="${REPORT_DIR}/gitleaks-tree.json"
+history_report="${REPORT_DIR}/gitleaks-history.json"
 
-summarize "${REPORT_DIR}/gitleaks-tree.json" "${REPORT_DIR}/gitleaks-history.json"
+tree_status="$(run_detect "$tree_report" \
+  "$bin" detect \
+    --source "$REPO_ROOT" \
+    --no-git \
+    --redact \
+    --no-banner \
+    --log-level error \
+    --report-format json \
+    --config "${REPO_ROOT}/.gitleaks.toml")"
+
+history_status="$(run_detect "$history_report" \
+  "$bin" detect \
+    --source "$REPO_ROOT" \
+    --redact \
+    --no-banner \
+    --log-level error \
+    --report-format json \
+    --config "${REPO_ROOT}/.gitleaks.toml")"
+
+python3 "${REPO_ROOT}/scripts/recovery/gitleaks-summarize.py" \
+  --scanner-status "$tree_status" \
+  --scanner-status "$history_status" \
+  "$tree_report" \
+  "$history_report"

@@ -335,8 +335,8 @@ in Vercel at cutover (names only; values not inspected in Gate A).
   refuses review until clean; static AWS keys disable storage.
 - `apps/admin/lib/release/secrets.test.ts` fails CI on credential-shaped
   text in release artifacts.
-- JSON-LD `dangerouslySetInnerHTML` uses `JSON.stringify` of first-party
-  schema objects, not request bodies.
+- JSON-LD `dangerouslySetInnerHTML` uses `serializeJsonLd` of first-party
+  schema objects, not request bodies. Plain `JSON.stringify` is rejected.
 
 Do not log webhook signatures, OTP codes, or presigned URLs. Existing tests
 assert customer UI does not echo Stripe IDs or portal cookie names.

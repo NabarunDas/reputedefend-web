@@ -1556,7 +1556,7 @@ summary { cursor: pointer; }
   .header-search {
     transition: width var(--motion-base) var(--motion-ease), max-width var(--motion-base) var(--motion-ease);
   }
-  .header-search:focus-within {
+  .header-search:is(:hover, :focus-within) {
     flex: 0 1 20rem;
     width: 20rem;
     max-width: 20rem;

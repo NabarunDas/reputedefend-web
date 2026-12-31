@@ -16,6 +16,7 @@ describe("profile relaunch premium motion", () => {
 
   it("tilts the decorative case visual only for fine hover pointers", () => {
     expect(css).toContain(".caseVisual:hover { transform: rotate(-0.4deg); }")
+    expect(css).toContain(".home .primaryButton:hover .ctaMagnet { transform: none !important; }")
     expect(css).toContain(".caseVisual:hover { transform: none !important; }")
   })
 

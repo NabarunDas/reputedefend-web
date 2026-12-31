@@ -12,7 +12,7 @@ describe("admin premium motion", () => {
   it("expands desktop search on focus without changing the compact rest width", () => {
     expect(css).toMatch(/@media \(min-width: 481px\) \{[\s\S]*\.header-search \{ flex: 0 1 12rem; width: 12rem; max-width: 12rem; \}/)
     expect(css).toContain("@media (min-width: 1024px) and (hover: hover) and (pointer: fine)")
-    expect(css).toContain(".header-search:focus-within")
+    expect(css).toContain(".header-search:is(:hover, :focus-within)")
     expect(css).toContain("width: 20rem")
     expect(css).toMatch(/@media \(max-width: 480px\) \{[\s\S]*\.header-search \{ flex: 1 1 100%; width: 100%; max-width: none; \}/)
   })

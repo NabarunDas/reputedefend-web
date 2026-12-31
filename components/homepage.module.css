@@ -1084,4 +1084,5 @@
   .home a:focus-visible,
   .home a:hover svg,
   .caseVisual:hover { transform: none !important; }
+  .home .primaryButton:hover .ctaMagnet { transform: none !important; }
 }

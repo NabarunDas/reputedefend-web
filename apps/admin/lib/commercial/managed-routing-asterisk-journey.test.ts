@@ -128,7 +128,7 @@ describe("Managed Business Number Asterisk end-to-end contract", () => {
   it("keeps operational AI enquiry email on the Retell webhook path", () => {
     expect(webhook).toContain("queueEnquiryNotification")
     expect(webhook).toContain("telloya_operational_ingest_event_v1")
-    expect(enquiry).toContain("A telephone enquiry was captured")
+    expect(enquiry).toContain("We've captured a new telephone enquiry for")
   })
 
   it("skips the mobile when routing allowance is exhausted and still requires authorised AI admission", () => {

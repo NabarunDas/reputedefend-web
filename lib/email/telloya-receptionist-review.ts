@@ -63,7 +63,7 @@ export function composeTelloyaReceptionistReviewEmail(
       { type: "paragraph", text: customerName ? `Hello ${customerName},` : "Hello," },
       {
         type: "paragraph",
-        text: `Your Telloya receptionist for ${place} is ready to review in Setup Centre.`,
+        text: `Your Telloya receptionist for ${place} is ready for your review! Take a look in Setup Centre and check that it reflects the way your business works.`,
       },
       { type: "paragraph", text: TELLOYA_RECEPTIONIST_REVIEW_LIVE_OFF },
       { type: "button", label: TELLOYA_RECEPTIONIST_REVIEW_CTA, url: input.reviewHref },

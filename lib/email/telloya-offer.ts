@@ -35,6 +35,9 @@ const overageSentence =
 const portalNoLink =
   "Sign in to the Customer Portal to review your offer when it is issued. This is not a payment link."
 const draftBanner = "Illustrative draft — not an approved offer; no email sent"
+const issuedOpening =
+  "Thank you for sharing your requirements. We've put together your Telloya proposal for you to review."
+const draftOpening = "Here's an illustrative proposal based on the details you've shared."
 const operatorLine = "Telloya — a ProfileRelaunch company"
 const signOffLead = "Kind regards,"
 const signOffTeam = "The Telloya team"
@@ -98,6 +101,7 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
   if (draft) blocks.push({ type: "paragraph", text: draftBanner })
   blocks.push({ type: "paragraph", text: operatorLine })
   blocks.push({ type: "paragraph", text: greeting })
+  blocks.push({ type: "paragraph", text: draft ? draftOpening : issuedOpening })
   blocks.push({
     type: "summary",
     title: "Your offer summary",
@@ -117,8 +121,8 @@ export function composeTelloyaOfferEmail(input: TelloyaOfferEmailInput): Telloya
     type: "list",
     title: "Next steps",
     items: [
-      "Review your offer in the Customer Portal.",
-      "Request changes, or accept the versioned service agreement and recurring consent.",
+      "Review the offer in the Customer Portal.",
+      "Request changes, or accept the versioned service agreement and recurring payment consent.",
       "Continue to secure payment when that step is available.",
     ],
   })

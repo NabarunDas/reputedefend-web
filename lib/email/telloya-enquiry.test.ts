@@ -62,7 +62,7 @@ describe("Telloya enquiry captured email", () => {
       incomplete: false,
       enquiryHref,
     })
-    expect(rendered?.text).toContain("A telephone enquiry was captured for ABC Plumbing.")
+    expect(rendered?.text).toContain("We've captured a new telephone enquiry for ABC Plumbing.")
     expect(rendered?.text).not.toContain("ABC Plumbing (ABC Plumbing)")
     expect(rendered?.html).toContain("Caller asked for a boiler service.")
   })

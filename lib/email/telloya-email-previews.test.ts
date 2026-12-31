@@ -8,8 +8,17 @@ import { composeTelloyaEnquiryEmail } from "./telloya-enquiry"
 import { composeTelloyaOfferEmail } from "./telloya-offer"
 import { composeTelloyaPaymentConfirmationEmail } from "./telloya-payment"
 import { composeTelloyaReceptionistReviewEmail } from "./telloya-receptionist-review"
-import { renderTelloyaActivationConfirmation } from "./telloya-activation"
+import { renderTelloyaActivationConfirmation, renderTelloyaActivationProductionWelcomeDraftPreview } from "./telloya-activation"
 import { renderTelloyaControlledTestNotice } from "./telloya-test-notice"
+import {
+  composeSetupAssistanceAcknowledgement,
+  composeSetupConsultationArranged,
+  composeSetupConsultationCancelled,
+  composeSetupConsultationRescheduled,
+  composeSetupPreferencesConfirmed,
+  composeSetupPreferencesReady,
+  composeTelloyaConnectionReadyPreview,
+} from "./telloya-setup-notices"
 import { telloyaEmailHtmlForBrowserPreview } from "./telloya-inline-logo"
 import { TELLOYA_CTA_GREEN, TELLOYA_HEADER_FOREST } from "./telloya-brand"
 
@@ -20,7 +29,7 @@ const offerHref = `${portal}/portal/onboarding/offer/VC-26-W6WUPJ`
 const reviewHref = `${portal}/portal/onboarding/setup/VC-26-W6WUPJ/receptionist`
 const testHref = `${portal}/portal/onboarding/setup/VC-26-W6WUPJ/connection`
 
-function wrap(title: string, html: string, width: 600 | 375) {
+function wrap(title: string, html: string, width: 600 | 390) {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -56,6 +65,24 @@ describe("Telloya customer email previews", () => {
         slug: "enquiry-acknowledgement",
         html: telloyaCustomerAcknowledgementHtml("TY-26-PU72QR", "general", "Alex Owner") ?? "",
         text: telloyaCustomerAcknowledgementText("TY-26-PU72QR", "general", "Alex Owner"),
+      },
+      {
+        slug: "enquiry-acknowledgement-missing-name",
+        html: telloyaCustomerAcknowledgementHtml("TY-26-PU72QR", "general", "<>") ?? "",
+        text: telloyaCustomerAcknowledgementText("TY-26-PU72QR", "general", "<>"),
+      },
+      {
+        slug: "enquiry-acknowledgement-long-name",
+        html: telloyaCustomerAcknowledgementHtml(
+          "TY-26-PU72QR",
+          "general",
+          "Alexandrina-Charlotte Willowbrook-Harrington",
+        ) ?? "",
+        text: telloyaCustomerAcknowledgementText(
+          "TY-26-PU72QR",
+          "general",
+          "Alexandrina-Charlotte Willowbrook-Harrington",
+        ),
       },
       {
         slug: "demo-acknowledgement",
@@ -136,6 +163,24 @@ describe("Telloya customer email previews", () => {
         })(),
       },
       {
+        slug: "activation-production-welcome-draft",
+        ...(() => {
+          const rendered = renderTelloyaActivationProductionWelcomeDraftPreview({
+            customerName: "Alex Owner",
+            businessName: "ABC Plumbing",
+            locationName: "Workshop",
+            receptionistName: "Maya",
+            recipient: "alex@example.test",
+            templateSubject: "Your Telloya receptionist is now answering",
+            templateBody: "Your Telloya receptionist is now answering calls for this location.",
+            templateVersion: 2,
+            lane: "production",
+            activationState: "production",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
         slug: "activation-dev",
         ...(() => {
           const rendered = renderTelloyaActivationConfirmation({
@@ -149,6 +194,58 @@ describe("Telloya customer email previews", () => {
             lane: "dev",
             activationState: "dev_testing",
           })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "setup-assistance",
+        ...(() => {
+          const rendered = composeSetupAssistanceAcknowledgement({ customerName: "Alex Owner" })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "setup-consultation-arranged",
+        ...(() => {
+          const rendered = composeSetupConsultationArranged({
+            customerName: "Alex Owner",
+            consultationDetails: "Thursday 10:00 Europe/London, telephone.",
+          })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "setup-consultation-rescheduled",
+        ...(() => {
+          const rendered = composeSetupConsultationRescheduled({ customerName: "Alex Owner" })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "setup-consultation-cancelled",
+        ...(() => {
+          const rendered = composeSetupConsultationCancelled({ customerName: "Alex Owner" })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "setup-preferences-ready",
+        ...(() => {
+          const rendered = composeSetupPreferencesReady({ customerName: "Alex Owner" })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "setup-preferences-confirmed",
+        ...(() => {
+          const rendered = composeSetupPreferencesConfirmed({ customerName: "Alex Owner" })
+          return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
+        })(),
+      },
+      {
+        slug: "connection-ready-preview-only",
+        ...(() => {
+          const rendered = composeTelloyaConnectionReadyPreview({ customerName: "Alex Owner" })
           return { html: rendered?.html ?? "", text: rendered?.text ?? "" }
         })(),
       },
@@ -177,10 +274,17 @@ describe("Telloya customer email previews", () => {
 
     for (const sample of samples) {
       expect(sample.html.length, sample.slug).toBeGreaterThan(400)
+      expect(sample.html, sample.slug).not.toMatch(/\{[a-z_]+\}/)
       const preview = telloyaEmailHtmlForBrowserPreview(sample.html)
       assertTelloyaBrand(preview, sample.text.includes("Telloya") ? sample.text : `Telloya\n\n${sample.text}`)
       writeFileSync(`${OUT}/${sample.slug}-desktop.html`, wrap(sample.slug, preview, 600))
-      writeFileSync(`${OUT}/${sample.slug}-mobile.html`, wrap(sample.slug, preview, 375))
+      writeFileSync(`${OUT}/${sample.slug}-mobile.html`, wrap(sample.slug, preview, 390))
     }
+    const missingName = samples.find(sample => sample.slug === "enquiry-acknowledgement-missing-name")
+    expect(missingName?.text).toContain("Hello,")
+    expect(missingName?.html).not.toContain("Hello &lt;")
+    const longName = samples.find(sample => sample.slug === "enquiry-acknowledgement-long-name")
+    expect(longName?.text).toContain("Hello Alexandrina-Charlotte,")
+    expect(longName?.html).toContain("Hello Alexandrina-Charlotte,")
   }, 20_000)
 })

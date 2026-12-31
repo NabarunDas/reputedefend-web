@@ -8,6 +8,22 @@
 import { TELLOYA_SENDER_DISPLAY_NAME, TELLOYA_SUPPORT_SENDER_DISPLAY_NAME } from "./telloya-brand"
 import { TELLOYA_PAYMENT_CONFIRMATION_SUBJECT } from "./telloya-payment"
 import { TELLOYA_RECEPTIONIST_REVIEW_SUBJECT } from "./telloya-receptionist-review"
+import {
+  SETUP_ASSISTANCE_ACK_PREVIEW,
+  SETUP_ASSISTANCE_ACK_SUBJECT,
+  SETUP_CONSULTATION_ARRANGED_PREVIEW,
+  SETUP_CONSULTATION_ARRANGED_SUBJECT,
+  SETUP_CONSULTATION_CANCELLED_PREVIEW,
+  SETUP_CONSULTATION_CANCELLED_SUBJECT,
+  SETUP_CONSULTATION_RESCHEDULED_PREVIEW,
+  SETUP_CONSULTATION_RESCHEDULED_SUBJECT,
+  SETUP_PREFERENCES_CONFIRMED_PREVIEW,
+  SETUP_PREFERENCES_CONFIRMED_SUBJECT,
+  SETUP_PREFERENCES_READY_PREVIEW,
+  SETUP_PREFERENCES_READY_SUBJECT,
+  TELLOYA_CONNECTION_READY_PREVIEW,
+  TELLOYA_CONNECTION_READY_SUBJECT,
+} from "./telloya-setup-notices"
 import { TELLOYA_TEST_SUCCESS_SUBJECT } from "./telloya-test-notice"
 
 export type TelloyaEmailInventoryRow = {
@@ -17,6 +33,8 @@ export type TelloyaEmailInventoryRow = {
   subject: string
   previewText: string
   customerFacing: boolean
+  /** Seven setup/connection notices: DRAFT catalogue preview only, no send path. */
+  draftCataloguePreview?: true
 }
 
 export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
@@ -24,16 +42,16 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     templateKey: "TELLOYA_ENQUIRY_ACK",
     name: "Marketing enquiry acknowledgement",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "We've received your Telloya enquiry — {reference}",
-    previewText: "We'll review your requirements and get in touch.",
+    subject: "Thanks for getting in touch with Telloya — {reference}",
+    previewText: "We'll review your requirements and get in touch to discuss the next steps.",
     customerFacing: true,
   },
   {
     templateKey: "TELLOYA_DEMO_ACK",
     name: "Marketing demonstration acknowledgement",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "We've received your Telloya demo request — {reference}",
-    previewText: "We'll be in touch to arrange a time. This does not confirm an appointment.",
+    subject: "Thanks for requesting your Telloya demo — {reference}",
+    previewText: "We'll review your requirements and arrange a suitable time with you.",
     customerFacing: true,
   },
   {
@@ -49,24 +67,26 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     name: "Payment confirmation",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
     subject: TELLOYA_PAYMENT_CONFIRMATION_SUBJECT,
-    previewText: "Your payment is recorded. Setup still needs to be completed before answering starts.",
+    previewText: "Let's get your receptionist ready. Setup and checks still come first.",
     customerFacing: true,
   },
   {
     templateKey: "SETUP_PREFERENCES_READY",
     name: "Business preferences ready for review",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "Your Telloya business preferences are ready to review",
-    previewText: "Confirm your business preferences in Setup Centre.",
+    subject: SETUP_PREFERENCES_READY_SUBJECT,
+    previewText: SETUP_PREFERENCES_READY_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_PREFERENCES_CONFIRMED",
     name: "Business preferences confirmed",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "Your Telloya business preferences are confirmed",
-    previewText: "Preferences are recorded. Live answering stays off.",
+    subject: SETUP_PREFERENCES_CONFIRMED_SUBJECT,
+    previewText: SETUP_PREFERENCES_CONFIRMED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_RECEPTIONIST_REVIEW",
@@ -88,9 +108,10 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     templateKey: "TELLOYA_CONNECTION_READY",
     name: "Connection guidance",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "Your Telloya connection is ready to review",
-    previewText: "This update does not turn forwarding or live answering on.",
+    subject: TELLOYA_CONNECTION_READY_SUBJECT,
+    previewText: TELLOYA_CONNECTION_READY_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "TELLOYA_ACTIVATION_CONFIRMATION",
@@ -112,33 +133,37 @@ export const TELLOYA_EMAIL_INVENTORY: readonly TelloyaEmailInventoryRow[] = [
     templateKey: "SETUP_ASSISTANCE_ACKNOWLEDGEMENT",
     name: "Setup assistance acknowledgement",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "We've received your Telloya setup request",
-    previewText: "The team will review your request. Live answering stays off.",
+    subject: SETUP_ASSISTANCE_ACK_SUBJECT,
+    previewText: SETUP_ASSISTANCE_ACK_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_CONSULTATION_ARRANGED",
     name: "Setup consultation arranged",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "Your Telloya setup consultation is arranged",
-    previewText: "This records the appointment. It does not start live answering.",
+    subject: SETUP_CONSULTATION_ARRANGED_SUBJECT,
+    previewText: SETUP_CONSULTATION_ARRANGED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_CONSULTATION_RESCHEDULED",
     name: "Setup consultation rescheduled",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "Your Telloya setup consultation has been rescheduled",
-    previewText: "The previous time no longer applies. Live answering stays off.",
+    subject: SETUP_CONSULTATION_RESCHEDULED_SUBJECT,
+    previewText: SETUP_CONSULTATION_RESCHEDULED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "SETUP_CONSULTATION_CANCELLED",
     name: "Setup consultation cancelled",
     senderDisplayName: TELLOYA_SENDER_DISPLAY_NAME,
-    subject: "Your Telloya setup consultation has been cancelled",
-    previewText: "Your answers remain saved. This is not a new appointment.",
+    subject: SETUP_CONSULTATION_CANCELLED_SUBJECT,
+    previewText: SETUP_CONSULTATION_CANCELLED_PREVIEW,
     customerFacing: true,
+    draftCataloguePreview: true,
   },
   {
     templateKey: "HUMAN_SUPPORT",

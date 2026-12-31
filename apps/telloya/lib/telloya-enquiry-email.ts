@@ -35,39 +35,52 @@ function telloyaAcknowledgementBrand() {
 
 export function telloyaCustomerAcknowledgementSubject(ref: string, requestIntent?: string) {
   return isPersonalisedDemo(requestIntent)
-    ? `We've received your Telloya demo request — ${ref}`
-    : `We've received your Telloya enquiry — ${ref}`
+    ? `Thanks for requesting your Telloya demo — ${ref}`
+    : `Thanks for getting in touch with Telloya — ${ref}`
 }
 
 function isPersonalisedDemo(requestIntent: string | undefined) {
   return requestIntent === "personalised-demo"
 }
 
+/** Internal operational notification only. Do not reuse as customer-facing copy. */
 const personalisedDemoBoundary = "Requesting a demonstration does not confirm an appointment."
+const customerDemoOpening =
+  "Thank you for your interest in Telloya! We're delighted you're exploring how an AI receptionist could work for your business."
+const customerDemoArrange =
+  "We'll review your requirements and get in touch to arrange your personalised demonstration, tailored to your business."
+const customerDemoBoundary =
+  "There's no commitment at this stage. We'll agree a suitable time with you first; no appointment has been booked yet."
 
 export function telloyaCustomerAcknowledgement(ref: string, requestIntent?: string, customerName?: string | null) {
   const personalisedDemo = isPersonalisedDemo(requestIntent)
   const greeting = telloyaCustomerGreeting(customerName)
   return renderCustomerEmail({
-    title: personalisedDemo ? "Your demonstration request" : "Your enquiry",
+    title: personalisedDemo ? "Let's bring your AI receptionist to life" : "Great to hear from you",
     previewText: personalisedDemo
-      ? "We'll be in touch to arrange a time. This does not confirm an appointment."
-      : "We'll review your requirements and get in touch.",
+      ? "We'll review your requirements and arrange a suitable time with you."
+      : "We'll review your requirements and get in touch to discuss the next steps.",
     blocks: personalisedDemo
       ? [
           { type: "paragraph", text: greeting },
-          { type: "paragraph", text: "We've received your request for a personalised Telloya demonstration." },
-          { type: "heading", text: "What happens next?" },
-          { type: "paragraph", text: "We'll review your requirements and get in touch to arrange your personalised demo call." },
-          { type: "paragraph", text: personalisedDemoBoundary },
-          { type: "paragraph", text: "Kind regards," },
-          { type: "paragraph", text: "The Telloya Team" },
+          { type: "paragraph", text: customerDemoOpening },
+          { type: "paragraph", text: customerDemoArrange },
+          { type: "paragraph", text: customerDemoBoundary },
+          { type: "paragraph", text: "Warm regards," },
+          { type: "paragraph", text: "The Telloya team" },
         ]
       : [
           { type: "paragraph", text: greeting },
-          { type: "paragraph", text: "Thanks for your interest in Telloya. We've received your enquiry and will review your requirements. Our team will get in touch to discuss the next steps." },
-          { type: "paragraph", text: "Kind regards," },
-          { type: "paragraph", text: "The Telloya Team" },
+          {
+            type: "paragraph",
+            text: "Thank you for your interest in Telloya. We'd love to help you find the right AI receptionist for your business.",
+          },
+          {
+            type: "paragraph",
+            text: "We'll review the details you've shared and get in touch to discuss the next steps.",
+          },
+          { type: "paragraph", text: "Warm regards," },
+          { type: "paragraph", text: "The Telloya team" },
         ],
     caseRef: ref,
     brand: telloyaAcknowledgementBrand(),

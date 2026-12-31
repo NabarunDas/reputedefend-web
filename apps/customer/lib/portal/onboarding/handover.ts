@@ -29,7 +29,12 @@ export type HandoverRead =
   | { status: "unavailable" }
   | { status: "ready"; subscriptions: HandoverSubscription[] }
 
-export async function loadSetupHandover(): Promise<HandoverRead> {
+/**
+ * Session-scoped setup handover without payment-confirmation side effects.
+ * Usage authorization and other read-only guards must use this, not
+ * loadSetupHandover(), which may queue customer_portal_ensure_telloya_payment_confirmation_v1.
+ */
+export async function readSetupHandover(): Promise<HandoverRead> {
   if (!commercialSetupHandoverReadEnabled()) return { status: "unavailable" }
   const token = (await cookies()).get(portalSessionCookieName())?.value
   if (!token || !validToken(token)) return { status: "unauthenticated" }
@@ -38,19 +43,27 @@ export async function loadSetupHandover(): Promise<HandoverRead> {
     if (row == null) return { status: "unauthenticated" }
     const parsed = parseSetupHandover(row)
     if (!parsed) return { status: "unavailable" }
-    const origin = customerBackendConfig()?.origin
-    if (origin && parsed.some(subscription => subscription.financialStatus === "verified")) {
-      try {
-        await backend().rpc("customer_portal_ensure_telloya_payment_confirmation_v1", {
-          p_token_hash: tokenHash(token),
-          p_origin: origin,
-        })
-      } catch {
-        // Queueing is best-effort. Setup Centre still loads from the verified handover.
-      }
-    }
     return { status: "ready", subscriptions: parsed }
   } catch {
     return { status: "unavailable" }
   }
+}
+
+export async function loadSetupHandover(): Promise<HandoverRead> {
+  const loaded = await readSetupHandover()
+  if (loaded.status !== "ready") return loaded
+  const token = (await cookies()).get(portalSessionCookieName())?.value
+  if (!token || !validToken(token)) return loaded
+  const origin = customerBackendConfig()?.origin
+  if (origin && loaded.subscriptions.some(subscription => subscription.financialStatus === "verified")) {
+    try {
+      await backend().rpc("customer_portal_ensure_telloya_payment_confirmation_v1", {
+        p_token_hash: tokenHash(token),
+        p_origin: origin,
+      })
+    } catch {
+      // Queueing is best-effort. Setup Centre still loads from the verified handover.
+    }
+  }
+  return loaded
 }

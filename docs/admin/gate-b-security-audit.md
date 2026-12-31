@@ -29,9 +29,9 @@ outstanding.
 | Dependencies / lockfile | PARTIAL | Production `npm audit --omit=dev` reported cross-spawn (critical, Windows spawn) and semver (moderate). This PR pins **version-scoped** 7.x overrides (`cross-spawn@7`, `semver@7`). 6.x `semver` consumers stay on patched 6.3.2. Vite/parse5/minimatch remain in the full (dev) audit. |
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
 | API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
-| CI/CD / IaC | PARTIAL | Workflows are `contents: read` (backup/restore add `id-token: write`). No Dependabot or production audit job existed; this PR adds both. |
+| CI/CD / IaC | PASS with residuals | Workflows are `contents: read` (backup/restore add `id-token: write`). Job-level escalation is rejected. checkout `persist-credentials` is `false`. `pull_request_target` is absent. Dependabot, production `npm audit --omit=dev --audit-level=high`, limited first-party SAST rules, and Gitleaks (tree + history, redacted) run in CI. Residual: no comprehensive SAST product (CodeQL/Semgrep) is installed. |
 | AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and hosted Production G-B15 remain outstanding. Overlay `20261230120000` is applied once to canonical DEV. Never replay it. Production leftovers remain until an authorised apply. |
-| Recurring checks | PARTIAL | Isolation, secrets-shape and RLS tests already run in CI. This PR adds production `npm audit` and Dependabot. SAST/secret-scanning products are not installed. |
+| Recurring checks | PASS with residuals | Isolation, RLS, limited first-party SAST rules, limited credential-shape scanning, Gitleaks (committed tree and history, secret values never printed), production `npm audit --omit=dev --audit-level=high`, Dependabot, and workflow **and job** permission checks run in CI. Limited first-party rules are not comprehensive SAST. Gitleaks is not GitHub Secret Protection. Neither is Gate B sign-off. Comprehensive SAST remains ACTION_REQUIRED (G-B-18). |
 
 ## Method
 
@@ -335,8 +335,8 @@ in Vercel at cutover (names only; values not inspected in Gate A).
   refuses review until clean; static AWS keys disable storage.
 - `apps/admin/lib/release/secrets.test.ts` fails CI on credential-shaped
   text in release artifacts.
-- JSON-LD `dangerouslySetInnerHTML` uses `JSON.stringify` of first-party
-  schema objects, not request bodies.
+- JSON-LD `dangerouslySetInnerHTML` uses `serializeJsonLd` of first-party
+  schema objects, not request bodies. Plain `JSON.stringify` is rejected.
 
 Do not log webhook signatures, OTP codes, or presigned URLs. Existing tests
 assert customer UI does not echo Stripe IDs or portal cookie names.

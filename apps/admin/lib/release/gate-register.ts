@@ -1,0 +1,304 @@
+/**
+ * Remaining Gate A / B / C register for issue #672.
+ *
+ * Status is PASS, BLOCKED or ACTION_REQUIRED. Code inspection never closes
+ * a hosted or owner item. This module does not authorise Production SQL,
+ * provider activation, or a merge to main.
+ */
+
+export type GateId = "A" | "B" | "C"
+export type GateVerdict = "PASS" | "BLOCKED" | "ACTION_REQUIRED"
+export type GateEvidenceClass = "source" | "hosted" | "owner"
+
+export type GateRegisterItem = {
+  id: string
+  gate: GateId
+  title: string
+  status: GateVerdict
+  evidenceClass: GateEvidenceClass
+  evidence: string
+  nextAction: string
+}
+
+export const GATE_REGISTER: readonly GateRegisterItem[] = [
+  {
+    id: "G-A-01",
+    gate: "A",
+    title: "Source isolation matrix and fail-closed workers",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "lib/isolation/resources.ts, docs/admin/environment-resource-matrix.md, DEV worker and payment-lane refusals. Isolation tests in CI.",
+    nextAction: "Keep source fail-closed. Do not treat this as hosted Gate A sign-off.",
+  },
+  {
+    id: "G-A-02",
+    gate: "A",
+    title: "Hosted isolation observation including encrypted Production bindings",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence:
+      "docs/admin/environment-isolation-verification.md. Develop Preview SUPABASE_URL is canonical DEV. Encrypted Production/generic-preview Vercel bindings are not independently verified. Negative cross-environment access tests that do not mutate Production remain outstanding.",
+    nextAction: "Independent reviewer observes Vercel/Supabase/AWS/Stripe/Resend/Retell names only. No secret output.",
+  },
+  {
+    id: "G-A-03",
+    gate: "A",
+    title: "Resend key-to-environment identity",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence: "CREDENTIAL_SCOPE_FINDINGS resend-shared-name. Source cannot observe distinct Preview vs Production values.",
+    nextAction: "Confirm Production Resend secrets are absent from develop Preview.",
+  },
+  {
+    id: "G-B-01",
+    gate: "B",
+    title: "Production dependency audit",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "npm audit --omit=dev --audit-level=high is 0 vulnerabilities after scoped pins cross-spawn@7=7.1.2 and semver@7=7.8.6. CI runs that audit.",
+    nextAction: "Keep the production audit in CI. Do not blanket-pin semver or cross-spawn.",
+  },
+  {
+    id: "G-B-02",
+    gate: "B",
+    title: "Dependabot npm and GitHub Actions",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence: ".github/dependabot.yml weekly npm + github-actions.",
+    nextAction: "Review Dependabot PRs. Do not auto-merge majors.",
+  },
+  {
+    id: "G-B-03",
+    gate: "B",
+    title: "Limited first-party SAST rules",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "Limited first-party rules in apps/admin/lib/release/source-security.ts: eval, Function, document.write, innerHTML assignment, and dangerouslySetInnerHTML that is not serializeJsonLd. JSON.stringify in a JSON-LD HTML sink is rejected. This is not CodeQL, Semgrep, or any comprehensive SAST product.",
+    nextAction: "Keep the rules limited. Comprehensive SAST remains G-B-18. This is not Gate B sign-off.",
+  },
+  {
+    id: "G-B-04",
+    gate: "B",
+    title: "Limited first-party credential-shape scan",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "scanRepositorySecrets() is a limited credential-shape walk of first-party files. Matched text is never reported. This is not Gitleaks, GitHub Secret Protection, or comprehensive secret scanning.",
+    nextAction: "Keep test fixtures out of the production tree. History and committed-tree coverage is G-B-19 Gitleaks.",
+  },
+  {
+    id: "G-B-05",
+    gate: "B",
+    title: "CI/CD workflow and job permissions",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "Workflow-level and job-level permissions are validated. contents is read at workflow level. Job-level write-all, read-all, contents: write, extra keys, and unauthorized id-token: write are rejected. id-token write is only on prod-db-backup.yml and prod-db-restore-rehearsal.yml. pull_request_target is absent. checkout persist-credentials is false.",
+    nextAction: "Do not add contents: write, write-all, or pull_request_target. Confirm the backup role cannot write evidence buckets (hosted).",
+  },
+  {
+    id: "G-B-06",
+    gate: "B",
+    title: "G-B15 overlay applied on canonical DEV",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "20261230120000_public_table_privilege_hardening_v1.sql applied once to profilerelaunch-clean-dev. Hosted ledger 201. pendingMigrations() empty. 149 application tables retain RLS. Effective leftovers 0 for Data API roles. Never replay.",
+    nextAction: "Do not replay. Do not apply to Production from this register.",
+  },
+  {
+    id: "G-B-07",
+    gate: "B",
+    title: "Isolated logical restore and archive-bound ACL fidelity",
+    status: "PASS",
+    evidenceClass: "hosted",
+    evidence:
+      "Issue #672 30 Dec 2026: restore of 20261230T183912Z SUCCESS in 41s, RPO 524s. Combined validate PASS for automatic checks, private invoker digest 177e7b3dde0d79a26d3d7382c59ff6cd, archive-bound default ACL. Do not restore again.",
+    nextAction: "Do not repeat the restore. Cleanup needs separate owner approval.",
+  },
+  {
+    id: "G-B-08",
+    gate: "B",
+    title: "G-B15 leftovers on hosted Production",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence:
+      "Overlay is source-applied on DEV only. Production public-table TRUNCATE/REFERENCES/TRIGGER/MAINTAIN leftovers remain until an authorised apply. Historical restore-acl-default-baseline.json is unchanged.",
+    nextAction: "Authorised Production apply is a separate change. Not this PR. Not a restore.",
+  },
+  {
+    id: "G-B-09",
+    gate: "B",
+    title: "Non-admin RPC and provider-inhibition review",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence:
+      "Direct PUBLIC/anon/authenticated EXECUTE 0 on 30 Dec is a narrow dated check. Per-function RPC scope remains REVIEW_REQUIRED. Stripe/Retell/Resend recovery bindings remain REVIEW_REQUIRED.",
+    nextAction: "Independent non-admin RPC review. No GRANT/REVOKE on hosted databases from this PR.",
+  },
+  {
+    id: "G-B-10",
+    gate: "B",
+    title: "Production Auth Redirect URLs and Turnstile hostnames",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence:
+      "G-B3 Site URL is https://admin.profilerelaunch.com. Redirect URLs remain empty. Turnstile production hostnames must be present in Vercel at cutover (names only).",
+    nextAction: "Confirm before first Production Admin sign-in. Do not add wildcard Redirect URLs.",
+  },
+  {
+    id: "G-B-11",
+    gate: "B",
+    title: "Production evidence IAM GetObject scan-gate (G-B5)",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence:
+      "Application scan-boundary is READY in source. Production IAM GetObject on cases/* has no GuardDuty tag condition. DEV Admin IAM does.",
+    nextAction: "CloudFormation follow-up or written owner acceptance of the application-layer residual. Not this PR.",
+  },
+  {
+    id: "G-B-12",
+    gate: "B",
+    title: "Evidence-byte recovery and full-service RTO (G-B13)",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence:
+      "Inventory PASS_REFERENCE_ONLY. evidence_bytes_read false. full-service RTO NOT_VERIFIED. Isolated DB restore is not core-service RTO.",
+    nextAction: "Do not restore again. Do not claim recovered-state PASS from the 41-second database duration.",
+  },
+  {
+    id: "G-B-13",
+    gate: "B",
+    title: "Recovery project cleanup",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "owner",
+    evidence: "Replacement recovery mwslcylayvqjiwdldwos retained until separately approved cleanup. Not listed by DEV MCP.",
+    nextAction: "Owner-approved cleanup only. Do not delete from this PR.",
+  },
+  {
+    id: "G-B-14",
+    gate: "B",
+    title: "Independent Gate B sign-off",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "owner",
+    evidence:
+      "Issue #672: code inspection alone does not pass the gate. security.source-runtime-audit stays ACTION_REQUIRED. Source scans in this PR are not hosted sign-off.",
+    nextAction: "Independent reviewer + owner sign-off before production DB changes or live activation.",
+  },
+  {
+    id: "G-B-15",
+    gate: "B",
+    title: "Dev/build toolchain audit residuals (G-B9)",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "source",
+    evidence:
+      "Full npm audit still reports Vite/jsdom/minimatch toolchain findings. They are not in the production --omit=dev tree. CI production gate is --omit=dev --audit-level=high.",
+    nextAction: "Do not expose vitest/vite to the network. Track until patched lines ship. Not a Production runtime pin.",
+  },
+  {
+    id: "G-B-16",
+    gate: "B",
+    title: "Stripe live onboarding (G-B4)",
+    status: "BLOCKED",
+    evidenceClass: "owner",
+    evidence:
+      "Live acct_1UGQfzBfWVcp5azv is Activate Payments onboarding. Production webhook route is 503 disabled. STRIPE_LIVE_ACTIVATION absent.",
+    nextAction: "Owner-approved production-preparation change. Do not attach live endpoints to Preview or dev-hooks.",
+  },
+  {
+    id: "G-B-17",
+    gate: "B",
+    title: "Retell / telephony activation (G-B12)",
+    status: "BLOCKED",
+    evidenceClass: "owner",
+    evidence:
+      "Production workspace org_ac0HdsWQidq2UTNC exists empty and unbound. DEV workspace org_uHC8IrjtrZ0Xk4Dl unchanged. No live calls.",
+    nextAction: "Independent workspace/number/signing-key observation before telephony activation. No live calls from this PR.",
+  },
+  {
+    id: "G-B-18",
+    gate: "B",
+    title: "Comprehensive SAST product",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "source",
+    evidence:
+      "No CodeQL, Semgrep, or equivalent comprehensive SAST product is installed. G-B-03 is a limited first-party rule set only and does not satisfy issue #672 first-party SAST coverage.",
+    nextAction: "Owner decides whether to add a maintained SAST product. Limited first-party rules stay in CI regardless.",
+  },
+  {
+    id: "G-B-19",
+    gate: "B",
+    title: "Gitleaks committed-tree and history scan",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "scripts/recovery/run-gitleaks.sh runs maintained Gitleaks against the working tree (--no-git) and git history. The archive SHA-256 is pinned. Reports are fail-closed: missing, invalid, scanner errors, or findings fail CI. --redact is set. Reports are reduced to rule, file and line; secret values are never printed. Temporary reports are deleted. Allowlist is verified fixtures only, not *.test.*. CI after fetch-depth 0.",
+    nextAction: "Keep Gitleaks in CI. This is not GitHub Secret Protection and not Gate B sign-off.",
+  },
+  {
+    id: "G-C-01",
+    gate: "C",
+    title: "Source UX remediations",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "docs/admin/gate-c-ux-audit.md remediations after #676: fail-closed copy, CaseFlow Progress case, Transcript status, Managed Review isolated fixture. Accessibility unit tests in CI.",
+    nextAction: "Do not treat this as Gate C sign-off.",
+  },
+  {
+    id: "G-C-02",
+    gate: "C",
+    title: "Signed-in browser acceptance walks",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk.",
+    nextAction: "Walk Admin, Customer and Telloya on develop Preview. Do not enable enquiry, Stripe live or live answering.",
+  },
+  {
+    id: "G-C-03",
+    gate: "C",
+    title: "Assistive-technology and device pass",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "hosted",
+    evidence: "Automated a11y exists. VoiceOver/NVDA unrun. Signed-in device pass outstanding.",
+    nextAction: "Independent AT and ≤480px/≤900px device pass.",
+  },
+  {
+    id: "G-C-04",
+    gate: "C",
+    title: "Independent Gate C sign-off",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "owner",
+    evidence: "ux.journey-audit stays ACTION_REQUIRED. Code inspection is not Gate C sign-off.",
+    nextAction: "Independent reviewer records residual risk. Do not mark READY from this PR.",
+  },
+  {
+    id: "G-C-05",
+    gate: "C",
+    title: "Public enquiry enablement (G-C-T1)",
+    status: "BLOCKED",
+    evidenceClass: "owner",
+    evidence: "TELLOYA_ENQUIRY_ENABLED is not true. API returns 503. Page tells visitors to email. Intentional.",
+    nextAction: "Owner enablement after DEV delivery tests. Issue #697 marketing changes are out of this gate PR.",
+  },
+  {
+    id: "G-C-06",
+    gate: "C",
+    title: "Legal publication / TELLOYA_LAUNCHED (G-C-T2)",
+    status: "BLOCKED",
+    evidenceClass: "owner",
+    evidence: "isSitePublic requires production + TELLOYA_LAUNCHED + legal-ready text. Site stays noindex.",
+    nextAction: "Legal sign-off then a production rebuild. Do not flip from this PR.",
+  },
+] as const
+
+export function gateRegisterByStatus(status: GateVerdict): GateRegisterItem[] {
+  return GATE_REGISTER.filter(item => item.status === status)
+}
+
+export function hostedOrOwnerItems(): GateRegisterItem[] {
+  return GATE_REGISTER.filter(item => item.evidenceClass === "hosted" || item.evidenceClass === "owner")
+}

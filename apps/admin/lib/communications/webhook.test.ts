@@ -60,7 +60,7 @@ describe("resend webhook", () => {
     const { timestamp, signature } = sign(body, id)
     expect(verifyResendSignature(body, id, timestamp, signature, secret)).toBe(true)
     expect(verifyResendSignature(body, id, timestamp, `v1,aaaa ${signature}`, secret)).toBe(true)
-    new Resend("re_webhook_verify_only").webhooks.verify({
+    new Resend("unused").webhooks.verify({
       payload: body,
       webhookSecret: secret,
       headers: { id, timestamp, signature },

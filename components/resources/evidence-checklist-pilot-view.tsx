@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 import type { ResourceRecord } from "@/lib/resources"
 import { appealEvidenceChecklistSources } from "@/lib/resource-articles/google-business-profile-appeal-evidence-checklist"
 import { resourceArticleJsonLd, resourceBreadcrumbJsonLd } from "@/lib/resource-schema"
+import { serializeJsonLd } from "@/lib/serialize-json-ld"
 import { getResourceCategory } from "@/lib/resources"
 import { ResourceBreadcrumbs } from "./resource-breadcrumbs"
 import styles from "./resource-article.module.css"
@@ -207,12 +208,12 @@ export function EvidenceChecklistPilotView({
     <article className={`${styles.page} ${styles.pilotPage} ${styles.evidencePage}`}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceArticleJsonLd(resource)) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(resourceArticleJsonLd(resource)) }}
       />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(resourceBreadcrumbJsonLd(resource, category.title)),
+          __html: serializeJsonLd(resourceBreadcrumbJsonLd(resource, category.title)),
         }}
       />
       <ResourceBreadcrumbs resource={resource} />

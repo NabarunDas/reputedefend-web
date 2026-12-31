@@ -2,6 +2,7 @@ import Link from "next/link"
 import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 import { googleBusinessProfileNotShowingSources } from "@/lib/resource-articles/google-business-profile-not-showing-on-google-or-maps"
 import { resourceArticleJsonLd, resourceBreadcrumbJsonLd } from "@/lib/resource-schema"
+import { serializeJsonLd } from "@/lib/serialize-json-ld"
 import { getResourceCategory, type ResourceRecord } from "@/lib/resources"
 import { ResourceBreadcrumbs } from "./resource-breadcrumbs"
 import styles from "./resource-article.module.css"
@@ -410,12 +411,12 @@ export function ProfileVisibilityPilotView({
     <article className={`${styles.page} ${styles.pilotPage} ${styles.visibilityPage}`}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceArticleJsonLd(resource)) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(resourceArticleJsonLd(resource)) }}
       />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify(resourceBreadcrumbJsonLd(resource, category.title)),
+          __html: serializeJsonLd(resourceBreadcrumbJsonLd(resource, category.title)),
         }}
       />
       <ResourceBreadcrumbs resource={resource} />

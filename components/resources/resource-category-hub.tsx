@@ -8,6 +8,7 @@ import {
 } from "@/app/resources/category-hub-content"
 import { resourcesHowProduced } from "@/app/resources/content"
 import { resourceCategoryHubBreadcrumbJsonLd } from "@/lib/resource-schema"
+import { serializeJsonLd } from "@/lib/serialize-json-ld"
 import { ResourceCard } from "./resource-card"
 import styles from "@/app/resources/resources.module.css"
 
@@ -33,7 +34,7 @@ export function ResourceCategoryHubView({
     <div className={styles.page}>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(breadcrumbJsonLd) }}
       />
       <section className={styles.heroBand} aria-labelledby="hub-title">
         <div className={styles.hero}>

@@ -1,0 +1,3 @@
+# Historical false positive: GitHub Actions curl Authorization header
+# expands ${WORKER_SECRET}. Fingerprint only — no secret values.
+f733beb4ce0d144223c18f0c15065f7245506f31:.github/workflows/dev-payment-event-worker.yml:curl-auth-header:61

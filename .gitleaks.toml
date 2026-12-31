@@ -1,0 +1,49 @@
+title = "reputedefend-web"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Generated trees are not first-party source. GitHub Actions secret expansions are not inline credentials. Remaining paths are individually verified false-positive fixtures (dummy Stripe/Google/GitHub shapes used to prove scanners and isolation refusals)."
+paths = [
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''(^|/)coverage/''',
+  '''(^|/)dist/''',
+  '''(^|/)out/''',
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)apps/admin/app/money/page\.test\.tsx$''',
+  '''(^|/)apps/admin/app/operations/jobs/page\.test\.tsx$''',
+  '''(^|/)apps/admin/lib/guard/provider-boundary\.test\.ts$''',
+  '''(^|/)apps/admin/lib/integrations/command\.test\.ts$''',
+  '''(^|/)apps/admin/lib/integrations/database\.test\.ts$''',
+  '''(^|/)apps/admin/lib/integrations/status\.test\.ts$''',
+  '''(^|/)apps/admin/lib/jobs/dev-payment-commercial\.test\.ts$''',
+  '''(^|/)apps/admin/lib/jobs/dev-payment-events\.database\.test\.ts$''',
+  '''(^|/)apps/admin/lib/jobs/dev-payment-events\.test\.ts$''',
+  '''(^|/)apps/admin/lib/jobs/dev-stripe-one-shot\.provider\.test\.ts$''',
+  '''(^|/)apps/admin/lib/jobs/dev-stripe-one-shot\.test\.ts$''',
+  '''(^|/)apps/admin/lib/payments/handlers\.test\.ts$''',
+  '''(^|/)apps/admin/lib/payments/synthetic-checkout\.database\.test\.ts$''',
+  '''(^|/)apps/admin/lib/payments/webhook-signature\.test\.ts$''',
+  '''(^|/)apps/admin/lib/payments/webhook\.test\.ts$''',
+  '''(^|/)apps/admin/lib/recovery/report\.test\.ts$''',
+  '''(^|/)apps/admin/lib/recovery/step-22b-preflight\.test\.ts$''',
+  '''(^|/)apps/admin/lib/release/gates\.test\.ts$''',
+  '''(^|/)apps/admin/lib/release/isolation\.test\.ts$''',
+  '''(^|/)apps/admin/lib/release/secrets\.test\.ts$''',
+  '''(^|/)apps/admin/lib/settings/system-status\.test\.ts$''',
+  '''(^|/)apps/customer/lib/action/checkout-creation\.database\.test\.ts$''',
+  '''(^|/)apps/customer/lib/portal/onboarding/payment-command-product-gate\.test\.ts$''',
+  '''(^|/)lib/google-business-profile/config\.test\.ts$''',
+  '''(^|/)lib/google-business-profile/live-acceptance\.test\.ts$''',
+  '''(^|/)lib/google-business-profile/resolve\.test\.ts$''',
+  '''(^|/)lib/google-business-profile/token-crypto\.test\.ts$''',
+  '''(^|/)lib/isolation/resources\.test\.ts$''',
+  '''(^|/)lib/payments/lane\.test\.ts$''',
+  '''(^|/)test/pay-env-05/checkout-creation\.database\.test\.ts$''',
+  '''(^|/)test/pay-env-05/checkout-refresh\.database\.test\.ts$''',
+]
+regexes = [
+  '''^\$\{[A-Z][A-Z0-9_]+\}$''',
+]

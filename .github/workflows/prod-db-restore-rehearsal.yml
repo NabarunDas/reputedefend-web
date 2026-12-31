@@ -43,6 +43,8 @@ jobs:
       TARGET_PROJECT_REF: ${{ inputs.target_project_ref }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Validate rehearsal target and configuration
         shell: bash

@@ -1,13 +1,14 @@
 import { organizationSchema, serviceSchema } from "@/lib/organization-schema"
+import { serializeJsonLd } from "@/lib/serialize-json-ld"
 import { websiteSchema } from "@/lib/website-schema"
 
 export function OrganizationStructuredData() {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationSchema()) }} />
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(organizationSchema()) }} />
 }
 
 /** Homepage only. Rendering this site-wide would duplicate WebSite on every page. */
 export function WebsiteStructuredData() {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema()) }} />
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(websiteSchema()) }} />
 }
 
 export function ServiceStructuredData({
@@ -19,7 +20,7 @@ export function ServiceStructuredData({
   description: string
   path: string
 }) {
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(serviceSchema({ name, description, path })) }} />
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(serviceSchema({ name, description, path })) }} />
 }
 
 export function FaqStructuredData({ questions }: { questions: Array<{ q: string; a: string }> }) {
@@ -33,5 +34,5 @@ export function FaqStructuredData({ questions }: { questions: Array<{ q: string;
     })),
   }
 
-  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
+  return <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(schema) }} />
 }

@@ -28,8 +28,6 @@ const telloyaPlan = "a672d000-0000-4000-8000-000000000031"
 const agreementId = "a672d000-0000-4000-8000-000000000041"
 const conditionsId = "a672d000-0000-4000-8000-000000000042"
 const ENV = "dev"
-const PERIOD_START = "2026-11-01T00:00:00.000Z"
-const PERIOD_END = "2027-01-01T00:00:00.000Z"
 const REVIEW_FN = "public.customer_portal_telloya_enquiry_review_v1(text,uuid,text,jsonb)"
 
 type Json = Record<string, unknown>
@@ -37,6 +35,8 @@ type Json = Record<string, unknown>
 let alexSession = ""
 let samSession = ""
 let publicRefSeq = 0
+let periodStart = ""
+let periodEnd = ""
 
 async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
   return (await db.query<T>(sql, params)).rows
@@ -141,7 +141,7 @@ async function billableOwned(id: string, ref: string, customer: string, business
       4900, 'GBP', 'NOT_APPLICABLE', 'MONTH', 'TELLOYA-TERMS-1',
       $7::timestamptz, $8::timestamptz, $9, $10
     )`,
-    [id, ref, customer, business, telloyaPlan, state, PERIOD_START, PERIOD_END, "cus_ReviewMustNotShow", `sub_${ref.replace(/-/g, "")}`],
+    [id, ref, customer, business, telloyaPlan, state, periodStart, periodEnd, "cus_ReviewMustNotShow", `sub_${ref.replace(/-/g, "")}`],
   )
   await db.exec(
     `insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
@@ -151,7 +151,7 @@ async function billableOwned(id: string, ref: string, customer: string, business
     `insert into public.commercial_payment_evidence(
       subscription_id, period_start, period_end, amount_minor, currency, provider_event_id
     ) values ($1, $2::timestamptz, $3::timestamptz, 4900, 'GBP', $4)`,
-    [id, PERIOD_START, PERIOD_END, `evt_${ref}`],
+    [id, periodStart, periodEnd, `evt_${ref}`],
   )
   await db.exec("set local session_replication_role = origin")
 }
@@ -174,8 +174,15 @@ async function suspendProvision(entitlementId: string) {
   )
 }
 
-async function liveProvision(entitlementId: string, business: string, location: string, refs: { binding: string; testCall: string }) {
+async function liveProvision(
+  entitlementId: string,
+  business: string,
+  location: string,
+  refs: { binding: string; testCall: string },
+  options?: { forwarding?: boolean },
+) {
   await allowLive()
+  const forwardingAt = options?.forwarding === false ? "null" : "now()"
   await db.exec(
     `insert into public.service_provisions(
       entitlement_id, business_id, location_id, state,
@@ -184,7 +191,7 @@ async function liveProvision(entitlementId: string, business: string, location: 
       agent_test_passed_at, live_at
     ) values (
       '${entitlementId}', '${business}', '${location}', 'LIVE',
-      now(), now(), now(), now(), now(), '${refs.binding}', '${refs.testCall}', 'PASSED', now(), now()
+      now(), now(), now(), ${forwardingAt}, now(), '${refs.binding}', '${refs.testCall}', 'PASSED', now(), now()
     )`,
   )
 }
@@ -245,7 +252,7 @@ async function usageEvent(options: {
     )`,
     [
       id, ENV, options.providerCallRef, options.subscriptionId, options.businessId, options.locationId,
-      telloyaPlan, PERIOD_START, PERIOD_END, options.durationSeconds ?? 90,
+      telloyaPlan, periodStart, periodEnd, options.durationSeconds ?? 90,
       hash(options.providerCallRef + ENV),
     ],
   )
@@ -285,6 +292,7 @@ async function lead(options: {
 
 async function seedOwnedEnquiry(options?: {
   live?: boolean
+  pilot?: boolean
   business?: string
   location?: string
   customer?: string
@@ -317,9 +325,21 @@ async function seedOwnedEnquiry(options?: {
     await liveProvision(entitlementId, shop.business, shop.location, {
       binding: `bind_${callRef}`,
       testCall: `test_${callRef}`,
-    })
+    }, { forwarding: options?.pilot !== true })
   }
   await acceptance(subscriptionId, customer, shop.business)
+  if (options?.pilot) {
+    await db.query(
+      `insert into admin_private.telloya_named_operational_grants(
+        environment, subscription_id, location_id, business_id, note, admission_mode,
+        expires_at, authorised_from_e164, authorised_agent_ref, allocated_e164
+      ) values (
+        'dev', $1, $2, $3, 'Open DEV operational grant for historical review pilot.', 'direct_dial',
+        now() + interval '1 day', '+447700900123', 'agent_history_pilot', '+441632960001'
+      )`,
+      [subscriptionId, shop.location, shop.business],
+    )
+  }
   await usageEvent({
     providerCallRef: callRef,
     subscriptionId,
@@ -360,6 +380,69 @@ async function review(
   ])
 }
 
+async function reviewRows(leadId: string) {
+  return rows<{ status: string; note: string | null }>(
+    "select status, note from admin_private.telloya_customer_enquiry_reviews where lead_id = $1 order by created_at, id",
+    [leadId],
+  )
+}
+
+async function opsSnapshot(seeded: {
+  leadId: string
+  entitlementId: string
+  subscriptionId: string
+  callRef: string
+}) {
+  const [row] = await rows<{
+    provision_state: string | null
+    entitlement_state: string | null
+    entitlement_eligible_to: string | null
+    subscription_state: string | null
+    period_start: string | null
+    period_end: string | null
+    lead_scope: string | null
+    lead_summary: string | null
+    lead_finalised: boolean | null
+    lead_created_at: string | null
+    reviews: number
+    events: number
+    holds: number
+  }>(`
+    select
+      (select state from public.service_provisions where entitlement_id = $2) as provision_state,
+      (select state from public.product_entitlements where id = $2) as entitlement_state,
+      (select eligible_to::text from public.product_entitlements where id = $2) as entitlement_eligible_to,
+      (select state from public.commercial_subscriptions where id = $3) as subscription_state,
+      (select current_period_start::text from public.commercial_subscriptions where id = $3) as period_start,
+      (select current_period_end::text from public.commercial_subscriptions where id = $3) as period_end,
+      (select call_scope from public.telloya_voice_leads where id = $1) as lead_scope,
+      (select summary from public.telloya_voice_leads where id = $1) as lead_summary,
+      (select finalised from public.telloya_voice_leads where id = $1) as lead_finalised,
+      (select created_at::text from public.telloya_voice_leads where id = $1) as lead_created_at,
+      (select count(*)::int from admin_private.telloya_customer_enquiry_reviews where lead_id = $1) as reviews,
+      (select count(*)::int from admin_private.commercial_usage_events where provider_call_ref = $4) as events,
+      (select count(*)::int from admin_private.telloya_lead_legal_holds where lead_id = $1 and released_at is null) as holds
+  `, [seeded.leadId, seeded.entitlementId, seeded.subscriptionId, seeded.callRef])
+  return row
+}
+
+async function expectDeniedUnchanged(
+  session: string,
+  seeded: {
+    leadId: string
+    selector: string
+    entitlementId: string
+    subscriptionId: string
+    callRef: string
+  },
+  note: string,
+) {
+  const before = await opsSnapshot(seeded)
+  expect(await review(session, seeded.selector, "reviewed", note)).toEqual({ status: "denied" })
+  expect(await reviewRows(seeded.leadId)).toEqual([])
+  expect(await opsSnapshot(seeded)).toEqual(before)
+}
+
 async function operationalCounts() {
   const [row] = await rows<{
     provisions: number
@@ -390,6 +473,13 @@ beforeAll(async () => {
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")
+  const [clock] = await rows<{ period_start: string; period_end: string }>(`
+    select
+      to_char((pg_catalog.now() - interval '20 days') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as period_start,
+      to_char((pg_catalog.now() + interval '40 days') at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') as period_end
+  `)
+  periodStart = clock.period_start
+  periodEnd = clock.period_end
   await db.exec(`
     insert into auth.users(id, email, email_confirmed_at) values
       ('${alexAuth}', 'alex.review@example.com', now()),
@@ -465,6 +555,7 @@ afterAll(async () => {
 describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
   it("uses the historical-access predicate instead of appending suspended to the status list", () => {
     expect(overlaySql).toContain("customer_portal_telloya_historical_access_v1")
+    expect(overlaySql).toContain("INTO STRICT lead")
     expect(overlaySql).not.toMatch(/IN\s*\(\s*'active'\s*,\s*'pilot'\s*,\s*'suspended'\s*\)/)
     expect(overlaySql).not.toMatch(/IN\s*\(\s*'active'\s*,\s*'pilot'\s*\)/)
   })
@@ -477,6 +568,13 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
   })
 
   it("lets an owned suspended enquiry be marked reviewed then resolved without mutating operations", async () => {
+    expect(periodStart).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    expect(periodEnd).toMatch(/^\d{4}-\d{2}-\d{2}T/)
+    const [inside] = await rows<{ ok: boolean }>(
+      "select $1::timestamptz < pg_catalog.now() and pg_catalog.now() < $2::timestamptz as ok",
+      [periodStart, periodEnd],
+    )
+    expect(inside.ok).toBe(true)
     const seeded = await seedOwnedEnquiry({ callerName: "Ada History" })
     await suspendProvision(seeded.entitlementId)
     const before = await operationalCounts()
@@ -505,13 +603,32 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
       reviewStatus: "resolved",
       reviewNote: "Follow-up finished in DEV.",
     })
-    const rowsWritten = await rows<{ status: string; note: string | null }>(
-      "select status, note from admin_private.telloya_customer_enquiry_reviews where lead_id = $1 order by created_at",
-      [seeded.leadId],
-    )
-    expect(rowsWritten).toEqual([
+    expect(await reviewRows(seeded.leadId)).toEqual([
       { status: "reviewed", note: "DEV QA only — no callback made." },
       { status: "resolved", note: "Follow-up finished in DEV." },
+    ])
+  })
+
+  it("lets an owned live pilot enquiry be marked reviewed", async () => {
+    const seeded = await seedOwnedEnquiry({
+      pilot: true,
+      callRef: "call_pilot_review",
+      callerName: "Pilot Caller",
+      shopName: "Pilot review shop",
+    })
+    const [status] = await rows<{ service_status: string }>(
+      `select service_status
+         from admin_private.customer_portal_telloya_authorized_locations_v1($1)
+        where location_id = $2`,
+      [alex, seeded.locationId],
+    )
+    expect(status.service_status).toBe("pilot")
+    expect(await review(alexSession, seeded.selector, "reviewed", "Pilot history still owned.")).toEqual({
+      status: "ok",
+      reviewStatus: "reviewed",
+    })
+    expect(await reviewRows(seeded.leadId)).toEqual([
+      { status: "reviewed", note: "Pilot history still owned." },
     ])
   })
 
@@ -567,6 +684,8 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
     ])
     await db.exec("set local session_replication_role = origin")
     expect(await review(alexSession, canceled.selector, "reviewed", "Canceled.")).toEqual({ status: "denied" })
+    expect(await reviewRows(canceled.leadId)).toEqual([])
+    expect((await opsSnapshot(canceled)).subscription_state).toBe("CANCELED")
 
     const revoked = await seedOwnedEnquiry({ callRef: "call_revoked" })
     await suspendProvision(revoked.entitlementId)
@@ -577,7 +696,8 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
         where id = $1`,
       [revoked.entitlementId, actor],
     )
-    expect(await review(alexSession, revoked.selector, "reviewed", "Revoked.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(alexSession, revoked, "Revoked.")
+    expect((await opsSnapshot(revoked)).entitlement_state).toBe("REVOKED")
 
     const expired = await seedOwnedEnquiry({ callRef: "call_expired" })
     await suspendProvision(expired.entitlementId)
@@ -585,15 +705,17 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
       `update public.product_entitlements set state = 'EXPIRED', eligible_to = now() - interval '1 hour' where id = $1`,
       [expired.entitlementId],
     )
-    expect(await review(alexSession, expired.selector, "reviewed", "Expired.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(alexSession, expired, "Expired.")
+    expect((await opsSnapshot(expired)).entitlement_state).toBe("EXPIRED")
   })
 
   it("denies setup, the wrong customer, grant-unrelated ineligible leads, and invalid input", async () => {
     const setup = await seedOwnedEnquiry({ live: false, callRef: "call_setup" })
-    expect(await review(alexSession, setup.selector, "reviewed", "Still in setup.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(alexSession, setup, "Still in setup.")
+    expect((await opsSnapshot(setup)).provision_state).toBe("READY_FOR_PROVIDER_VERIFICATION")
 
     const owned = await seedOwnedEnquiry({ callRef: "call_wrong_customer" })
-    expect(await review(samSession, owned.selector, "reviewed", "Sam should not review this.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(samSession, owned, "Sam should not review this.")
 
     const orphan = await lead({
       providerCallRef: "call_demo_orphan",
@@ -602,20 +724,24 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
       locationId: high,
     })
     expect(await review(alexSession, await enquirySelector(orphan), "reviewed", "Demo lead.")).toEqual({ status: "denied" })
+    expect(await reviewRows(orphan)).toEqual([])
 
     const otherLane = await seedOwnedEnquiry({ callRef: "call_wrong_lane" })
     await db.query("update public.telloya_voice_leads set call_scope = 'admin_web_qa' where id = $1", [otherLane.leadId])
-    expect(await review(alexSession, otherLane.selector, "reviewed", "Wrong lane.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(alexSession, otherLane, "Wrong lane.")
+    expect((await opsSnapshot(otherLane)).lead_scope).toBe("admin_web_qa")
 
     const unfinished = await seedOwnedEnquiry({ callRef: "call_open" })
     await db.query("update public.telloya_voice_leads set finalised = false, finalised_by = null where id = $1", [
       unfinished.leadId,
     ])
-    expect(await review(alexSession, unfinished.selector, "reviewed", "Not finalised.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(alexSession, unfinished, "Not finalised.")
+    expect((await opsSnapshot(unfinished)).lead_finalised).toBe(false)
 
     const redacted = await seedOwnedEnquiry({ callRef: "call_redacted" })
     await db.query("update public.telloya_voice_leads set summary = 'redacted' where id = $1", [redacted.leadId])
-    expect(await review(alexSession, redacted.selector, "reviewed", "Redacted.")).toEqual({ status: "denied" })
+    await expectDeniedUnchanged(alexSession, redacted, "Redacted.")
+    expect((await opsSnapshot(redacted)).lead_summary).toBe("redacted")
 
     expect(await review(alexSession, "not-a-selector", "reviewed", "Bad selector.")).toEqual({ status: "invalid" })
     expect(await review(alexSession, owned.selector, "reviewed", "x".repeat(501))).toEqual({ status: "invalid" })
@@ -652,5 +778,71 @@ describe("customer_portal_telloya_enquiry_review_v1 historical access", () => {
     const notes = JSON.stringify((settings.settings as Json).notes)
     expect(notes).toContain("This page cannot change your plan or cancel the service")
     expect(notes).not.toMatch(/invent self-service controls/i)
+  })
+
+  it("denies an owned enquiry when the same location has two subscriptions", async () => {
+    const seeded = await seedOwnedEnquiry({ callRef: "call_ambiguous_subs" })
+    const sibling = randomUUID()
+    const siblingEntitlement = randomUUID()
+    const siblingRef = nextPublicRef()
+    await db.exec("set local session_replication_role = replica")
+    await db.query(
+      `insert into public.commercial_subscriptions(
+        id, public_ref, customer_id, business_id, plan_family, plan_version_id, grant_kind, state,
+        amount_minor, currency, tax_behaviour, cadence_snapshot, terms_ref,
+        current_period_start, current_period_end, stripe_customer_id, stripe_subscription_id, canceled_at
+      ) values (
+        $1, $2, $3, $4, 'VOICE', $5, 'BILLABLE', 'CANCELED',
+        4900, 'GBP', 'NOT_APPLICABLE', 'MONTH', 'TELLOYA-TERMS-1',
+        $6::timestamptz, $7::timestamptz, $8, $9, now()
+      )`,
+      [
+        sibling,
+        siblingRef,
+        alex,
+        seeded.businessId,
+        telloyaPlan,
+        periodStart,
+        periodEnd,
+        "cus_ReviewAmbiguous",
+        `sub_${siblingRef.replace(/-/g, "")}`,
+      ],
+    )
+    await db.query(
+      `insert into public.product_entitlements(
+        id, business_id, location_id, component_code, source_kind, commercial_subscription_id, state, eligible_from, eligible_to
+      ) values ($1, $2, $3, 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', $4, 'EXPIRED', now() - interval '40 days', now() - interval '1 day')`,
+      [siblingEntitlement, seeded.businessId, seeded.locationId, sibling],
+    )
+    await db.exec("set local session_replication_role = origin")
+    expect(await rows<{ n: number }>(
+      "select count(*)::int as n from admin_private.customer_portal_telloya_authorized_locations_v1($1) where location_id = $2",
+      [alex, seeded.locationId],
+    )).toEqual([{ n: 0 }])
+    await expectDeniedUnchanged(alexSession, seeded, "Ambiguous ownership.")
+    expect((await opsSnapshot(seeded)).subscription_state).toBe("ACTIVE")
+    expect((await opsSnapshot(seeded)).provision_state).toBe("LIVE")
+  })
+
+  it("denies a 90-day retention cutoff and an active legal hold without writing a review", async () => {
+    const aged = await seedOwnedEnquiry({ callRef: "call_retention_cutoff" })
+    await db.query(
+      "update public.telloya_voice_leads set created_at = now() - interval '91 days', updated_at = now() - interval '91 days' where id = $1",
+      [aged.leadId],
+    )
+    await expectDeniedUnchanged(alexSession, aged, "Older than retention.")
+    const [age] = await rows<{ days: number }>(
+      "select floor(extract(epoch from (pg_catalog.now() - created_at)) / 86400)::int as days from public.telloya_voice_leads where id = $1",
+      [aged.leadId],
+    )
+    expect(age.days).toBeGreaterThanOrEqual(90)
+
+    const held = await seedOwnedEnquiry({ callRef: "call_legal_hold" })
+    await db.query(
+      "insert into admin_private.telloya_lead_legal_holds(lead_id, reason) values ($1, 'dispute_hold')",
+      [held.leadId],
+    )
+    await expectDeniedUnchanged(alexSession, held, "Held for dispute.")
+    expect((await opsSnapshot(held)).holds).toBe(1)
   })
 })

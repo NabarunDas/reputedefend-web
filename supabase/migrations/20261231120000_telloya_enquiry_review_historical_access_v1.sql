@@ -143,27 +143,29 @@ BEGIN
     VALUES (p_request, customer, fingerprint, outcome);
     RETURN outcome;
   END IF;
-  SELECT candidate.* INTO lead
-  FROM public.telloya_voice_leads candidate
-  JOIN admin_private.customer_portal_telloya_authorized_locations_v1(customer) loc
-    ON loc.location_id = candidate.location_id
-   AND loc.business_id = candidate.business_id
-  WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(candidate.id) = selector
-    AND candidate.environment = p_environment
-    AND admin_private.customer_portal_telloya_historical_access_v1(loc.raw_status, loc.service_status, loc.entitlement_id) = 'ready'
-    AND candidate.call_scope = 'customer_phone'
-    AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
-      candidate.id, candidate.created_at, candidate.summary, candidate.finalised
-    )
-    AND admin_private.customer_portal_telloya_lead_authorized_v1(
-      candidate.environment, candidate.provider_call_ref, candidate.business_id, candidate.location_id, loc.subscription_id
-    );
-  IF lead.id IS NULL THEN
-    outcome := jsonb_build_object('status', 'denied');
-    INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
-    VALUES (p_request, customer, fingerprint, outcome);
-    RETURN outcome;
-  END IF;
+  BEGIN
+    SELECT candidate.* INTO STRICT lead
+    FROM public.telloya_voice_leads candidate
+    JOIN admin_private.customer_portal_telloya_authorized_locations_v1(customer) loc
+      ON loc.location_id = candidate.location_id
+     AND loc.business_id = candidate.business_id
+    WHERE admin_private.customer_portal_telloya_enquiry_selector_v1(candidate.id) = selector
+      AND candidate.environment = p_environment
+      AND admin_private.customer_portal_telloya_historical_access_v1(loc.raw_status, loc.service_status, loc.entitlement_id) = 'ready'
+      AND candidate.call_scope = 'customer_phone'
+      AND admin_private.customer_portal_telloya_lead_retention_ok_v1(
+        candidate.id, candidate.created_at, candidate.summary, candidate.finalised
+      )
+      AND admin_private.customer_portal_telloya_lead_authorized_v1(
+        candidate.environment, candidate.provider_call_ref, candidate.business_id, candidate.location_id, loc.subscription_id
+      );
+  EXCEPTION
+    WHEN no_data_found OR too_many_rows THEN
+      outcome := jsonb_build_object('status', 'denied');
+      INSERT INTO admin_private.customer_commercial_command_receipts(request_id, customer_id, fingerprint, response)
+      VALUES (p_request, customer, fingerprint, outcome);
+      RETURN outcome;
+  END;
   INSERT INTO admin_private.telloya_customer_enquiry_reviews (
     lead_id, customer_id, business_id, location_id, status, note, created_at
   ) VALUES (

@@ -199,7 +199,7 @@ describe("Production release candidate", () => {
   })
 
   it("pins a digest of the ordered apply path", () => {
-    expect(productionCandidateDigest()).toBe("b280b742a6d014107d23ac78e940a4adbe5588d7b0455dd45bfdbba7c2b6efa7")
+    expect(productionCandidateDigest()).toBe("da8f0f68bcb5e1784168ea10bc6b356591bd3314de9a3f3ed14742a98e63225e")
   })
 
   it("records the pinned candidate and unexecuted Step 22B runbook", () => {

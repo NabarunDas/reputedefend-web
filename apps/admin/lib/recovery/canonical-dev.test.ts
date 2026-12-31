@@ -33,6 +33,8 @@ import {
   RECOVERY_EMAIL_ORIGIN,
   MANAGED_QUOTE_OFFER_SNAPSHOT,
   CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS,
+  PUBLIC_TABLE_PRIVILEGE_HARDENING,
+  CANONICAL_DEV_G_B15_APPLY_EVIDENCE,
   CANONICAL_DEV_USAGE_SECONDS_EVIDENCE,
 } from "./canonical-dev"
 
@@ -63,11 +65,11 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(migrationChain).toHaveLength(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount)
     expect(migrationChain.map(entry => entry.filename)).toEqual(repositoryFilenames)
     expect(migrationChain.filter(entry => entry.appliedToDev)).toHaveLength(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261230120000_public_table_privilege_hardening_v1.sql"])
+    expect(pendingMigrations()).toEqual([])
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
       CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount + 1,
     )
@@ -83,15 +85,15 @@ describe("canonical DEV ledger reconciliation", () => {
       remote: canonicalRemote,
       environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
     })
-    expect(canonicalRemote).toHaveLength(200)
+    expect(canonicalRemote).toHaveLength(201)
     expect(canonicalHistory.status).toBe("clean")
     expect(mayApplyMigrations(canonicalHistory)).toBe(true)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() contains 20261230120000_public_table_privilege_hardening_v1.sql")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261228140000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227160000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql and")
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("appliedMigrationHead is 20261228140000")
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("hosted canonical DEV ledger has 200 entries")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("appliedMigrationHead is 20261230120000")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("hosted canonical DEV ledger has 201 entries")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261227160000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261227140000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261227120000")
@@ -100,16 +102,34 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261226010000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     expect(USAGE_SECONDS_METERING.version).toBe("20261226010000")
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20261230120000"])
-    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(200)
-    expect(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount).toBe(199)
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
+    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(201)
+    expect(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount).toBe(200)
     expect(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount).toBe(200)
-    expect(CANONICAL_DEV_LEDGER.latestAppliedVersion).toBe("20261228140000")
+    expect(CANONICAL_DEV_LEDGER.latestAppliedVersion).toBe("20261230120000")
     expect(CANONICAL_DEV_LEDGER.latestRepositoryVersion).toBe("20261230120000")
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(USAGE_SECONDS_METERING.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(RECOVERY_EMAIL_ORIGIN.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(MANAGED_QUOTE_OFFER_SNAPSHOT.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS.version)
+    expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(PUBLIC_TABLE_PRIVILEGE_HARDENING.version)
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261230120000")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("All 149 application tables retain RLS")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Effective unnecessary TRUNCATE/REFERENCES/TRIGGER/MAINTAIN privileges are zero")
+    expect(CANONICAL_DEV_G_B15_APPLY_EVIDENCE).toEqual({
+      verifiedOn: "2026-12-31",
+      overlay: PUBLIC_TABLE_PRIVILEGE_HARDENING.filename,
+      hostedEntryCount: 201,
+      appliedCanonicalVersionCount: 200,
+      existingDevOnlyInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version,
+      applicationTableCount: 149,
+      rlsEnabledOnAllApplicationTables: true,
+      dataApiRoles: ["anon", "authenticated", "service_role"],
+      effectiveUnnecessaryPrivileges: 0,
+      serviceRoleDmlUnchanged: true,
+      neverReplay: true,
+      productionUnchanged: true,
+    })
     for (const version of CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions) {
       expect(findMigration(migrationChain.find(entry => entry.version === version)!.filename)?.appliedToDev).toBe(true)
     }

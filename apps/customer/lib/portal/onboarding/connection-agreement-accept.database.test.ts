@@ -62,9 +62,9 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261230120000_public_table_privilege_hardening_v1.sql"])
+  expect(pendingMigrations()).toEqual([])
   expect(migrationHead.filename).toBe("20261230120000_public_table_privilege_hardening_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.appliedToDev).toBe(true)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`

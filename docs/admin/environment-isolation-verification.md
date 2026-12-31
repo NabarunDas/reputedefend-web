@@ -109,7 +109,11 @@ Canonical DEV `profilerelaunch-clean-dev`:
 - Status `ACTIVE_HEALTHY`, region `eu-west-2`, API URL
   `https://zxrpyhqjlkkyjphctiam.supabase.co`, Postgres 17.12.0.002.
 - `schema_migrations` count **200**, latest version **20261228140000**. Matches
-  the Batch 2B ledger recorded in readiness.
+  the Batch 2B ledger recorded in readiness at that date.
+- Independently verified 31 December 2026: `schema_migrations` count **201**,
+  latest version **20261230120000** (200 canonical + 1 DEV-only). Overlay
+  `20261230120000_public_table_privilege_hardening_v1.sql` is applied once.
+  Never replay it. Production remains unchanged.
 - DEV-only row `20261223232003` is present. Production overlay
   `20261017114946` is **absent**.
 - Installed extensions used by isolation: `pg_cron` 1.6.4, `http` 1.6 in

@@ -1,4 +1,4 @@
-# Telloya canonical DEV ledger (verified 28 December 2026)
+# Telloya canonical DEV ledger (verified 31 December 2026)
 
 Authoritative current-state record. Machine-readable copy: `apps/admin/lib/recovery/canonical-dev.ts`. Independently verified Production ledger is `VERIFIED_PRODUCTION` in that module and `docs/admin/production-migration-reconciliation.md`. This document does not authorise applying the missing Production migrations.
 
@@ -19,15 +19,15 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 200 |
-| Applied repository versions | 199 |
-| Latest applied repository version | `20261228140000` |
+| Applied repository versions | 200 |
+| Latest applied repository version | `20261230120000` |
 | Latest repository version | `20261230120000` |
-| `pendingMigrations()` | `20261230120000_public_table_privilege_hardening_v1.sql` |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20261228140000` |
-| Hosted canonical DEV ledger entries | 200 |
+| `pendingMigrations()` | empty |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20261230120000` |
+| Hosted canonical DEV ledger entries | 201 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-`20261228140000_customer_portal_evidence_message_status_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently queried on 28 December 2026: `20261228140000` is the hosted applied head on canonical DEV. `pendingMigrations()` is empty. Never replay `20261228140000`. Never replay `20261228120000`. Never replay `20261227160000`. Never replay `20261227140000`. Never replay `20261227120000`. `20261226220000_authorization_request_draft_v1.sql` is applied. Do not replay it. Do not apply it to Production. `20261226200000_managed_quote_offer_email_snapshot_v1.sql` was applied once to canonical DEV through the separately approved DEV deployment process. The transient connector-generated version was reconciled to the canonical version. Do not replay it. Do not apply it to Production. `20261226180000_profilerelaunch_recovery_email_origin_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. `20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The files previously listed as pending were already applied and must not be replayed:
+`20261230120000_public_table_privilege_hardening_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently verified on 31 December 2026: hosted ledger 201 entries comprising 200 canonical migrations and one existing DEV-only infrastructure entry. All 149 application tables retain RLS. Effective unnecessary privileges are zero for anon, authenticated and service_role. Legitimate service_role SELECT/INSERT/UPDATE/DELETE permissions are unchanged. `pendingMigrations()` is empty. `20261228140000_customer_portal_evidence_message_status_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently queried on 28 December 2026: `20261228140000` was the hosted applied head on canonical DEV. Never replay `20261228140000`. Never replay `20261228120000`. Never replay `20261227160000`. Never replay `20261227140000`. Never replay `20261227120000`. `20261226220000_authorization_request_draft_v1.sql` is applied. Do not replay it. Do not apply it to Production. `20261226200000_managed_quote_offer_email_snapshot_v1.sql` was applied once to canonical DEV through the separately approved DEV deployment process. The transient connector-generated version was reconciled to the canonical version. Do not replay it. Do not apply it to Production. `20261226180000_profilerelaunch_recovery_email_origin_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. `20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The files previously listed as pending were already applied and must not be replayed:
 
 - `20261224200000`
 - `20261225120000`
@@ -47,6 +47,7 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 - `20261227160000`
 - `20261228120000`
 - `20261228140000`
+- `20261230120000`
 
 ## Verified live remaining-seconds calculations
 
@@ -110,7 +111,7 @@ Independently verified on 28 December 2026 against ProfileRelaunch-prod (`cxwwek
 | Canonical repository versions | 41, through `20261014170000` `evidence_content_sha256_v1` |
 | Latest row | `20261017114946` `get_help_legacy_country_match_prod_v1` (not in `supabase/migrations`; preserve it) |
 | AWS `ApprovedMigrationHead` | `20261014170000` (omits the production-specific row) |
-| Target canonical DEV head | `20261228140000` |
+| Target canonical DEV head | `20261230120000` |
 | DEV-only infrastructure | `20261223232003` must not be added |
 
-This Batch 2B change classifies the 159 missing canonical versions and does not apply them. Source overlay `20261230120000` is pending and is not applied to hosted DEV or Production. Billing, payment scheduling, outbound email, and other automation stay disabled. See `docs/admin/production-migration-reconciliation.md`.
+This Batch 2B change classifies the 159 missing canonical versions and does not apply them. Overlay `20261230120000` is applied once to canonical DEV. Never replay it. Production remains unchanged. Billing, payment scheduling, outbound email, and other automation stay disabled. See `docs/admin/production-migration-reconciliation.md`.

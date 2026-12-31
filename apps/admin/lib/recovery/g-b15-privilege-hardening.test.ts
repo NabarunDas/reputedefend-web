@@ -39,19 +39,19 @@ function sqlBody(sql: string): string {
 }
 
 describe("G-B15 public table privilege hardening", () => {
-  it("registers the overlay as the only pending canonical migration", () => {
+  it("records the overlay as applied to canonical DEV with empty pendingMigrations()", () => {
     expect(findMigration(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)).toMatchObject({
       version: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
-      appliedToDev: false,
+      appliedToDev: true,
       containsDataChange: false,
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      PUBLIC_TABLE_PRIVILEGE_HARDENING.filename,
-    ])
-    expect(appliedMigrationHead.version).toBe("20261228140000")
+    expect(pendingMigrations()).toEqual([])
+    expect(appliedMigrationHead.version).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.version)
+    expect(appliedMigrationHead.filename).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)
     expect(migrationHead.filename).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationChain).toHaveLength(200)
   })
 

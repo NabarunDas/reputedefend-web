@@ -18,7 +18,7 @@ migration.
 | Latest row | `20261017114946` `get_help_legacy_country_match_prod_v1` |
 | That latest row in `supabase/migrations` | No. Preserve it. Do not replay it. Do not copy it into the repository chain. |
 | Previous canonical | `20261014170000` `evidence_content_sha256_v1` |
-| Target canonical DEV head | `20261228140000` |
+| Target canonical DEV head | `20261230120000` |
 | AWS `ApprovedMigrationHead` | `20261014170000` (omits the production-specific row) |
 | DEV-only infrastructure `20261223232003` | Must not be added |
 
@@ -124,7 +124,7 @@ These checks confirm Production is unchanged by this source-only change:
 - `PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED` is false and no Production payment cron exists.
 - Production outbound mail remains disabled: `COMMUNICATIONS_SEND_ENABLED` unset, no Production mail cron.
 - Billing and other automation flags remain off.
-- `pendingMigrations()` contains only `20261230120000_public_table_privilege_hardening_v1.sql` (source overlay, not applied to hosted DEV or Production).
+- `pendingMigrations()` is empty. `20261230120000_public_table_privilege_hardening_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production.
 
 A later apply would need a new checklist. This change does not write that
 checklist as an authorisation to apply.
@@ -134,9 +134,10 @@ manifest is `docs/admin/production-release-candidate.md`. It still does
 not authorise a hosted apply. Isolated Step 22B logical restore and
 archive-bound ACL review are recorded in
 `docs/admin/step-22b-recovery-rehearsal.md` and issue #672. Evidence-byte
-recovery, full-service RTO and cleanup remain outstanding. G-B15 source overlay
-`20261230120000_public_table_privilege_hardening_v1.sql` is prepared and is not
-applied to hosted Production. Historical
+recovery, full-service RTO and cleanup remain outstanding. G-B15 overlay
+`20261230120000_public_table_privilege_hardening_v1.sql` is applied once to
+canonical DEV. Never replay it. Hosted Production leftovers remain outstanding
+until an authorised apply. Historical
 `scripts/recovery/restore-acl-default-baseline.json` is unchanged. Do not restore
 again from this reconciliation.
 

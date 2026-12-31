@@ -4,7 +4,7 @@ This procedure is for a reviewed, isolated dual-product fixture on canonical hos
 
 Preserve Meadow `RV-26-KVCR8E` / `QT-26-CJURDT` / `SO-26-EQ28YP`. Do not reset, replace, duplicate, or modify those records.
 
-Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam`) has independently been verified at ledger head `20261228140000` (200 entries: 199 canonical + 1 DEV-only). Source overlay `20261230120000_public_table_privilege_hardening_v1.sql` is pending in the repository and is not applied to hosted DEV. Never replay `20261228140000`. Never replay `20261228120000`. Never replay `20261227160000`. Do not replay applied migrations.
+Canonical hosted DEV (`profilerelaunch-clean-dev`, project `zxrpyhqjlkkyjphctiam`) has independently been verified at ledger head `20261230120000` (201 entries: 200 canonical + 1 DEV-only). Overlay `20261230120000_public_table_privilege_hardening_v1.sql` is applied once. Never replay it. Do not apply it to Production. Never replay `20261228140000`. Never replay `20261228120000`. Never replay `20261227160000`. Do not replay applied migrations.
 
 ## Designated identity
 

@@ -59,7 +59,7 @@ async function rows<T>(sql: string, params: unknown[] = []) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261230120000_public_table_privilege_hardening_v1.sql"])
+  expect(pendingMigrations()).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

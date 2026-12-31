@@ -39,7 +39,7 @@ function sqlBody(sql: string): string {
 }
 
 describe("G-B15 public table privilege hardening", () => {
-  it("records the overlay as applied to canonical DEV with one later pending overlay", () => {
+  it("records the overlay as applied to canonical DEV with no later pending overlay", () => {
     expect(findMigration(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)).toMatchObject({
       version: PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
       appliedToDev: true,
@@ -47,13 +47,11 @@ describe("G-B15 public table privilege hardening", () => {
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-    "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
-  ])
-    expect(appliedMigrationHead.version).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.version)
-    expect(appliedMigrationHead.filename).toBe(PUBLIC_TABLE_PRIVILEGE_HARDENING.filename)
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(appliedMigrationHead.version).toBe("20261231120000")
+    expect(appliedMigrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
     expect(migrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationChain).toHaveLength(201)
   })
 

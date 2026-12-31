@@ -8,15 +8,15 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 
 | Fact | Value |
 | --- | --- |
-| Applied head | `20261230120000` |
+| Applied head | `20261231120000` |
 | Repository canonical migrations | 201 |
-| Hosted ledger entries | 201 (200 applied canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | `20261231120000_telloya_enquiry_review_historical_access_v1.sql` |
-| Flags on `20261230120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+| Hosted ledger entries | 202 (201 applied canonical + 1 DEV-only `20261223232003`) |
+| `pendingMigrations()` | empty |
+| Flags on `20261231120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
 
-Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
+Never replay `20261231120000`. Do not apply it to Production. Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
 
-31 December 2026: overlay `20261230120000_public_table_privilege_hardening_v1.sql` (Gate B G-B15) is applied once to canonical DEV. Do not replay it. Production remains unchanged. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
+31 December 2026: overlay `20261231120000_telloya_enquiry_review_historical_access_v1.sql` is applied once to canonical DEV. Do not replay it. Overlay `20261230120000_public_table_privilege_hardening_v1.sql` (Gate B G-B15) remains applied once. Do not replay it. Production remains unchanged. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
 
 ## Guided journey
 

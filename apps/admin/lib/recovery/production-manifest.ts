@@ -248,7 +248,7 @@ export const PRODUCTION_POST_MIGRATION_CHECKS = [
   "PRODUCTION_PAYMENT_SCHEDULE_ACTIVATED is false and no Production payment cron exists.",
   "Production outbound mail remains disabled: COMMUNICATIONS_SEND_ENABLED unset, no Production mail cron.",
   "Billing and other automation flags remain off.",
-  "pendingMigrations() contains 20261231120000_telloya_enquiry_review_historical_access_v1.sql. Do not apply it without owner approval. Do not apply it to Production. 20261230120000_public_table_privilege_hardening_v1.sql is applied once to canonical DEV. Never replay it. Do not apply it to Production.",
+  "pendingMigrations() is empty. 20261231120000_telloya_enquiry_review_historical_access_v1.sql is applied once to canonical DEV. Never replay it. Do not apply it to Production. 20261230120000_public_table_privilege_hardening_v1.sql is applied once to canonical DEV. Never replay it. Do not apply it to Production.",
 ] as const
 
 const DEV_ONLY = new Set<string>(PRODUCTION_DEV_ONLY_VERSIONS)

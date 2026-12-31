@@ -1,56 +1,69 @@
-# Workstream B — usage, call history and SMS (audit only)
+# Workstream B — usage, call history and SMS
 
-Issue #697. This is a design recommendation, not an implementation plan to ship
-in this PR. Marketing Features and Pricing still label usage visibility and
-call history as **Planned**. Do not promote them as live until the customer
-journey is proven end-to-end on DEV with a real subscription.
+Issue #697. Source-only marketing follow-up after signed-in canonical DEV
+acceptance (31 Dec, ABC Plumbing VC-26-W6WUPJ). This is not Gate C sign-off
+and not a Production claim.
 
 Pilot economics stay a separate owner decision. Use the existing approved cost
 model (`£0.25`/minute opt-in extra minutes with a customer-defined cap; Managed
 Business Number routing minutes as already published). Do not invent new rates.
+Do not interpret the published retail overage rate as actual provider unit cost.
 
 ## Current state
 
 | Capability | Customer portal | Admin | Marketing | Verdict |
 | --- | --- | --- | --- | --- |
-| Included / used / remaining AI minutes for the current period | Shipped in code: `/portal/telloya/usage` via `customer_portal_telloya_usage_v1`. Seconds metering (`20261226010000`) with minute fallback. Period labels, overage opt-in, rate and cap are shown. | Tenant-scoped RPC coverage in Admin database tests. No separate public Admin usage product. | Comparison row “Usage visibility” = Planned on all standard plans. | **Partially implemented.** Workspace UI and RPCs exist; marketing must stay Planned until authenticated DEV proof. |
-| Optional extra minutes (consent + cap) | Displayed from accepted offer fields. The usage page does not charge. Copy states a review of minutes is not a charge. | Offer acceptance already records opt-in and cap. | Extra-minute policy is published; dashboard visibility is not. | **Shipped/tested in source** for display. Charging remains the existing commercial path, not this page. |
-| Enquiry history | Shipped in code: `/portal/telloya/enquiries` and detail, newest-first, follow-up status, captured answers. Dashboard shows recent enquiries. | Operational E2E runbook expects newest-first enquiries after a customer-phone call. | Bundled into the Planned “Customer call history” roadmap item. | **Partially implemented.** Prefer this as the first live customer surface once DEV E2E is signed. |
-| Call history | Shipped in code: `/portal/telloya/calls` from `commercial_usage_events` (`customer_phone`). Status completed / incomplete / failed. Duration when recorded. Recordings and transcripts are excluded by design. | Same event ledger. Controlled setup tests must not add minutes (runbook). | Features “Customer call history” = Planned. | **Partially implemented.** Reuse the existing call records; do not add audio in the first customer release. |
+| Included / used / remaining AI minutes for the current period | Shipped in code: `/portal/telloya/usage` via `customer_portal_telloya_usage_v1`. Seconds metering (`20261226010000`) with minute fallback. Period labels, overage opt-in, rate and cap are shown. Signed-in DEV: Basic period 2 Dec–2 Jan, 120m included, 3m01s used, 116m59s remaining. Additional minutes not authorised. | Tenant-scoped RPC coverage in Admin database tests. No separate public Admin usage product. RPCs are service_role-only. | Comparison row “Usage visibility” = After release on all standard plans. Features: current billing-period included/used/remaining. | **Proven in signed-in DEV** for historical display on ABC Plumbing. Not live on current Production. |
+| Optional extra minutes (consent + cap) | Displayed from accepted offer fields. The usage page does not charge. Copy states a review of minutes is not a charge. | Offer acceptance already records opt-in and cap. | Extra-minute policy is published; dashboard opt-in/cap variant was not newly executed in the 31 Dec browser pass. | **Shipped/tested in source** for display. The opt-in/cap browser variant remains outstanding. Charging remains the existing commercial path. |
+| Enquiry history | Shipped in code: `/portal/telloya/enquiries` and detail, newest-first, follow-up status, captured answers. Signed-in DEV: 2 enquiries newest first; detail shows captured request/callback preference, summary, answers and review/resolved controls. Read-only DB: 2/2 delivered communications match stored email body fields where present. Follow-up mutation was not newly executed. | Operational E2E runbook expects newest-first enquiries after a customer-phone call. | Features: captured enquiry history. Pricing: “Enquiry history” = After release. | **Proven in signed-in DEV** for historical display and delivery reconciliation. Follow-up writes are not newly proven. Not live on current Production. |
+| Call history | Shipped in code: `/portal/telloya/calls` from `commercial_usage_events` (`customer_phone`). Status completed / incomplete / failed. Duration when recorded. Recordings and transcripts are excluded by design. Signed-in DEV: 2 completed calls (93s + 88s), newest first, location-scoped. Historical data remained visible while receptionist service was SUSPENDED. | Same event ledger. Controlled setup tests must not add minutes (runbook). | Features: completed call history without recordings. Pricing: “Call history” = After release. | **Proven in signed-in DEV** for historical display. Active calling was not newly executed. Not live on current Production. |
 | Call / message delivery status | Call outcome only (completed / incomplete / failed / unavailable). No SMS. Enquiry email is a separate communications pipeline (queued → provider accepted → delivered). | Outgoing mail already has delivery status. Questionnaire copy: “Enquiry summaries arrive by email. WhatsApp and SMS are not used.” | SMS notifications = Under consideration. | **Email delivery exists.** SMS is **not implemented**. |
 
-Flag `CUSTOMER_TELLOYA_WORKSPACE_ENABLED` still defaults off. Hosted enablement
-and authenticated DEV browser proof remain outstanding from work package #545.
+Flag `CUSTOMER_TELLOYA_WORKSPACE_ENABLED` still defaults off. Availability on a
+live customer account remains conditional on an enabled verified customer portal
+and release approval.
 
-## Gaps that still block a marketing “live” claim
+## What the 31 Dec signed-in DEV pass proved
 
-1. Authenticated customer proof on canonical DEV: included, used, remaining,
-   period boundaries, extra-minute consent and cap, after a real (non-test)
-   inbound call.
-2. Enquiry list matching the emailed summary, newest first, with follow-up
-   status the customer can update.
-3. Call history for the same period, without recordings, tenant-scoped, with
-   empty / pending / suspended states as already coded.
-4. Marketing relabel only after that proof. Until then Features/Pricing stay
-   Planned. This PR does not change those labels.
+- ABC Plumbing browser: `/portal/products` → `/portal/telloya` → `/usage`,
+  `/calls`, `/enquiries` and one enquiry detail.
+- Historical usage, completed call history and captured enquiry history
+  displayed correctly while the subscription was ACTIVE and the receptionist
+  service was SUSPENDED.
+- Read-only DB reconciliation: 2 unique delivered communications for 2
+  finalised customer_phone leads; field match where present. Oakfield 1/1
+  analogous delivery match (DB only).
+- No follow-up write, new call, provider change, payment or email sent.
 
-## Prioritized implementation proposal (later PRs)
+## Outstanding before a Production “live” claim
 
-1. **Usage visibility (first).** Reuse `customer_portal_telloya_usage_v1` and
-   the usage page. Close the DEV E2E checklist in
-   `docs/admin/telloya-operational-e2e-runbook.md` step 6. Then, in a separate
-   marketing PR, change Features/Pricing from Planned to a demonstrated label
-   that matches what the portal actually shows (period, included/used/remaining,
-   opt-in extra minutes and cap). Do not add new allowances.
-2. **Enquiry history (with usage).** Reuse `customer_portal_telloya_enquiries_v1`
-   and the existing review form. Prove the email notification matches the
-   portal capture. Keep summaries as the customer follow-up list; do not add
-   CRM export in the first release.
-3. **Call history (after 1 and 2).** Reuse `customer_portal_telloya_calls_v1`.
-   Keep recordings out. Surface status and duration only. Treat empty and
-   suspended copy as already written.
-4. **SMS notifications (separate proposal).** Do not attach SMS to 1–3.
-   Required before any SMS work: explicit customer consent, a delivery
+1. Follow-up mutation (review/resolve) in a signed-in browser.
+2. Other-tenant negative browser check.
+3. Active calling (not historical-only).
+4. Additional-minute opt-in and cap variant in the browser.
+5. Release approval and an enabled verified customer portal on the live
+   environment. Do not describe these views as live on current Production.
+
+## Marketing wording in this follow-up
+
+Features and Pricing now describe the three proven views factually for launch:
+
+- current billing-period included / used / remaining
+- completed call history without recordings
+- captured enquiry history
+
+They stay labelled **After release**. They must not use “available now”,
+“is live”, or a Production-live claim. SMS stays planned / not implemented.
+No new prices, allowances or provider work.
+
+## Prioritized remaining work (later PRs)
+
+1. Close the outstanding DEV browser gaps above. Then, only after release
+   approval, change After release to a live label that matches what the portal
+   actually shows. Do not add new allowances.
+2. Keep recordings out of call history.
+3. **SMS notifications (separate proposal).** Do not attach SMS to usage or
+   history. Required before any SMS work: explicit customer consent, a delivery
    reliability design that reuses the existing communications status model
    (not a new side channel), and a cost assessment against the approved
    minute/routing model. Current product copy already says SMS is unused.
@@ -60,5 +73,6 @@ and authenticated DEV browser proof remain outstanding from work package #545.
 
 - Production, live providers, real calls, DNS, indexing, public demo numbers.
 - Free trials, new plans, price locks, or allowance changes.
-- Promoting portal usage or call history as live on the marketing site.
+- Promoting portal usage or call history as live on current Production.
 - Guessing SMS or overage unit economics.
+- Database migrations.

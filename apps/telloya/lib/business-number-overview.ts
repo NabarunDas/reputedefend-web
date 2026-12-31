@@ -2,6 +2,7 @@ import {
   managedBusinessNumberAddon,
   managedBusinessNumberAdvertiseCopy,
   managedBusinessNumberExhaustionCopy,
+  managedBusinessNumberFreephoneCopy,
 } from "./managed-business-number"
 import { formatGbpPrice } from "./pricing"
 
@@ -17,7 +18,7 @@ export const businessNumberOverview = {
     eyebrow: "Optional add-on",
     title: managedBusinessNumberAddon.name,
     lead:
-      "A dedicated UK business number for businesses whose provider does not support call forwarding, who have had trouble setting it up, or who want a professional number without another handset.",
+      "No call forwarding? No problem. Keep your existing number where supported conditional forwarding is available, or use a dedicated UK business number that rings your existing mobile first while routing minutes remain, then Telloya can answer if the call is not accepted.",
     price: `${price} / month additional`,
     cta: "Ask about a business number",
     href: managedBusinessNumberAddon.enquireHref,
@@ -123,6 +124,10 @@ export const businessNumberOverview = {
       q: "Is this available on Custom plans?",
       a: "Custom is quoted separately. Basic, Growth and Pro can include the add-on at the published monthly price.",
     },
+    {
+      q: managedBusinessNumberFreephoneCopy.question,
+      a: `${managedBusinessNumberFreephoneCopy.invitation} ${managedBusinessNumberFreephoneCopy.boundary}`,
+    },
   ],
   cta: {
     title: "Ask us about a dedicated business number",
@@ -130,4 +135,5 @@ export const businessNumberOverview = {
     button: "Ask about a business number",
     href: managedBusinessNumberAddon.enquireHref,
   },
+  freephone: managedBusinessNumberFreephoneCopy,
 } as const

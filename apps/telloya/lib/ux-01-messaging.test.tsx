@@ -107,8 +107,17 @@ describe("benefit-first feature status", () => {
     expect(screen.queryByText("Demonstrated in proof of concept")).not.toBeInTheDocument()
     expect(screen.queryByText(/Preliminary testing/i)).not.toBeInTheDocument()
     expect(screen.getByText("Telloya asks useful questions and records the details the caller shares.")).toBeInTheDocument()
-    expect(screen.getByText(/Call history, enquiry summaries and minute usage visibility are planned enhancements to the customer portal/i)).toBeInTheDocument()
+    expect(screen.getByText(/Included, used and remaining AI receptionist minutes for the current billing period/i)).toBeInTheDocument()
+    expect(screen.getByText(/They are not live on current Production/i)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Completed call history" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Captured enquiry history" })).toBeInTheDocument()
     expect(screen.queryByRole("heading", { name: "Usage visibility" })).not.toBeInTheDocument()
+    expect(screen.queryByText(/planned enhancements to the customer portal/i)).not.toBeInTheDocument()
+    expect(screen.getByText("SMS notifications").closest("article")?.textContent).toMatch(/Under consideration/)
+
+    const css = readFileSync(resolve(process.cwd(), "app/features/features.module.css"), "utf8")
+    expect(css).toMatch(/\.portalGrid,\s*\n\s*\.futureGrid \{\s*\n\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/)
+    expect(css).toMatch(/\.futureCard \{[\s\S]*overflow-wrap: break-word;[\s\S]*hyphens: auto/)
   })
 })
 
@@ -208,7 +217,9 @@ describe("industry examples and commercial facts", () => {
     for (const plan of pricingContent.plans) {
       expect(plan.features.join(" ")).not.toMatch(/customer dashboard/i)
     }
-    expect(pricingContent.comparison.table.rows).toContainEqual(["Usage visibility", "Planned", "Planned", "Planned"])
+    expect(pricingContent.comparison.table.rows).toContainEqual(["Usage visibility", "After release", "After release", "After release"])
+    expect(pricingContent.comparison.table.rows).toContainEqual(["Call history", "After release", "After release", "After release"])
+    expect(pricingContent.comparison.table.rows).toContainEqual(["Enquiry history", "After release", "After release", "After release"])
     expect(getEnquiryCapabilities({})).toEqual({ submissionEnabled: false, managedBusinessNumberEnabled: false })
   })
 })

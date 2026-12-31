@@ -203,6 +203,7 @@ export default function Pricing() {
                   ))}
                 </div>
                 <p className={styles.guardExamplesNote}>{managedNumber.note}</p>
+                <p className={styles.guardExamplesNote}>{managedNumber.freephone}</p>
               </div>
             </div>
           </section>
@@ -217,6 +218,7 @@ export default function Pricing() {
             </h2>
             <p className={styles.sectionLead}>{comparison.lead}</p>
             <p className={styles.sectionLead}>{comparison.customNote}</p>
+            <p className={styles.sectionLead}>{comparison.portalNote}</p>
           </div>
           <ComparisonScroller>
             <table className={styles.comparisonTable}>

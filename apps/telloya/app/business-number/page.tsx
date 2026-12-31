@@ -121,6 +121,7 @@ export default function BusinessNumberPage() {
           <div className={styles.ctaPanel}>
             <h2 id="cta-title">{copy.cta.title}</h2>
             <p>{copy.cta.body}</p>
+            <p className={styles.note}>{copy.freephone.question} {copy.freephone.invitation} {copy.freephone.boundary}</p>
             <div className={styles.actions}>
               <Link href={copy.cta.href} className={styles.primary}>{copy.cta.button}</Link>
             </div>

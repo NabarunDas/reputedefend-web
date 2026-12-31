@@ -220,10 +220,18 @@ export default function Home() {
                 </article>
               ))}
             </div>
-            <p className={styles.connectionPrice}>{connectionChoice.price}</p>
-            <Link href={connectionChoice.href} className={styles.primaryCta}>
-              {connectionChoice.cta} <ArrowRight size={18} aria-hidden="true" />
-            </Link>
+            <p className={styles.connectionPrice}>
+              {connectionChoice.priceLead}{" "}
+              <span className={styles.connectionPriceAmount}>{connectionChoice.priceAmount}</span>
+            </p>
+            <div className={styles.connectionActions}>
+              <Link href={connectionChoice.href} className={styles.primaryCta}>
+                {connectionChoice.cta} <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+              <Link href={connectionChoice.enquireHref} className={styles.glassCta}>
+                {connectionChoice.enquireCta} <ArrowRight size={18} aria-hidden="true" />
+              </Link>
+            </div>
             <p className={styles.processNote}>
               <Check size={16} aria-hidden="true" />
               <span>{connectionChoice.note}</span>

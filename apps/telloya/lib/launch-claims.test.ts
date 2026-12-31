@@ -14,12 +14,28 @@ describe("Telloya capability claims", () => {
 
     expect(featuresContent.features.map((feature) => feature.title as string)).not.toContain("Usage visibility")
     expect(featuresContent.features.every((feature) => feature.stage === "demonstrated")).toBe(true)
-    const history = featuresContent.future.items.find((item) => item.title === "Customer call history")
-    expect(history?.description).toBe(
-      "Call history, enquiry summaries and minute usage visibility are planned enhancements to the customer portal.",
+    expect(featuresContent.future.items.map((item) => item.title)).not.toContain("Customer call history")
+    expect(featuresContent.future.items.find((item) => item.title === "SMS notifications")?.timeline).toBe(
+      "Under consideration",
     )
-    expect(history?.description).not.toMatch(/\bis live\b|available now/i)
-    expect(history?.timeline).toMatch(/Planned/)
+
+    const portal = featuresContent.portalAtLaunch
+    expect(portal.items.map((item) => item.title)).toEqual([
+      "Usage for the current billing period",
+      "Completed call history",
+      "Captured enquiry history",
+    ])
+    expect(portal.items[0]?.description).toMatch(/Included, used and remaining/)
+    expect(portal.items[1]?.description).toMatch(/Recordings and transcripts are not included/)
+    expect(portal.items[2]?.description).toMatch(/callback preference/)
+    expect(portal.lead).toMatch(/not live on current Production/)
+    expect(portal.lead).toMatch(/verified customer portal/)
+    expect(portal.lead).toMatch(/release approval/)
+    expect(portal.note).toMatch(/SMS notifications are not included/)
+    expect(`${portal.lead} ${portal.note} ${portal.items.map((item) => item.description).join(" ")}`).not.toMatch(
+      /\bis live\b|available now/i,
+    )
+    expect(portal.items.every((item) => item.availability === "After release")).toBe(true)
 
     for (const plan of pricingContent.plans) {
       if (plan.tier === "custom") continue
@@ -30,14 +46,19 @@ describe("Telloya capability claims", () => {
     expect(featureStageLabels.demonstrated).toBe("Tested in demonstration")
     expect(featureStageLabels.planned).toBe("Planned")
 
-    const row = pricingContent.comparison.table.rows.find((entry) => entry[0] === "Usage visibility")
-    expect(row?.slice(1)).toEqual(["Planned", "Planned", "Planned"])
+    for (const label of ["Usage visibility", "Call history", "Enquiry history"] as const) {
+      const row = pricingContent.comparison.table.rows.find((entry) => entry[0] === label)
+      expect(row?.slice(1)).toEqual(["After release", "After release", "After release"])
+    }
+    expect(pricingContent.comparison.portalNote).toMatch(/not live on current Production/)
+    expect(pricingContent.comparison.portalNote).toMatch(/SMS notifications are not included/)
+    expect(pricingContent.comparison.portalNote).not.toMatch(/\bis live\b|available now/i)
 
     const proposal = readFileSync(
       resolve(process.cwd(), "../../docs/telloya/workstream-b-usage-history-sms-proposal.md"),
       "utf8",
     )
-    expect(proposal).toMatch(/marketing must stay Planned/)
+    expect(proposal).toMatch(/not live on current Production/i)
     expect(proposal).toMatch(/SMS is \*\*not implemented\*\*/)
     expect(proposal).not.toMatch(/promote (usage|call history) as live/)
   })

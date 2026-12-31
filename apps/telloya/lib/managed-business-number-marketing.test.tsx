@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/",
+  notFound: () => {
+    throw new Error("NOT_FOUND")
+  },
 }))
 
 vi.mock("@/lib/managed-business-number", async (importOriginal) => {
@@ -19,6 +22,7 @@ import HomePage from "@/app/page"
 import HowItWorksPage from "@/app/how-it-works/page"
 import PricingPage from "@/app/pricing/page"
 import IndustriesPage from "@/app/industries/page"
+import BusinessNumberPage from "@/app/business-number/page"
 import CallForwardingHelpCentre from "@/app/call-forwarding/page"
 import CallForwardingProviderPage from "@/app/call-forwarding/[provider]/page"
 import { Footer } from "@/components/footer"
@@ -39,6 +43,7 @@ import {
 } from "@/lib/managed-marketing"
 import { callForwardingLanding } from "@/lib/call-forwarding"
 import { formatGbpPrice, managedBusinessNumberAddon } from "@/lib/pricing"
+import { managedBusinessNumberFreephoneCopy } from "@/lib/managed-business-number"
 import { telloyaSitemapDocument } from "@/app/sitemap"
 
 const enabled = vi.mocked(telloyaManagedBusinessNumberEnabled)
@@ -68,6 +73,8 @@ describe("Managed Business Number marketing flag", () => {
     expect(screen.queryByText(/What if my mobile network doesn't support call forwarding/i)).not.toBeInTheDocument()
     expect(screen.getByText(homepageContent.faq.questions.find((item) => item.q === "Do I need to change my phone number?")!.a)).toBeInTheDocument()
     expect(hrefs().includes("/business-number")).toBe(false)
+    expect(screen.queryByRole("heading", { name: "No call forwarding? No problem." })).not.toBeInTheDocument()
+    expect(screen.queryByText(/0800/)).not.toBeInTheDocument()
   })
 
   it("shows the pricing card, FAQ link and both connection options when the flag is on", () => {
@@ -105,6 +112,17 @@ describe("Managed Business Number marketing flag", () => {
     expect(homepageContent.faq.managedNetworkQuestion.a).toMatch(/subject to your AI receptionist allowance/)
     expect(within(details as HTMLElement).getByRole("link", { name: "Explore Managed Business Number" })).toHaveAttribute("href", "/business-number")
     expect(screen.getByText(homepageContent.faq.managedPhoneNumberAnswer)).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "No call forwarding? No problem." })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Keep your existing number" })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Dedicated UK business number" })).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: "Want a professional business number?" })).not.toBeInTheDocument()
+    expect(screen.getAllByRole("link", { name: homepageContent.connectionChoice.cta }).some((link) => link.getAttribute("href") === "/business-number")).toBe(true)
+    expect(screen.getByRole("link", { name: homepageContent.connectionChoice.enquireCta })).toHaveAttribute("href", "/enquire?connection=managed")
+    expect(`${homepageContent.connectionChoice.priceLead} ${homepageContent.connectionChoice.priceAmount}`).toBe(homepageContent.connectionChoice.price)
+    expect(homepageContent.connectionChoice.options).toHaveLength(2)
+    expect(homepageContent.connectionChoice.options[1]?.text).toMatch(/1,000 eligible UK mobile routing minutes/)
+    expect(homepageContent.connectionChoice.options[1]?.text).toMatch(/You advertise the new number; callers must dial it/)
+    expect(screen.queryByText(/0800/)).not.toBeInTheDocument()
   })
 
   it("hides Managed Business Number pricing FAQs unless the flag is on", () => {
@@ -122,6 +140,11 @@ describe("Managed Business Number marketing flag", () => {
     expect(screen.getByRole("heading", { name: "What happens when my mobile routing minutes run out?" })).toBeInTheDocument()
     expect(screen.getAllByText(/There are no additional mobile routing overage charges/).length).toBeGreaterThan(0)
     expect(screen.getByRole("link", { name: /Learn more about Managed Business Number/i })).toHaveAttribute("href", "/business-number")
+    expect(screen.getByRole("link", { name: pricingContent.managedNumber.enquireCta })).toHaveAttribute("href", "/enquire?connection=managed")
+    expect(screen.getByText(pricingContent.managedNumber.freephone)).toBeInTheDocument()
+    expect(pricingContent.managedNumber.freephone).toMatch(/0800/)
+    expect(pricingContent.managedNumber.freephone).toMatch(/individual quote/)
+    expect(pricingContent.managedNumber.freephone).not.toMatch(/\bis live\b|available now/i)
   })
 
   it("restores the forwarding-only How It Works journey when the flag is off", () => {
@@ -145,7 +168,7 @@ describe("Managed Business Number marketing flag", () => {
     expect(screen.getByRole("heading", { name: "Existing number" })).toBeInTheDocument()
     expect(screen.getByText(/check whether your telephone provider supports unanswered-call forwarding/i)).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Dedicated business number" })).toBeInTheDocument()
-    expect(screen.getByText(/Telloya arranges a dedicated UK business number and connects it to the mobile you already use/)).toBeInTheDocument()
+    expect(screen.getByText(/Telloya arranges a dedicated UK business number that rings the mobile you already use first/)).toBeInTheDocument()
     expect(screen.getByText(/You do not need to configure call forwarding/)).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: "Test the agreed connection" })).toBeInTheDocument()
     expect(screen.getByText(/Whichever method you agree, a test call can be arranged/)).toBeInTheDocument()
@@ -172,6 +195,7 @@ describe("Managed Business Number marketing flag", () => {
     expect(screen.getByText(managedPoint)).toBeInTheDocument()
     expect(screen.getByRole("heading", { name: callForwardingLanding.managedAlternative.heading })).toBeInTheDocument()
     expect(screen.getByRole("link", { name: callForwardingLanding.managedAlternative.cta })).toHaveAttribute("href", "/business-number")
+    expect(screen.getByRole("link", { name: callForwardingLanding.managedAlternative.enquireCta })).toHaveAttribute("href", "/enquire?connection=managed")
   })
 
   it("presents the industries business-number callout only when the flag is on", () => {
@@ -192,6 +216,7 @@ describe("Managed Business Number marketing flag", () => {
     expect(screen.getByText(callForwardingLanding.managedAlternative.body)).toBeInTheDocument()
     expect(screen.getByText(/Optional add-on: £9\.99\/month additional/)).toBeInTheDocument()
     expect(screen.getByRole("link", { name: callForwardingLanding.managedAlternative.cta })).toHaveAttribute("href", "/business-number")
+    expect(screen.getByRole("link", { name: callForwardingLanding.managedAlternative.enquireCta })).toHaveAttribute("href", "/enquire?connection=managed")
     expect(screen.getByText(callForwardingLanding.managedAlternative.note)).toBeInTheDocument()
   })
 
@@ -225,5 +250,17 @@ describe("Managed Business Number presentation helpers", () => {
     expect(businessNumberRobots(false, true)).toEqual(closedIndexingRobots)
     expect(businessNumberRobots(true, false)).toEqual(closedIndexingRobots)
     expect(businessNumberRobots(true, true)).toEqual(openIndexingRobots)
+  })
+})
+
+describe("0800 freephone enquiry-only wording", () => {
+  it("stays off the homepage and appears on the managed-number page when the flag is on", () => {
+    enabled.mockReturnValue(true)
+    render(<BusinessNumberPage />)
+    expect(screen.getAllByText(managedBusinessNumberFreephoneCopy.question).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(new RegExp(managedBusinessNumberFreephoneCopy.invitation)).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/not included in the £9\.99 Managed Business Number add-on/).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/available now/i)).not.toBeInTheDocument()
+    expect(screen.getAllByRole("link", { name: /Ask about a business number/i }).every((link) => link.getAttribute("href") === "/enquire?connection=managed")).toBe(true)
   })
 })

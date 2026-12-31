@@ -114,6 +114,10 @@ export default function HowItWorks() {
               <Link className={styles.exampleLink} href={connectionChoice.href}>
                 {connectionChoice.cta} <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
+              {" "}
+              <Link className={styles.exampleLink} href={connectionChoice.enquireHref}>
+                {connectionChoice.enquireCta} <ArrowUpRight size={16} aria-hidden="true" />
+              </Link>
             </p>
           </section>
         ) : null}

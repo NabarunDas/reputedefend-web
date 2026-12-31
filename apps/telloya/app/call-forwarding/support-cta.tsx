@@ -34,9 +34,16 @@ export function CallForwardingSupportCta({
           {alternative.priceLabel}: {formatGbpPrice(managedBusinessNumberAddon.monthlyPriceGbp)}/month additional.
         </p>
       ) : null}
-      <Link className={styles.ctaButton} href={href}>
-        {cta} <ArrowUpRight size={18} aria-hidden="true" />
-      </Link>
+      <div className={styles.ctaActions}>
+        <Link className={styles.ctaButton} href={href}>
+          {cta} <ArrowUpRight size={18} aria-hidden="true" />
+        </Link>
+        {managed ? (
+          <Link className={styles.ctaSecondary} href={alternative.enquireHref}>
+            {alternative.enquireCta} <ArrowUpRight size={18} aria-hidden="true" />
+          </Link>
+        ) : null}
+      </div>
       <p className={styles.supportCtaNote}>{note}</p>
     </section>
   )

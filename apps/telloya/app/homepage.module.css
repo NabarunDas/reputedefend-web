@@ -266,12 +266,15 @@
 .processNote { display:flex; align-items:flex-start; gap:10px; width:min(100%, 42rem); margin:22px 0 0; padding:13px 16px; border:1px solid rgba(198,242,188,.24); border-radius:16px; background:rgba(8,42,30,.55); color:#d7e8dc; font-size:.9rem; line-height:1.5; }
 .processNote svg { flex:none; margin-top:2px; color:#c0fc81; }
 .connection { padding-block:72px 24px; }
-.connectionGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
-.connectionCard { padding:26px 24px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(145deg,rgba(11,82,54,.46),rgba(4,36,28,.70)); }
-.connectionCard h3 { font-size:1.06rem; color:#eaf9e7; margin-bottom:10px; }
-.connectionCard p { font-size:.86rem; color:#adc9b7; line-height:1.65; margin:0; }
+.connectionGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+.connectionActions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+.connection .primaryCta, .connection .glassCta { white-space:normal; }
+.connectionCard { min-width:0; padding:26px 24px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(145deg,rgba(11,82,54,.46),rgba(4,36,28,.70)); }
+.connectionCard h3 { font-size:1.06rem; color:#eaf9e7; margin-bottom:10px; overflow-wrap:break-word; hyphens:auto; }
+.connectionCard p { font-size:.86rem; color:#adc9b7; line-height:1.65; margin:0; overflow-wrap:break-word; hyphens:auto; }
 .connectionCardLink { display:inline-flex; align-items:center; gap:8px; margin-top:16px; color:#c9ff9a; font-weight:700; font-size:.88rem; border-bottom:1px solid rgba(193,250,148,.38); padding-bottom:4px; }
-.connectionPrice { margin:22px 0 16px; color:#c5ef9d; font-size:1.05rem; font-weight:800; }
+.connectionPrice { margin:22px 0 16px; color:#c5ef9d; font-size:1.05rem; font-weight:800; overflow-wrap:break-word; }
+.connectionPriceAmount { white-space:nowrap; }
 .benefits { padding-block:95px; }
 .benefitGrid {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
 .benefitCard { position:relative; min-height:212px; padding:26px; border:1px solid var(--glass-line); border-radius:22px; background:linear-gradient(135deg,rgba(17,82,53,.55),rgba(4,41,30,.57)); box-shadow: inset 0 1px rgba(241,255,226,.09); transition: transform .25s,border-color .25s; }

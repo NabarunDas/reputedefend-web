@@ -72,32 +72,32 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
   {
     id: "G-B-03",
     gate: "B",
-    title: "First-party SAST",
+    title: "Limited first-party SAST rules",
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "apps/admin/lib/release/source-security.ts scans first-party TS/JS for eval, Function, document.write, innerHTML assignment, and unencoded dangerouslySetInnerHTML. CI via source-security.test.ts.",
-    nextAction: "This is not a commercial SAST product and is not Gate B sign-off.",
+      "Limited first-party rules in apps/admin/lib/release/source-security.ts: eval, Function, document.write, innerHTML assignment, and dangerouslySetInnerHTML that is not serializeJsonLd. JSON.stringify in a JSON-LD HTML sink is rejected. This is not CodeQL, Semgrep, or any comprehensive SAST product.",
+    nextAction: "Keep the rules limited. Comprehensive SAST remains G-B-18. This is not Gate B sign-off.",
   },
   {
     id: "G-B-04",
     gate: "B",
-    title: "First-party secret scanning",
+    title: "Limited first-party credential-shape scan",
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "scanRepositorySecrets() walks committed first-party files with the existing credential-shape scanner. Release artifacts remain covered. Matched text is never reported.",
-    nextAction: "Keep test fixtures out of the production tree. This is not GitHub Secret Protection.",
+      "scanRepositorySecrets() is a limited credential-shape walk of first-party files. Matched text is never reported. This is not Gitleaks, GitHub Secret Protection, or comprehensive secret scanning.",
+    nextAction: "Keep test fixtures out of the production tree. History and committed-tree coverage is G-B-19 Gitleaks.",
   },
   {
     id: "G-B-05",
     gate: "B",
-    title: "CI/CD workflow permissions",
+    title: "CI/CD workflow and job permissions",
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "Every workflow declares top-level permissions. contents is read. id-token write is only on prod-db-backup.yml and prod-db-restore-rehearsal.yml. pull_request_target is absent. checkout persist-credentials is false.",
-    nextAction: "Do not add contents: write or pull_request_target. Confirm the backup role cannot write evidence buckets (hosted).",
+      "Workflow-level and job-level permissions are validated. contents is read at workflow level. Job-level write-all, read-all, contents: write, extra keys, and unauthorized id-token: write are rejected. id-token write is only on prod-db-backup.yml and prod-db-restore-rehearsal.yml. pull_request_target is absent. checkout persist-credentials is false.",
+    nextAction: "Do not add contents: write, write-all, or pull_request_target. Confirm the backup role cannot write evidence buckets (hosted).",
   },
   {
     id: "G-B-06",
@@ -217,6 +217,26 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     evidence:
       "Production workspace org_ac0HdsWQidq2UTNC exists empty and unbound. DEV workspace org_uHC8IrjtrZ0Xk4Dl unchanged. No live calls.",
     nextAction: "Independent workspace/number/signing-key observation before telephony activation. No live calls from this PR.",
+  },
+  {
+    id: "G-B-18",
+    gate: "B",
+    title: "Comprehensive SAST product",
+    status: "ACTION_REQUIRED",
+    evidenceClass: "source",
+    evidence:
+      "No CodeQL, Semgrep, or equivalent comprehensive SAST product is installed. G-B-03 is a limited first-party rule set only and does not satisfy issue #672 first-party SAST coverage.",
+    nextAction: "Owner decides whether to add a maintained SAST product. Limited first-party rules stay in CI regardless.",
+  },
+  {
+    id: "G-B-19",
+    gate: "B",
+    title: "Gitleaks committed-tree and history scan",
+    status: "PASS",
+    evidenceClass: "source",
+    evidence:
+      "scripts/recovery/run-gitleaks.sh runs maintained Gitleaks against the working tree (--no-git) and git history. --redact is set. Reports are reduced to rule, file and line; secret values are never printed. CI after fetch-depth 0.",
+    nextAction: "Keep Gitleaks in CI. This is not GitHub Secret Protection and not Gate B sign-off.",
   },
   {
     id: "G-C-01",

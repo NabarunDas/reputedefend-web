@@ -9,6 +9,7 @@ import {
   type ResourceRecord,
 } from "@/lib/resources"
 import { resourceArticleJsonLd, resourceBreadcrumbJsonLd } from "@/lib/resource-schema"
+import { serializeJsonLd } from "@/lib/serialize-json-ld"
 import { ResourceBreadcrumbs } from "./resource-breadcrumbs"
 import { AppealRejectedPilotView } from "./appeal-rejected-pilot-view"
 import { EvidenceChecklistPilotView } from "./evidence-checklist-pilot-view"
@@ -144,13 +145,13 @@ export function ResourceArticleView({
       {exposeStructuredData ? (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceArticleJsonLd(resource)) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(resourceArticleJsonLd(resource)) }}
         />
       ) : null}
       {exposeStructuredData ? (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceBreadcrumbJsonLd(resource, category.title)) }}
+          dangerouslySetInnerHTML={{ __html: serializeJsonLd(resourceBreadcrumbJsonLd(resource, category.title)) }}
         />
       ) : null}
       <ResourceBreadcrumbs resource={resource} />

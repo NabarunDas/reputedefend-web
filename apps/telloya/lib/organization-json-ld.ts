@@ -3,9 +3,7 @@ import { verifiedSocialHrefs } from "@/lib/social-profiles"
 
 export const telloyaOrganizationId = `${brandSiteUrl}/#organization`
 
-export function serializeJsonLd(value: unknown) {
-  return JSON.stringify(value).replace(/</g, "\\u003c")
-}
+export { serializeJsonLd } from "@shared/serialize-json-ld"
 
 export function telloyaOrganizationJsonLd() {
   return {

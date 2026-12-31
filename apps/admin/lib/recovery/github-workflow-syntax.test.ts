@@ -61,7 +61,10 @@ describe("GitHub workflow syntax", () => {
     const files = readdirSync(workflowDir).filter(name => name.endsWith(".yml") || name.endsWith(".yaml"))
     for (const name of files) {
       const source = readFileSync(path.join(workflowDir, name), "utf8")
-      const loaded = yaml.load(source) as { permissions?: Record<string, unknown> }
+      const loaded = yaml.load(source) as {
+        permissions?: Record<string, unknown>
+        jobs?: Record<string, { permissions?: unknown }>
+      }
       expect(loaded.permissions?.contents, name).toBe("read")
       expect(source).not.toContain("pull_request_target")
       if (name === "prod-db-backup.yml" || name === "prod-db-restore-rehearsal.yml") {
@@ -71,6 +74,15 @@ describe("GitHub workflow syntax", () => {
       }
       if (/uses:\s+actions\/checkout@/.test(source)) {
         expect(source).toContain("persist-credentials: false")
+      }
+      const jobs = loaded.jobs ?? {}
+      for (const [jobName, job] of Object.entries(jobs)) {
+        if (job.permissions == null) continue
+        expect(job.permissions, `${name} job ${jobName}`).not.toBe("write-all")
+        expect(job.permissions, `${name} job ${jobName}`).not.toBe("read-all")
+        if (typeof job.permissions === "object") {
+          expect((job.permissions as { contents?: string }).contents, `${name} job ${jobName}`).not.toBe("write")
+        }
       }
     }
   })

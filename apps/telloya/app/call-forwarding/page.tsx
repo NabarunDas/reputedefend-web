@@ -8,6 +8,7 @@ import {
   listDirectoryCards,
 } from "@/lib/call-forwarding"
 import { callForwardingUnsupportedPoints } from "@/lib/managed-marketing"
+import { serializeJsonLd } from "@/lib/organization-json-ld"
 import { ProviderDirectory } from "./directory"
 import { CallForwardingSupportCta } from "./support-cta"
 import styles from "./call-forwarding.module.css"
@@ -26,7 +27,7 @@ export default function CallForwardingHelpCentre() {
 
   return (
     <div className={styles.page}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(landingJsonLd()) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(landingJsonLd()) }} />
       <section className={styles.hero} aria-labelledby="call-forwarding-title">
         <div className={styles.heroContent}>
           <ol className={styles.breadcrumbs}>

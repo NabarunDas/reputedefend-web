@@ -1,0 +1,19 @@
+title = "reputedefend-web"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures carry fake credential shapes. Binary and generated trees are not first-party source. Workflow curl headers expand repository secrets; they are not inline credentials."
+paths = [
+  '''(^|/).+\.test\.(ts|tsx|js|mjs)$''',
+  '''(^|/)node_modules/''',
+  '''(^|/)\.next/''',
+  '''(^|/)coverage/''',
+  '''(^|/)dist/''',
+  '''(^|/)out/''',
+  '''(^|/)package-lock\.json$''',
+]
+regexes = [
+  '''^\$\{[A-Z][A-Z0-9_]+\}$''',
+]

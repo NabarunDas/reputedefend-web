@@ -13,6 +13,7 @@ import {
   showSupportCtaProminently,
   sourceKindLabels,
 } from "@/lib/call-forwarding"
+import { serializeJsonLd } from "@/lib/organization-json-ld"
 import { CopyCode } from "../copy-code"
 import { ProviderMark } from "../provider-mark"
 import { CallForwardingSupportCta } from "../support-cta"
@@ -52,7 +53,7 @@ export default async function CallForwardingProviderPage({ params }: { params: P
 
   return (
     <div className={styles.page}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(providerJsonLd(guide)) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(providerJsonLd(guide)) }} />
       <section className={styles.hero} aria-labelledby="provider-title">
         <div className={styles.heroContent}>
           <ol className={styles.breadcrumbs}>

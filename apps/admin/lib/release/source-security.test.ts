@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
+  inspectLoadedWorkflow,
   inspectWorkflowPermissions,
   listFirstPartyFiles,
   listWorkflowFiles,
@@ -9,26 +10,50 @@ import {
   repoRoot,
   scanFirstPartySast,
   scanRepositorySecrets,
+  scanSastSource,
   WORKFLOW_DIRECTORY,
 } from "./source-security"
-import { scanForSecrets } from "./secrets"
 
-describe("first-party SAST", () => {
-  it("rejects eval, Function, document.write, innerHTML assignment and unencoded HTML sinks", () => {
+describe("limited first-party SAST", () => {
+  it("rejects eval, Function, document.write, innerHTML assignment and unencoded HTML sinks in first-party source", () => {
     expect(scanFirstPartySast()).toEqual([])
   })
 
-  it("treats JSON-LD dangerouslySetInnerHTML as encoded when JSON.stringify or serializeJsonLd is used", () => {
+  it("accepts JSON-LD that uses serializeJsonLd", () => {
     const jsonLd = readFileSync(join(repoRoot, "apps/telloya/components/organization-json-ld.tsx"), "utf8")
     expect(jsonLd).toContain("dangerouslySetInnerHTML")
     expect(jsonLd).toContain("serializeJsonLd")
-    const sample = 'dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@type": "Organization" }) }}'
-    expect(scanForSecrets(sample)).toEqual([])
+    expect(jsonLd).not.toContain("JSON.stringify")
+    expect(scanSastSource(jsonLd, "organization-json-ld.tsx")).toEqual([])
+    expect(
+      scanSastSource(
+        'dangerouslySetInnerHTML={{ __html: serializeJsonLd({ "@type": "Organization" }) }}',
+        "positive.tsx",
+      ),
+    ).toEqual([])
+  })
+
+  it("rejects JSON.stringify in a dangerouslySetInnerHTML JSON-LD sink", () => {
+    const findings = scanSastSource(
+      'dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@type": "Organization" }) }}',
+      "negative.tsx",
+    )
+    expect(findings.map(finding => finding.rule).sort()).toEqual([
+      "sast.json-stringify-html-sink",
+      "sast.unencoded-dangerously-set-html",
+    ])
+    expect(findings.every(finding => finding.file === "negative.tsx")).toBe(true)
+  })
+
+  it("rejects an unencoded HTML sink that is not serializeJsonLd", () => {
+    expect(scanSastSource('dangerouslySetInnerHTML={{ __html: markup }}', "raw.tsx")).toEqual([
+      { file: "raw.tsx", rule: "sast.unencoded-dangerously-set-html", line: 1 },
+    ])
   })
 })
 
-describe("repository secret scan", () => {
-  it("walks committed first-party source and reports no credential-shaped values", () => {
+describe("limited first-party credential-shape scan", () => {
+  it("walks first-party source and reports no credential-shaped values", () => {
     const files = listFirstPartyFiles().map(file => file.replaceAll("\\", "/"))
     expect(files.some(file => file.endsWith("/apps/admin/lib/release/readiness.ts"))).toBe(true)
     expect(files.every(file => !file.includes("/node_modules/"))).toBe(true)
@@ -37,7 +62,7 @@ describe("repository secret scan", () => {
   })
 })
 
-describe("CI/CD workflow permissions", () => {
+describe("CI/CD workflow and job permissions", () => {
   it("keeps every workflow least-privilege and refuses pull_request_target", () => {
     expect(listWorkflowFiles().length).toBeGreaterThanOrEqual(5)
     expect(inspectWorkflowPermissions()).toEqual([])
@@ -57,5 +82,59 @@ describe("CI/CD workflow permissions", () => {
     expect(readdirSync(join(repoRoot, ".github/workflows"))).toEqual(
       expect.arrayContaining(["admin-foundation.yml", ...OIDC_WORKFLOWS]),
     )
+    expect(readFileSync(join(WORKFLOW_DIRECTORY, "admin-foundation.yml"), "utf8")).toContain("fetch-depth: 0")
+  })
+
+  it("rejects job-level permission escalation", () => {
+    const text = [
+      "permissions:",
+      "  contents: read",
+      "jobs:",
+      "  verify:",
+      "    permissions:",
+      "      contents: write",
+    ].join("\n")
+    const loaded = {
+      permissions: { contents: "read" },
+      jobs: { verify: { permissions: { contents: "write" } } },
+    }
+    expect(
+      inspectLoadedWorkflow("ci.yml", loaded, text).some(finding => finding.rule === "job.verify.permission-escalation"),
+    ).toBe(true)
+  })
+
+  it("rejects unauthorized job-level id-token write", () => {
+    const loaded = {
+      permissions: { contents: "read" },
+      jobs: { verify: { permissions: { contents: "read", "id-token": "write" } } },
+    }
+    expect(
+      inspectLoadedWorkflow("ci.yml", loaded, "permissions:\n  contents: read\njobs:\n  verify:\n").some(
+        finding => finding.rule === "job.verify.permission-escalation",
+      ),
+    ).toBe(true)
+  })
+
+  it("rejects write-all at workflow or job level", () => {
+    expect(
+      inspectLoadedWorkflow("ci.yml", { permissions: "write-all", jobs: {} }, "permissions: write-all\n").some(
+        finding => finding.rule === "workflow.permission-escalation",
+      ),
+    ).toBe(true)
+    expect(
+      inspectLoadedWorkflow(
+        "ci.yml",
+        { permissions: { contents: "read" }, jobs: { verify: { permissions: "read-all" } } },
+        "jobs:\n  verify:\n",
+      ).some(finding => finding.rule === "job.verify.permission-escalation"),
+    ).toBe(true)
+  })
+
+  it("allows OIDC id-token write only on backup and restore workflows", () => {
+    const loaded = {
+      permissions: { contents: "read", "id-token": "write" },
+      jobs: { backup: { permissions: { contents: "read", "id-token": "write" } } },
+    }
+    expect(inspectLoadedWorkflow(".github/workflows/prod-db-backup.yml", loaded, "id-token: write\n")).toEqual([])
   })
 })

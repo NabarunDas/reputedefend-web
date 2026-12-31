@@ -39,6 +39,7 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "recovery" / "test-review-archive-acl.py",
     REPO / "scripts" / "recovery" / "classify-production-ledger.py",
     REPO / "scripts" / "recovery" / "inspect-backup-sql.py",
+    REPO / "scripts" / "recovery" / "run-gitleaks.sh",
 ]
 
 
@@ -54,29 +55,58 @@ def bash_n(source: str, label: str) -> None:
         raise SystemExit(result.returncode)
 
 
-def inspect_workflow_permissions(path: Path, loaded: dict, source: str) -> None:
-    """Least-privilege contract: contents read, no pull_request_target, no leftover GITHUB_TOKEN on checkout."""
-    permissions = loaded.get("permissions")
+def fail(message: str) -> None:
+    print(f"ERROR: {message}", file=sys.stderr)
+    raise SystemExit(2)
+
+
+def inspect_permission_block(label: str, permissions: object, allow_oidc: bool, required: bool) -> None:
+    """Reject write-all/read-all, extra keys, contents write, and unauthorized id-token write."""
+    if permissions is None:
+        if required:
+            fail(f"{label} is missing a permissions mapping")
+        return
+    if isinstance(permissions, str):
+        if permissions in {"write-all", "read-all"}:
+            fail(f"{label} permission escalation ({permissions})")
+        fail(f"{label} has invalid permissions {permissions!r}")
     if not isinstance(permissions, dict):
-        print(f"ERROR: {path.name} is missing a top-level permissions mapping", file=sys.stderr)
-        raise SystemExit(2)
+        fail(f"{label} permissions must be a mapping")
     unexpected = set(permissions) - ALLOWED_PERMISSION_KEYS
     if unexpected:
-        print(f"ERROR: {path.name} unexpected permission keys {sorted(unexpected)}", file=sys.stderr)
-        raise SystemExit(2)
-    if permissions.get("contents") != "read":
-        print(f"ERROR: {path.name} contents must be read", file=sys.stderr)
-        raise SystemExit(2)
+        fail(f"{label} unexpected permission keys {sorted(unexpected)}")
+    contents = permissions.get("contents")
+    if required and contents != "read":
+        fail(f"{label} contents must be read")
+    if contents == "write":
+        fail(f"{label} permission escalation (contents: write)")
     token = permissions.get("id-token")
-    if token not in (None, "write"):
-        print(f"ERROR: {path.name} unexpected id-token value", file=sys.stderr)
-        raise SystemExit(2)
-    if token == "write" and path.name not in OIDC_WORKFLOWS:
-        print(f"ERROR: {path.name} id-token write is not allowed on this workflow", file=sys.stderr)
-        raise SystemExit(2)
+    if token not in (None, "write", "read"):
+        fail(f"{label} unexpected id-token value")
+    if token == "write" and not allow_oidc:
+        fail(f"{label} permission escalation (id-token: write)")
+    for key, value in permissions.items():
+        if key not in ALLOWED_PERMISSION_KEYS and value == "write":
+            fail(f"{label} permission escalation ({key}: write)")
+
+
+def inspect_workflow_permissions(path: Path, loaded: dict, source: str) -> None:
+    """Least-privilege contract at workflow and job level."""
+    allow_oidc = path.name in OIDC_WORKFLOWS
+    inspect_permission_block(path.name, loaded.get("permissions"), allow_oidc, True)
     if "pull_request_target" in source:
-        print(f"ERROR: {path.name} must not use pull_request_target", file=sys.stderr)
-        raise SystemExit(2)
+        fail(f"{path.name} must not use pull_request_target")
+    jobs = loaded.get("jobs")
+    if isinstance(jobs, dict):
+        for job_name, job in jobs.items():
+            if not isinstance(job, dict):
+                continue
+            inspect_permission_block(
+                f"{path.name} job {job_name}",
+                job.get("permissions"),
+                allow_oidc,
+                False,
+            )
     inspect_checkout_credentials(path, loaded)
 
 

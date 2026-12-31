@@ -3,6 +3,7 @@ import { ArrowUpRight, Check, ChevronDown } from "lucide-react"
 import type { ResourceRecord } from "@/lib/resources"
 import { suspensionBeforeAppealSources } from "@/lib/resource-articles/google-business-profile-suspended-before-appeal"
 import { resourceArticleJsonLd, resourceBreadcrumbJsonLd } from "@/lib/resource-schema"
+import { serializeJsonLd } from "@/lib/serialize-json-ld"
 import { getResourceCategory } from "@/lib/resources"
 import { ResourceBreadcrumbs } from "./resource-breadcrumbs"
 import styles from "./resource-article.module.css"
@@ -38,8 +39,8 @@ function ContextualCta({ heading, body, ctaLabel = "Start your Profile Recovery 
 export function SuspensionPilotView({ resource, related }: { resource: ResourceRecord; related: ResourceRecord[] }) {
   const category = getResourceCategory(resource.category)
   return <article className={`${styles.page} ${styles.pilotPage}`}>
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceArticleJsonLd(resource)) }} />
-    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(resourceBreadcrumbJsonLd(resource, category.title)) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(resourceArticleJsonLd(resource)) }} />
+    <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(resourceBreadcrumbJsonLd(resource, category.title)) }} />
     <ResourceBreadcrumbs resource={resource} />
     <header className={`${styles.hero} ${styles.wide}`}>
       <p className={styles.eyebrow}>Profile Recovery</p><h1>{resource.title}</h1>

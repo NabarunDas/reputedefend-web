@@ -29,9 +29,9 @@ hosted decision before that live capability).
 | --- | --- | --- | --- | --- |
 | `G-B-01` | Production dependency audit | PASS | source | `npm audit --omit=dev --audit-level=high` is 0 vulnerabilities after scoped pins `cross-spawn@7=7.1.2` and `semver@7=7.8.6`. CI runs that audit. |
 | `G-B-02` | Dependabot npm and GitHub Actions | PASS | source | `.github/dependabot.yml` weekly npm + github-actions. |
-| `G-B-03` | First-party SAST | PASS | source | `apps/admin/lib/release/source-security.ts` scans first-party TS/JS for `eval`, `Function`, `document.write`, innerHTML assignment, and unencoded `dangerouslySetInnerHTML`. CI via `source-security.test.ts`. |
-| `G-B-04` | First-party secret scanning | PASS | source | `scanRepositorySecrets()` walks committed first-party files with the existing credential-shape scanner. Release artifacts remain covered. Matched text is never reported. |
-| `G-B-05` | CI/CD workflow permissions | PASS | source | Every workflow declares top-level permissions. `contents` is `read`. `id-token` write is only on `prod-db-backup.yml` and `prod-db-restore-rehearsal.yml`. `pull_request_target` is absent. checkout `persist-credentials` is `false`. |
+| `G-B-03` | Limited first-party SAST rules | PASS | source | Limited first-party rules: `eval`, `Function`, `document.write`, innerHTML assignment, and `dangerouslySetInnerHTML` that is not `serializeJsonLd`. `JSON.stringify` in a JSON-LD HTML sink is rejected. This is **not** CodeQL, Semgrep, or comprehensive SAST. |
+| `G-B-04` | Limited first-party credential-shape scan | PASS | source | Limited credential-shape walk of first-party files. Matched text is never reported. This is **not** Gitleaks or GitHub Secret Protection. |
+| `G-B-05` | CI/CD workflow and job permissions | PASS | source | Workflow-level and job-level permissions are validated. `contents` is `read` at workflow level. Job-level `write-all`, `read-all`, `contents: write`, extra keys, and unauthorized `id-token: write` are rejected. `id-token` write is only on `prod-db-backup.yml` and `prod-db-restore-rehearsal.yml`. `pull_request_target` is absent. checkout `persist-credentials` is `false`. |
 | `G-B-06` | G-B15 overlay applied on canonical DEV | PASS | source | `20261230120000_public_table_privilege_hardening_v1.sql` applied once to `profilerelaunch-clean-dev`. Hosted ledger 201. `pendingMigrations()` empty. 149 application tables retain RLS. Effective leftovers 0 for Data API roles. Never replay. |
 | `G-B-07` | Isolated logical restore and archive-bound ACL fidelity | PASS | hosted | Issue #672 30 Dec 2026: restore of `20261230T183912Z` SUCCESS in 41s, RPO 524s. Combined validate PASS for automatic checks, private invoker digest `177e7b3dde0d79a26d3d7382c59ff6cd`, archive-bound default ACL. Do not restore again. |
 | `G-B-08` | G-B15 leftovers on hosted Production | ACTION_REQUIRED | hosted | Overlay is source-applied on DEV only. Production public-table `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN` leftovers remain until an authorised apply. Historical `restore-acl-default-baseline.json` is unchanged. |
@@ -44,6 +44,8 @@ hosted decision before that live capability).
 | `G-B-15` | Dev/build toolchain audit residuals (G-B9) | ACTION_REQUIRED | source | Full `npm audit` still reports Vite/jsdom/minimatch toolchain findings. They are not in the production `--omit=dev` tree. CI production gate is `--omit=dev --audit-level=high`. |
 | `G-B-16` | Stripe live onboarding (G-B4) | BLOCKED | owner | Live `acct_1UGQfzBfWVcp5azv` is Activate Payments onboarding. Production webhook route is 503 disabled. `STRIPE_LIVE_ACTIVATION` absent. |
 | `G-B-17` | Retell / telephony activation (G-B12) | BLOCKED | owner | Production workspace `org_ac0HdsWQidq2UTNC` exists empty and unbound. DEV workspace `org_uHC8IrjtrZ0Xk4Dl` unchanged. No live calls. |
+| `G-B-18` | Comprehensive SAST product | ACTION_REQUIRED | source | No CodeQL, Semgrep, or equivalent comprehensive SAST product is installed. G-B-03 is a limited first-party rule set only. |
+| `G-B-19` | Gitleaks committed-tree and history scan | PASS | source | Maintained Gitleaks scans the working tree (`--no-git`) and git history. `--redact` is set. Reports are reduced to rule, file and line; secret values are never printed. |
 
 ## Gate C — UX, UI and functionality
 
@@ -74,9 +76,14 @@ Do not execute these from this repository change:
 - Public enquiry enablement (G-C-05).
 - Legal publication (G-C-06).
 - Signed-in browser and AT/device passes (G-C-02, G-C-03).
+- Comprehensive SAST product decision (G-B-18).
 
 Do not start issue #697 marketing changes from this register.
 
+Limited first-party SAST (G-B-03) and the credential-shape walk (G-B-04) are not
+comprehensive SAST or secret scanning. Gitleaks (G-B-19) covers committed files
+and history; it is still not GitHub Secret Protection or Gate B sign-off.
+
 ## Counts
 
-9 PASS, 13 ACTION_REQUIRED, 4 BLOCKED. Overall Gate A/B/C remain unpassed.
+10 PASS, 14 ACTION_REQUIRED, 4 BLOCKED. Overall Gate A/B/C remain unpassed.

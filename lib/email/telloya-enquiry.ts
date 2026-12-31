@@ -50,15 +50,15 @@ export function telloyaEnquiryPlaceLine(businessName: string, locationName: stri
   const business = businessName.trim()
   const location = locationName?.trim() ?? ""
   if (!location || business.toLowerCase() === location.toLowerCase()) {
-    return `A telephone enquiry was captured for ${business}.`
+    return `We've captured a new telephone enquiry for ${business}.`
   }
   if (location.toLowerCase().includes(business.toLowerCase())) {
-    return `A telephone enquiry was captured for ${location}.`
+    return `We've captured a new telephone enquiry for ${location}.`
   }
   if (business.toLowerCase().includes(location.toLowerCase())) {
-    return `A telephone enquiry was captured for ${business}.`
+    return `We've captured a new telephone enquiry for ${business}.`
   }
-  return `A telephone enquiry was captured for ${business} (${location}).`
+  return `We've captured a new telephone enquiry for ${business} (${location}).`
 }
 
 function additionalRows(answers: { label: string; value: string }[] | undefined): { label: string; value: string }[] {

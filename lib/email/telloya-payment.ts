@@ -11,6 +11,8 @@ export const TELLOYA_PAYMENT_CONFIRMATION_SUBJECT = "Your Telloya payment is con
 export const TELLOYA_PAYMENT_CONFIRMATION_CTA = "Continue your setup"
 export const TELLOYA_PAYMENT_CONFIRMATION_LIVE_OFF =
   "The receptionist will not start answering calls until service setup and checks are complete."
+export const TELLOYA_PAYMENT_CONFIRMATION_OPENING =
+  "Thank you for choosing Telloya! Your payment is confirmed. Let's get your receptionist ready for your business."
 
 export const telloyaSetupHomeHrefPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/onboarding\/setup$/
 export const telloyaPaymentsHrefPattern = /^https:\/\/[A-Za-z0-9.-]+\/portal\/payments$/
@@ -55,10 +57,11 @@ export function composeTelloyaPaymentConfirmationEmail(
   const guardText = present(input.guardText)
   const rendered = renderCustomerEmail({
     title: TELLOYA_PAYMENT_CONFIRMATION_SUBJECT,
-    previewText: "Your payment is recorded. Setup still needs to be completed before answering starts.",
+    previewText: "Let's get your receptionist ready. Setup and checks still come first.",
     brand: telloyaCustomerEmailBrand({ htmlComment: "TELLOYA_PAYMENT_CONFIRMATION_V1" }),
     blocks: [
       { type: "paragraph", text: customerName ? `Hello ${customerName},` : "Hello," },
+      { type: "paragraph", text: TELLOYA_PAYMENT_CONFIRMATION_OPENING },
       {
         type: "summary",
         title: "Payment",

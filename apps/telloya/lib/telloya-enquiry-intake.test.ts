@@ -112,7 +112,7 @@ describe("Telloya internal email builder path", () => {
     expect(ack.replyTo).toBe("from@example.com")
     expect(ack.text).toContain("Hello Ada,")
     expect(ack.html).toContain("Hello Ada,")
-    expect(ack.html).toContain("The Telloya Team")
+    expect(ack.html).toContain("The Telloya team")
     expect(ack.html).toContain('src="cid:telloya-logo"')
     expect(ack.html).toContain('alt="Telloya"')
     expect(ack.html).not.toContain("telloya.com/brand/telloya-connected-t-lockup-email.png")

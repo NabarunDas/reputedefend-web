@@ -127,7 +127,7 @@ export function renderTelloyaControlledTestNotice(fields: TelloyaTestNoticeField
       },
       {
         type: "paragraph",
-        text: `We've successfully tested your AI receptionist, ${receptionistName}. Here's an example of the information captured during the test call.`,
+        text: `Good news! We've successfully tested your AI receptionist, ${receptionistName}. Here's what was captured during the controlled test.`,
       },
       { type: "preformatted", title: "Captured during the test", text: summary },
       { type: "button", label: TELLOYA_TEST_NOTICE_CTA, url: fields.link },

@@ -31,6 +31,8 @@ export type TelloyaActivationPreviewFields = {
 const CLOSED_SENTENCE = "Live answering stays off."
 export const TELLOYA_ACTIVATION_LIVE_SENTENCE =
   "Your Telloya receptionist is now answering calls for this location."
+export const TELLOYA_ACTIVATION_PRODUCTION_WELCOME =
+  "Welcome to Telloya! Your receptionist is ready to support your business."
 export const TELLOYA_ACTIVATION_DEV_SENTENCE =
   "Authorised DEV operational testing is in place for this location. This is not a live business telephone service, and forwarding has not been verified."
 export const TELLOYA_ACTIVATION_DASHBOARD_CTA = "Open your Telloya dashboard"
@@ -147,6 +149,12 @@ export function renderTelloyaActivationConfirmation(fields: TelloyaActivationPre
   const blocks: CustomerEmailBlock[] = []
   if (structured) {
     blocks.push({ type: "paragraph", text: greeting })
+    if (
+      state === "production"
+      && !templateBody.includes(TELLOYA_ACTIVATION_PRODUCTION_WELCOME)
+    ) {
+      blocks.push({ type: "paragraph", text: TELLOYA_ACTIVATION_PRODUCTION_WELCOME })
+    }
     blocks.push({ type: "paragraph", text: place })
     if (receptionistLine) {
       blocks.push({ type: "paragraph", text: receptionistLine })

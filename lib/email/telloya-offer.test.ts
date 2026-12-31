@@ -43,6 +43,8 @@ describe("Telloya premium offer email", () => {
     expect(html).toContain("Your offer summary")
     expect(html).toContain("£49.00")
     expect(html).toContain("Recurring monthly total")
+    expect(text).toContain("Thank you for sharing your requirements.")
+    expect(text).toContain("Review the offer in the Customer Portal.")
     expect(html).toContain("Review your offer")
     expect(html).toContain(sample.reviewHref)
     expect(html).toContain("Kind regards,")
@@ -89,6 +91,7 @@ describe("Telloya premium offer email", () => {
     const draft = composeTelloyaOfferEmail({ ...sample, draftEstimate: true, reviewHref: null })
     expect(draft?.subject).toContain("[Draft estimate]")
     expect(draft?.html).toContain("Illustrative draft")
+    expect(draft?.text).toContain("Here's an illustrative proposal based on the details you've shared.")
     expect(draft?.html).not.toContain("Review your offer</a>")
     expect(composeTelloyaOfferEmail({
       ...sample,

@@ -175,6 +175,7 @@ const TRADE_CHOICES = [
   "Plumbing",
   "Heating",
   "Electrical",
+  "Garage / MOT",
   "Property maintenance",
   "Cleaning",
   "Roofing",

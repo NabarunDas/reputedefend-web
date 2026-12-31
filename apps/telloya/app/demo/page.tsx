@@ -54,11 +54,11 @@ export default function DemoPage() {
         </div>
         <div className={styles.heroActions}>
           <div className={styles.ctaRow}>
-            <Link className={styles.primaryLink} href={demoPageCopy.enquireHref}>
-              {demoPageCopy.videoEnquireCta} <ArrowUpRight size={18} aria-hidden="true" />
+            <Link className={styles.primaryLink} href={demoPageCopy.filmPersonalisedDemoHref}>
+              {demoPageCopy.filmPersonalisedDemoCta} <ArrowUpRight size={18} aria-hidden="true" />
             </Link>
-            <Link className={styles.secondaryLink} href={demoPageCopy.pricingHref}>
-              {demoPageCopy.pricingCta} <ArrowUpRight size={18} aria-hidden="true" />
+            <Link className={styles.secondaryLink} href={demoPageCopy.enquireHref}>
+              {demoPageCopy.videoEnquireCta} <ArrowUpRight size={18} aria-hidden="true" />
             </Link>
           </div>
           <p className={styles.ctaAssurance}>{demoPageCopy.ctaLead}</p>

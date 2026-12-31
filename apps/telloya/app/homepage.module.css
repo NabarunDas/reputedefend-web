@@ -298,12 +298,13 @@
 .film { scroll-margin-top: 96px; padding-block: 96px; border-bottom: 1px solid rgba(198,242,188,.16); }
 .filmLink { display:inline-flex; align-items:center; gap:8px; margin-top:18px; color:#c9ff9a; font-weight:700; border-bottom:1px solid rgba(193,250,148,.38); padding-bottom:4px; }
 .industries {padding-block:96px; border-bottom:1px solid rgba(198,242,188,.16); }
-.industryGrid {display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:14px; }
+.industryGrid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
 .industryTile {min-height:184px; border:1px solid var(--glass-line); background:linear-gradient(145deg,#0d4832,#00271e); border-radius:21px; overflow:hidden; display:flex; flex-direction:column; justify-content:space-between; transition: transform .25s,border-color .25s; }
 .industryArt {height:120px; display:grid;place-items:center;color:#c4f3a0;background: radial-gradient(ellipse 65% 60% at 50% 75%,rgba(89,206,98,.23),transparent), radial-gradient(ellipse 55% 54% at 50% 50%,rgba(137,234,118,.12),transparent); }
 .industryTile:nth-child(2) .industryArt {background:radial-gradient(ellipse 60% 54% at 55% 68%,rgba(114,255,139,.31),transparent); }
 .industryTile:nth-child(4) .industryArt {background:radial-gradient(ellipse 60% 54% at 55% 68%,rgba(109,186,132,.25),transparent); }
-.industryLabel {display:flex; justify-content:space-between; align-items:center; padding:13px 16px; color:#e9f8e7; font-size:.79rem; font-weight:750; gap:5px; }
+.industryLabel {display:flex; justify-content:space-between; align-items:flex-start; padding:13px 16px; color:#e9f8e7; font-size:.79rem; font-weight:750; gap:5px; min-width:0; line-height:1.25; }
+.industryName {min-width:0; flex:1 1 auto; overflow-wrap:break-word; hyphens:auto; }
 .industryLabel svg {flex-shrink:0;color:#bdf79d;}
 .plans {padding-block:94px 100px; border-bottom:1px solid rgba(198,242,188,.16); }
 .planGrid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; max-width:1080px; margin-inline:auto; }
@@ -410,7 +411,7 @@
   .connectionGrid{grid-template-columns:1fr;}
   .benefitGrid{grid-template-columns:1fr;}.benefitCard{min-height:unset;padding:24px;}.benefitIcon{margin-bottom:15px;}
   .leadCard{padding:22px;}.leadCard dl div{grid-template-columns:75px 1fr;font-size:.83rem;gap:12px;}
-  .industryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.industryTile{min-height:150px;}.industryArt{height:105px;}
+  .industryGrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}.industryTile{min-height:150px;}.industryArt{height:105px;flex-shrink:0;}.industryLabel{padding:10px 12px;}
   .planGrid{grid-template-columns:1fr; max-width:600px;}.planCard{padding:28px;} .managedPlanCard{max-width:600px;padding:28px;} .planGuard{padding:28px;}
   .demoInvite,.finalCta{padding:28px 24px;border-radius:23px;}
   .demoInvite .primaryCta{width:100%;}

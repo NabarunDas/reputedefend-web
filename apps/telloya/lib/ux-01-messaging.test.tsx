@@ -180,6 +180,9 @@ describe("industry examples and commercial facts", () => {
     expect(help("Electricians", "Faulty appliance")).toBe(
       "Records which appliance the caller mentioned, the symptoms described and whether the caller reports any circuit tripping.",
     )
+    expect(help("Garages", "MOT or service enquiry")).toMatch(/does not book a bay/)
+    expect(help("Garages", "Caller-reported fault")).toMatch(/does not diagnose the fault or give safety advice/)
+    expect(help("Garages", "Quote request")).toMatch(/No price is given/)
     expect(help("Property Maintenance", "Planned maintenance")).toMatch(/planned inspection/i)
     expect(help("Property Maintenance", "Cosmetic work")).toBe(
       "Collects the proposed work, approximate scope and preferred time for the business to discuss an assessment.",

@@ -13,17 +13,17 @@ import { brandName } from "@/lib/brand"
 export const personalisedDemoOffer = {
   heading: "Experience Telloya answering calls for your business",
   description:
-    "Tell us about your business and what you'd like your AI receptionist to say. We'll prepare a personalised demonstration and arrange a time for you to call our demo number.",
+    "Tell us about your business and the missed-call details you want captured. We'll prepare a demonstration around those questions and arrange a time for you to call our demonstration number.",
   decision: "Experience a real AI conversation before deciding whether Telloya is right for you.",
   reassurance: "We'll contact you with a suitable time and our demonstration number.",
   boundary: "Requesting a demonstration does not confirm an appointment.",
   support:
-    "We confirm what can be supported before arranging the demonstration. A particular time is not guaranteed.",
+    "We confirm what can be supported before arranging the demonstration. A particular time is not guaranteed, and there is no instant access to a public demonstration number.",
   distinction:
-    "The film and walkthrough are illustrative examples. A personalised demonstration is a real AI telephone conversation, using our demonstration number, arranged after your enquiry.",
+    "The film and walkthrough are illustrative examples. A personalised demonstration is a real AI telephone conversation, using our demonstration number, arranged after your enquiry. A public dialable demonstration number is not published here.",
   steps: [
-    "Tell us about your business and what you would like the receptionist to say or ask.",
-    "We review your requirements and prepare a demonstration for your business.",
+    "Tell us about your business, the missed-call details you want captured, and how you would like the receptionist to speak.",
+    "We review whether we can support that, then prepare the demonstration for you. This is not instant access.",
     "We arrange a suitable time and give you our demonstration telephone number.",
     "You call that number and experience a real AI conversation configured for your business.",
     "You decide whether you would like to proceed.",
@@ -149,7 +149,7 @@ export const homepageContent = {
       {
         title: "Questions tailored to your business",
         description:
-          "Telloya can ask the questions that matter to your business and collect the enquiry details you need. We'll agree the questions and information during setup.",
+          "Telloya can ask the questions that matter to your business and collect the enquiry details you need. We'll agree the questions and information during setup, and we configure that standard personalisation for you.",
       },
       {
         title: "Professional experience",
@@ -179,11 +179,13 @@ export const homepageContent = {
   audience: {
     eyebrow: "Who Telloya is for",
     title: "Local service businesses",
-    lead: "Telloya is designed for tradespeople and service businesses who work on site",
+    lead:
+      "Telloya is designed for UK tradespeople and service businesses who work on site. Compatibility depends on the telephone provider and location, and is checked before a service is agreed.",
     industries: [
       { name: "Plumbers", href: "/industries#industry-plumbing" },
       { name: "Heating engineers", href: "/industries#industry-heating-engineers" },
       { name: "Electricians", href: "/industries#industry-electricians" },
+      { name: "Garages", href: "/industries#industry-garages" },
       { name: "Property maintenance", href: "/industries#industry-property-maintenance" },
       { name: "Local service businesses", href: "/industries#universal-title" },
     ],
@@ -622,13 +624,13 @@ export const industriesContent = {
   seo: {
     title: "Industries – Telloya for Tradespeople & Local Services",
     description:
-      "Telloya AI receptionist for plumbers, heating engineers, electricians, property maintenance and other local service businesses.",
+      "Telloya AI receptionist for UK plumbers, heating engineers, electricians, garages, property maintenance and other local service businesses.",
   },
   hero: {
     eyebrow: "Industries",
     title: "Built for tradespeople",
     lead:
-      "Telloya is for local service businesses where a missed call can mean a missed job. These examples show details a caller can share. Telloya records what they report. You assess the enquiry and decide what happens next.",
+      "Telloya is for local service businesses, with a UK trades focus, where a missed call can mean a missed job. These examples show details a caller can share. Telloya records what they report. You assess the enquiry and decide what happens next. Compatibility is checked before a service is agreed.",
   },
   exampleNotice:
     "Each conversation below is an illustration, not a real customer conversation or a testimonial. The questions can be configured during setup and depend on the capabilities you agree. Telloya records what the caller reports. It does not book a visit, send an engineer, diagnose a fault, make a safety decision, or promise a callback.",
@@ -752,6 +754,43 @@ export const industriesContent = {
       ],
     },
     {
+      name: "Garages",
+      tagline: "Collect MOT, service and repair details while you are in the workshop",
+      description:
+        "When you are already with a vehicle, Telloya can help collect what the next caller describes. It records MOT, service and quote requests. It does not diagnose a fault, give safety advice, book a bay or promise a callback.",
+      example: {
+        title: "MOT and service enquiry",
+        caller: "The car is due an MOT next month. We would also like a service quote if you can look at it.",
+        questions: "What make and model is the vehicle, when is the MOT due, and when would you like the garage to call you?",
+        summary: "MOT due next month, with a request to discuss a service. Make and model noted if given. Preferred callback time recorded for the garage to review. No slot is booked and no price is given.",
+      },
+      scenarios: [
+        {
+          title: "MOT or service enquiry",
+          situation: "Customer wants an MOT or routine service",
+          telletoyaHelps:
+            "Records the vehicle details the caller provides, whether they mention an MOT or a service, and when they would prefer the garage to call. Telloya does not book a bay.",
+        },
+        {
+          title: "Caller-reported fault",
+          situation: "Customer describes a noise, warning light or loss of power",
+          telletoyaHelps:
+            "Records the symptoms the caller reports, the vehicle details they give, and a preferred callback time. Telloya does not diagnose the fault or give safety advice.",
+        },
+        {
+          title: "Quote request",
+          situation: "Customer wants a price for brakes, tyres or a known repair",
+          telletoyaHelps:
+            "Asks what work they want quoted, records the vehicle details they share, and notes when they would prefer to discuss a quote. No price is given.",
+        },
+      ],
+      benefits: [
+        "See whether the caller asked for an MOT, a service or a quote",
+        "Collect the vehicle details they provide before you call back",
+        "Keep reported faults separate from routine work, without diagnosing them",
+      ],
+    },
+    {
       name: "Property Maintenance",
       tagline: "Manage multiple enquiry types efficiently",
       description:
@@ -793,7 +832,7 @@ export const industriesContent = {
     eyebrow: "Works for other trades too",
     title: "Local service businesses",
     lead:
-      "Telloya can also be considered for other service businesses that work on site. We'll review the business and the telephone setup before confirming it is suitable. That review does not mean every trade or every phone line is compatible.",
+      "Telloya can also be considered for other service businesses that work on site, in the UK and internationally where the telephone setup can be supported. We'll review the business and the telephone setup before confirming it is suitable. That review does not mean every trade or every phone line is compatible.",
     examples: [
       "Locksmiths",
       "Glaziers",

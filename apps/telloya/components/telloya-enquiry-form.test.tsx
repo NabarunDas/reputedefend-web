@@ -735,6 +735,12 @@ describe("Telloya enquiry text entry", () => {
     expect(screen.getByRole("textbox", { name: /Please specify your business type/ })).toHaveValue("Pest control")
   })
 
+  it("includes garage and MOT as a trade choice", () => {
+    renderEnabled("growth")
+    fireEvent.click(screen.getByRole("button", { name: /Continue/ }))
+    expect(screen.getByRole("option", { name: "Garage / MOT" })).toBeInTheDocument()
+  })
+
   it("lets a personalised demo be typed without choosing a plan", () => {
     renderEnabled("", false, "personalised-demo")
     const name = screen.getByRole("textbox", { name: /Business name/ })

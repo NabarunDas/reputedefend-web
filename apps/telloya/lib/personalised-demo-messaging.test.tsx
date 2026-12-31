@@ -29,6 +29,9 @@ describe("personalised demonstration messaging", () => {
     expect(personalisedDemoOffer.steps).toHaveLength(5)
     expect(personalisedDemoOffer.boundary).toBe("Requesting a demonstration does not confirm an appointment.")
     expect(personalisedDemoOffer.support).toMatch(/not guaranteed/)
+    expect(personalisedDemoOffer.support).toMatch(/no instant access/)
+    expect(personalisedDemoOffer.distinction).toMatch(/not published here/)
+    expect(personalisedDemoOffer.steps.join(" ")).toMatch(/not instant access/)
     expect(JSON.stringify(personalisedDemoOffer)).not.toMatch(/\bfree\b/i)
     expect(personalisedDemoOffer.href).not.toMatch(/checkout|stripe|book|subscribe/i)
   })
@@ -77,6 +80,9 @@ describe("personalised demonstration messaging", () => {
       expect(screen.getByText(step)).toBeInTheDocument()
     }
     expect(screen.getByRole("link", { name: "Enquire about Telloya" })).toHaveAttribute("href", "/enquire")
+    const filmCta = screen.getAllByRole("link", { name: personalisedDemoOffer.cta })[0]
+    expect(filmCta).toHaveAttribute("href", personalisedDemoOffer.href)
+    expect(screen.getAllByText(/not instant access/i).length).toBeGreaterThan(0)
   })
 
   it("keeps a personalised-demo enquiry as a request and leaves a general enquiry unchanged", () => {

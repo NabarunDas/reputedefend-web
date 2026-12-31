@@ -59,6 +59,7 @@ describe("homepage pricing period", () => {
       ["Plumbers", "/industries#industry-plumbing"],
       ["Heating engineers", "/industries#industry-heating-engineers"],
       ["Electricians", "/industries#industry-electricians"],
+      ["Garages", "/industries#industry-garages"],
       ["Property maintenance", "/industries#industry-property-maintenance"],
       ["Local service businesses", "/industries#universal-title"],
     ])

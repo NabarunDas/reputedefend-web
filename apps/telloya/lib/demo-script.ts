@@ -34,8 +34,10 @@ export const demoPageCopy = {
   pricingHref: "/pricing",
   videoEnquireCta: "Enquire about Telloya",
   enquireHref: "/enquire",
+  filmPersonalisedDemoCta: personalisedDemoOffer.cta,
+  filmPersonalisedDemoHref: personalisedDemoOffer.href,
   ctaLead:
-    "Pricing explains the published plans. An enquiry asks for a conversation. Neither one starts the service or takes payment.",
+    "The film and walkthrough are examples. A personalised demonstration is arranged after your enquiry — it is not instant access. Pricing explains the published plans. None of these starts the service or takes payment.",
   connectionNote:
     "A personalised demonstration can cover both connection options: keeping your existing number with call forwarding, or a dedicated managed business number.",
   personalisedDemoTitle: personalisedDemoOffer.heading,

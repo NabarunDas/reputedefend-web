@@ -32,6 +32,14 @@ describe("Telloya capability claims", () => {
 
     const row = pricingContent.comparison.table.rows.find((entry) => entry[0] === "Usage visibility")
     expect(row?.slice(1)).toEqual(["Planned", "Planned", "Planned"])
+
+    const proposal = readFileSync(
+      resolve(process.cwd(), "../../docs/telloya/workstream-b-usage-history-sms-proposal.md"),
+      "utf8",
+    )
+    expect(proposal).toMatch(/marketing must stay Planned/)
+    expect(proposal).toMatch(/SMS is \*\*not implemented\*\*/)
+    expect(proposal).not.toMatch(/promote (usage|call history) as live/)
   })
 
   it("renders the approved homepage headline from the shared content", () => {

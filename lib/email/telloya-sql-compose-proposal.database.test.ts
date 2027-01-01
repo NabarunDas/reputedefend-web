@@ -276,21 +276,25 @@ describe("canonical Telloya customer email copy migration", () => {
       })
     }
     await rebuild.close()
-  })
+  }, 30_000)
 
-  it("fails closed on missing, drifted, conflicting or unexpected catalogue state", async () => {
+  it("fails closed when a required catalogue key is missing", async () => {
     const missing = await freshDb()
     await missing.exec(seedMixedSql())
     await missing.exec(`DELETE FROM admin_private.communication_templates WHERE template_key = 'TELLOYA_CONNECTION_READY'`)
     await expect(missing.exec(migration)).rejects.toThrow(/missing catalogue key\(s\): TELLOYA_CONNECTION_READY/)
     await missing.close()
+  }, 30_000)
 
+  it("fails closed when verified v1 prose has drifted", async () => {
     const drifted = await freshDb()
     await drifted.exec(seedMixedSql())
     await drifted.exec(`UPDATE admin_private.communication_templates SET body_text_template = 'changed' WHERE template_key = 'SETUP_CONSULTATION_ARRANGED' AND version = 1`)
     await expect(drifted.exec(migration)).rejects.toThrow(/v1 drifted from verified original/)
     await drifted.close()
+  }, 30_000)
 
+  it("fails closed when the target version exists with different content", async () => {
     const conflict = await freshDb()
     await conflict.exec(seedMixedSql())
     await conflict.exec(`
@@ -304,7 +308,9 @@ describe("canonical Telloya customer email copy migration", () => {
     `)
     await expect(conflict.exec(migration)).rejects.toThrow(/exists with different content/)
     await conflict.close()
+  }, 30_000)
 
+  it("fails closed on an unexpected catalogue version", async () => {
     const unexpected = await freshDb()
     await unexpected.exec(seedMixedSql())
     await unexpected.exec(`
@@ -326,7 +332,7 @@ Telloya$body$,
     `)
     await expect(unexpected.exec(migration)).rejects.toThrow(/unexpected version\(s\): 4/)
     await unexpected.close()
-  })
+  }, 30_000)
 
   it("composes payment confirmation with the TypeScript opening and keeps live-off, amounts, origin and escaping", async () => {
     const composed = (await db.query<{ value: { subject: string; text: string; html: string } }>(

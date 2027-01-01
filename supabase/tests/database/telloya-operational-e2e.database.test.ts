@@ -28,7 +28,7 @@ const adaEntitlement = "f1f1f1f1-f1f1-41f1-81f1-f1f1f1f1f1e1"
 const blakeEntitlement = "f2f2f2f2-f2f2-42f2-82f2-f2f2f2f2f2e2"
 const plan = "33333333-3333-4333-8333-3333333333e1"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 
 type Result = Record<string, unknown>
 

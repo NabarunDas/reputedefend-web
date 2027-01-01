@@ -11,6 +11,10 @@
 -- unique-violation fallback still reuse the existing customer without writing
 -- name, phone, or email onto that row. Unrelated case and Telloya functions
 -- are unchanged. Empty search_path preserves the 20270101180000 G-B-09 pin.
+-- The generic communications parent check is aligned with
+-- communications_exactly_one_parent so a monitoring receipt can attach to
+-- monitoring_request_id without a case_id; 20261102110000 required case_id
+-- and made new monitoring receipts fail. Historical rows are not rewritten.
 -- This does not enable MONITORING_PERSISTENCE_ENABLED, grant
 -- Google access, send mail, or take payment.
 
@@ -397,6 +401,58 @@ BEGIN
     GRANT EXECUTE ON FUNCTION public.create_monitoring_request_v1(
       uuid, text, text, text, text, text, text, text, integer, boolean, jsonb, text
     ) TO service_role;
+  END IF;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF EXISTS (
+    SELECT 1
+    FROM pg_constraint
+    WHERE conname = 'communications_invitation_case_check'
+      AND conrelid = 'public.communications'::regclass
+  ) THEN
+    ALTER TABLE public.communications DROP CONSTRAINT communications_invitation_case_check;
+    ALTER TABLE public.communications ADD CONSTRAINT communications_invitation_case_check CHECK (
+      (
+        template_key IS DISTINCT FROM 'CUSTOMER_PORTAL_INVITATION'
+        AND template_key IS DISTINCT FROM 'TELLOYA_OFFER'
+        AND template_key IS DISTINCT FROM 'TELLOYA_ENQUIRY_CAPTURED'
+        AND template_key IS DISTINCT FROM 'SETUP_RECEPTIONIST_REVIEW'
+        AND template_key IS DISTINCT FROM 'TELLOYA_TEST_SUMMARY'
+        AND template_key IS DISTINCT FROM 'TELLOYA_CONNECTION_READY'
+        AND template_key IS DISTINCT FROM 'TELLOYA_ACTIVATION_CONFIRMATION'
+        AND template_key IS DISTINCT FROM 'TELLOYA_PAYMENT_CONFIRMATION'
+        AND num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 1
+        AND invitation_request_id IS NULL
+        AND invitation_generation IS NULL
+        AND commercial_subscription_id IS NULL
+      )
+      OR (
+        template_key = 'CUSTOMER_PORTAL_INVITATION'
+        AND case_id IS NULL
+        AND customer_id IS NOT NULL
+        AND invitation_request_id IS NOT NULL
+        AND invitation_generation BETWEEN 1 AND 3
+        AND link_key_version >= 1
+        AND commercial_subscription_id IS NULL
+      )
+      OR (
+        template_key IN (
+          'TELLOYA_OFFER', 'TELLOYA_ENQUIRY_CAPTURED', 'SETUP_RECEPTIONIST_REVIEW',
+          'TELLOYA_TEST_SUMMARY', 'TELLOYA_CONNECTION_READY', 'TELLOYA_ACTIVATION_CONFIRMATION',
+          'TELLOYA_PAYMENT_CONFIRMATION'
+        )
+        AND case_id IS NULL
+        AND customer_id IS NOT NULL
+        AND business_id IS NOT NULL
+        AND commercial_subscription_id IS NOT NULL
+        AND invitation_request_id IS NULL
+        AND invitation_generation IS NULL
+        AND link_key_version >= 1
+      )
+    );
   END IF;
 END;
 $$;

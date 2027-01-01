@@ -24,7 +24,7 @@ an approved Step 22B target.
 | Fact | Value |
 | --- | --- |
 | Develop SHA | `cf6353d3a54b714b2e33de456fe4452b1a068632` |
-| Candidate digest | `635ae82a124effea8de513d79c3e11dcf4f39e37314aeb86821074d8fc995a20` |
+| Candidate digest | `af987c0c858b81cee8b0eca6d0dcfbc0c99d4d48b519953824ea1a6004ef40c8` |
 | Production project | ProfileRelaunch-prod `cxwwekdzkkjjbiyofrov` |
 | Verified Production ledger | 42 rows; latest overlay `20261017114946` `get_help_legacy_country_match_prod_v1`; previous canonical `20261014170000` |
 | Overlay SQL in the repository | No. Preserve it. Do not replay it. Do not copy it into `supabase/migrations`. |
@@ -334,4 +334,4 @@ source file bytes.
 | `20261230120000` | `20261230120000` | `apply_original_sql` | `7b74bd0b262c47cfd2bfda4fdbd2c6b658a37a89aa7bf5fd8f826ac7e1d6b244` |
 | `20261231120000` | `20261231120000` | `apply_original_sql` | `e7a057d1e7625b3a51f463180efec472b575265a62303938430919441076a9cc` |
 | `20270101180000` | `20270101180000` | `apply_original_sql` | `0c4259ec7b4405661a4ac9b52c7e5fd1f542f7fe4d066663a7ae4f18a8ba976f` |
-| `20270101200000` | `20270101200000` | `apply_original_sql` | `57bd15ede61cd07fe242b97a250b138c3638e317c9af30669b345bc9ac6597d3` |
+| `20270101200000` | `20270101200000` | `apply_original_sql` | `9526d72c9e8483ecfbc2d695588943b7b8e602a470fa7c9270d5b73e50e617e8` |

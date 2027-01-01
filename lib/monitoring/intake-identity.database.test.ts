@@ -143,7 +143,7 @@ describe("monitoring intake identity preservation", () => {
     }
   })
 
-  it("does not overwrite a verified customer name or phone when a later request reuses the email", async () => {
+  it("does not overwrite a monitoring-created customer name or phone when a later request reuses the email", async () => {
     await db.exec("BEGIN")
     try {
       const first = await monitoring({
@@ -314,40 +314,71 @@ describe("monitoring intake identity preservation", () => {
   })
 
   it("reuses an existing customer on unique-violation race fallback without overwriting contact", async () => {
+    // PGlite exposes one backend and cannot interleave two concurrent INSERTs
+    // against customers_email_lower_idx. This local fixture hides the existing
+    // row from SELECT until the RPC INSERT begins, so the actual
+    // create_monitoring_request_v1 unique_violation handler runs. Sequences are
+    // non-transactional, so setval survives the INSERT subtransaction abort and
+    // the handler SELECT can see the row. This does not copy the RPC body.
     await db.exec("BEGIN")
     try {
       await db.exec(`
-        insert into public.customers (full_name, email, phone)
+        alter table public.customers rename to customers_identity_base;
+        create sequence public.monitoring_identity_race_visible minvalue 0 start with 0;
+        select setval('public.monitoring_identity_race_visible', 0, true);
+        create view public.customers as
+          select * from public.customers_identity_base
+          where lower(email) is distinct from 'race.harbour@example.com'
+             or (select last_value from public.monitoring_identity_race_visible) <> 0;
+        insert into public.customers_identity_base (full_name, email, phone)
         values ('Race Existing Owner', 'race.harbour@example.com', '+44 7700 900000');
-        do $race$
-        declare
-          v_customer_id uuid;
-          v_full_name text := 'Attacker Name';
-          v_email text := 'race.harbour@example.com';
-          v_phone text := '+44 7700 900999';
+        create function public.monitoring_identity_race_mark_insert() returns trigger
+        language plpgsql as $fn$
         begin
-          begin
-            insert into public.customers as new_customer (full_name, email, phone)
-            values (v_full_name, v_email, v_phone)
-            returning new_customer.id into v_customer_id;
-          exception when unique_violation then
-            select existing_customer.id into v_customer_id
-            from public.customers as existing_customer
-            where lower(existing_customer.email) = lower(v_email)
-            limit 1;
-          end;
-          if v_customer_id is null then
-            raise exception 'race fallback lost the existing customer';
+          if lower(new.email) = 'race.harbour@example.com' then
+            perform setval('public.monitoring_identity_race_visible', 1, true);
           end if;
+          return new;
         end;
-        $race$;
+        $fn$;
+        create trigger monitoring_identity_race_mark_insert
+          before insert on public.customers_identity_base
+          for each row execute function public.monitoring_identity_race_mark_insert();
+        create function public.customers_identity_instead_insert() returns trigger
+        language plpgsql as $fn$
+        declare
+          inserted public.customers_identity_base;
+        begin
+          insert into public.customers_identity_base (full_name, email, phone)
+          values (new.full_name, new.email, new.phone)
+          returning * into inserted;
+          new.id := inserted.id;
+          new.full_name := inserted.full_name;
+          new.email := inserted.email;
+          new.phone := inserted.phone;
+          new.created_at := inserted.created_at;
+          new.updated_at := inserted.updated_at;
+          return new;
+        end;
+        $fn$;
+        create trigger customers_identity_instead_insert
+          instead of insert on public.customers
+          for each row execute function public.customers_identity_instead_insert();
       `)
+      const existing = await db.query<{ id: string }>(
+        "select id from public.customers_identity_base where email = 'race.harbour@example.com'",
+      )
       const created = await monitoring({
         email: "race.harbour@example.com",
         name: "Attacker Name",
         business: "Race Business",
         phone: "+44 7700 900999",
       })
+      const insertAttempted = await db.query<{ last_value: string }>(
+        "select last_value::text as last_value from public.monitoring_identity_race_visible",
+      )
+      expect(insertAttempted.rows[0].last_value).toBe("1")
+      expect(created.row.customer_id).toBe(existing.rows[0].id)
       expect(await customerRow(created.row.customer_id)).toEqual({
         full_name: "Race Existing Owner",
         email: "race.harbour@example.com",
@@ -355,8 +386,21 @@ describe("monitoring intake identity preservation", () => {
       })
       expect(created.row.intake_snapshot.submittedContactName).toBe("Attacker Name")
       expect(created.row.intake_snapshot.submittedContactPhone).toBe("+44 7700 900999")
-      const customers = await db.query<{ n: number }>("select count(*)::int as n from public.customers")
+      const customers = await db.query<{ n: number }>(
+        "select count(*)::int as n from public.customers_identity_base",
+      )
       expect(customers.rows[0].n).toBe(1)
+      const requests = await db.query<{ n: number }>(
+        "select count(*)::int as n from public.monitoring_requests",
+      )
+      expect(requests.rows[0].n).toBe(1)
+      const comms = await db.query<{ n: number }>(
+        "select count(*)::int as n from public.communications where monitoring_request_id = $1",
+        [created.row.monitoring_request_id],
+      )
+      expect(comms.rows[0].n).toBe(2)
+      expect(created.row.customer_communication_recipient).toBe("race.harbour@example.com")
+      expect(created.row.internal_communication_recipient).toBe("ops@example.com")
     } finally {
       await db.exec("ROLLBACK")
     }
@@ -438,11 +482,13 @@ describe("monitoring intake identity preservation", () => {
 
   it("keeps the overlay source-only and does not rewrite historical rows or unrelated intake", () => {
     const sql = loadSql(OVERLAY)
-    expect(Buffer.byteLength(sql)).toBe(13351)
+    expect(Buffer.byteLength(sql)).toBe(15669)
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.create_monitoring_request_v1(")
     expect(sql).toContain("submittedContactName")
     expect(sql).toContain("submittedContactPhone")
     expect(sql).toContain("EXCEPTION WHEN unique_violation THEN")
+    expect(sql).toContain("communications_invitation_case_check")
+    expect(sql).toContain("num_nonnulls(case_id, monitoring_request_id, guard_alert_id) = 1")
     expect(sql).toContain("lower(existing_customer.email) = lower(v_email)")
     expect(sql).not.toMatch(/full_name = v_full_name/)
     expect(sql).not.toMatch(/UPDATE public\.customers[\s\S]*full_name/)

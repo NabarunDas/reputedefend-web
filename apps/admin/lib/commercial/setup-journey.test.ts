@@ -8,6 +8,7 @@ import {
   setupActionActorLabel,
   setupActionLabel,
   setupJourney,
+  setupSelectedStepEyebrow,
 } from "./setup-journey"
 import type { AllocationProgress, ForwardingProgress, SetupQueueItem } from "./setup-queue"
 
@@ -245,6 +246,13 @@ describe("Telloya setup journey", () => {
     expect(journey.current).toBe("payment")
     expect(journey.stages.find(stage => stage.id === "payment")?.state).toBe("current")
     expect(primarySetupCommand("Begin setup")).toBe("begin")
+  })
+
+  it("labels selected stages as earlier, current or upcoming without changing the workflow", () => {
+    expect(setupSelectedStepEyebrow({ onboardingFinished: false, selectedIndex: 0, currentIndex: 0 })).toBe("Current step")
+    expect(setupSelectedStepEyebrow({ onboardingFinished: false, selectedIndex: 0, currentIndex: 2 })).toBe("Earlier step")
+    expect(setupSelectedStepEyebrow({ onboardingFinished: false, selectedIndex: 1, currentIndex: 0 })).toBe("Upcoming step")
+    expect(setupSelectedStepEyebrow({ onboardingFinished: true, selectedIndex: 1, currentIndex: 0 })).toBe("Service management")
   })
 
   it("puts consultation with preferences, ahead of receptionist configuration", () => {

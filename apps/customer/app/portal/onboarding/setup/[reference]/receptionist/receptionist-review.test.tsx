@@ -1,4 +1,6 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
@@ -282,5 +284,18 @@ describe("receptionist review readiness", () => {
       />,
     )
     expect(screen.getByRole("button", { name: "Approve receptionist" })).toBeTruthy()
+  })
+
+  it("keeps own receptionist review and uses the same unavailable notice for other or unknown destinations", () => {
+    const page = readFileSync(join(process.cwd(), "app/portal/onboarding/setup/[reference]/receptionist/page.tsx"), "utf8")
+    const connection = readFileSync(join(process.cwd(), "app/portal/onboarding/setup/[reference]/connection/page.tsx"), "utf8")
+    expect(page).toContain("AccountUnavailableNotice")
+    expect(page).toContain('if (loaded.status === "unauthenticated") redirect("/login")')
+    expect(page).toContain('if (loaded.status !== "ready") return <AccountUnavailableNotice />')
+    expect(page).not.toContain('if (loaded.status !== "ready") redirect("/portal/onboarding/setup")')
+    expect(connection).toContain("AccountUnavailableNotice")
+    expect(connection).toContain('if (loaded.status === "unauthenticated") redirect("/login")')
+    expect(connection).toContain('if (loaded.status !== "ready") return <AccountUnavailableNotice />')
+    expect(connection).not.toContain('if (loaded.status !== "ready") redirect("/portal/onboarding/setup")')
   })
 })

@@ -346,6 +346,43 @@ describe("customer setup journey", () => {
     expect(screen.queryByText(/Share the forwarding instructions/)).toBeNull()
   })
 
+  it("labels a later preferences stage as upcoming while payment verification is current", () => {
+    render(<SetupJourneyView
+      item={item({
+        businessName: "Hawthorn Electrical",
+        operationalStatus: "not_started",
+        nextAction: "Begin setup",
+        checklist: [
+          { key: "payment", label: "Payment", state: "planned" },
+          { key: "preferences", label: "Preferences", state: "planned" },
+          { key: "agent", label: "Agent", state: "planned" },
+          { key: "number", label: "Number", state: "planned" },
+          { key: "test", label: "Test", state: "planned" },
+          { key: "activation", label: "Activation", state: "planned" },
+        ],
+        preferenceProgress: { confirmedCount: 0, locationCount: 1, locations: [{ locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street", confirmed: false, version: 0 }] },
+        preferenceReviewStatus: "draft",
+      })}
+      requestedStage="preferences"
+      flags={flags}
+    />)
+    expect(screen.getByText("Upcoming step")).toBeTruthy()
+    expect(screen.queryByText("Earlier step")).toBeNull()
+    expect(screen.getByRole("heading", { name: "Customer business preferences" })).toBeTruthy()
+    expect(screen.getByText("Current action")).toBeTruthy()
+    expect(screen.getByText("Begin setup")).toBeTruthy()
+  })
+
+  it("keeps Current step when the selected stage is the recorded current action", () => {
+    render(<SetupJourneyView
+      item={item({ operationalStatus: "not_started", nextAction: "Begin setup" })}
+      requestedStage="payment"
+      flags={flags}
+    />)
+    expect(screen.getByText("Current step")).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Payment verification" })).toBeTruthy()
+  })
+
   it("keeps preference correction available from a later setup stage", () => {
     render(<SetupJourneyView
       item={item({

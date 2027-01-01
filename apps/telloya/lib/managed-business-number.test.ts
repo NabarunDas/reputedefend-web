@@ -23,9 +23,10 @@ describe("Managed Business Number catalogue", () => {
     expect(managedBusinessNumberExhaustionCopy).toMatch(/subject to your AI receptionist allowance/)
     expect(managedBusinessNumberExhaustionCopy).not.toMatch(/If you use all/)
     expect(managedBusinessNumberFreephoneCopy.question).toBe("Interested in an 0800 Freephone number?")
-    expect(managedBusinessNumberFreephoneCopy.invitation).toMatch(/individual quote/)
+    expect(managedBusinessNumberFreephoneCopy.invitation).toMatch(/separate quote/)
     expect(managedBusinessNumberFreephoneCopy.boundary).toMatch(/not included/)
-    expect(managedBusinessNumberFreephoneCopy.boundary).toMatch(/not promised on current Production/)
+    expect(managedBusinessNumberFreephoneCopy.boundary).toMatch(/confirmed separately/)
+    expect(managedBusinessNumberFreephoneCopy.boundary).not.toMatch(/standard entitlement|not promised on current Production|Provisioning, inbound tariff/)
     expect(managedBusinessNumberFreephoneCopy.boundary).not.toMatch(/\bis live\b|available now/i)
   })
 

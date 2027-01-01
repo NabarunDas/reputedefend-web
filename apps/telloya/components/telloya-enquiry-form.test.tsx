@@ -833,7 +833,7 @@ describe("Telloya enquiry text entry", () => {
     expect(screen.getAllByText(/Dedicated business number/).length).toBeGreaterThan(0)
     expect(screen.getAllByText(/interest only/).length).toBeGreaterThan(0)
     expect(screen.getByText(/Interested in an 0800 Freephone number/)).toBeInTheDocument()
-    expect(screen.getByText(/individual quote/)).toBeInTheDocument()
+    expect(screen.getByText(/separate quote/)).toBeInTheDocument()
     expect(screen.getByText(/not included in the £9\.99 Managed Business Number add-on/)).toBeInTheDocument()
   })
 

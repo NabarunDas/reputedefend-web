@@ -4,6 +4,7 @@ import { loadConnection } from "@/lib/portal/onboarding/connection"
 import { commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
+import { AccountUnavailableNotice } from "../../account-unavailable-notice"
 import { ConnectionForm } from "./connection-form"
 import { PortalLink } from "@/components/portal-link"
 
@@ -18,7 +19,7 @@ export default async function ConnectionPage({ params }: { params: Promise<{ ref
   const { reference } = await params
   const loaded = await loadConnection(decodeURIComponent(reference))
   if (loaded.status === "unauthenticated") redirect("/login")
-  if (loaded.status !== "ready") redirect("/portal/onboarding/setup")
+  if (loaded.status !== "ready") return <AccountUnavailableNotice />
   return (
     <div className="setup-centre setup-centre-wide">
       <ConnectionForm

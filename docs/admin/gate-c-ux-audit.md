@@ -194,6 +194,51 @@ Hawthorn Electrical, enquiry `TY-27-M94RBB`, offer `VC-27-J6X4VW`:
 
 G-C-02 stays `ACTION_REQUIRED` / PARTIAL. Remaining signed-in walks still outstanding: genuine controlled 401/conflict/active-state, AT, device and slow-network. Production withheld.
 
+## 1 January 2027 — receipt contrast, 0800 copy, silent redirect, setup eyebrow (PARTIAL)
+
+Source remediations after independent #672 comments `8283384455` and `8283511766`, on `develop` `cb5f5460`. This does **not** pass Gate C, does not authorise a Production candidate, and does not add an agent, migration, telephony, payment, enquiry or production change. Exact evidence head is the commit that lands this paragraph.
+
+Independent hosted Hawthorn draft restore/conflict on `VC-27-J6X4VW` (comment `8283511766`) remains valid hosted save/restore/conflict evidence. It is **not** a hosted 401, network, device or AT pass.
+
+### Source remediations in this batch
+
+- Telloya HTML receipts use `/brand/telloya-connected-t-lockup-dark.webp`. Generated PDFs embed `telloya-connected-t-lockup-dark.png` (same approved lockup, PNG for the PDF encoder). Operator line, seller legal name, tax notes, recorded sums and Recovery branding are unchanged. No reissue, invoice, payment or migrate. Representative A4 PDF is one page. The PDF catalog has no `/StructTreeRoot` or `/MarkInfo`; record as an accessibility residual (no new tagging dependency).
+- Public 0800 copy is request-only: “Interested in an 0800 Freephone number? Ask us to check availability and prepare a separate quote. Freephone numbers are not included in the £9.99 Managed Business Number add-on. Availability, call charges and routing are confirmed separately.” No promised availability, no £9.99 inclusion, no automatic provisioning. Approved legal notices unchanged.
+- Receptionist and telephone-connection destinations that are missing or unauthorised show the same dismissible notice: “This page isn’t available for your account. You can return to your setup or contact support.” Return-to-setup is `/portal/onboarding/setup` with no query. Unauthenticated still redirects to `/login`. Own ready records still render. No other-account disclosure and no record references in query params.
+- Admin setup stage eyebrow is `Earlier step` only when the selected stage is before the current action, `Upcoming step` when after, `Current step` when equal. Current-action and prerequisites are unchanged.
+
+### Evidence class (local injected vs genuine hosted)
+
+| Check | Class | Result |
+| --- | --- | --- |
+| Hawthorn draft restore + 409-style conflict (comment `8283511766`) | genuine hosted | PASS for save/restore/conflict only |
+| Questionnaire persist 401, same-page reauth, retry, answers kept in memory, no localStorage/sessionStorage | local injected (`questionnaire-form.test.tsx`) | PASS |
+| Delayed persist shows Saving… then Saved, not a frozen spinner | local injected (`questionnaire-form.test.tsx`) | PASS |
+| Offline banner announces then clears on reconnect; mounted in customer portal chrome | local injected (`lib/connectivity-notice.test.tsx`) | PASS |
+| Hosted true 401 / live network throttle / device / NVDA / VoiceOver | not run | outstanding; do not claim PASS |
+| Telloya HTML + PDF receipt contrast, operator line, untagged PDF | local generated A4 + HTML visual | HTML/PDF contrast PASS; PDF untagged residual |
+| Layouts 320/390/768/1024/1440, CSS `html { font-size: 200% }`, `prefers-reduced-motion: reduce` | synthetic local visual routes | recorded below; not a hosted device pass |
+
+### Local QA (this PR, not hosted)
+
+Isolated local Next `NODE_ENV=development`: Customer `localhost:3040`, Admin `localhost:3001`, Telloya `localhost:3003`. Chrome headless via puppeteer-core against `google-chrome`. Access via `localhost` not `127.0.0.1`. No hosted writes, no real payment/call/email. Exact evidence head is the commit that lands this paragraph.
+
+| Route | Result | Class |
+| --- | --- | --- |
+| `/portal/payments/commercial-receipt/visual` 320/390/768/1024/1440 | overflow 0; dark lockup `telloya-connected-t-lockup-dark.webp`; operator line and £49.00 intact; print media still dark | synthetic receipt layout |
+| Generated A4 PDF (150 dpi raster) | 1 page; operator line; £49.00; VAT not charged; 819 dark pixels in the lockup region; catalog has no `/StructTreeRoot` or `/MarkInfo` | local generated PDF; untagged residual |
+| `/portal/onboarding/setup/questionnaire/visual` 320/390/768/1024/1440 | overflow 0; inviting H1 | synthetic draft presentation |
+| same + `html { font-size: 200% }` | H1 remains; overflow 0 | CSS text scaling, not hosted device zoom |
+| same + `prefers-reduced-motion: reduce` | `matchMedia` true | synthetic |
+| same + Chrome `setOfflineMode` | status “You’re offline. Check your connection and try again.” then clears on reconnect | local injected; not hosted network |
+| `/portal/onboarding/setup/receptionist/visual?state=unavailable` 320/390/768/1024/1440 | overflow 0; dismissible unavailable copy; Return to your setup; no query params | synthetic unavailable |
+| `/workspace/preview/telloya/setup?stage=preferences` 320/390/768/1024/1440 | overflow 0; CSS-uppercase `UPCOMING STEP` while Payment verification is current and Customer business preferences is selected; Current action Begin setup | synthetic admin journey |
+| `/pricing` 320/390/768/1024/1440 | overflow 0; 0800 request-only copy present | synthetic marketing; enquiry form shows the same copy after Managed is selected |
+
+VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports **not** a hosted pass. Hosted true 401 and live network throttle **not** run.
+
+G-C-02 stays `ACTION_REQUIRED` / PARTIAL. G-C-03 stays `ACTION_REQUIRED` / PARTIAL (AT unrun; signed-in device pass outstanding). Gate counts stay 12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED. Production withheld.
+
 ## Isolated DEV Managed Review simulation
 
 A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.

@@ -50,7 +50,7 @@ export function BillingDocumentView({ document }: { document: BillingDocument })
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={document.brandMark === "telloya"
-            ? "/brand/telloya-connected-t-lockup.webp"
+            ? "/brand/telloya-connected-t-lockup-dark.webp"
             : "/brand/profile-relaunch-logo.png"}
           alt={document.brandMark === "telloya" ? "Telloya" : "ProfileRelaunch"}
         />

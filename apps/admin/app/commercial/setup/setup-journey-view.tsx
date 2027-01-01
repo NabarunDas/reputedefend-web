@@ -12,6 +12,7 @@ import {
   resolveSetupAction,
   setupActionActorLabel,
   setupJourney,
+  setupSelectedStepEyebrow,
   type SetupStageId,
 } from "@/lib/commercial/setup-journey"
 import { setupServiceLabel } from "@/lib/commercial/telloya-service-status"
@@ -64,6 +65,7 @@ export function SetupJourneyView({
     ? []
     : item.preferenceProgress?.locations.filter(location => !location.confirmed) ?? []
   const currentIndex = Math.max(0, journey.stages.findIndex(entry => entry.id === journey.current))
+  const selectedIndex = Math.max(0, journey.stages.findIndex(entry => entry.id === stage?.id))
 
   return <div className="entity-workspace">
     <header className="entity-header">
@@ -98,7 +100,7 @@ export function SetupJourneyView({
     </p> : null}
     <div className="setup-journey">
       <section className="setup-current" aria-labelledby="setup-current-title">
-        <p className="eyebrow">{onboardingFinished ? "Service management" : showingCurrent ? "Current step" : "Earlier step"}</p>
+        <p className="eyebrow">{setupSelectedStepEyebrow({ onboardingFinished, selectedIndex, currentIndex })}</p>
         <dl className="setup-current-meta">
           <div><dt>Who acts</dt><dd>{setupActionActorLabel(action, onboardingFinished)}</dd></div>
           <div><dt>Current action</dt><dd>{action.title}</dd></div>

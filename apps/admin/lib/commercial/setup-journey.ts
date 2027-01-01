@@ -518,6 +518,19 @@ export function isSetupStage(value: string | null | undefined): value is SetupSt
   return !!value && (setupStageOrder as readonly string[]).includes(value)
 }
 
+export function setupSelectedStepEyebrow(input: {
+  onboardingFinished: boolean
+  selectedIndex: number
+  currentIndex: number
+}): "Service management" | "Current step" | "Earlier step" | "Upcoming step" {
+  if (input.onboardingFinished) return "Service management"
+  if (input.selectedIndex === input.currentIndex) return "Current step"
+  if (input.selectedIndex >= 0 && input.currentIndex >= 0 && input.selectedIndex < input.currentIndex) {
+    return "Earlier step"
+  }
+  return "Upcoming step"
+}
+
 export function setupJourney(
   item: SetupActionInput & Pick<SetupQueueItem, "financialStatus" | "connectionProgress">,
   providerLane?: CommercialProviderLane | null,

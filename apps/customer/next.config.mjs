@@ -11,10 +11,12 @@ const billingAssets = [
   "../../lib/billing/fonts/NotoNaskhArabic-Regular.ttf",
   "../../lib/billing/fonts/NotoSansSC-VF.ttf",
   "./public/brand/profile-relaunch-logo.png",
+  "./public/brand/telloya-connected-t-lockup-dark.png",
 ]
 const pdfRoutes = [
   "/api/portal/payments/receipt",
   "/api/portal/payments/invoice-document",
+  "/api/portal/payments/commercial-receipt",
   "/api/portal/service/quotation",
   "/api/portal/guard/document",
 ]

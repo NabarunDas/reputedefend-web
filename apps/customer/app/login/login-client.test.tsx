@@ -42,6 +42,9 @@ describe("portal login screen", () => {
     expect(screen.getByRole("heading", { name: "Welcome back." })).toBeTruthy()
     expect(screen.getByText("Sign in to your customer portal")).toBeTruthy()
     expect(screen.getByText(/Enter your email address and we'll send you an eight-digit sign-in code/i)).toBeTruthy()
+    expect(screen.getByText(/If you received an invitation or offer email, the link in that email opens this secure sign-in/i)).toBeTruthy()
+    expect(screen.getByText(/This page does not say whether an account exists/i)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/account already exists|we found your account/i)
     expect(screen.getByText("Secure, passwordless sign-in.")).toBeTruthy()
     const brandHeading = screen.getByRole("heading", { name: "Your business. All in one place." })
     expect(brandHeading.querySelector("span")?.textContent).toBe("Your business.")
@@ -63,6 +66,8 @@ describe("portal login screen", () => {
   it("explains that the session ended for security and still asks for an email code", () => {
     render(<LoginClient sessionEnded />)
     expect(screen.getByRole("status")).toHaveTextContent("Your session ended for security. Sign in again with a new email code.")
+    expect(screen.getByRole("status")).toHaveTextContent("Unsaved answers on an open page are not kept.")
+    expect(screen.getByRole("status")).toHaveTextContent("you'll see the last saved draft for that account")
     expect(screen.getByRole("heading", { name: "Welcome back." })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled()
   })

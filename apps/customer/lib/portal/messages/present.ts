@@ -344,6 +344,7 @@ function isFooterOrBrandLine(value: string): boolean {
   if (/^Company number\b/i.test(trimmed)) return true
   if (/^Registered office:/i.test(trimmed)) return true
   if (/^Trading as ProfileRelaunch\b/i.test(trimmed)) return true
+  if (/^Telloya is operated by ProfileRelaunch Ltd\.?$/i.test(trimmed)) return true
   return false
 }
 

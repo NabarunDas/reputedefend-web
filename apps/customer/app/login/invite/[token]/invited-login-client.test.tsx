@@ -40,6 +40,8 @@ describe("invited login screen", () => {
   it("asks for a code without showing an email, a business, or the invitation secret", () => {
     render(<InvitedLoginClient token={token} />)
     expect(screen.getByRole("heading", { name: "Sign in with your invitation" })).toBeTruthy()
+    expect(screen.getByText(/This opens a secure sign-in/)).toBeTruthy()
+    expect(screen.getByText(/does not take payment or start the service/)).toBeTruthy()
     expect(screen.getByRole("button", { name: "Email me a sign-in code" })).toBeEnabled()
     expect(document.body.textContent).not.toMatch(/alex@example.com|Bakery|Telloya|customerId/i)
     expect(document.body.innerHTML).not.toContain(token)

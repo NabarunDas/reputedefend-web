@@ -170,6 +170,30 @@ VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports *
 
 G-C-02 stays `ACTION_REQUIRED` / PARTIAL. G-C-03 stays `ACTION_REQUIRED` / PARTIAL (AT unrun; signed-in device pass outstanding). Production withheld.
 
+## 1 January 2027 — questionnaire save-state, session recovery, login, receipts and unsaved amendments (PARTIAL)
+
+Source remediations after independent #672 comments `8281886211` and `8281974251`. This does **not** pass Gate C, does not authorise a Production candidate, and does not add an agent, migration, telephony or production change.
+
+### Independently verified hosted financial/draft proof (not entire G-C-02)
+
+Hawthorn Electrical, enquiry `TY-27-M94RBB`, offer `VC-27-J6X4VW`:
+
+- Stripe sandbox `acct_1UGQgBBq7gpSHBmB` only, `livemode=false`. Invoice paid GBP 4900. No live charge.
+- Canonical DEV billing ACTIVE (financial only). Agreement `TELLOYA-REVIEW-2026-12-20-C` at 13:11:28 UTC, 120 included minutes, no Guard / Managed Business Number / overage.
+- Questionnaire DRAFT v3 saved 13:14:02 UTC. Zero live activation.
+- This is sandbox payment plus saved-draft proof. It is **not** a hosted 401/conflict/active-state walk, not AT/device evidence, and not entire G-C-02.
+
+### Source remediations in this batch
+
+- Questionnaire save-status copy shows only the current state. Leftover “Saved.” is not concatenated onto a later dirty or saving state. Failed / stale / reauth instructions stay on `aria-live`. Persist 401 still opens same-page reauth (`window.open("/login","telloya-setup-reauth")`) and keeps answers in memory. No `localStorage` / `sessionStorage` drafts.
+- Global idle/security teardown still replaces the document to `/login?ended=security`. That path now says unsaved open-page answers are not kept and the last authorised saved draft is restored after sign-in. Explicit sign-out and fail-closed authorisation are unchanged.
+- Ordinary login adds a first-time invitation/offer hint without saying whether an account exists. Invited login says the page opens a secure sign-in and does not take payment. Shared Auth OTP copy stays ProfileRelaunch. Offer email composer / SQL fingerprint is unchanged.
+- Portal offer headings use “offer” instead of “proposal”. Legally approved terms are unchanged.
+- Telloya receipts (HTML and PDF) use “Telloya is operated by ProfileRelaunch Ltd” instead of “Trading as ProfileRelaunch”. Seller legal name, recorded sums, Recovery receipts, past receipts and tax treatment are unchanged.
+- Unsent offer amendment text and extra-minute / consent choices warn on refresh/`beforeunload` and are not stored in the browser. Consent and spending-cap authorisation are never reapplied automatically.
+
+G-C-02 stays `ACTION_REQUIRED` / PARTIAL. Remaining signed-in walks still outstanding: genuine controlled 401/conflict/active-state, AT, device and slow-network. Production withheld.
+
 ## Isolated DEV Managed Review simulation
 
 A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.

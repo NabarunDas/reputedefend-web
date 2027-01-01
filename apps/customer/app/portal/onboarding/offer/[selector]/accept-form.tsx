@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useId, useRef, useState, type FormEvent } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import {
   cadencePhrase,
   consolidateOfferConsents,
@@ -201,6 +201,24 @@ export function AcceptOfferForm({
   const fallbackAgreementInvalid = showConsentErrors && !consolidation && !agreement
   const fallbackRecurringInvalid = showConsentErrors && !consolidation && offer.recurring && !recurring
   const capInvalid = showConsentErrors && overage && spendingCapMinor() == null
+  const unsavedAcceptance =
+    agreement
+    || recurring
+    || overageChoice !== "no"
+    || cap.trim().length > 0
+    || consolidatedAuthority
+    || consolidatedRecurring
+    || Object.values(checked).some(Boolean)
+
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!unsavedAcceptance) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [unsavedAcceptance])
 
   return (
     <form className="offer-accept" onSubmit={submit} noValidate>
@@ -208,12 +226,13 @@ export function AcceptOfferForm({
         <h2>Accept this offer</h2>
         <p>
           {offer.product === "Telloya"
-            ? `This proposal uses ${managedNumber
+            ? `This offer uses ${managedNumber
               ? "a Telloya Managed Business Number"
               : "your existing number with call forwarding"}. `
             : null}
           Acceptance records this offer only. It does not take a payment or start the service.
           Secure payment and setup are separate steps after acceptance.
+          Extra-minute choices and confirmations are not saved until you accept. Refreshing this page clears them. They are not applied automatically.
         </p>
       </div>
 

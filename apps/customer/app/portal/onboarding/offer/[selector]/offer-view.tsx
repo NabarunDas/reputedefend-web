@@ -167,7 +167,7 @@ function OfferHero({
           {tier ? `${offer.product} · ${tier}` : offer.product}
           {"offerRef" in offer ? ` · ${offer.offerRef}` : ""}
         </p>
-        <h1>{accepted ? "Offer accepted" : `Your ${offer.product} proposal`}</h1>
+        <h1>{accepted ? "Offer accepted" : `Your ${offer.product} offer`}</h1>
         <p className="lead">
           {accepted
             ? "paymentConfirmed" in offer && offer.paymentConfirmed

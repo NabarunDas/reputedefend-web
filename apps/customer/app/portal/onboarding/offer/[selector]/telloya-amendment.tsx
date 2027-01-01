@@ -1,9 +1,18 @@
 "use client"
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 
 export function TelloyaAmendmentRequest({ enabled, selector }: { enabled: boolean; selector?: string }) {
   const [message, setMessage] = useState("")
   const [status, setStatus] = useState("")
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (!message.trim()) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [message])
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!enabled || !selector) return
@@ -23,6 +32,8 @@ export function TelloyaAmendmentRequest({ enabled, selector }: { enabled: boolea
         If something on this offer should change, send a request. The team can issue a replacement.
         The original offer and its agreement stay as they are until that replacement is successfully issued.
         This does not take payment or start the service.
+        This request is not saved until you send it. Refreshing this page clears the text.
+        Extra-minute choices and confirmations are never stored here.
       </p>
       <form className="offer-amendment-form" onSubmit={submit}>
         <label htmlFor="telloya-amendment">What should change?</label>

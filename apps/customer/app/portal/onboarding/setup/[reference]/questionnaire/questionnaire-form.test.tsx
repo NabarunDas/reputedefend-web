@@ -146,6 +146,41 @@ describe("QuestionnaireForm persist integration", () => {
     expect(screen.getByLabelText("Trading name")).toHaveValue("Edited during save")
   })
 
+  it("shows only the current save state and drops leftover Saved. text after a later edit", async () => {
+    let resolveSecond!: (value: unknown) => void
+    let calls = 0
+    fetchMock.mockImplementation(() => {
+      calls += 1
+      if (calls === 1) return Promise.resolve(okBody(2))
+      return new Promise(resolve => { resolveSecond = resolve })
+    })
+    vi.useFakeTimers()
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "First saved name" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saved$/)
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Later unsaved edit" } })
+    const panel = document.querySelector(".setup-questionnaire-save--panel")
+    expect(panel).toHaveTextContent(/^Unsaved changes$/)
+    expect(panel?.textContent).not.toMatch(/\bSaved\b/)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saving…$/)
+    expect(document.querySelector(".setup-questionnaire-save--panel")?.textContent).not.toMatch(/\bSaved\b/)
+    await act(async () => {
+      resolveSecond(okBody(3))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  })
+
   it("does not navigate when newer unsaved edits exist after a completed request", async () => {
     let resolveSave!: (value: unknown) => void
     fetchMock.mockImplementation(() => new Promise(resolve => {
@@ -260,6 +295,9 @@ describe("QuestionnaireForm persist integration", () => {
     })
     expect(screen.getByLabelText("Trading name")).toHaveValue("Keep this trading name")
     expect(push).not.toHaveBeenCalled()
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/Sign-in needed/)
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
 
     fireEvent.click(screen.getByRole("button", { name: "Sign in without leaving this page" }))
     expect(openMock).toHaveBeenCalledWith(

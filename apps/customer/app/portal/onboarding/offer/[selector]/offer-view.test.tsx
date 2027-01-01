@@ -55,7 +55,7 @@ const ready: ReadyOffer = {
 describe("commercial offer presentation", () => {
   it("shows the approved facts and unchecked consent, and keeps acceptance separate from the read", () => {
     render(<OfferView offer={ready} acceptEnabled={false} />)
-    expect(screen.getByRole("heading", { level: 1, name: "Your Complete proposal" })).toBeTruthy()
+    expect(screen.getByRole("heading", { level: 1, name: "Your Complete offer" })).toBeTruthy()
     expect(screen.getByText("Harbour Bakery")).toBeTruthy()
     expect(screen.getByText("High Street")).toBeTruthy()
     expect(screen.getAllByText("Telloya").length).toBeGreaterThan(0)

@@ -191,9 +191,12 @@ describe("unattended portal expiry", () => {
 
     const release = pending[0]
     expect(release).toBeTypeOf("function")
+    const openSpy = vi.spyOn(window, "open")
     release(jsonResponse({ message: "ended" }, 401))
     await advance(0)
     expect(replaceExpired).toHaveBeenCalledTimes(1)
+    expect(openSpy).not.toHaveBeenCalled()
+    openSpy.mockRestore()
     await advance(30_000)
     expect(replaceExpired).toHaveBeenCalledTimes(1)
     expect(sessionReads()).toHaveLength(2)

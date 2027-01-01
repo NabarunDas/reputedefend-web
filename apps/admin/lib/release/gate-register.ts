@@ -47,7 +47,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Resend key-to-environment identity",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "CREDENTIAL_SCOPE_FINDINGS resend-shared-name. Source cannot observe distinct Preview vs Production values.",
+    evidence: "CREDENTIAL_SCOPE_FINDINGS resend-shared-name. Source cannot observe distinct Preview vs Production values. Independent 1 January 2027 read-only preflight named 6 Resend keys (no values), profilerelaunch.com eu-west-1, receiving disabled, tracking off, one DEV webhook at dev-hooks.profilerelaunch.com (query omitted). G-A-03 remains ACTION_REQUIRED.",
     nextAction: "Confirm Production Resend secrets are absent from develop Preview.",
   },
   {
@@ -254,7 +254,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Signed-in browser acceptance walks",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231230000 is recorded (appliedToDev true; hosted ledger 203 = 202 applied + DEV-only 20261223232003; pending empty). Historical enquiry review on the ABC Plumbing DEV fixture is PASS (2027-01-01), not entire G-C-02. 1 January 2027 pending UX copy consolidation is source-only, including unavailable≠draft, request-only cancellation, and unauthorised additional minutes without inferring plan exclusion from a missing rate. Later the same day, hosted desktop keyboard walk on Willowbrook VC-26-F6HQ9S recorded skip-to-content and product-switch PASS and an account-menu focus defect; submitted questionnaire was locked read-only. Source follow-up for account-menu keyboard and submitted locked copy is in gate-c-ux-audit.md; G-C-02 remains PARTIAL. Remaining signed-in walks still outstanding.",
+    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231230000 is recorded (appliedToDev true; hosted ledger 203 = 202 applied + DEV-only 20261223232003; pending empty). Historical enquiry review on the ABC Plumbing DEV fixture is PASS (2027-01-01), not entire G-C-02. 1 January 2027 pending UX copy consolidation is source-only, including unavailable≠draft, request-only cancellation, and unauthorised additional minutes without inferring plan exclusion from a missing rate. Later the same day, hosted desktop keyboard walk on Willowbrook VC-26-F6HQ9S recorded skip-to-content and product-switch PASS and an account-menu focus defect; submitted questionnaire was locked read-only. Source follow-up for account-menu keyboard and submitted locked copy is in gate-c-ux-audit.md; G-C-02 remains PARTIAL. Independent 1 January 2027 Hawthorn Electrical sandbox payment plus questionnaire draft (VC-27-J6X4VW / TY-27-M94RBB, Stripe sandbox acct_1UGQgBBq7gpSHBmB livemode=false GBP 4900, billing ACTIVE financial only, questionnaire DRAFT v3) is recorded in gate-c-ux-audit.md. That is not a hosted 401/conflict/active-state walk and not entire G-C-02. Remaining signed-in walks still outstanding.",
     nextAction: "Walk Admin, Customer and Telloya on develop Preview. Do not enable enquiry, Stripe live or live answering.",
   },
   {

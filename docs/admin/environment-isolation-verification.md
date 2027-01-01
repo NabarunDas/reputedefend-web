@@ -440,6 +440,18 @@ Complete the remaining BLOCKED and PARTIAL rows above. Then, and only then,
 reconsider `isolation.infra-verification`. Gate B
 (`security.source-runtime-audit`) is a separate gate.
 
+## Independent 1 January 2027 read-only preflight
+
+Issue #672 comment `8281974251`. Names and presence only. No secret values, webhook query credentials, rotation, restore, agent setup, or production change.
+
+- Stripe sandbox `acct_1UGQgBBq7gpSHBmB` `livemode=false`. Hawthorn Electrical invoice paid GBP 4900. Live Stripe remains Activate Payments onboarding. Production webhook route stays 503 disabled.
+- Canonical DEV `VC-27-J6X4VW` / `TY-27-M94RBB`: billing ACTIVE (financial only), agreement `TELLOYA-REVIEW-2026-12-20-C` at 13:11:28 UTC, 120 minutes, no Guard / Managed Business Number / overage, questionnaire DRAFT v3 saved 13:14:02 UTC. Zero live activation.
+- Resend: 6 named keys (no values). Sending domain `profilerelaunch.com`, region eu-west-1, receiving disabled, tracking off. One DEV webhook at `dev-hooks.profilerelaunch.com` (query omitted). G-A-03 remains `ACTION_REQUIRED`.
+- Vercel: Node 24.x is project configuration, not observed runtime. Admin custom domain `admin.profilerelaunch.com`. Customer custom domain `customer.profilerelaunch.com`. Legacy marketing `profilerelaunch.com` + `www`. Telloya marketing has **no** `telloya.com` custom-domain and **no** Production deployments. The other three latest READY Production deploys target `main` SHA `c6d80d3771d97e6c37928d57ea6d7f56445ba6fd`; later `main` SHA `8e6626fd` was canceled.
+- Production env observation (`decrypt=false`, `hiddenProductionEnvCount=0`): `TELLOYA_LAUNCHED` is false; Admin `ADMIN_AUTH_ENABLED` is true, but `ADMIN_ORIGIN` and `CRON_SECRET` are not listed; Turnstile names are not listed. `vercel.environment-contract` stays `ACTION_REQUIRED`.
+
+Counts stay **12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED**. Do not mark a sub-gate PASS from this note. Do not add another agent or configuration workflow. Do not repeat restore. Do not alter production.
+
 ## Checks requiring manual access
 
 1. AWS CloudShell dumps are complete and accepted as configuration evidence.

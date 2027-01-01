@@ -16,6 +16,7 @@ import {
   type PersistSendResult,
   type PersistSnapshot,
 } from "@/lib/portal/onboarding/questionnaire-persist"
+import { questionnaireSaveStatusCopy } from "@/lib/portal/onboarding/questionnaire-save-status"
 import {
   CALLBACK_DAYS,
   CALLBACK_DAY_LABELS,
@@ -323,6 +324,7 @@ export function QuestionnaireForm({
     return !OUT_OF_HOURS_OPTIONS.some(option => option.text === current)
   })
   const [pendingLogin, setPendingLogin] = useState(false)
+  const pendingLoginRef = useRef(false)
   const wideHelp = useWideQuestionnaireHelp()
 
   const editRevision = useRef(0)
@@ -355,6 +357,7 @@ export function QuestionnaireForm({
           })
           const body = await response.json().catch(() => ({})) as Record<string, unknown>
           if (response.status === 401) {
+            pendingLoginRef.current = true
             setSaveState("reauth")
             setPendingLogin(true)
             setMessage("Your sign-in expired. Keep this page open — your answers are still here. Sign in in the new window, then retry save.")
@@ -500,7 +503,7 @@ export function QuestionnaireForm({
       return false
     }
     if (state.retry) {
-      setSaveState(pendingLogin ? "reauth" : "failed")
+      setSaveState(pendingLoginRef.current ? "reauth" : "failed")
       return false
     }
     if (editRevision.current > state.savedRevision) {
@@ -570,6 +573,7 @@ export function QuestionnaireForm({
   async function retrySave() {
     clearAutosaveTimer()
     const controller = controllerRef.current!
+    pendingLoginRef.current = false
     setPendingLogin(false)
     if (controller.writesBlocked()) {
       setSaveState("stale")
@@ -893,13 +897,7 @@ export function QuestionnaireForm({
           </nav>
 
           <p className="setup-questionnaire-save setup-questionnaire-save--panel" role="status" aria-live="polite">
-            {saveState === "saving" ? "Saving…" : null}
-            {saveState === "saved" ? "Saved" : null}
-            {saveState === "failed" ? "Couldn’t save" : null}
-            {saveState === "stale" ? "Refresh needed" : null}
-            {saveState === "reauth" ? "Sign-in needed" : null}
-            {saveState === "idle" && dirty ? "Unsaved changes" : null}
-            {message ? ` — ${message}` : null}
+            {questionnaireSaveStatusCopy({ saveState, dirty, message })}
           </p>
           {saveState === "stale" ? (
             <p className="setup-q-note">

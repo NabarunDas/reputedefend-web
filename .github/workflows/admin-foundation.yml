@@ -4,6 +4,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      full_verification:
+        description: Run the complete verification suite
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -16,6 +22,92 @@ env:
   NEXT_TELEMETRY_DISABLED: "1"
 
 jobs:
+  change_impact:
+    name: Change-impact verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
+      ok: ${{ steps.classify.outputs.ok }}
+      mode: ${{ steps.classify.outputs.mode }}
+      reason: ${{ steps.classify.outputs.reason }}
+      affected_apps: ${{ steps.classify.outputs.affected_apps }}
+      selected_jobs: ${{ steps.classify.outputs.selected_jobs }}
+      skipped_jobs: ${{ steps.classify.outputs.skipped_jobs }}
+      run_database: ${{ steps.classify.outputs.run_database }}
+      run_core: ${{ steps.classify.outputs.run_core }}
+      run_admin: ${{ steps.classify.outputs.run_admin }}
+      run_customer: ${{ steps.classify.outputs.run_customer }}
+      run_telloya: ${{ steps.classify.outputs.run_telloya }}
+      classification_json: ${{ steps.classify.outputs.classification_json }}
+    steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Change-impact classifier and aggregate regression tests
+        run: |
+          python3 scripts/recovery/test-ci-impact-classifier.py
+          python3 scripts/recovery/test-ci-aggregate.py
+      - name: Fetch comparison base
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "${BASE_SHA}" ] && [ "${BASE_SHA}" != "0000000000000000000000000000000000000000" ]; then
+            git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null || git fetch --no-tags --depth=1 origin "${BASE_SHA}"
+          fi
+      - id: classify
+        name: Classify changed files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_REF: ${{ github.ref }}
+          FORCE_FULL: ${{ github.event.inputs.full_verification == 'true' }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE_SHA}" ] || [ "${BASE_SHA}" = "0000000000000000000000000000000000000000" ]; then
+            python3 scripts/recovery/classify-ci-impact.py \
+              --files-json "[]" \
+              --event "${EVENT_NAME}" \
+              --base-ref "${BASE_REF:-}" \
+              --ref "${HEAD_REF}" \
+              --force-full "${FORCE_FULL}" \
+              --output classification.json \
+              --github-output "$GITHUB_OUTPUT"
+          else
+            python3 scripts/recovery/classify-ci-impact.py \
+              --from-git \
+              --base "${BASE_SHA}" \
+              --head HEAD \
+              --event "${EVENT_NAME}" \
+              --base-ref "${BASE_REF:-}" \
+              --ref "${HEAD_REF}" \
+              --force-full "${FORCE_FULL}" \
+              --output classification.json \
+              --github-output "$GITHUB_OUTPUT"
+          fi
+      - id: record_duration
+        if: always()
+        run: |
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Change-impact verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+            echo "- Mode: ${{ steps.classify.outputs.mode }}"
+            echo "- Affected applications: ${{ steps.classify.outputs.affected_apps }}"
+            echo "- Selected jobs: ${{ steps.classify.outputs.selected_jobs }}"
+            echo "- Skipped jobs: ${{ steps.classify.outputs.skipped_jobs }}"
+            echo "- Reason: ${{ steps.classify.outputs.reason }}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   security:
     name: Security verification
     runs-on: ubuntu-latest
@@ -50,6 +142,7 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Full dependency audit including dev and build
         run: npm audit --audit-level=high
+      - run: npm run lint
       - name: Limited first-party SAST, credential-shape scan and workflow permissions
         run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts lib/release/gitleaks.test.ts lib/release/semgrep.test.ts lib/release/ci-parallel-verification.test.ts
       - id: record_duration
@@ -67,6 +160,9 @@ jobs:
 
   database:
     name: Database and recovery verification
+    if: ${{ needs.change_impact.outputs.run_database == 'true' }}
+    needs:
+      - change_impact
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -104,6 +200,9 @@ jobs:
 
   core:
     name: Core application verification
+    if: ${{ needs.change_impact.outputs.run_core == 'true' }}
+    needs:
+      - change_impact
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -143,6 +242,9 @@ jobs:
 
   admin:
     name: Admin verification
+    if: ${{ needs.change_impact.outputs.run_admin == 'true' }}
+    needs:
+      - change_impact
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -179,6 +281,9 @@ jobs:
 
   customer:
     name: Customer verification
+    if: ${{ needs.change_impact.outputs.run_customer == 'true' }}
+    needs:
+      - change_impact
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -215,6 +320,9 @@ jobs:
 
   telloya:
     name: Telloya verification
+    if: ${{ needs.change_impact.outputs.run_telloya == 'true' }}
+    needs:
+      - change_impact
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
@@ -250,6 +358,7 @@ jobs:
   verify:
     if: ${{ always() }}
     needs:
+      - change_impact
       - security
       - database
       - core
@@ -259,14 +368,20 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - name: Final verification
         env:
+          CLASSIFICATION_JSON: ${{ needs.change_impact.outputs.classification_json }}
+          CHANGE_IMPACT_RESULT: ${{ needs.change_impact.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
           CORE_RESULT: ${{ needs.core.result }}
           ADMIN_RESULT: ${{ needs.admin.result }}
           CUSTOMER_RESULT: ${{ needs.customer.result }}
           TELLOYA_RESULT: ${{ needs.telloya.result }}
+          CHANGE_IMPACT_SECONDS: ${{ needs.change_impact.outputs.duration_seconds }}
           SECURITY_SECONDS: ${{ needs.security.outputs.duration_seconds }}
           DATABASE_SECONDS: ${{ needs.database.outputs.duration_seconds }}
           CORE_SECONDS: ${{ needs.core.outputs.duration_seconds }}
@@ -275,35 +390,13 @@ jobs:
           TELLOYA_SECONDS: ${{ needs.telloya.outputs.duration_seconds }}
         run: |
           set -euo pipefail
-          fail=0
-          {
-            echo "## Parallel verification"
-            echo
-            echo "| Job | Result | Duration |"
-            echo "| --- | --- | --- |"
-          } >> "$GITHUB_STEP_SUMMARY"
-          check() {
-            local name="$1"
-            local result="$2"
-            local seconds="$3"
-            echo "${name}: ${result} (${seconds:-unknown}s)"
-            echo "| ${name} | ${result} | ${seconds:-unknown}s |" >> "$GITHUB_STEP_SUMMARY"
-            if [ "$result" != "success" ]; then
-              echo "FAIL: ${name} result is ${result:-missing}" >&2
-              fail=1
-            fi
-          }
-          check security "$SECURITY_RESULT" "$SECURITY_SECONDS"
-          check database "$DATABASE_RESULT" "$DATABASE_SECONDS"
-          check core "$CORE_RESULT" "$CORE_SECONDS"
-          check admin "$ADMIN_RESULT" "$ADMIN_SECONDS"
-          check customer "$CUSTOMER_RESULT" "$CUSTOMER_SECONDS"
-          check telloya "$TELLOYA_RESULT" "$TELLOYA_SECONDS"
-          echo >> "$GITHUB_STEP_SUMMARY"
-          echo "Previous sequential verify duration: 15 minutes 43 seconds (issue measurement) / 15 minutes 38 seconds on ba9ce9b4 run 53160863401 attempt 2." >> "$GITHUB_STEP_SUMMARY"
-          echo "This aggregate job passes only when every mandatory job succeeds. Failed jobs can be rerun independently." >> "$GITHUB_STEP_SUMMARY"
-          if [ "$fail" -ne 0 ]; then
-            echo "FAIL: a mandatory verification job failed, was skipped, or was cancelled" >&2
-            exit 1
-          fi
-          echo "PASS: every mandatory verification job succeeded"
+          python3 scripts/recovery/verify-ci-aggregate.py \
+            --classification-json "${CLASSIFICATION_JSON}" \
+            --job "change_impact,${CHANGE_IMPACT_RESULT},${CHANGE_IMPACT_SECONDS:-}" \
+            --job "security,${SECURITY_RESULT},${SECURITY_SECONDS:-}" \
+            --job "database,${DATABASE_RESULT},${DATABASE_SECONDS:-}" \
+            --job "core,${CORE_RESULT},${CORE_SECONDS:-}" \
+            --job "admin,${ADMIN_RESULT},${ADMIN_SECONDS:-}" \
+            --job "customer,${CUSTOMER_RESULT},${CUSTOMER_SECONDS:-}" \
+            --job "telloya,${TELLOYA_RESULT},${TELLOYA_SECONDS:-}" \
+            --summary "$GITHUB_STEP_SUMMARY"

@@ -8,7 +8,7 @@ The GitHub token available to this change could not read branch-protection rules
 
 No branch-protection setting is modified. If an administrator later requires the new parallel job names as well as `verify`, that is optional and not needed for the current `verify` identity.
 
-Superseded pull-request runs are cancelled. Push-to-`main` release verification is not cancelled.
+Superseded pull-request runs share a `pr-{number}` concurrency group and may be cancelled. Non-PR verification, including every push to `main`, uses a unique `run-{run_id}` group so a later run cannot cancel a queued or pending production verification run. `cancel-in-progress` is true only for `pull_request`.
 
 ## Before and after mapping
 

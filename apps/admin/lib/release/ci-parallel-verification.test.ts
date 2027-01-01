@@ -102,6 +102,10 @@ describe("parallel CI verification pipeline", () => {
     expect(source).not.toContain("continue-on-error")
     expect(source).not.toMatch(/paths-ignore:|paths:\s*$/m)
     expect(workflow.concurrency?.group).toContain("github.workflow")
+    expect(workflow.concurrency?.group).toContain("github.event_name == 'pull_request'")
+    expect(workflow.concurrency?.group).toContain("format('pr-{0}', github.event.pull_request.number)")
+    expect(workflow.concurrency?.group).toContain("format('run-{0}', github.run_id)")
+    expect(workflow.concurrency?.group).not.toContain("github.ref")
     expect(JSON.stringify(workflow.concurrency?.["cancel-in-progress"])).toContain("pull_request")
     expect(JSON.stringify(workflow.concurrency?.["cancel-in-progress"])).not.toContain("push")
 

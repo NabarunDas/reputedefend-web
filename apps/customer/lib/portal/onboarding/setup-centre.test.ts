@@ -494,6 +494,51 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("waiting_telloya")
   })
 
+  it("does not expose draft, unavailable, or preactivation setup actions from a suspended service", () => {
+    const suspended = {
+      ...base,
+      operationalStatus: "suspended" as const,
+      customerDisplay: "Service suspended",
+    }
+    const draft = presentSetupCentre(suspended, confirmation, { tier: "Basic" }, { state: "draft" })
+    expect(draft.showQuestionnaireIntro).toBe(false)
+    expect(draft.showReceptionistNext).toBe(false)
+    expect(draft.primaryAction).toBeNull()
+    expect(draft.helpAction?.label).toBe("Contact Telloya support")
+    expect(draft.telephoneHelp).toBeNull()
+
+    const unavailable = presentSetupCentre(suspended, confirmation, { tier: "Basic" }, { state: "unavailable" })
+    expect(unavailable.showQuestionnaireIntro).toBe(false)
+    expect(unavailable.primaryAction).toBeNull()
+    expect(unavailable.helpAction?.label).toBe("Contact Telloya support")
+
+    const receptionist = presentSetupCentre(
+      suspended,
+      confirmation,
+      { tier: "Basic" },
+      { state: "none" },
+      null,
+      { customerState: "ready_for_review", reviewVersion: 1 },
+      { state: "approval_requested" },
+    )
+    expect(receptionist.showReceptionistNext).toBe(false)
+    expect(receptionist.primaryAction).toBeNull()
+    expect(receptionist.helpAction?.label).toBe("Contact Telloya support")
+
+    const submittedWins = presentSetupCentre(
+      suspended,
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      null,
+      { customerState: "ready_for_review", reviewVersion: 1 },
+      { state: "approval_requested" },
+    )
+    expect(submittedWins.showReceptionistNext).toBe(false)
+    expect(submittedWins.primaryAction?.label).toBe("View your submitted answers")
+    expect(submittedWins.showQuestionnaireIntro).toBe(true)
+  })
+
   it("reflects Guard assignment evidence rather than a fixed monitoring pending phrase alone", () => {
     const pending = presentSetupCentre({
       ...base,

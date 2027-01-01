@@ -62,7 +62,7 @@ export default async function SetupHandoverPage() {
 
   const summaries = await loadQuestionnaireSummaries(
     loaded.subscriptions
-      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active" && subscription.operationalStatus !== "suspended")
+      .filter(subscription => subscription.financialStatus === "verified" && subscription.operationalStatus !== "active")
       .map(subscription => subscription.reference),
   )
   const receptionistReviews: Record<string, SetupReceptionistReviewInput | null> = {}

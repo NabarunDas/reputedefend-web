@@ -3,13 +3,12 @@
 import { useRef, useState } from "react"
 import type { TelloyaEnquiryReviewStatus } from "@/lib/portal/telloya/types"
 
-function returnedReviewStatus(
+function authoritativeReviewStatus(
   payload: { reviewStatus?: string } | null,
-  requested: "reviewed" | "resolved",
-): TelloyaEnquiryReviewStatus {
+): TelloyaEnquiryReviewStatus | null {
   return payload?.reviewStatus === "reviewed" || payload?.reviewStatus === "resolved"
     ? payload.reviewStatus
-    : requested
+    : null
 }
 
 export function EnquiryReviewForm({
@@ -43,10 +42,14 @@ export function EnquiryReviewForm({
       })
       const payload = await response.json().catch(() => null) as { message?: string; reviewStatus?: string } | null
       if (response.ok) {
+        const saved = authoritativeReviewStatus(payload)
+        if (!saved) {
+          setMessage("We couldn’t save that just now. Please try again shortly.")
+          return
+        }
         key.current = null
-        const saved = returnedReviewStatus(payload, next)
         setCurrent(saved)
-        onFollowUpChange?.(saved, written || note)
+        onFollowUpChange?.(saved, written.length > 0 ? written : null)
         setMessage(payload?.message ?? (saved === "resolved" ? "Marked resolved." : "Marked reviewed."))
         return
       }

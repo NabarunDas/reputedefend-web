@@ -61,7 +61,9 @@ function SetupHero({ model, contactName }: { model: SetupCentreModel; contactNam
           <p className="ty-eyebrow">{model.businessName} · {model.payment.planLabel}</p>
           <h1>Your setup and connection history</h1>
           <p className="ty-sub">
-            Your service is suspended. You can review your submitted setup details and contact us for help.
+            {model.showQuestionnaireIntro
+              ? "Your service is suspended. You can review your submitted setup details and contact us for help."
+              : "Your service is suspended. You can contact us for help."}
           </p>
         </div>
         <p className="ty-pill ty-wait">{model.nextActionLabel}</p>
@@ -430,6 +432,14 @@ function SubscriptionSetup({
           contact={contact}
           assistance={evidence?.assistance ?? null}
         />
+      ) : model.operationalStatus === "suspended" && !model.workspaceHref && model.helpAction ? (
+        <section className="ty-card setup-centre-span" aria-labelledby="setup-suspended-help-heading">
+          <h2 id="setup-suspended-help-heading">Need a hand?</h2>
+          <p>Your service is suspended. Setup history is not available here right now.</p>
+          <p className="setup-centre-actions">
+            <a className="portal-button" href={model.helpAction.href}>{model.helpAction.label}</a>
+          </p>
+        </section>
       ) : null}
       <ActiveWorkspace model={model} />
       <div className="ty-cols setup-centre-pair setup-centre-span">

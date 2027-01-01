@@ -57,6 +57,10 @@ function isReviewStatus(value: string | null | undefined): value is TelloyaEnqui
   return value === "new" || value === "reviewed" || value === "resolved"
 }
 
+function enquiryProjectionKey(enquiry: TelloyaEnquiryDetail) {
+  return `${enquiry.selector}:${enquiry.reviewStatus ?? ""}:${enquiry.reviewNote ?? ""}`
+}
+
 export function TelloyaEnquiryDetailView({
   enquiry,
   locationSelected = null,
@@ -64,10 +68,23 @@ export function TelloyaEnquiryDetailView({
   enquiry: TelloyaEnquiryDetail
   locationSelected?: string | null
 }) {
-  const [reviewStatus, setReviewStatus] = useState(enquiry.reviewStatus)
-  const [reviewNote, setReviewNote] = useState(enquiry.reviewNote)
+  const projectionKey = enquiryProjectionKey(enquiry)
+  const [followUp, setFollowUp] = useState({
+    projectionKey,
+    selector: enquiry.selector,
+    status: enquiry.reviewStatus,
+    note: enquiry.reviewNote,
+  })
+  if (enquiry.selector !== followUp.selector || projectionKey !== followUp.projectionKey) {
+    setFollowUp({
+      projectionKey,
+      selector: enquiry.selector,
+      status: enquiry.reviewStatus,
+      note: enquiry.reviewNote,
+    })
+  }
   const callbackHref = telloyaCallbackHref(enquiry.callbackNumber)
-  const live = { ...enquiry, reviewStatus, reviewNote }
+  const live = { ...enquiry, reviewStatus: followUp.status, reviewNote: followUp.note }
 
   return (
     <div className="telloya-page">
@@ -153,12 +170,13 @@ export function TelloyaEnquiryDetailView({
       ) : null}
       {live.reviewStatus ? (
         <EnquiryReviewForm
+          key={`${enquiry.selector}:${projectionKey}`}
           selector={enquiry.selector}
           status={live.reviewStatus}
           note={live.reviewNote}
           onFollowUpChange={(nextStatus, nextNote) => {
-            if (isReviewStatus(nextStatus)) setReviewStatus(nextStatus)
-            setReviewNote(nextNote)
+            if (!isReviewStatus(nextStatus)) return
+            setFollowUp(current => ({ ...current, status: nextStatus, note: nextNote }))
           }}
         />
       ) : (

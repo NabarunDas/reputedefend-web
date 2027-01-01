@@ -59,6 +59,13 @@ describe("Telloya enquiry review route", () => {
     })
   })
 
+  it("does not treat an ok RPC without reviewStatus as a saved follow-up", async () => {
+    mocks.rpc.mockResolvedValueOnce({ status: "ok" })
+    const response = await POST(req({ selector, status: "reviewed", note: "DEV QA only." }))
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ message: "We couldn’t save that just now. Please try again shortly." })
+  })
+
   it("maps a denial to the account-unavailable copy without inventing access", async () => {
     mocks.rpc.mockResolvedValueOnce({ status: "denied" })
     const response = await POST(req({ selector, status: "reviewed", note: "Not mine." }))

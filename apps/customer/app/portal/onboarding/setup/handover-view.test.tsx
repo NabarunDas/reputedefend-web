@@ -389,7 +389,8 @@ describe("premium Setup Centre", () => {
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
     expect(screen.queryByText(/Your Telloya service is active/i)).toBeNull()
     expect(screen.getByRole("heading", { name: "Your setup and connection history" })).toBeTruthy()
-    expect(screen.getByText(/Your service is suspended. You can review your submitted setup details/i)).toBeTruthy()
+    expect(screen.getByText(/Your service is suspended. You can contact us for help/i)).toBeTruthy()
+    expect(screen.queryByText(/review your submitted setup details/i)).toBeNull()
     expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
@@ -407,8 +408,17 @@ describe("premium Setup Centre", () => {
     expect(screen.queryByRole("heading", { name: "Your Telloya workspace" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Open your Telloya workspace" })).toBeNull()
     expect(screen.getByRole("heading", { name: "Your setup and connection history" })).toBeTruthy()
+    expect(screen.getByText(/Your service is suspended. You can contact us for help/i)).toBeTruthy()
+    expect(screen.queryByText(/review your submitted setup details/i)).toBeNull()
+    expect(screen.getByRole("heading", { name: "Need a hand?" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute(
+      "href",
+      "mailto:contact@profilerelaunch.com",
+    )
     expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Continue your setup" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).not.toContain("Complete")
   })
 
@@ -436,6 +446,39 @@ describe("premium Setup Centre", () => {
     expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Help me set up" })).toBeNull()
     expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Need a hand?" })).toBeNull()
+  })
+
+  it("does not offer draft or unavailable questionnaire setup from a suspended service", () => {
+    const suspended = {
+      ...paid,
+      operationalStatus: "suspended" as const,
+      customerDisplay: "Service suspended",
+    }
+    const { rerender } = render(
+      <HandoverView
+        subscriptions={[suspended]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Pro" } }}
+        questionnaires={{ [paid.reference]: { state: "draft" } }}
+      />,
+    )
+    expect(screen.queryByRole("link", { name: "Continue your setup" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "Need a hand?" })).toBeTruthy()
+
+    rerender(
+      <HandoverView
+        subscriptions={[suspended]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Pro" } }}
+        questionnaires={{ [paid.reference]: { state: "unavailable" } }}
+      />,
+    )
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
+    expect(screen.getByText(/Setup history is not available here right now/i)).toBeTruthy()
   })
 
   it("labels multi-location cards as active or suspended from recorded operational status", () => {

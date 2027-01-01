@@ -59,7 +59,7 @@ export type SetupPrimaryAction = {
 }
 
 export type SetupQuestionnaireInput = {
-  state: "none" | "draft" | "submitted"
+  state: "none" | "draft" | "submitted" | "unavailable"
   currentStep?: string | null
 }
 
@@ -413,6 +413,7 @@ export function presentSetupCentre(
     || subscription.checklist.some(step => step.key === "test" && step.state === "complete")
   const serviceLive = subscription.operationalStatus === "active"
   const activationComplete = historicallyActivated(subscription)
+  const historyOnly = subscription.operationalStatus === "suspended" && !activationComplete
 
   const milestones: SetupMilestone[] = [
     {
@@ -433,6 +434,8 @@ export function presentSetupCentre(
           ? "upcoming"
           : prefsComplete || questionnaireSubmitted
             ? "complete"
+            : historyOnly
+              ? (prefsPartial || questionnaireDraft ? "waiting_customer" : "upcoming")
             : prefsPartial || questionnaireDraft
               ? "waiting_customer"
               : "current",
@@ -605,7 +608,7 @@ export function presentSetupCentre(
     sawCurrent = true
     return step
   })
-  if (!sawCurrent && financialVerified && !activationComplete) {
+  if (!sawCurrent && financialVerified && !activationComplete && !historyOnly) {
     const waiting = normalised.findIndex(step => step.state === "waiting_customer" || step.state === "waiting_telloya")
     if (waiting < 0) {
       const upcoming = normalised.findIndex(step => step.state === "upcoming" && step.key !== "consultation" && step.key !== "preview")
@@ -633,13 +636,15 @@ export function presentSetupCentre(
     )
     : null
 
-  const showReceptionistNext = receptionistReview?.state === "approval_requested"
+  const showReceptionistNext = !historyOnly && (
+    receptionistReview?.state === "approval_requested"
     || receptionistReview?.state === "changes_requested"
     || receptionistReview?.state === "accepted"
+  )
   const showQuestionnaireIntro = financialVerified
     && !activationComplete
     && !showReceptionistNext
-    && !(subscription.operationalStatus === "suspended" && questionnaireState === "none")
+    && (!historyOnly || questionnaireSubmitted)
   const workspaceHref = activationComplete ? "/portal/telloya" : null
   const href = questionnaireHref(subscription.reference)
 
@@ -654,6 +659,15 @@ export function presentSetupCentre(
             ? "This service is suspended. Historical calls, enquiries and usage remain available."
             : "Setup history stays available here for reference.",
       }
+    : historyOnly
+      ? questionnaireSubmitted
+        ? {
+            label: "View your submitted answers",
+            kind: "questionnaire",
+            href,
+            note: "Your service is suspended. You can review your submitted setup details and contact us for help.",
+          }
+        : null
     : receptionistReview?.state === "approval_requested"
       ? {
           label: "Review your receptionist",
@@ -760,15 +774,15 @@ export function presentSetupCentre(
     ? { ...primaryAction, note: withWaitingGuidance(primaryAction.note, deferredNotify) }
     : primaryAction
 
-  const helpAction = showQuestionnaireIntro
-    ? subscription.operationalStatus === "suspended"
+  const helpAction = historyOnly || (showQuestionnaireIntro && subscription.operationalStatus === "suspended")
+    ? {
+        label: "Contact Telloya support",
+        href: telloyaContactHref ?? SETUP_CONTACT_SUPPORT_HREF,
+        note: "Email Telloya if you need help with this suspended service. This does not book an appointment or restart setup.",
+        contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
+      }
+    : showQuestionnaireIntro
       ? {
-          label: "Contact Telloya support",
-          href: telloyaContactHref ?? SETUP_CONTACT_SUPPORT_HREF,
-          note: "Email Telloya if you need help with this suspended service. This does not book an appointment or restart setup.",
-          contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
-        }
-      : {
           label: helpRequested ? "Update help request" : "Help me set up",
           href: setupAssistancePanelHref(subscription.reference),
           note: helpRequested
@@ -776,7 +790,7 @@ export function presentSetupCentre(
             : "Request setup help without leaving this page. Your answers are saved first. This does not book an appointment.",
           contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
         }
-    : null
+      : null
 
   const consultationAppointment = consultation?.status === "arranged"
     ? {

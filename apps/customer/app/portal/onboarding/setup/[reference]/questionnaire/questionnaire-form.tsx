@@ -122,6 +122,19 @@ function Unsure({
   )
 }
 
+function useWideQuestionnaireHelp() {
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return
+    const media = window.matchMedia("(min-width: 960px)")
+    const sync = () => setWide(media.matches)
+    sync()
+    media.addEventListener("change", sync)
+    return () => media.removeEventListener("change", sync)
+  }, [])
+  return wide
+}
+
 function HelpRail({
   children,
 }: {
@@ -307,6 +320,7 @@ export function QuestionnaireForm({
     return !OUT_OF_HOURS_OPTIONS.some(option => option.text === current)
   })
   const [pendingLogin, setPendingLogin] = useState(false)
+  const wideHelp = useWideQuestionnaireHelp()
 
   const editRevision = useRef(0)
   const dirtyRef = useRef(false)
@@ -1729,9 +1743,11 @@ export function QuestionnaireForm({
                 </>
               )}
             </div>
-            <MobileHelpDetails>
-              {renderAssistance("mobile")}
-            </MobileHelpDetails>
+            {wideHelp ? null : (
+              <MobileHelpDetails>
+                {renderAssistance("mobile")}
+              </MobileHelpDetails>
+            )}
             <p>
               <a
                 href="/portal/onboarding/setup"
@@ -1745,9 +1761,11 @@ export function QuestionnaireForm({
           </div>
         </div>
 
-        <HelpRail>
-          {renderAssistance("rail")}
-        </HelpRail>
+        {wideHelp ? (
+          <HelpRail>
+            {renderAssistance("rail")}
+          </HelpRail>
+        ) : null}
       </div>
     </div>
   )

@@ -573,8 +573,7 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByText("Requested", { exact: true })).toBeNull()
     expect(screen.queryByText("Follow-up needed")).toBeNull()
 
-    cleanup()
-    render(
+    rerender(
       <TelloyaEnquiryDetailView
         enquiry={{ ...enquiry!, incomplete: false, reviewStatus: null, followUpRequested: null }}
       />,
@@ -582,6 +581,74 @@ describe("Telloya workspace views", () => {
     expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0)
     expect(screen.getByText("Follow-up status is not available for this enquiry yet.")).toBeTruthy()
     expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+    expect(screen.queryByText("Resolved")).toBeNull()
+  })
+
+  it("resets follow-up state when the enquiry selector changes", () => {
+    const first = telloyaEnquiryDetailFixture("enq-1001")
+    const second = telloyaEnquiryDetailFixture("enq-1002")
+    expect(first && second).toBeTruthy()
+    const { rerender } = render(
+      <TelloyaEnquiryDetailView enquiry={{ ...first!, reviewStatus: "reviewed", reviewNote: "First note." }} />,
+    )
+    expect(screen.getAllByText("Reviewed").length).toBeGreaterThan(0)
+    expect(screen.getByLabelText("Follow-up note, optional")).toHaveValue("First note.")
+    rerender(<TelloyaEnquiryDetailView enquiry={second!} />)
+    expect(screen.getAllByText("Not reviewed").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Reviewed")).toBeNull()
+    expect(screen.getByLabelText("Follow-up note, optional")).toHaveValue("")
+  })
+
+  it("lets a refreshed resolved projection supersede previous local review state", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
+    }))
+    const enquiry = telloyaEnquiryDetailFixture("enq-1001")
+    const { rerender } = render(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked reviewed. This does not book a visit."))
+    expect(screen.getAllByText("Reviewed").length).toBeGreaterThan(0)
+    rerender(<TelloyaEnquiryDetailView enquiry={{ ...enquiry!, reviewStatus: "resolved", reviewNote: "Done." }} />)
+    expect(screen.getAllByText("Resolved").length).toBeGreaterThan(0)
+    expect(screen.queryByText("You marked this enquiry reviewed. Mark it resolved when the follow-up is finished.")).toBeNull()
+    expect(screen.getByLabelText("Follow-up note, optional")).toHaveValue("Done.")
+  })
+
+  it("keeps a successful local review when the parent re-renders the same enquiry", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
+    }))
+    const enquiry = telloyaEnquiryDetailFixture("enq-1001")
+    const { rerender } = render(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked reviewed. This does not book a visit."))
+    rerender(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    expect(screen.getAllByText("Reviewed").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Not reviewed")).toBeNull()
+  })
+
+  it("does not discard a typed draft during an ordinary in-flight re-render", async () => {
+    let release: (value: { ok: boolean; status: number; json: () => Promise<{ message: string; reviewStatus: string }> }) => void = () => {}
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => { release = resolve })))
+    const enquiry = telloyaEnquiryDetailFixture("enq-1001")
+    const { rerender } = render(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    fireEvent.change(screen.getByLabelText("Follow-up note, optional"), {
+      target: { value: "Keep this typed draft." },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    expect(screen.getByRole("button", { name: "Saving reviewed…" })).toBeTruthy()
+    rerender(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    expect(screen.getByLabelText("Follow-up note, optional")).toHaveValue("Keep this typed draft.")
+    release({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
+    })
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked reviewed. This does not book a visit."))
   })
 
   it("updates the heading badge and Caller request follow-up as soon as Mark reviewed succeeds", async () => {

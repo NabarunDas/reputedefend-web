@@ -82,9 +82,53 @@ const item: SetupQueueItem = {
   setupFilter: null,
 }
 
-export default function SyntheticTelloyaSetup() {
+const hawthornUpcoming: SetupQueueItem = {
+  ...item,
+  reference: "VC-27-J6X4VW",
+  customerName: "Alex Baker",
+  businessName: "Hawthorn Electrical",
+  locations: [{ locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street" }],
+  operationalStatus: "not_started",
+  nextAction: "Begin setup",
+  customerDisplay: "Payment verified",
+  preferenceProgress: {
+    confirmedCount: 0,
+    locationCount: 1,
+    locations: [{ locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street", confirmed: false, version: 0 }],
+  },
+  questionnaireStatus: null,
+  questionnaireUpdatedAt: null,
+  questionnaireStep: null,
+  questionnaireRecordVersion: null,
+  consultationStatus: null,
+  consultationArrangedAt: null,
+  consultationRecordVersion: null,
+  preferenceReviewStatus: "draft",
+  preferenceReviewVersion: 1,
+  preferenceReviewRecordVersion: 1,
+  checklist: [
+    { key: "payment", label: "Payment", state: "planned" },
+    { key: "preferences", label: "Preferences", state: "planned" },
+    { key: "agent", label: "Agent", state: "planned" },
+    { key: "number", label: "Number", state: "planned" },
+    { key: "test", label: "Test", state: "planned" },
+    { key: "activation", label: "Activation", state: "planned" },
+  ],
+}
+
+export default async function SyntheticTelloyaSetup({
+  searchParams,
+}: {
+  searchParams?: Promise<{ stage?: string }>
+}) {
+  const params = searchParams ? await searchParams : {}
+  const upcomingPreferences = params.stage === "preferences"
   return <section className="page">
     <Link className="back-link" href="/workspace/preview/telloya">Back to Telloya overview</Link>
-    <SetupJourneyView item={item} requestedStage={null} flags={flags} />
+    <SetupJourneyView
+      item={upcomingPreferences ? hawthornUpcoming : item}
+      requestedStage={upcomingPreferences ? "preferences" : null}
+      flags={flags}
+    />
   </section>
 }

@@ -232,7 +232,7 @@ Isolated local Next `NODE_ENV=development`: Customer `localhost:3040`, Admin `lo
 | same + `prefers-reduced-motion: reduce` | `matchMedia` true | synthetic |
 | same + Chrome `setOfflineMode` | status “You’re offline. Check your connection and try again.” then clears on reconnect | local injected; not hosted network |
 | `/portal/onboarding/setup/receptionist/visual?state=unavailable` 320/390/768/1024/1440 | overflow 0; dismissible unavailable copy; Return to your setup; no query params | synthetic unavailable |
-| `/commercial/setup/visual?surface=journey` 320/390/768/1024/1440 | overflow 0; CSS-uppercase `UPCOMING STEP` while Payment verification is current and Customer business preferences is selected; Current action Begin setup | synthetic admin journey |
+| `/workspace/preview/telloya/setup?stage=preferences` 320/390/768/1024/1440 | overflow 0; CSS-uppercase `UPCOMING STEP` while Payment verification is current and Customer business preferences is selected; Current action Begin setup | synthetic admin journey |
 | `/pricing` 320/390/768/1024/1440 | overflow 0; 0800 request-only copy present | synthetic marketing; enquiry form shows the same copy after Managed is selected |
 
 VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports **not** a hosted pass. Hosted true 401 and live network throttle **not** run.

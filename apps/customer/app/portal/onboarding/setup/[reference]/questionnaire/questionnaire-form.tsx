@@ -38,8 +38,9 @@ import {
   type QuestionnaireStep,
   type QuestionnaireUncertainty,
 } from "@/lib/portal/onboarding/questionnaire-types"
-import type { SetupAssistanceView } from "@/lib/portal/onboarding/setup-assistance-model"
+import type { SetupAssistanceView, SetupConsultationView } from "@/lib/portal/onboarding/setup-assistance-model"
 import { marketingOrigin } from "@/lib/brand"
+import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import {
   MAX_FAQ_PAIRS,
   OUT_OF_HOURS_OPTIONS,
@@ -150,7 +151,7 @@ function HelpRail({
 function PrivacyReassurance() {
   return (
     <aside className="setup-q-privacy" aria-labelledby="setup-q-privacy-heading">
-      <h3 id="setup-q-privacy-heading">Your business. Your information.</h3>
+      <h2 id="setup-q-privacy-heading">Your business. Your information.</h2>
       <p>
         Your answers are used to personalise and operate your AI receptionist.
         How we handle personal information — including processing by service providers — is
@@ -278,6 +279,7 @@ export function QuestionnaireForm({
   submittedAt,
   initialLocationOverrides = [],
   initialAssistance = null,
+  consultation = null,
 }: {
   reference: string
   businessName: string
@@ -292,6 +294,7 @@ export function QuestionnaireForm({
   submittedAt: string | null
   initialLocationOverrides?: { locationId: string; locationName: string }[]
   initialAssistance?: SetupAssistanceView | null
+  consultation?: SetupConsultationView | null
 }) {
   const router = useRouter()
   const [step, setStep] = useState<QuestionnaireStep>(draftStatus === "submitted" ? "review" : initialStep)
@@ -302,7 +305,7 @@ export function QuestionnaireForm({
   const [saveState, setSaveState] = useState<SaveState>("idle")
   const [message, setMessage] = useState<string | null>(
     draftStatus === "submitted"
-      ? "Submitted for review. Navigation and Help keep this submission unless you change answers."
+      ? "These answers are submitted. You can review them here without changing the saved copy."
       : null,
   )
   const [busy, setBusy] = useState(false)
@@ -408,6 +411,11 @@ export function QuestionnaireForm({
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
   const [amending, setAmending] = useState(false)
   const locked = status === "submitted" && !amending
+  const supportAssistance = locked && consultation?.status === "completed"
+
+  useEffect(() => {
+    document.title = locked ? "Your setup details" : "Personalise your receptionist"
+  }, [locked])
   const progress = questionnaireProgress(answers, uncertainty, baselineAnswers)
   const review = buildQuestionnaireReview(answers, uncertainty, baselineAnswers)
   const stepIndex = QUESTIONNAIRE_STEPS.indexOf(step)
@@ -530,6 +538,7 @@ export function QuestionnaireForm({
     nextUncertainty: QuestionnaireUncertainty = uncertainty,
   ) {
     clearAutosaveTimer()
+    if (status === "submitted" && !amending && operation === "save") return true
     const controller = controllerRef.current!
     if (controller.writesBlocked()) {
       setSaveState("stale")
@@ -610,6 +619,7 @@ export function QuestionnaireForm({
 
   useEffect(() => {
     if (!dirty) return
+    if (locked) return
     if (controllerRef.current?.writesBlocked()) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
@@ -650,6 +660,7 @@ export function QuestionnaireForm({
   }
 
   const saveBeforeAssistance = async () => {
+    if (locked) return true
     const ok = await persist("save", step, answers, uncertainty)
     if (!ok) {
       setMessage("We couldn't save your answers before opening help. Please try again so nothing is lost.")
@@ -658,24 +669,42 @@ export function QuestionnaireForm({
     return true
   }
 
-  const renderAssistance = (key: string) => (
-    <SetupAssistancePanel
-      key={key}
-      instanceId={key}
-      reference={reference}
-      contact={{
-        contactName: prepopulate.contactName,
-        contactEmail: prepopulate.contactEmail,
-        contactPhone: prepopulate.contactPhone,
-        timezoneHint: prepopulate.timezoneHint ?? answers.hours.timezone,
-      }}
-      initialAssistance={initialAssistance}
-      questionnaireStep={step}
-      beforeOpen={saveBeforeAssistance}
-      beforeSubmit={saveBeforeAssistance}
-      compact
-    />
-  )
+  const renderAssistance = (key: string) => {
+    if (supportAssistance) {
+      return (
+        <div className="setup-centre-questionnaire-help">
+          <p className="setup-centre-questionnaire-help-title">Need a hand?</p>
+          <p className="muted">
+            {telloyaContactHref
+              ? "Email Telloya support. This does not restart setup or change your submitted answers."
+              : "This does not restart setup or change your submitted answers."}
+          </p>
+          {telloyaContactHref ? (
+            <a className="portal-button secondary" href={telloyaContactHref}>Contact Telloya support</a>
+          ) : null}
+        </div>
+      )
+    }
+    return (
+      <SetupAssistancePanel
+        key={key}
+        instanceId={key}
+        reference={reference}
+        contact={{
+          contactName: prepopulate.contactName,
+          contactEmail: prepopulate.contactEmail,
+          contactPhone: prepopulate.contactPhone,
+          timezoneHint: prepopulate.timezoneHint ?? answers.hours.timezone,
+        }}
+        initialAssistance={initialAssistance}
+        questionnaireStep={step}
+        beforeOpen={saveBeforeAssistance}
+        beforeSubmit={saveBeforeAssistance}
+        compact
+        copy={locked ? "submitted" : "draft"}
+      />
+    )
+  }
 
   const submit = async () => {
     if (!openingHoursSaved(answers)) {
@@ -836,11 +865,12 @@ export function QuestionnaireForm({
       <header className="setup-questionnaire-hero">
         <div className="setup-questionnaire-hero-brand">
           <p className="setup-questionnaire-kicker">{product}</p>
-          <h1>Personalise your receptionist</h1>
+          <h1>{locked ? "Your submitted setup details" : "Personalise your receptionist"}</h1>
         </div>
         <p className="lead">
-          For {businessName}. Complete what you can — we&apos;ll finish the details with you
-          during your setup consultation.
+          {locked
+            ? "Review the answers you submitted. Request an amendment if something needs to change."
+            : `For ${businessName}. Complete what you can — we'll finish the details with you during your setup consultation.`}
         </p>
         <p className="setup-q-status-pill">{statusCopy()}</p>
       </header>
@@ -1643,8 +1673,7 @@ export function QuestionnaireForm({
               <div className="setup-q-review">
                 {locked ? (
                   <p className="lead" role="status">
-                    Your answers are submitted. This copy is read-only while the setup team reviews it.
-                    Request an amendment if something needs to change. That keeps this submitted version as it is.
+                    These answers are read-only. Request an amendment if something needs to change.
                   </p>
                 ) : (
                   <p className="lead">
@@ -1708,8 +1737,9 @@ export function QuestionnaireForm({
                   ))}
                 </div>
                 <p className="setup-q-note">
-                  Thank you. We&apos;ll review your answers with you during your setup consultation and finalise
-                  how your receptionist should work before preparing it for your business.
+                  {locked
+                    ? "These submitted answers stay on record. Request an amendment if something needs to change."
+                    : "Thank you. We'll review your answers with you during your setup consultation and finalise how your receptionist should work before preparing it for your business."}
                 </p>
               </div>
             ) : null}

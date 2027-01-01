@@ -254,7 +254,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Signed-in browser acceptance walks",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231230000 is recorded (appliedToDev true; hosted ledger 203 = 202 applied + DEV-only 20261223232003; pending empty). Historical enquiry review on the ABC Plumbing DEV fixture is PASS (2027-01-01), not entire G-C-02. 1 January 2027 pending UX copy consolidation is source-only, including unavailable≠draft, request-only cancellation, and unauthorised additional minutes without inferring plan exclusion from a missing rate; G-C-02 remains PARTIAL. Remaining signed-in walks still outstanding.",
+    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231230000 is recorded (appliedToDev true; hosted ledger 203 = 202 applied + DEV-only 20261223232003; pending empty). Historical enquiry review on the ABC Plumbing DEV fixture is PASS (2027-01-01), not entire G-C-02. 1 January 2027 pending UX copy consolidation is source-only, including unavailable≠draft, request-only cancellation, and unauthorised additional minutes without inferring plan exclusion from a missing rate. Later the same day, hosted desktop keyboard walk on Willowbrook VC-26-F6HQ9S recorded skip-to-content and product-switch PASS and an account-menu focus defect; submitted questionnaire was locked read-only. Source follow-up for account-menu keyboard and submitted locked copy is in gate-c-ux-audit.md; G-C-02 remains PARTIAL. Remaining signed-in walks still outstanding.",
     nextAction: "Walk Admin, Customer and Telloya on develop Preview. Do not enable enquiry, Stripe live or live answering.",
   },
   {
@@ -263,7 +263,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Assistive-technology and device pass",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "Automated a11y exists. VoiceOver/NVDA unrun. Signed-in device pass outstanding.",
+    evidence: "Automated a11y exists. VoiceOver/NVDA unrun. Hosted desktop keyboard walk 1 January 2027 recorded skip-to-content and product-switch PASS and an account-menu focus defect (source follow-up in gate-c-ux-audit.md). Device/200% zoom and real screen reader remain unverified. Signed-in device pass outstanding.",
     nextAction: "Independent AT and ≤480px/≤900px device pass.",
   },
   {

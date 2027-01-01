@@ -298,7 +298,7 @@ describe("customer layout", () => {
     expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
     expect(screen.getByRole("menuitem", { name: "Account" }).getAttribute("href")).toMatch(/^\/portal\/account/)
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeEnabled()
   })
 
   it("keeps one compact branded header with Account and Sign out on a commercial proposal", () => {
@@ -321,7 +321,7 @@ describe("customer layout", () => {
     expect(screen.getByRole("button", { name: "Account menu" })).toBeEnabled()
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeEnabled()
   })
 
   it("keeps Telloya chrome on an email proposal without a product query", () => {

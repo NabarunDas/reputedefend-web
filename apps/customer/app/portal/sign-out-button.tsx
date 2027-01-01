@@ -2,7 +2,7 @@
 import { useState } from "react"
 import { replaceAuthenticatedDocument } from "@/lib/portal/account/document"
 
-export function SignOutButton() {
+export function SignOutButton({ menuItem = false }: { menuItem?: boolean } = {}) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
 
@@ -29,9 +29,16 @@ export function SignOutButton() {
   }
 
   return (
-    <div className="portal-sign-out">
+    <div className={menuItem ? undefined : "portal-sign-out"}>
       {error ? <p className="notice-danger" role="alert">{error}</p> : null}
-      <button type="button" className="secondary" onClick={signOut} disabled={busy}>
+      <button
+        type="button"
+        className={menuItem ? "products-account-item" : "secondary"}
+        role={menuItem ? "menuitem" : undefined}
+        tabIndex={menuItem ? -1 : undefined}
+        onClick={signOut}
+        disabled={busy}
+      >
         {busy ? "Signing out…" : "Sign out"}
       </button>
     </div>

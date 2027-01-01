@@ -3357,6 +3357,27 @@ button.guided-submit { margin: 0.25rem 0 0; }
   background: color-mix(in srgb, var(--lime) 35%, var(--surface));
 }
 
+.products-account-menu button.products-account-item {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: none;
+  transform: none;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.products-account-menu button.products-account-item:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--lime) 35%, var(--surface));
+  color: inherit;
+  box-shadow: none;
+  transform: none;
+}
+
 .products-account-signout {
   border-top: 1px solid var(--line);
   margin-top: 0.25rem;
@@ -7637,7 +7658,7 @@ button.login-text-action:disabled {
   background: color-mix(in srgb, var(--lime) 14%, white);
 }
 
-.setup-q-privacy h3 {
+.setup-q-privacy h2 {
   margin: 0;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.05rem;

@@ -306,7 +306,7 @@ describe("portal shell", () => {
     expect(session?.[1]).toEqual(expect.objectContaining({ method: "GET" }))
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }))
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }))
     await waitFor(() => expect(replaceDocument).toHaveBeenCalledWith("login"))
     const signOut = fetchMock.mock.calls.find(call => call[0] === "/api/portal/auth/sign-out")
     expect(signOut?.[1]).toEqual(expect.objectContaining({ method: "POST", body: "{}" }))

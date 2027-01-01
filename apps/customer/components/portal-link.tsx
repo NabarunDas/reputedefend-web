@@ -13,6 +13,7 @@ type PortalLinkProps = {
   "aria-current"?: "page" | "true" | "false" | "step" | "location" | "date" | "time"
   "aria-label"?: string
   "data-state"?: string
+  tabIndex?: number
 }
 
 /** In-app portal navigation. External addresses stay ordinary links. */

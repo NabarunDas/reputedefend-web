@@ -1,3 +1,4 @@
+import { cache } from "react"
 import { redirect } from "next/navigation"
 import { portalAvailable } from "@/lib/portal/config"
 import { commercialSetupHandoverReadEnabled } from "@/lib/portal/onboarding/flag"
@@ -11,7 +12,21 @@ import { getPortalSession } from "@/lib/portal/session"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { QuestionnaireForm } from "./questionnaire-form"
 
-export const metadata = { title: "Personalise your receptionist" }
+const loadQuestionnaire = cache(loadSetupQuestionnaire)
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ reference: string }>
+}) {
+  const { reference } = await params
+  if (!OFFER_REF.test(reference)) return { title: "Your setup details" }
+  const loaded = await loadQuestionnaire(reference)
+  if (loaded.status === "ready" && loaded.draft?.status === "submitted") {
+    return { title: "Your setup details" }
+  }
+  return { title: "Personalise your receptionist" }
+}
 
 export default async function SetupQuestionnairePage({
   params,
@@ -31,7 +46,7 @@ export default async function SetupQuestionnairePage({
   const { reference } = await params
   if (!OFFER_REF.test(reference)) redirect("/portal/onboarding/setup")
 
-  const loaded = await loadSetupQuestionnaire(reference)
+  const loaded = await loadQuestionnaire(reference)
   if (loaded.status === "unauthenticated") redirect("/login")
   if (loaded.status === "active") redirect("/portal/telloya")
   if (loaded.status === "forbidden") {
@@ -75,6 +90,7 @@ export default async function SetupQuestionnairePage({
       submittedAt={loaded.draft?.submittedAt ?? null}
       initialLocationOverrides={loaded.draft?.locationOverrides ?? []}
       initialAssistance={loaded.assistance}
+      consultation={loaded.consultation}
     />
   )
 }

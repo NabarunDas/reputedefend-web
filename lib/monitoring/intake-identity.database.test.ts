@@ -438,7 +438,7 @@ describe("monitoring intake identity preservation", () => {
 
   it("keeps the overlay source-only and does not rewrite historical rows or unrelated intake", () => {
     const sql = loadSql(OVERLAY)
-    expect(Buffer.byteLength(sql)).toBe(13314)
+    expect(Buffer.byteLength(sql)).toBe(13351)
     expect(sql).toContain("CREATE OR REPLACE FUNCTION public.create_monitoring_request_v1(")
     expect(sql).toContain("submittedContactName")
     expect(sql).toContain("submittedContactPhone")
@@ -459,7 +459,7 @@ describe("monitoring intake identity preservation", () => {
     expect(sql).toContain("FROM authenticated")
     expect(sql).toContain("GRANT EXECUTE ON FUNCTION public.create_monitoring_request_v1")
     expect(sql).toContain("TO service_role")
-    expect(sql).toContain("SET search_path = public, extensions, pg_temp")
+    expect(sql).toContain("SET search_path = ''")
     expect(sql).toContain("SECURITY DEFINER")
 
     const later = readdirSync(new URL(".", migrationsDir))

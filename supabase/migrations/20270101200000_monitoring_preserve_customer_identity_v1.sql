@@ -10,7 +10,8 @@
 -- submitted contact values. Case-insensitive email match and concurrent
 -- unique-violation fallback still reuse the existing customer without writing
 -- name, phone, or email onto that row. Unrelated case and Telloya functions
--- are unchanged. This does not enable MONITORING_PERSISTENCE_ENABLED, grant
+-- are unchanged. Empty search_path preserves the 20270101180000 G-B-09 pin.
+-- This does not enable MONITORING_PERSISTENCE_ENABLED, grant
 -- Google access, send mail, or take payment.
 
 CREATE OR REPLACE FUNCTION public.create_monitoring_request_v1(
@@ -45,7 +46,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, extensions, pg_temp
+SET search_path = ''
 AS $$
 DECLARE
   v_full_name text := btrim(coalesce(p_full_name, ''));

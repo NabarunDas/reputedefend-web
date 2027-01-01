@@ -745,9 +745,9 @@ describe("the migration chain manifest", () => {
       kind: "additive",
     })
     const monitoringIdentitySql = readFileSync(new URL("20270101200000_monitoring_preserve_customer_identity_v1.sql", directory), "utf8")
-    expect(Buffer.byteLength(monitoringIdentitySql)).toBe(13314)
-    expect(createHash("md5").update(monitoringIdentitySql).digest("hex")).toBe("c8b9f41a6751c4f72f81ff6abb1135a4")
-    expect(createHash("sha256").update(monitoringIdentitySql).digest("hex")).toBe("212b659bd7412da52d32ce1c54d0b00e1a34de552106bc73d88685c7a67ea995")
+    expect(Buffer.byteLength(monitoringIdentitySql)).toBe(13351)
+    expect(createHash("md5").update(monitoringIdentitySql).digest("hex")).toBe("fdd5b34678beb7a92b1aaab679087279")
+    expect(createHash("sha256").update(monitoringIdentitySql).digest("hex")).toBe("57bd15ede61cd07fe242b97a250b138c3638e317c9af30669b345bc9ac6597d3")
     expect(monitoringIdentitySql).toContain("CREATE OR REPLACE FUNCTION public.create_monitoring_request_v1(")
     expect(monitoringIdentitySql).not.toMatch(/UPDATE public\.customers[\s\S]*full_name/)
     expect(findMigration("20261228120000_customer_portal_message_action_status_v1.sql")?.verification).toEqual({

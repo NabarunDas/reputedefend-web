@@ -8,13 +8,23 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 jobs:
-  verify:
+  security:
+    name: Security verification
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    env:
-      NEXT_TELEMETRY_DISABLED: "1"
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
     steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
@@ -23,17 +33,14 @@ jobs:
         run: |
           python3 -c "import yaml" 2>/dev/null || pip3 install --user pyyaml
           python3 scripts/recovery/validate-github-workflows.py
-      - name: Step 22B recovery validation regression tests
+      - name: Gitleaks and Semgrep wrapper regression tests
         run: |
-          python3 scripts/recovery/test-step-22b-post-restore.py
-          python3 scripts/recovery/test-review-archive-acl.py
           python3 scripts/recovery/test-gitleaks-wrapper.py
           python3 scripts/recovery/test-semgrep-wrapper.py
       - name: Gitleaks committed files and history
         run: bash scripts/recovery/run-gitleaks.sh
       - name: Semgrep first-party SAST
         run: bash scripts/recovery/run-semgrep.sh
-
       - uses: actions/setup-node@v5
         with:
           node-version: "24"
@@ -44,49 +51,74 @@ jobs:
       - name: Full dependency audit including dev and build
         run: npm audit --audit-level=high
       - name: Limited first-party SAST, credential-shape scan and workflow permissions
-        run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts lib/release/gitleaks.test.ts lib/release/semgrep.test.ts
-      - name: Install PostgreSQL and PostgREST for the intake mail claim test
+        run: npm run test:admin -- lib/release/source-security.test.ts lib/release/secrets.test.ts lib/release/gate-register.test.ts lib/release/gitleaks.test.ts lib/release/semgrep.test.ts lib/release/ci-parallel-verification.test.ts
+      - id: record_duration
+        if: always()
         run: |
-          # The default runner resolver has failed to resolve the Ubuntu archive
-          # hosts before any test starts. Point the job at public resolvers, then
-          # install the same packages. This does not skip a test.
-          sudo systemctl stop systemd-resolved || true
-          sudo rm -f /etc/resolv.conf
-          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf >/dev/null
-          getent hosts archive.ubuntu.com security.ubuntu.com azure.archive.ubuntu.com
-          # ubuntu-latest currently ships a Microsoft packages source for 26.04
-          # that 403s. This job only installs Ubuntu postgresql and poppler-utils.
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/msprod.list /etc/apt/sources.list.d/microsoft*.list
-          sudo apt-get update
-          sudo apt-get install -y postgresql poppler-utils python3-yaml
-          # PostgreSQL 17 for G-B15 MAINTAIN / inherited-grant regression.
-          sudo install -d /usr/share/postgresql-common/pgdg
-          curl -fsSL -o /tmp/ACCC4CF8.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
-          sudo cp /tmp/ACCC4CF8.asc /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc
-          . /etc/os-release
-          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt ${VERSION_CODENAME}-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
-          sudo apt-get update
-          sudo apt-get install -y postgresql-17
-          # GitHub release downloads occasionally return transient 5xx/618; retry before failing the job.
-          for attempt in 1 2 3 4 5; do
-            if curl -fsSL --retry 3 --retry-all-errors --retry-delay 2 \
-              -o /tmp/postgrest.tar.xz \
-              https://github.com/PostgREST/postgrest/releases/download/v16.5/postgrest-v16.5-linux-static-x86-64.tar.xz; then
-              break
-            fi
-            if [ "$attempt" -eq 5 ]; then
-              echo "PostgREST download failed after ${attempt} attempts" >&2
-              exit 1
-            fi
-            sleep $((attempt * 4))
-          done
-          sudo tar -xJf /tmp/postgrest.tar.xz -C /usr/local/bin
-          postgrest --version
-          find /usr/lib/postgresql -name initdb
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Security verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  database:
+    name: Database and recovery verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
+    steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Step 22B recovery validation regression tests
+        run: |
+          python3 scripts/recovery/test-step-22b-post-restore.py
+          python3 scripts/recovery/test-review-archive-acl.py
+      - name: Install PostgreSQL and PostgREST for the intake mail claim test
+        run: bash scripts/recovery/ci-install-postgres-postgrest.sh --postgres
       - name: Step 22B restore ACL fidelity regression
         run: python3 scripts/recovery/test-restore-acl-fidelity.py
       - name: Gate B G-B15 PostgreSQL 17 privilege hardening
         run: python3 scripts/recovery/test-g-b15-privilege-hardening.py
+      - id: record_duration
+        if: always()
+        run: |
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Database and recovery verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  core:
+    name: Core application verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
+    steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Install PostgreSQL and PostgREST for the intake mail claim test
+        run: bash scripts/recovery/ci-install-postgres-postgrest.sh --postgres
       - run: npm run lint
       - run: npm test -- --maxWorkers=2
       - run: npm run typecheck
@@ -94,16 +126,182 @@ jobs:
       - run: npm run smoke:marketing
       - run: npm run test:pay-env-05
       - run: npm run typecheck:pay-env-05
+      - id: record_duration
+        if: always()
+        run: |
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Core application verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  admin:
+    name: Admin verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
+    steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Install PostgreSQL and PostgREST for the intake mail claim test
+        run: bash scripts/recovery/ci-install-postgres-postgrest.sh --postgres
       - run: npm run test:admin
       - run: npm run build:admin
       - run: npm run typecheck:admin
       - run: npm run smoke:admin
+      - id: record_duration
+        if: always()
+        run: |
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Admin verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  customer:
+    name: Customer verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
+    steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - name: Install poppler for receipt PDF tests
+        run: bash scripts/recovery/ci-install-postgres-postgrest.sh --poppler
       - run: npm run test:customer
       - run: npm run build:customer
       - run: npm run typecheck:customer
       - run: npm run smoke:customer
+      - id: record_duration
+        if: always()
+        run: |
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Customer verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  telloya:
+    name: Telloya verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      duration_seconds: ${{ steps.record_duration.outputs.seconds }}
+    steps:
+      - id: job_start
+        run: echo "started=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
       - run: npm run test:telloya
       - run: npm run build:telloya
       - run: npm run typecheck:telloya
       - run: npm run smoke:telloya
+      - id: record_duration
+        if: always()
+        run: |
+          started="${{ steps.job_start.outputs.started }}"
+          now="$(date +%s)"
+          seconds=$((now - started))
+          echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Telloya verification"
+            echo "- Result: ${{ job.status }}"
+            echo "- Duration: ${seconds}s"
+          } >> "$GITHUB_STEP_SUMMARY"
 
+  verify:
+    if: ${{ always() }}
+    needs:
+      - security
+      - database
+      - core
+      - admin
+      - customer
+      - telloya
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Final verification
+        env:
+          SECURITY_RESULT: ${{ needs.security.result }}
+          DATABASE_RESULT: ${{ needs.database.result }}
+          CORE_RESULT: ${{ needs.core.result }}
+          ADMIN_RESULT: ${{ needs.admin.result }}
+          CUSTOMER_RESULT: ${{ needs.customer.result }}
+          TELLOYA_RESULT: ${{ needs.telloya.result }}
+          SECURITY_SECONDS: ${{ needs.security.outputs.duration_seconds }}
+          DATABASE_SECONDS: ${{ needs.database.outputs.duration_seconds }}
+          CORE_SECONDS: ${{ needs.core.outputs.duration_seconds }}
+          ADMIN_SECONDS: ${{ needs.admin.outputs.duration_seconds }}
+          CUSTOMER_SECONDS: ${{ needs.customer.outputs.duration_seconds }}
+          TELLOYA_SECONDS: ${{ needs.telloya.outputs.duration_seconds }}
+        run: |
+          set -euo pipefail
+          fail=0
+          {
+            echo "## Parallel verification"
+            echo
+            echo "| Job | Result | Duration |"
+            echo "| --- | --- | --- |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          check() {
+            local name="$1"
+            local result="$2"
+            local seconds="$3"
+            echo "${name}: ${result} (${seconds:-unknown}s)"
+            echo "| ${name} | ${result} | ${seconds:-unknown}s |" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$result" != "success" ]; then
+              echo "FAIL: ${name} result is ${result:-missing}" >&2
+              fail=1
+            fi
+          }
+          check security "$SECURITY_RESULT" "$SECURITY_SECONDS"
+          check database "$DATABASE_RESULT" "$DATABASE_SECONDS"
+          check core "$CORE_RESULT" "$CORE_SECONDS"
+          check admin "$ADMIN_RESULT" "$ADMIN_SECONDS"
+          check customer "$CUSTOMER_RESULT" "$CUSTOMER_SECONDS"
+          check telloya "$TELLOYA_RESULT" "$TELLOYA_SECONDS"
+          echo >> "$GITHUB_STEP_SUMMARY"
+          echo "Previous sequential verify duration: 15 minutes 43 seconds (issue measurement) / 15 minutes 38 seconds on ba9ce9b4 run 53160863401 attempt 2." >> "$GITHUB_STEP_SUMMARY"
+          echo "This aggregate job passes only when every mandatory job succeeds. Failed jobs can be rerun independently." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$fail" -ne 0 ]; then
+            echo "FAIL: a mandatory verification job failed, was skipped, or was cancelled" >&2
+            exit 1
+          fi
+          echo "PASS: every mandatory verification job succeeded"

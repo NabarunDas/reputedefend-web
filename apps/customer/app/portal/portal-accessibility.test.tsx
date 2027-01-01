@@ -109,7 +109,7 @@ describe("assembled portal accessibility", () => {
     fireEvent.click(screen.getByRole("button", { name: "Account menu" }))
     expect(screen.getByRole("menuitem", { name: "Account" })).toHaveAttribute("href", "/portal/account")
     expect(screen.queryByText("Ada Okonkwo")).toBeNull()
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled()
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeEnabled()
     cleanup()
     nav.pathname = "/portal/products"
     render(await PortalLayout({ children: <ProductsLoading />}))

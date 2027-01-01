@@ -87,6 +87,8 @@ jobs:
         run: python3 scripts/recovery/test-restore-acl-fidelity.py
       - name: Gate B G-B15 PostgreSQL 17 privilege hardening
         run: python3 scripts/recovery/test-g-b15-privilege-hardening.py
+      - name: Gate B G-B-09 sequence and private-function privilege hardening
+        run: python3 scripts/recovery/test-sequence-function-privilege-hardening.py
       - id: record_duration
         if: always()
         run: |

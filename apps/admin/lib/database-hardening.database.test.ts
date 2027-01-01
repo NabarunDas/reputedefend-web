@@ -18,12 +18,19 @@ import { applyChain, migrationSql, preparePlatform } from "./recovery/harness"
 
 const db = new PGlite()
 
-type FunctionRow = { schema: string; name: string; args: string; config: string[] | null; kind: string }
+type FunctionRow = {
+  schema: string
+  name: string
+  args: string
+  config: string[] | null
+  kind: string
+  definer: boolean
+}
 
 async function functions(): Promise<FunctionRow[]> {
   const result = await db.query<FunctionRow>(`
     select n.nspname as schema, p.proname as name, pg_get_function_identity_arguments(p.oid) as args,
-           p.proconfig as config, p.prokind as kind
+           p.proconfig as config, p.prokind as kind, p.prosecdef as definer
     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname in ('public', 'admin_private')
     order by n.nspname, p.proname, args`)
@@ -75,14 +82,24 @@ describe("schema-wide database hardening", () => {
   })
 
   it("keeps the whole admin_private schema out of reach of anonymous and signed-in roles", async () => {
-    // The helpers inside admin_private keep PostgreSQL's default EXECUTE grant
-    // to PUBLIC, so a privilege-bit check alone reads as permissive. USAGE on
-    // the schema is the gate that actually decides, and it is withheld, so the
-    // call cannot be made. The next test proves that by making it.
+    // Overlay 20270101180000 also revokes PUBLIC EXECUTE. Schema USAGE remains
+    // withheld, so even a leftover execute bit could not be used. The next test
+    // proves the call is refused.
     for (const role of ["anon", "authenticated"]) {
       const usage = await db.query<{ ok: boolean }>("select has_schema_privilege($1, 'admin_private', 'USAGE') as ok", [role])
       expect(usage.rows[0].ok).toBe(false)
     }
+    const publicExecute = await db.query<{ n: number }>(`
+      select count(*)::int as n
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      cross join lateral aclexplode(coalesce(p.proacl, acldefault('f'::"char", p.proowner))) a
+      left join pg_roles g on g.oid = a.grantee
+      where n.nspname = 'admin_private'
+        and p.prokind = 'f'
+        and a.privilege_type = 'EXECUTE'
+        and (a.grantee = 0 or g.rolname in ('anon', 'authenticated'))`)
+    expect(publicExecute.rows[0].n).toBe(0)
   })
 
   it("refuses an actual call from the anonymous and signed-in roles", async () => {
@@ -154,8 +171,13 @@ describe("schema-wide database hardening", () => {
           "select has_sequence_privilege($1, 'public.__default_acl_probe_sequence', 'USAGE') as ok",
           [role],
         )
+        const sequenceUpdate = await db.query<{ ok: boolean }>(
+          "select has_sequence_privilege($1, 'public.__default_acl_probe_sequence', 'UPDATE') as ok",
+          [role],
+        )
         expect(table.rows[0].ok).toBe(false)
         expect(sequence.rows[0].ok).toBe(false)
+        expect(sequenceUpdate.rows[0].ok).toBe(false)
       }
     } finally {
       await db.exec(`
@@ -189,6 +211,29 @@ describe("schema-wide database hardening", () => {
     const replacement = await db.query<{ config: string[] }>(`
       select p.proconfig as config from pg_proc p join pg_namespace n on n.oid = p.pronamespace
       where n.nspname = 'public' and p.proname = 'cases_assign_public_ref'`)
-    expect(replacement.rows[0].config).toEqual(["search_path=public, pg_temp"])
+    expect(replacement.rows[0].config).toEqual(['search_path=""'])
+  })
+
+  it("pins empty search_path on every SECURITY DEFINER function and withholds Data API sequence grants", async () => {
+    const nonemptyDefiner = (await functions())
+      .filter(row => row.definer && !(row.config ?? []).some(entry => entry === 'search_path=""'))
+      .map(row => `${row.schema}.${row.name}(${row.args})`)
+    expect(nonemptyDefiner).toEqual([])
+
+    for (const role of ["anon", "authenticated"]) {
+      const granted = await db.query<{ name: string }>(`
+        select n.nspname || '.' || c.relname as name
+        from pg_class c
+        join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname in ('public', 'admin_private')
+          and c.relkind = 'S'
+          and (
+            has_sequence_privilege($1, c.oid, 'USAGE')
+            or has_sequence_privilege($1, c.oid, 'SELECT')
+            or has_sequence_privilege($1, c.oid, 'UPDATE')
+          )
+        order by 1`, [role])
+      expect(granted.rows.map(row => row.name)).toEqual([])
+    }
   })
 })

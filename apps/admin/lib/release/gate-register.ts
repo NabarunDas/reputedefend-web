@@ -136,7 +136,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
     evidence:
-      "Direct PUBLIC/anon/authenticated EXECUTE 0 on 30 Dec is a narrow dated check. Per-function RPC scope remains REVIEW_REQUIRED. Stripe/Retell/Resend recovery bindings remain REVIEW_REQUIRED.",
+      "Direct PUBLIC/anon/authenticated EXECUTE 0 on 30 Dec is a narrow dated check. 1 Jan 2027 catalog follow-up: four postgres-owned public sequences still granted anon/authenticated USAGE/SELECT/UPDATE (or UPDATE only). Source overlay 20270101180000 is pending apply and must not be applied to hosted DEV or Production from this PR. supabase_admin public sequence and function default privileges are unchanged (managed). Per-function RPC scope remains REVIEW_REQUIRED. Stripe/Retell/Resend recovery bindings remain REVIEW_REQUIRED.",
     nextAction: "Independent non-admin RPC review. No GRANT/REVOKE on hosted databases from this PR.",
   },
   {

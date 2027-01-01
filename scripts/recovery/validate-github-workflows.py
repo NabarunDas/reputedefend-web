@@ -36,6 +36,7 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "recovery" / "test-step-22b-post-restore.py",
     REPO / "scripts" / "recovery" / "test-restore-acl-fidelity.py",
     REPO / "scripts" / "recovery" / "test-g-b15-privilege-hardening.py",
+    REPO / "scripts" / "recovery" / "test-sequence-function-privilege-hardening.py",
     REPO / "scripts" / "recovery" / "test-review-archive-acl.py",
     REPO / "scripts" / "recovery" / "classify-production-ledger.py",
     REPO / "scripts" / "recovery" / "inspect-backup-sql.py",

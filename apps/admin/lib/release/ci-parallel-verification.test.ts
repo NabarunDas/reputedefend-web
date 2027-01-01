@@ -53,6 +53,7 @@ const ORIGINAL_COMMANDS = [
   "npm audit --audit-level=high",
   "python3 scripts/recovery/test-restore-acl-fidelity.py",
   "python3 scripts/recovery/test-g-b15-privilege-hardening.py",
+  "python3 scripts/recovery/test-sequence-function-privilege-hardening.py",
   "npm run lint",
   "npm test -- --maxWorkers=2",
   "npm run typecheck",
@@ -189,6 +190,7 @@ describe("parallel CI verification pipeline", () => {
     expect(database).toContain("test-review-archive-acl.py")
     expect(database).toContain("test-restore-acl-fidelity.py")
     expect(database).toContain("test-g-b15-privilege-hardening.py")
+    expect(database).toContain("test-sequence-function-privilege-hardening.py")
     expect(database).toContain("ci-install-postgres-postgrest.sh --postgres")
 
     expect(core).toContain("npm run lint")

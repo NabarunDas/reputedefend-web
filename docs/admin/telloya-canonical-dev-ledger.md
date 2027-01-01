@@ -18,14 +18,16 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 202 |
+| Repository canonical versions | 203 |
 | Applied repository versions | 202 |
 | Latest applied repository version | `20261231230000` |
-| Latest repository version | `20261231230000` |
-| `pendingMigrations()` | empty |
+| Latest repository version | `20270101180000` |
+| `pendingMigrations()` | `20270101180000_sequence_function_privilege_hardening_v1.sql` |
 | Applied migration flags | `appliedToDev: true`, `containsDataChange: true`, `safeToReplay: false` for `20261231230000` |
 | Hosted canonical DEV ledger entries | 203 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
+
+`20270101180000_sequence_function_privilege_hardening_v1.sql` is source-only and pending. Do not apply it to hosted DEV from this change. Do not apply it to Production. Never replay it.
 
 `20261231230000_telloya_customer_email_copy_draft_v1.sql` is applied once to canonical DEV. Independently recorded on 1 January 2027 from merged #706 SQL (`f7d8b39ef73598ee2400aa267aeb7d3189054f79`). Connector-generated `20270101003535` was aligned to canonical `20261231230000` without SQL replay. Hosted ledger 203 = 202 canonical + DEV-only overlay `20261223232003`. All seven new catalogue templates were later approved in DEV via the admin settings UI; 13 earlier catalogue rows were unchanged. Older DRAFT rows remain DRAFT. Never replay it. Do not apply it to Production.
 

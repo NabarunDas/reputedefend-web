@@ -30,7 +30,7 @@ const testCall = "callPortalMustNotShow545"
 const providerEvent = "evt_PortalMustNotShow545"
 const ENV = "dev"
 const PERIOD_START = "2026-11-01T00:00:00.000Z"
-const PERIOD_END = "2027-01-01T00:00:00.000Z"
+const PERIOD_END = "2028-01-01T00:00:00.000Z"
 
 type Json = Record<string, unknown>
 
@@ -1073,7 +1073,7 @@ describe("customer_portal_telloya workspace reads", () => {
     expect(zeroUsage.usedSeconds).toBe(0)
     expect(zeroUsage.remainingSeconds).toBe(7200)
     expect(zeroUsage.includedSeconds).toBe(7200)
-    expect(zeroUsage.periodLabel).toBe("1 Nov 2026–1 Jan 2027")
+    expect(zeroUsage.periodLabel).toBe("1 Nov 2026–1 Jan 2028")
     expect(JSON.stringify(zeroUsage.notes)).toContain("subscription-wide for this environment/lane")
     assertNoSecrets(zero)
 

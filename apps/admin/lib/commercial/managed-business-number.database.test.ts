@@ -25,9 +25,9 @@ const alex = "a6090000-0000-4000-8000-0000000000a1"
 const alexAuth = "a6090000-0000-4000-8000-0000000000d4"
 const actor = "a6090000-0000-4000-8000-0000000000aa"
 const periodStart = "2026-12-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
-const nextStart = "2027-01-01T00:00:00.000Z"
-const nextEnd = "2027-02-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
+const nextStart = "2028-01-01T00:00:00.000Z"
+const nextEnd = "2028-02-01T00:00:00.000Z"
 const developOrigin = "https://profilerelaunch-customer-git-develop-clientcove.vercel.app"
 
 const sendSignatures: Record<string, string[]> = {

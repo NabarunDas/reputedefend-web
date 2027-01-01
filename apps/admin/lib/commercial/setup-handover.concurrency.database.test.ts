@@ -29,7 +29,7 @@ const stripeCustomer = "cus_NffrHandover06"
 const adminToken = "b".repeat(64)
 const challenge = "d".repeat(64)
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 const reason = "Begin setup after the verified payment."
 
 const bakery = "a033a600-0000-4000-8000-000000000011"

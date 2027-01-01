@@ -14,9 +14,9 @@ const high = "a033a000-0000-4000-8000-000000000021"
 const dock = "a033a000-0000-4000-8000-000000000022"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
-const renewalStart = "2027-01-01T00:00:00.000Z"
-const renewalEnd = "2027-02-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
+const renewalStart = "2028-01-01T00:00:00.000Z"
+const renewalEnd = "2028-02-01T00:00:00.000Z"
 
 type Row = Record<string, unknown>
 let session = ""
@@ -881,30 +881,30 @@ describe("commercial recurring billing reconciliation", () => {
     }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
     await unchanged()
     expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
-      subscriptionPeriodStart: "2027-02-01T00:00:00.000Z",
-      subscriptionPeriodEnd: "2027-03-01T00:00:00.000Z",
+      subscriptionPeriodStart: "2028-02-01T00:00:00.000Z",
+      subscriptionPeriodEnd: "2028-03-01T00:00:00.000Z",
     }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
     await unchanged()
     expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
       amountDueMinor: 1,
-      periodStart: "2027-02-01T00:00:00.000Z",
-      periodEnd: "2027-03-01T00:00:00.000Z",
-      subscriptionPeriodStart: "2027-02-01T00:00:00.000Z",
-      subscriptionPeriodEnd: "2027-03-01T00:00:00.000Z",
+      periodStart: "2028-02-01T00:00:00.000Z",
+      periodEnd: "2028-03-01T00:00:00.000Z",
+      subscriptionPeriodStart: "2028-02-01T00:00:00.000Z",
+      subscriptionPeriodEnd: "2028-03-01T00:00:00.000Z",
     }))).toMatchObject({ status: "mismatch", reason: "amount", retryable: false })
     await unchanged()
     expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
-      periodStart: "2027-01-15T00:00:00.000Z",
-      periodEnd: "2027-02-15T00:00:00.000Z",
-      subscriptionPeriodStart: "2027-01-15T00:00:00.000Z",
-      subscriptionPeriodEnd: "2027-02-15T00:00:00.000Z",
+      periodStart: "2028-01-15T00:00:00.000Z",
+      periodEnd: "2028-02-15T00:00:00.000Z",
+      subscriptionPeriodStart: "2028-01-15T00:00:00.000Z",
+      subscriptionPeriodEnd: "2028-02-15T00:00:00.000Z",
     }))).toMatchObject({ status: "mismatch", reason: "period_overlap", retryable: false })
     await unchanged()
     expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({
-      periodStart: "2027-03-01T00:00:00.000Z",
-      periodEnd: "2027-04-01T00:00:00.000Z",
-      subscriptionPeriodStart: "2027-03-01T00:00:00.000Z",
-      subscriptionPeriodEnd: "2027-04-01T00:00:00.000Z",
+      periodStart: "2028-03-01T00:00:00.000Z",
+      periodEnd: "2028-04-01T00:00:00.000Z",
+      subscriptionPeriodStart: "2028-03-01T00:00:00.000Z",
+      subscriptionPeriodEnd: "2028-04-01T00:00:00.000Z",
     }))).toMatchObject({ status: "mismatch", reason: "period", retryable: false })
     await unchanged()
     expect(await recordFailure(closedLease.jobId, closedLease.leaseToken, closed({}))).toMatchObject({
@@ -925,10 +925,10 @@ describe("commercial recurring billing reconciliation", () => {
         amountPaidMinor: 0,
         billingReason: "subscription_cycle",
         subscriptionStatus: "past_due",
-        periodStart: "2027-02-01T00:00:00.000Z",
-        periodEnd: "2027-03-01T00:00:00.000Z",
-        subscriptionPeriodStart: "2027-02-01T00:00:00.000Z",
-        subscriptionPeriodEnd: "2027-03-01T00:00:00.000Z",
+        periodStart: "2028-02-01T00:00:00.000Z",
+        periodEnd: "2028-03-01T00:00:00.000Z",
+        subscriptionPeriodStart: "2028-02-01T00:00:00.000Z",
+        subscriptionPeriodEnd: "2028-03-01T00:00:00.000Z",
       },
     }))).toMatchObject({ status: "settled", state: "PAST_DUE" })
     const moved = await rows<{ state: string; current_period_end: string }>(

@@ -23,7 +23,7 @@ const counter = "a033a000-0000-4000-8000-000000000025"
 const yard = "a033a000-0000-4000-8000-000000000026"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 const adminToken = "a".repeat(64)
 const challenge = "c".repeat(64)
 const sqlPath = new URL("../../../../supabase/migrations/20261104220000_customer_commercial_setup_handover_v1.sql", import.meta.url)
@@ -999,7 +999,7 @@ describe("commercial post-payment handover", () => {
     await db.exec("set local session_replication_role = replica")
     await db.query(
       `update public.commercial_subscriptions
-       set current_period_start = '2027-01-01T00:00:00.000Z', current_period_end = '2027-02-01T00:00:00.000Z'
+       set current_period_start = '2028-01-01T00:00:00.000Z', current_period_end = '2028-02-01T00:00:00.000Z'
        where id = $1`,
       [armed.prepared.subscription],
     )

@@ -23,9 +23,9 @@ const kitchen = "a033a000-0000-4000-8000-000000000015"
 const oven = "a033a000-0000-4000-8000-000000000024"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-12-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
-const renewalStart = "2027-01-01T00:00:00.000Z"
-const renewalEnd = "2027-02-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
+const renewalStart = "2028-01-01T00:00:00.000Z"
+const renewalEnd = "2028-02-01T00:00:00.000Z"
 
 type Result = Record<string, unknown>
 let completeSession = ""

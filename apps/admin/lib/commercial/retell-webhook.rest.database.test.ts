@@ -178,7 +178,7 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
       insert into public.commercial_subscription_items(subscription_id, component_code, quantity, quantity_limit_snapshot)
         values ('${SUB_A}', 'TELLOYA', 1, 1);
       update public.commercial_subscriptions
-        set state = 'ACCEPTED', current_period_start = '2026-11-01T00:00:00Z', current_period_end = '2027-01-01T00:00:00Z'
+        set state = 'ACCEPTED', current_period_start = '2026-11-01T00:00:00Z', current_period_end = '2028-01-01T00:00:00Z'
         where id = '${SUB_A}';
       insert into public.commercial_agreement_versions(
         id, product_code, version_ref, title, body_text, cancellation_text, content_hash,
@@ -799,14 +799,14 @@ describe.skipIf(!pgBin || !postgrestBin)("Telloya operational RPCs over PostgRES
       update public.commercial_subscriptions
         set state = 'ACTIVE',
             current_period_start = '2026-11-01T00:00:00Z',
-            current_period_end = '2027-01-01T00:00:00Z'
+            current_period_end = '2028-01-01T00:00:00Z'
         where id = '${SUB_A}';
       insert into public.product_entitlements(
         id, business_id, location_id, component_code, source_kind, commercial_subscription_id, state,
         eligible_from, eligible_to
       ) values (
         '${ENTITLEMENT}', '${BUSINESS}', '${LOCATION}', 'TELLOYA', 'COMMERCIAL_SUBSCRIPTION', '${SUB_A}',
-        'ELIGIBLE', '2026-11-01T00:00:00Z', '2027-01-01T00:00:00Z'
+        'ELIGIBLE', '2026-11-01T00:00:00Z', '2028-01-01T00:00:00Z'
       );
       insert into public.service_provisions(entitlement_id, business_id, location_id, state, live_at)
       values ('${ENTITLEMENT}', '${BUSINESS}', '${LOCATION}', 'LIVE', now());

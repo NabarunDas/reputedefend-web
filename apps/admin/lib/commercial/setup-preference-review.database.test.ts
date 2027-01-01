@@ -20,7 +20,7 @@ const dock = "a044a200-0000-4000-8000-000000000022"
 const yard = "a044a200-0000-4000-8000-000000000023"
 const stripeCustomer = "cus_NffrPref04"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 const adminToken = "c".repeat(64)
 const sqlPath = new URL("../../../../supabase/migrations/20261204200000_commercial_setup_preference_review_v1.sql", import.meta.url)
 

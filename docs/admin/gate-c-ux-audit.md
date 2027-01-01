@@ -104,6 +104,67 @@ Reuse existing DEV fixtures. Do not alter the reserved recovery fixture, payment
 
 AT, device, offline and slow-network remain separately evidenced. Production candidate withheld.
 
+## 1 January 2027 — account menu keyboard + submitted questionnaire copy (PARTIAL)
+
+Independent hosted desktop keyboard walk on merged #708 (`develop` `0dbedefe77fdcc5521165abe500bd70eda0496ed`), existing Willowbrook `VC-26-F6HQ9S` session, read-only. Comment `8279553525`. This does not pass Gate C and does not authorise a Production candidate.
+
+### Hosted evidence (unchanged from the independent walk)
+
+- Real 1363×936 CSS viewport (DPR 1, document scrollWidth 1348): Setup Centre heading hierarchy H1 then H2s; progressbar labelled Setup progress 0/3/6; no horizontal overflow.
+- Keyboard Tab lands on visible Skip to content (solid 3px focus outline); Enter moves actual focus to `MAIN#main-content` (`tabIndex` -1); next Tab lands on Setup Centre with visible 3px outline.
+- Header Tab order: skip, home, product switch, account. Product switcher Enter opens; initially announces Checking your services, then genuine entitled/pending/available choices; moves focus to a menuitem; Up arrow selects preceding menuitem; Escape closes and restores focus to trigger; Tab goes to Account. **PASS** for skip-to-content and product switch.
+- **Account menu defect (hosted):** Enter expands but focus stays on trigger; Down does not focus a menuitem; Tab reaches Account; Escape closes and `document.activeElement` becomes `BODY`. Source follow-up in this batch; not re-walked hosted.
+- Existing signed-in transition previously showed Checking your session then content.
+- Submitted questionnaire in the same session: 6 disabled section buttons, 0 visible editable inputs, 1 Request an amendment and 1 Help me set up; document fits. No change, amendment or assistance pressed. No new provider/payment/email/DB write.
+- Browser Ctrl+= did not alter viewport or DPR. Device/200% zoom, true network throttle and real screen reader remain **unverified, not failed**.
+- Existing paid controlled fixtures all submitted and none active. Reserved Recovery fixture untouched. Local visual routes remain production-404.
+- Existing questionnaire form unit tests already simulate 401 + reauth preserving edits and idempotent retry, late saves, 400/500 validation/recovery, 409 conflict; those are source tests, not hosted draft proof.
+- Prior #708 hosted PASS and #707 historical verification remain valid. G-C-02 and G-C-03 stay `ACTION_REQUIRED` / PARTIAL.
+
+### Source remediations in this batch
+
+- Shared portal account menu matches product-switch keyboard: named Account menu; Enter/Space/ArrowDown open and focus the first enabled item; ArrowUp opens on the last; arrows/Home/End cycle Account, Help and Sign out; Escape closes and restores the trigger; Tab/Shift+Tab close without trapping or stealing destination focus; outside click and path change close without focusing the trigger. Sign out is a menuitem; the existing POST handler is unchanged. Tests do not POST sign-out.
+- Submitted locked questionnaire uses “Your submitted setup details” / “Review the answers you submitted. Request an amendment if something needs to change.” Privacy aside is H2. `saveBeforeAssistance` does not persist when locked. Consultation `completed` uses verified support mailto (as #708 Setup Centre). Pre-consultation submitted keeps Help me set up with honest submitted copy. Draft/amendment keeps inviting copy. Amendment path unchanged.
+- Local DEV fixtures: `/portal/onboarding/setup/questionnaire/visual?status=submitted` and `?status=submitted&consultation=completed` (`NODE_ENV=development` only). Not hosted evidence.
+
+### Local QA (this PR, not hosted)
+
+Head under test: local uncommitted follow-up on `0dbedefe` (`cursor/telloya-account-menu-questionnaire-8c12`). Isolated local Next `NODE_ENV=development` on `localhost:3040` (no hosted writes, no real payment/call/email). Chrome headless via puppeteer-core against `google-chrome`. Access via `localhost` not `127.0.0.1` (Next 16 blocks `127.0.0.1` as a cross-origin HMR host).
+
+Commands:
+
+```
+npm run test --workspace=@profilerelaunch/customer -- components/portal-account-menu.test.tsx app/portal/onboarding/setup/[reference]/questionnaire/questionnaire-form.test.tsx
+# 2 files, 30 tests PASS
+npm run typecheck --workspace=@profilerelaunch/customer
+# PASS
+npm run test --workspace=@profilerelaunch/admin -- lib/release/gate-register.test.ts
+# 1 file, 3 tests PASS
+```
+
+Quoted existing unit paths (not duplicated here; source tests, not hosted draft proof): 401 + same-page reauth retaining edits and idempotent retry (`questionnaire-form.test.tsx` “keeps answers available after session expiry…”); 400 validation retry (`does not indefinitely retry a definitive validation failure…`); 409 conflict pause (`pauses saving on a version conflict…`); usage no-extra vs cap and missing-metrics copy (`usage-allowance.test.ts` `additionalAiMinutesCopy`). PGlite questionnaire persist remains `questionnaire.database.test.ts`.
+
+Local visual pages (synthetic, not customer records; production-404):
+
+| Route | Result |
+| --- | --- |
+| `/portal/onboarding/setup/questionnaire/visual` | PASS inviting H1 “Personalise your receptionist”, draft help copy |
+| `/portal/onboarding/setup/questionnaire/visual?status=submitted` | PASS locked H1 “Your submitted setup details”; lead as specified; 1 Help me set up; 1 Request an amendment; no persist POST on view/open; privacy H2 before later H2s |
+| `/portal/onboarding/setup/questionnaire/visual?status=submitted&consultation=completed` | PASS Contact Telloya support mailto; 0 Help me set up; no persist POST |
+| `/portal/telloya/visual?surface=usage` | PASS no overflow, no mutating requests |
+| `/portal/telloya/visual?surface=usage&meter=exhausted` | PASS unauthorised extra-minutes copy; no mutating requests |
+| `/portal/telloya/visual?surface=usage&state=pending` | PASS pending/not-recorded metrics; no mutating requests |
+
+Keyboard (submitted visual, 1440×1100, DPR 1): Tab reaches Account menu; Enter opens named Account menu and focuses Account; ArrowDown Help then Sign out; Home/End; Escape restores trigger; Shift+Tab closes without BODY strand; ArrowUp opens last item (Sign out); outside pointerdown closes; no sign-out POST. **PASS**.
+
+Viewports 320/390/768/1024/1440 CSS: no horizontal overflow (`scrollWidth === clientWidth`), locked copy intact. **PASS**. Actual `html { font-size: 200% }` (not screenshot scaling): H1 remains, no overflow. **PASS**. `prefers-reduced-motion: reduce` loads. **PASS**.
+
+Chrome CDP `Network.emulateNetworkConditions` offline + cellular2g **was run** on the draft visual; persist/401/409 remain unit-covered, not a hosted draft save. Visual fixture save is not proof of hosted restore.
+
+VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports **not** a hosted pass.
+
+G-C-02 stays `ACTION_REQUIRED` / PARTIAL. G-C-03 stays `ACTION_REQUIRED` / PARTIAL (AT unrun; signed-in device pass outstanding). Production withheld.
+
 ## Isolated DEV Managed Review simulation
 
 A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.

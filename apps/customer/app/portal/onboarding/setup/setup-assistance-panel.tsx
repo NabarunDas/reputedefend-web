@@ -29,6 +29,8 @@ type PanelProps = {
   instanceId?: string
   onAssistanceChange?: (assistance: SetupAssistanceView) => void
   showContactFallback?: boolean
+  /** Draft setup keeps inviting copy. Submitted read-only uses honest submitted wording. */
+  copy?: "draft" | "submitted"
 }
 
 const METHOD_OPTIONS: { value: AssistanceContactMethod; label: string }[] = [
@@ -54,6 +56,7 @@ export function SetupAssistancePanel({
   instanceId,
   onAssistanceChange,
   showContactFallback = true,
+  copy = "draft",
 }: PanelProps) {
   const formId = useId()
   const panelId = instanceId
@@ -183,8 +186,14 @@ export function SetupAssistancePanel({
     <div className={`setup-assistance${compact ? " is-compact" : ""}`} id={panelId}>
       {!open ? (
         <div className="setup-centre-questionnaire-help">
-          <p className="setup-centre-questionnaire-help-title">Prefer a helping hand?</p>
-          <p className="muted">Our team can guide you through the questions.</p>
+          <p className="setup-centre-questionnaire-help-title">
+            {copy === "submitted" ? "Need help with these answers?" : "Prefer a helping hand?"}
+          </p>
+          <p className="muted">
+            {copy === "submitted"
+              ? "Ask Telloya about the answers you submitted. This does not restart setup."
+              : "Our team can guide you through the questions."}
+          </p>
           {alreadyOpen ? (
             <p className="setup-assistance-status" role="status">
               Help requested — you can update your preferences or continue answering setup questions.
@@ -194,7 +203,9 @@ export function SetupAssistancePanel({
             {label}
           </button>
           <p className="setup-centre-actions-note muted">
-            We save your progress first, then take your preferred contact times. This does not book an appointment.
+            {copy === "submitted"
+              ? "This does not change your submitted answers or book an appointment."
+              : "We save your progress first, then take your preferred contact times. This does not book an appointment."}
           </p>
         </div>
       ) : (

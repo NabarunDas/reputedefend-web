@@ -75,6 +75,7 @@ export default async function SetupQuestionnairePage({
       submittedAt={loaded.draft?.submittedAt ?? null}
       initialLocationOverrides={loaded.draft?.locationOverrides ?? []}
       initialAssistance={loaded.assistance}
+      consultation={loaded.consultation}
     />
   )
 }

@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import copy
 import importlib.util
 import json
 import subprocess
@@ -43,6 +44,13 @@ class AggregateRegression(unittest.TestCase):
     def telloya_classification(self) -> dict:
         return classify_mod.classify(
             [classify_mod.ChangedFile("apps/telloya/app/how-it-works/page.tsx", "M")],
+            classify_mod.ClassificationContext(event="pull_request", base_ref="develop"),
+            classify_mod.build_impact_graph(ROOT),
+        )
+
+    def full_classification(self) -> dict:
+        return classify_mod.classify(
+            [classify_mod.ChangedFile("lib/countries.ts", "M")],
             classify_mod.ClassificationContext(event="pull_request", base_ref="develop"),
             classify_mod.build_impact_graph(ROOT),
         )
@@ -101,6 +109,47 @@ class AggregateRegression(unittest.TestCase):
             aggregate.evaluate(classification, results)
         self.assertIn("required job telloya result is cancelled", str(raised.exception))
 
+    def test_mutated_full_classification_cannot_skip_admin(self) -> None:
+        classification = copy.deepcopy(self.full_classification())
+        classification["jobs"]["admin"]["run"] = False
+        classification["skipped_jobs"] = ["admin"]
+        classification["selected_jobs"] = [name for name in classification["selected_jobs"] if name != "admin"]
+        results = success_results(self.full_classification())
+        results["admin"] = {"result": "skipped", "seconds": "0"}
+        with self.assertRaises(aggregate.AggregateError) as raised:
+            aggregate.evaluate(classification, results)
+        self.assertIn("full classification omitted required job admin", str(raised.exception))
+
+    def test_mandatory_flag_false_is_rejected(self) -> None:
+        classification = copy.deepcopy(self.telloya_classification())
+        classification["jobs"]["security"]["run"] = False
+        classification["selected_jobs"] = [name for name in classification["selected_jobs"] if name != "security"]
+        classification["skipped_jobs"] = [*classification["skipped_jobs"], "security"]
+        with self.assertRaises(aggregate.AggregateError) as raised:
+            aggregate.evaluate(classification, success_results(classification))
+        self.assertIn("mandatory job security must run", str(raised.exception))
+
+    def test_inconsistent_selected_list_is_rejected(self) -> None:
+        classification = copy.deepcopy(self.telloya_classification())
+        classification["selected_jobs"] = ["security", "change_impact", "verify"]
+        with self.assertRaises(aggregate.AggregateError) as raised:
+            aggregate.evaluate(classification, success_results(self.telloya_classification()))
+        self.assertIn("selected_jobs", str(raised.exception))
+
+    def test_forced_full_missing_job(self) -> None:
+        classification = copy.deepcopy(self.telloya_classification())
+        workflow = aggregate.WorkflowContext(event="pull_request", base_ref="main", ref="refs/heads/feature")
+        with self.assertRaises(aggregate.AggregateError) as raised:
+            aggregate.evaluate(classification, success_results(classification), workflow)
+        self.assertIn("pull requests targeting main", str(raised.exception))
+
+    def test_manual_full_rejects_selective(self) -> None:
+        classification = copy.deepcopy(self.telloya_classification())
+        workflow = aggregate.WorkflowContext(event="workflow_dispatch", force_full=True)
+        with self.assertRaises(aggregate.AggregateError) as raised:
+            aggregate.evaluate(classification, success_results(classification), workflow)
+        self.assertIn("full verification was requested manually", str(raised.exception))
+
     def test_cli_failed_detection(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             classification = Path(temp) / "classification.json"
@@ -146,11 +195,7 @@ class AggregateRegression(unittest.TestCase):
             self.assertIn("unexpected skipped job: telloya", completed.stderr)
 
     def test_full_suite_success_cli(self) -> None:
-        classification = classify_mod.classify(
-            [classify_mod.ChangedFile("lib/countries.ts", "M")],
-            classify_mod.ClassificationContext(event="pull_request", base_ref="develop"),
-            classify_mod.build_impact_graph(ROOT),
-        )
+        classification = self.full_classification()
         jobs = []
         for name, record in classification["jobs"].items():
             if name == "verify":
@@ -168,6 +213,10 @@ class AggregateRegression(unittest.TestCase):
                     str(path),
                     "--summary",
                     str(summary),
+                    "--event",
+                    "pull_request",
+                    "--base-ref",
+                    "develop",
                     *jobs,
                 ],
                 cwd=ROOT,

@@ -27,7 +27,7 @@ Phase 1 parallelisation, measured on pull request #714 (`47d1fdde`, Actions run 
 | verify | 3 seconds |
 | **Wall-clock (critical path)** | **about 10 minutes 9 seconds** |
 
-Phase 2 does not reduce a full-suite run below that wall-clock: Admin verification remains the critical path, and this pull request itself changes the workflow and classifier, so it must run the complete suite. Isolated later pull requests skip unaffected application jobs. Approximate remaining wall-clock after change detection, using the Phase 1 job durations and a short classifier job:
+Phase 2 does not reduce a full-suite run below that wall-clock: Admin verification remains the critical path, and this pull request itself changes the workflow and classifier, so it must run the complete suite. Isolated later pull requests skip unaffected application jobs. The following remaining wall-clock figures are **estimates** from the Phase 1 job durations plus a short classifier job. They are not measurements of a real selective GitHub Actions run:
 
 | Change class | Jobs still on the critical path | Approximate wall-clock |
 | --- | --- | --- |
@@ -42,26 +42,27 @@ Runner minutes fall when application jobs are skipped. A Telloya-only change avo
 
 ## Classification rules
 
-`scripts/recovery/classify-ci-impact.py` diffs the pull request (or push) against its base, including renamed and deleted paths. It then walks first-party imports and documentation path references. If classification is uncertain, the complete suite runs.
+`scripts/recovery/classify-ci-impact.py` diffs the pull request (or push) against its base, including renamed and deleted paths. It builds a file-level dependency closure from HEAD and the comparison base (static/dynamic imports, re-exports, `@/` aliases). Isolation is allowed only for an audited UI/asset/copy leaf prefix whose dependents can be proved. If the graph is missing, unreliable, unresolved, or the change is a rename/delete, the complete suite runs.
 
 Always-on jobs: **Security verification** (Gitleaks, Semgrep, both `npm audit` commands, ESLint), **Change-impact verification**, and the aggregate **`verify`** check.
 
 | Change | Result |
 | --- | --- |
-| Isolated `apps/telloya/**` | Telloya verification |
-| Isolated `apps/admin/**` | Admin verification, plus Customer when Customer tests import the changed admin contract |
-| Isolated `apps/customer/**` | Customer verification |
-| Isolated root marketing `app/`, `components/`, `styles/`, `public/`, `test/` | Core application verification |
+| Isolated leaf under `apps/telloya/app` or `components` / `public` | Telloya verification, plus any proved dependents |
+| Isolated leaf under `apps/admin/app` or `components` / `public` | Admin verification, plus any proved dependents |
+| Isolated leaf under `apps/customer/app` or `components` / `public` | Customer verification, plus any proved dependents |
+| Isolated root marketing `app/`, `components/`, `styles/`, `public/` | Core application verification, plus any proved dependents |
 | Multiple isolated applications | Those application jobs in parallel |
+| `lib/`, recovery, provider, webhook, auth, identity, security, payment, billing, telephony, or other sensitive/operational paths | Full suite |
 | `supabase/`, `*.sql`, database-wide paths | Full suite |
-| Shared `lib/`, `scripts/`, `infra/`, authentication, authorisation, security, payment, billing, or provider integration | Full suite |
 | Root `package.json`, `package-lock.json`, shared build / TypeScript / ESLint / Vitest config | Full suite |
 | `.github/**`, classifier, or aggregate scripts | Full suite |
+| Renamed or deleted files, missing/unreliable graph, unresolved imports | Full suite |
 | Pull request targeting `main`, push to `main`, `workflow_dispatch`, or `full_verification` | Full suite |
 | Unknown / unclassified path | Full suite |
-| Genuinely standalone documentation (`README.md` and Markdown with no automated consumers and no operational tokens) | `docs_only`: security, change detection, and `verify` only |
+| Audited standalone documentation allowlist (`README.md`, `LICENSE`, `CHANGELOG.md`, and the other root legal/readme names) with no consumers | `docs_only`: security, change detection, and `verify` only |
 
-Markdown is not treated as documentation-only by default. Readiness documents, migration manifests, operational contracts, SQL under `docs/`, and files whose path appears in automated tests trigger the owning application or the full suite.
+Markdown is not treated as documentation-only by default. Readiness documents, migration manifests, operational contracts, SQL under `docs/`, computed/segmented documentation references, and files consumed by tests run the full suite.
 
 Manual full verification: Actions **Run workflow** with `full_verification` (default true).
 

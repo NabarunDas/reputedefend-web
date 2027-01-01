@@ -32,6 +32,7 @@ type WorkflowJob = {
     if?: string
     "continue-on-error"?: boolean
     with?: Record<string, unknown>
+    env?: Record<string, unknown>
   }>
 }
 
@@ -144,9 +145,17 @@ describe("parallel CI verification pipeline", () => {
     const verifyRun = jobs.verify?.steps?.map(step => step.run).join("\n") ?? ""
     expect(verifyRun).toContain("python3 scripts/recovery/verify-ci-aggregate.py")
     expect(verifyRun).toContain("--classification-json")
+    expect(verifyRun).toContain("--event")
+    expect(verifyRun).toContain("--base-ref")
+    expect(verifyRun).toContain("--force-full")
+    expect(jobs.change_impact?.steps?.some(step => step.env?.CLASSIFY_REASON != null)).toBe(true)
+    const durationRun = jobs.change_impact?.steps?.find(step => step.id === "record_duration")?.run ?? ""
+    expect(durationRun).toContain("printf '%s\\n'")
+    expect(durationRun).not.toContain("steps.classify.outputs.reason")
     const aggregateSource = readFileSync(path.join(repoRoot, "scripts/recovery/verify-ci-aggregate.py"), "utf8")
     expect(aggregateSource).toContain("unexpected skipped job")
     expect(aggregateSource).toContain("change detection did not complete successfully")
+    expect(aggregateSource).toContain("full classification omitted required job")
   })
 
   it("retains every original verification command", () => {
@@ -280,7 +289,8 @@ describe("parallel CI verification pipeline", () => {
     const aggregateResult = spawnSync("python3", [aggregateTests], { cwd: repoRoot, encoding: "utf8" })
     expect(aggregateResult.status, `${aggregateResult.stdout}\n${aggregateResult.stderr}`).toBe(0)
     expect(readFileSync(classifier, "utf8")).toContain("SCHEMA_VERSION = 1")
-  }, 30_000)
+    expect(readFileSync(classifier, "utf8")).toContain("ISOLATED_LEAF_PREFIXES")
+  }, 60_000)
 
   it("documents classification rules and before-after durations", () => {
     const doc = readFileSync(classificationDoc, "utf8")
@@ -288,7 +298,8 @@ describe("parallel CI verification pipeline", () => {
     expect(doc).toContain("15 minutes 43 seconds")
     expect(doc).toContain("53176243758")
     expect(doc).toContain("docs_only")
-    expect(doc).toContain("standalone documentation")
+    expect(doc).toContain("Audited standalone documentation allowlist")
+    expect(doc).toContain("**estimates**")
     expect(doc).toContain("paths-ignore")
     expect(doc).toContain("are not used")
   })

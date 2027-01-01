@@ -92,6 +92,13 @@ jobs:
           fi
       - id: record_duration
         if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+          CLASSIFY_MODE: ${{ steps.classify.outputs.mode }}
+          CLASSIFY_APPS: ${{ steps.classify.outputs.affected_apps }}
+          CLASSIFY_SELECTED: ${{ steps.classify.outputs.selected_jobs }}
+          CLASSIFY_SKIPPED: ${{ steps.classify.outputs.skipped_jobs }}
+          CLASSIFY_REASON: ${{ steps.classify.outputs.reason }}
         run: |
           started="${{ steps.job_start.outputs.started }}"
           now="$(date +%s)"
@@ -99,13 +106,13 @@ jobs:
           echo "seconds=$seconds" >> "$GITHUB_OUTPUT"
           {
             echo "### Change-impact verification"
-            echo "- Result: ${{ job.status }}"
-            echo "- Duration: ${seconds}s"
-            echo "- Mode: ${{ steps.classify.outputs.mode }}"
-            echo "- Affected applications: ${{ steps.classify.outputs.affected_apps }}"
-            echo "- Selected jobs: ${{ steps.classify.outputs.selected_jobs }}"
-            echo "- Skipped jobs: ${{ steps.classify.outputs.skipped_jobs }}"
-            echo "- Reason: ${{ steps.classify.outputs.reason }}"
+            printf '%s\n' "- Result: ${JOB_STATUS}"
+            printf '%s\n' "- Duration: ${seconds}s"
+            printf '%s\n' "- Mode: ${CLASSIFY_MODE}"
+            printf '%s\n' "- Affected applications: ${CLASSIFY_APPS}"
+            printf '%s\n' "- Selected jobs: ${CLASSIFY_SELECTED}"
+            printf '%s\n' "- Skipped jobs: ${CLASSIFY_SKIPPED}"
+            printf '%s\n' "- Reason: ${CLASSIFY_REASON}"
           } >> "$GITHUB_STEP_SUMMARY"
 
   security:
@@ -374,6 +381,10 @@ jobs:
       - name: Final verification
         env:
           CLASSIFICATION_JSON: ${{ needs.change_impact.outputs.classification_json }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_REF: ${{ github.ref }}
+          FORCE_FULL: ${{ github.event.inputs.full_verification == 'true' }}
           CHANGE_IMPACT_RESULT: ${{ needs.change_impact.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           DATABASE_RESULT: ${{ needs.database.result }}
@@ -392,6 +403,10 @@ jobs:
           set -euo pipefail
           python3 scripts/recovery/verify-ci-aggregate.py \
             --classification-json "${CLASSIFICATION_JSON}" \
+            --event "${EVENT_NAME}" \
+            --base-ref "${BASE_REF:-}" \
+            --ref "${HEAD_REF}" \
+            --force-full "${FORCE_FULL}" \
             --job "change_impact,${CHANGE_IMPACT_RESULT},${CHANGE_IMPACT_SECONDS:-}" \
             --job "security,${SECURITY_RESULT},${SECURITY_SECONDS:-}" \
             --job "database,${DATABASE_RESULT},${DATABASE_SECONDS:-}" \

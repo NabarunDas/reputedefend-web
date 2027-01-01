@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Conservative, dependency-aware CI change classifier.
 
-Uncertain, shared, or release-critical changes force the full suite.
-Isolated application changes run only that application plus mandatory checks.
+Isolation is allowed only for audited UI/asset/copy leaf paths whose
+dependents can be proved. Everything else, including uncertain graphs,
+forces the full suite.
 """
 
 from __future__ import annotations
@@ -23,6 +24,8 @@ SELECTIVE_JOBS = ("database", "core", "admin", "customer", "telloya")
 ALL_JOBS = ALWAYS_JOBS + SELECTIVE_JOBS
 APPS = ("core", "admin", "customer", "telloya")
 REPO = Path(__file__).resolve().parents[2]
+UNSAFE_STATUSES = {"D", "R", "C"}
+SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 
 FULL_PREFIXES = (
     ".github/",
@@ -52,61 +55,83 @@ FULL_FILES = {
     "tailwind.config.ts",
     "tailwind.config.js",
 }
-FULL_BASENAME_PREFIXES = (
+FULL_BASENAMES = {
     "classify-ci-impact.py",
     "verify-ci-aggregate.py",
     "test-ci-impact-classifier.py",
     "test-ci-aggregate.py",
+}
+ISOLATED_LEAF_PREFIXES = (
+    "apps/telloya/app/",
+    "apps/telloya/components/",
+    "apps/telloya/public/",
+    "apps/admin/app/",
+    "apps/admin/components/",
+    "apps/admin/public/",
+    "apps/customer/app/",
+    "apps/customer/components/",
+    "apps/customer/public/",
+    "app/",
+    "components/",
+    "styles/",
+    "public/",
 )
-FULL_PATH_TOKENS = {
+SENSITIVE_SEGMENTS = {
     "payment",
     "payments",
     "billing",
     "stripe",
     "checkout",
+    "invoice",
+    "invoices",
+    "webhook",
+    "webhooks",
     "auth",
     "authorization",
     "authentication",
+    "identity",
     "session",
     "sessions",
     "security",
     "oauth",
     "oidc",
     "rls",
+    "secret",
+    "secrets",
+    "credential",
+    "credentials",
+    "provider",
+    "providers",
+    "recovery",
+    "telephony",
     "retell",
     "asterisk",
     "twilio",
     "turnstile",
     "resend",
-}
-OPERATIONAL_DOC_TOKENS = {
-    "readiness",
-    "gate",
-    "cutover",
-    "signoff",
-    "manifest",
-    "runbook",
+    "voice",
+    "sip",
+    "pbx",
+    "jwt",
+    "rbac",
     "contract",
-    "migration",
-    "operator",
-    "rehearsal",
-    "restore",
-    "backup",
-    "security",
-    "ledger",
-    "acl",
-    "privilege",
-    "sequence",
-    "acceptance",
-    "audit",
+    "contracts",
+    "manifest",
+    "operational",
 }
-STANDALONE_DOC_SUFFIXES = {".md", ".txt", ".rst"}
-STANDALONE_DOC_NAMES = {"readme.md", "license", "license.md", "copying", "changelog.md", "authors"}
-SOURCE_SUFFIXES = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
-DOC_REF_RE = re.compile(r"(docs/[A-Za-z0-9_./-]+\.(?:md|sql|txt))")
-RELATIVE_IMPORT_RE = re.compile(
-    r"""(?:from\s+|import\s*\(\s*|require\s*\(\s*)['"](\.[^'"]+)['"]"""
+STANDALONE_DOC_ALLOWLIST = {
+    "README.md",
+    "LICENSE",
+    "LICENSE.md",
+    "COPYING",
+    "AUTHORS",
+    "CHANGELOG.md",
+}
+SPEC_RE = re.compile(
+    r"""(?:from\s+|import\s*\(\s*|require\s*\(\s*|export\s+(?:\*|\{[^}]*\})\s+from\s+)['"]([^'"]+)['"]"""
 )
+DOC_REF_RE = re.compile(r"(docs/[A-Za-z0-9_./-]+\.(?:md|sql|txt))")
+CONTROL_RE = re.compile(r"[\x00-\x1f]")
 
 
 class ClassificationError(RuntimeError):
@@ -128,22 +153,35 @@ class ChangedFile:
 
 @dataclass
 class ImpactGraph:
-    consumers: dict[str, set[str]] = field(default_factory=dict)
+    file_importers: dict[str, set[str]] = field(default_factory=dict)
+    unresolved_targets: set[str] = field(default_factory=set)
+    unreliable: bool = False
+    errors: list[str] = field(default_factory=list)
 
-    def add(self, path: str, app: str) -> None:
-        self.consumers.setdefault(normalize_path(path), set()).add(app)
+    def add_importer(self, target: str, importer: str) -> None:
+        self.file_importers.setdefault(normalize_path(target), set()).add(normalize_path(importer))
+
+    def importer_files(self, path: str) -> set[str]:
+        seen: set[str] = set()
+        stack = list(_path_keys(path))
+        while stack:
+            current = stack.pop()
+            for importer in self.file_importers.get(current, ()):
+                if importer not in seen:
+                    seen.add(importer)
+                    stack.extend(_path_keys(importer))
+        return seen
 
     def apps_for(self, path: str) -> set[str]:
-        found: set[str] = set()
-        normalized = normalize_path(path)
-        found.update(self.consumers.get(normalized, set()))
-        stem, suffix = os.path.splitext(normalized)
-        if suffix:
-            found.update(self.consumers.get(stem, set()))
-        else:
-            for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".md", ".sql"):
-                found.update(self.consumers.get(stem + ext, set()))
-        return found
+        apps: set[str] = set()
+        for importer in self.importer_files(path):
+            owner = owner_app(importer)
+            apps.add(owner or "full")
+        if any(normalize_path(path) == target or normalize_path(path).startswith(target + ".") for target in self.unresolved_targets):
+            apps.add("full")
+        if any(target in _path_keys(path) or normalize_path(path) in _path_keys(target) for target in self.unresolved_targets):
+            apps.add("full")
+        return apps
 
 
 @dataclass
@@ -154,61 +192,109 @@ class ClassificationContext:
     force_full: bool = False
 
 
+def sanitize_github_value(value: object) -> str:
+    text = "" if value is None else str(value)
+    text = CONTROL_RE.sub(" ", text)
+    return " ".join(text.split())
+
+
 def normalize_path(path: str) -> str:
-    return path.replace("\\", "/").lstrip("./")
+    text = path.replace("\\", "/")
+    if CONTROL_RE.search(text):
+        raise ValueError("path contains a control character")
+    while text.startswith("./"):
+        text = text[2:]
+    parts: list[str] = []
+    absolute = text.startswith("/")
+    for part in text.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not parts:
+                raise ValueError("path escapes the repository")
+            parts.pop()
+            continue
+        parts.append(part)
+    normalized = "/".join(parts)
+    if absolute:
+        raise ValueError("absolute paths are not allowed")
+    return normalized
 
 
-def path_tokens(path: str) -> set[str]:
-    return {part.lower() for part in re.split(r"[/._-]+", normalize_path(path)) if part}
+def _path_keys(path: str) -> set[str]:
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
+        return set()
+    keys = {normalized}
+    stem, suffix = os.path.splitext(normalized)
+    if suffix:
+        keys.add(stem)
+    else:
+        for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".md", ".sql"):
+            keys.add(stem + ext)
+        keys.add(stem + "/index")
+    return keys
+
+
+def path_segments(path: str) -> set[str]:
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
+        return set()
+    return {part.lower() for part in re.split(r"[/._-]+", normalized) if part}
 
 
 def owner_app(path: str) -> str | None:
-    normalized = normalize_path(path)
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
+        return None
     if normalized.startswith("apps/telloya/"):
         return "telloya"
     if normalized.startswith("apps/admin/"):
         return "admin"
     if normalized.startswith("apps/customer/"):
         return "customer"
-    if normalized.startswith(("app/", "components/", "styles/", "public/", "test/")):
+    if normalized.startswith(("app/", "components/", "styles/", "public/")):
         return "core"
     return None
 
 
-def is_shared_path(path: str) -> bool:
-    normalized = normalize_path(path)
-    if normalized in FULL_FILES:
+def is_sensitive_path(path: str) -> bool:
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
+        return True
+    if normalized in FULL_FILES or Path(normalized).name in FULL_FILES or Path(normalized).name in FULL_BASENAMES:
         return True
     if any(normalized.startswith(prefix) for prefix in FULL_PREFIXES):
         return True
-    basename = Path(normalized).name
-    if basename in FULL_FILES or basename in FULL_BASENAME_PREFIXES:
+    if Path(normalized).suffix.lower() == ".sql":
         return True
-    if Path(normalized).suffix in {".sql"}:
+    if path_segments(normalized) & SENSITIVE_SEGMENTS:
         return True
-    if path_tokens(normalized) & FULL_PATH_TOKENS:
+    if "/lib/" in f"/{normalized}":
         return True
     return False
 
 
-def is_standalone_doc_candidate(path: str) -> bool:
-    normalized = normalize_path(path)
-    name = Path(normalized).name.lower()
-    suffix = Path(normalized).suffix.lower()
-    if name in STANDALONE_DOC_NAMES:
-        return True
-    if suffix not in STANDALONE_DOC_SUFFIXES:
+def is_isolated_leaf(path: str) -> bool:
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
         return False
-    if normalized.startswith("docs/") or name in STANDALONE_DOC_NAMES:
-        return True
-    if normalized.endswith("/README.md") or normalized == "README.md":
-        return True
-    return False
+    if is_sensitive_path(normalized):
+        return False
+    return any(normalized.startswith(prefix) for prefix in ISOLATED_LEAF_PREFIXES)
 
 
-def is_operational_doc(path: str) -> bool:
-    tokens = path_tokens(path)
-    return bool(tokens & OPERATIONAL_DOC_TOKENS) or Path(path).suffix.lower() == ".sql"
+def is_standalone_doc(path: str) -> bool:
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
+        return False
+    return normalized in STANDALONE_DOC_ALLOWLIST
 
 
 def parse_name_status_z(data: bytes) -> list[ChangedFile]:
@@ -221,17 +307,19 @@ def parse_name_status_z(data: bytes) -> list[ChangedFile]:
         if letter in {"R", "C"}:
             previous = parts[index + 1].decode("utf-8", "replace")
             current = parts[index + 2].decode("utf-8", "replace")
-            files.append(ChangedFile(path=normalize_path(current), status=letter, previous_path=normalize_path(previous)))
+            files.append(ChangedFile(path=_safe_path(current), status=letter, previous_path=_safe_path(previous)))
             index += 3
             continue
-        files.append(
-            ChangedFile(
-                path=normalize_path(parts[index + 1].decode("utf-8", "replace")),
-                status=letter,
-            )
-        )
+        files.append(ChangedFile(path=_safe_path(parts[index + 1].decode("utf-8", "replace")), status=letter))
         index += 2
     return files
+
+
+def _safe_path(raw: str) -> str:
+    try:
+        return normalize_path(raw)
+    except ValueError:
+        return raw
 
 
 def collect_from_git(base: str, head: str, repo: Path = REPO) -> list[ChangedFile]:
@@ -249,67 +337,172 @@ def collect_from_git(base: str, head: str, repo: Path = REPO) -> list[ChangedFil
     return parse_name_status_z(result.stdout)
 
 
-def resolve_relative_import(source: Path, spec: str, repo: Path) -> list[Path]:
-    if not spec.startswith("."):
-        return []
-    raw = (source.parent / spec).resolve()
-    try:
-        raw.relative_to(repo.resolve())
-    except ValueError:
-        return []
-    candidates = [raw]
-    if raw.suffix == "":
-        for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".md", ".sql"):
-            candidates.append(raw.with_suffix(ext))
-        for index_name in ("index.ts", "index.tsx", "index.js", "index.mjs"):
-            candidates.append(raw / index_name)
-    return [candidate for candidate in candidates if candidate.is_file()]
+def resolve_spec(source: str, spec: str, available: set[str]) -> tuple[str | None, str | None]:
+    if spec.startswith("."):
+        raw = str((Path(source).parent / spec).as_posix())
+        try:
+            candidate = normalize_path(raw)
+        except ValueError:
+            return None, raw
+        return _existing_or_unresolved(candidate, available)
+    if spec.startswith("@/"):
+        rest = spec[2:]
+        if source.startswith("apps/"):
+            parts = source.split("/")
+            if len(parts) >= 2:
+                mapped = "/".join(parts[:2] + [rest])
+                try:
+                    candidate = normalize_path(mapped)
+                except ValueError:
+                    return None, mapped
+                return _existing_or_unresolved(candidate, available)
+        mapped = rest
+        try:
+            candidate = normalize_path(mapped)
+        except ValueError:
+            return None, mapped
+        return _existing_or_unresolved(candidate, available)
+    return None, None
+
+
+def _existing_or_unresolved(candidate: str, available: set[str]) -> tuple[str | None, str | None]:
+    options = [candidate]
+    stem, suffix = os.path.splitext(candidate)
+    if not suffix:
+        options.extend(stem + ext for ext in (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".md", ".sql"))
+        options.extend(
+            str(Path(candidate) / name)
+            for name in ("index.ts", "index.tsx", "index.js", "index.mjs")
+        )
+    for option in options:
+        normalized = option.replace("\\", "/")
+        if normalized in available:
+            return normalized, None
+        stem_option, _ = os.path.splitext(normalized)
+        if stem_option in available:
+            return normalized, None
+    return None, candidate
 
 
 def iter_source_files(repo: Path) -> Iterable[Path]:
-    roots = [
-        repo / "apps",
-        repo / "lib",
-        repo / "test",
-        repo / "app",
-        repo / "components",
-        repo / "scripts",
-    ]
+    roots = [repo / "apps", repo / "lib", repo / "test", repo / "app", repo / "components", repo / "scripts"]
     skip_parts = {".git", "node_modules", ".next", "dist", "coverage"}
     for root in roots:
         if not root.exists():
             continue
         for path in root.rglob("*"):
-            if not path.is_file():
-                continue
-            if skip_parts.intersection(path.parts):
+            if not path.is_file() or skip_parts.intersection(path.parts):
                 continue
             if path.suffix.lower() not in SOURCE_SUFFIXES | {".md", ".mjs"}:
                 continue
             yield path
 
 
-def build_impact_graph(repo: Path) -> ImpactGraph:
+def build_impact_graph_from_contents(contents: dict[str, str]) -> ImpactGraph:
     graph = ImpactGraph()
+    available = {normalize_path(path) for path in contents if _is_normal_path(path)}
+    for raw_path, text in contents.items():
+        try:
+            rel = normalize_path(raw_path)
+        except ValueError:
+            graph.unreliable = True
+            graph.errors.append("invalid source path")
+            continue
+        for spec in SPEC_RE.findall(text):
+            resolved, unresolved = resolve_spec(rel, spec, available)
+            if resolved:
+                graph.add_importer(resolved, rel)
+            elif unresolved:
+                try:
+                    graph.unresolved_targets.add(normalize_path(unresolved))
+                except ValueError:
+                    graph.unresolved_targets.add(unresolved.replace("\\", "/"))
+                graph.add_importer(unresolved.replace("\\", "/"), rel)
+        for doc_path in DOC_REF_RE.findall(text):
+            graph.add_importer(doc_path, rel)
+    return graph
+
+
+def _is_normal_path(path: str) -> bool:
+    try:
+        normalize_path(path)
+        return True
+    except ValueError:
+        return False
+
+
+def build_impact_graph(repo: Path) -> ImpactGraph:
+    contents: dict[str, str] = {}
     repo_resolved = repo.resolve()
     for path in iter_source_files(repo):
         try:
-            text = path.read_text(encoding="utf-8")
-        except (OSError, UnicodeDecodeError):
+            rel = normalize_path(str(path.relative_to(repo_resolved)))
+            contents[rel] = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError, ValueError) as error:
+            graph = ImpactGraph(unreliable=True)
+            graph.errors.append(str(error))
+            return graph
+    return build_impact_graph_from_contents(contents)
+
+
+def collect_git_contents(repo: Path, treeish: str) -> dict[str, str]:
+    listed = subprocess.run(
+        [
+            "git",
+            "grep",
+            "-I",
+            "-l",
+            "-z",
+            "-E",
+            r"from ['\"]|import\(|export .+ from",
+            treeish,
+            "--",
+            "*.ts",
+            "*.tsx",
+            "*.js",
+            "*.jsx",
+            "*.mjs",
+            "*.cjs",
+            "*.md",
+        ],
+        cwd=repo,
+        capture_output=True,
+        check=False,
+    )
+    if listed.returncode not in {0, 1}:
+        raise ClassificationError((listed.stderr or listed.stdout).decode("utf-8", "replace") or "git grep failed")
+    paths = [item.decode("utf-8", "replace") for item in listed.stdout.split(b"\0") if item]
+    contents: dict[str, str] = {}
+    for path in paths:
+        shown = subprocess.run(
+            ["git", "show", f"{treeish}:{path}"],
+            cwd=repo,
+            capture_output=True,
+            check=False,
+        )
+        if shown.returncode != 0:
             continue
-        rel = normalize_path(str(path.relative_to(repo_resolved)))
-        consumer = owner_app(rel)
-        if consumer is None:
-            if rel.startswith(("lib/", "scripts/", "supabase/", "infra/", ".github/")):
-                consumer = "full"
-            else:
-                continue
-        for spec in RELATIVE_IMPORT_RE.findall(text):
-            for target in resolve_relative_import(path, spec, repo_resolved):
-                graph.add(str(target.relative_to(repo_resolved)), consumer)
-        for doc_path in DOC_REF_RE.findall(text):
-            graph.add(doc_path, consumer)
-    return graph
+        try:
+            contents[normalize_path(path)] = shown.stdout.decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            continue
+    return contents
+
+
+def merge_graphs(*graphs: ImpactGraph | None) -> ImpactGraph:
+    merged = ImpactGraph()
+    for graph in graphs:
+        if graph is None:
+            merged.unreliable = True
+            merged.errors.append("dependency graph is missing")
+            continue
+        if graph.unreliable:
+            merged.unreliable = True
+            merged.errors.extend(graph.errors)
+        for target, importers in graph.file_importers.items():
+            merged.file_importers.setdefault(target, set()).update(importers)
+        merged.unresolved_targets.update(graph.unresolved_targets)
+    return merged
 
 
 def force_full_reason(context: ClassificationContext) -> str | None:
@@ -326,7 +519,7 @@ def force_full_reason(context: ClassificationContext) -> str | None:
 
 
 def job_record(run: bool, reason: str) -> dict[str, object]:
-    return {"run": run, "reason": reason}
+    return {"run": run, "reason": sanitize_github_value(reason)}
 
 
 def classify(
@@ -335,15 +528,18 @@ def classify(
     graph: ImpactGraph | None = None,
 ) -> dict[str, object]:
     context = context or ClassificationContext()
-    reasons: list[str] = []
-    affected: set[str] = set()
-    docs_only_candidates = 0
-    classified = 0
-
     forced = force_full_reason(context)
     if forced:
         return build_result(files, context, "full", forced, set(APPS), include_database=True)
-
+    if graph is None or graph.unreliable:
+        return build_result(
+            files,
+            context,
+            "full",
+            "dependency graph is missing or unreliable; isolation cannot be proved",
+            set(APPS),
+            include_database=True,
+        )
     if not files:
         return build_result(
             files,
@@ -354,56 +550,86 @@ def classify(
             include_database=True,
         )
 
+    affected: set[str] = set()
+    docs_only_candidates = 0
+    classified = 0
     for changed in files:
-        for path in changed.paths:
+        if changed.status in UNSAFE_STATUSES:
+            return build_result(
+                files,
+                context,
+                "full",
+                f"{changed.path} was renamed or deleted; isolation cannot be proved from HEAD alone",
+                set(APPS),
+                include_database=True,
+            )
+        for raw_path in changed.paths:
             classified += 1
-            if is_shared_path(path):
-                reasons.append(f"{path} is shared, security-sensitive, or database-wide")
-                return build_result(files, context, "full", "; ".join(reasons), set(APPS), include_database=True)
-            app = owner_app(path)
-            consumers = graph.apps_for(path) if graph is not None else set()
-            if "full" in consumers:
-                reasons.append(f"{path} is consumed by shared tests or scripts")
-                return build_result(files, context, "full", "; ".join(reasons), set(APPS), include_database=True)
-            if app:
-                affected.add(app)
-                affected.update(consumer for consumer in consumers if consumer in APPS)
+            try:
+                path = normalize_path(raw_path)
+            except ValueError:
+                return build_result(
+                    files,
+                    context,
+                    "full",
+                    "changed path is invalid or contains unsafe characters",
+                    set(APPS),
+                    include_database=True,
+                )
+            consumers = graph.apps_for(path)
+            if "full" in consumers or is_sensitive_path(path):
+                return build_result(
+                    files,
+                    context,
+                    "full",
+                    f"{path} is shared, sensitive, or has unproven dependents",
+                    set(APPS),
+                    include_database=True,
+                )
+            if is_isolated_leaf(path):
+                owner = owner_app(path)
+                if owner is None:
+                    return build_result(
+                        files,
+                        context,
+                        "full",
+                        f"{path} is not an isolated application leaf",
+                        set(APPS),
+                        include_database=True,
+                    )
+                affected.add(owner)
+                affected.update(app for app in consumers if app in APPS)
                 continue
-            if is_standalone_doc_candidate(path):
-                if graph is None:
-                    reasons.append(f"{path} documentation could not be proven standalone")
-                    return build_result(files, context, "full", "; ".join(reasons), set(APPS), include_database=True)
-                if is_operational_doc(path) or consumers:
-                    if consumers:
-                        affected.update(consumer for consumer in consumers if consumer in APPS)
-                        if not (consumers & set(APPS)):
-                            reasons.append(f"{path} is consumed outside an isolated application")
-                            return build_result(files, context, "full", "; ".join(reasons), set(APPS), include_database=True)
-                    else:
-                        fallback = owner_app(path.replace("docs/", "apps/", 1)) if path.startswith("docs/") else None
-                        if path.startswith("docs/admin/"):
-                            affected.add("admin")
-                        elif path.startswith("docs/telloya/"):
-                            affected.add("telloya")
-                        elif path.startswith(("docs/customer/", "docs/customer-platform/", "docs/commercial/")):
-                            affected.add("customer")
-                        elif fallback:
-                            affected.add(fallback)
-                        else:
-                            reasons.append(f"{path} is an operational document without an isolated owner")
-                            return build_result(files, context, "full", "; ".join(reasons), set(APPS), include_database=True)
+            if is_standalone_doc(path):
+                if consumers:
+                    if "full" in consumers or not (consumers & set(APPS)):
+                        return build_result(
+                            files,
+                            context,
+                            "full",
+                            f"{path} is consumed outside an isolated application",
+                            set(APPS),
+                            include_database=True,
+                        )
+                    affected.update(app for app in consumers if app in APPS)
                     continue
                 docs_only_candidates += 1
                 continue
-            reasons.append(f"{path} is unknown or unclassified")
-            return build_result(files, context, "full", "; ".join(reasons), set(APPS), include_database=True)
+            return build_result(
+                files,
+                context,
+                "full",
+                f"{path} is unknown, not an audited leaf, or unclassified",
+                set(APPS),
+                include_database=True,
+            )
 
     if docs_only_candidates == classified and not affected:
         return build_result(
             files,
             context,
             "docs_only",
-            "standalone documentation with no automated consumers",
+            "audited standalone documentation with no automated consumers",
             set(),
             include_database=False,
         )
@@ -421,7 +647,7 @@ def classify(
         files,
         context,
         "selective",
-        "isolated application changes: " + ", ".join(ordered),
+        "isolated application leaf changes: " + ", ".join(ordered),
         set(ordered),
         include_database=False,
     )
@@ -436,6 +662,7 @@ def build_result(
     include_database: bool,
 ) -> dict[str, object]:
     jobs: dict[str, dict[str, object]] = {}
+    safe_reason = sanitize_github_value(reason)
     for name in ALWAYS_JOBS:
         jobs[name] = job_record(True, "mandatory on every run")
     for name in SELECTIVE_JOBS:
@@ -446,28 +673,34 @@ def build_result(
             jobs[name] = job_record(True, why)
         else:
             if mode == "docs_only":
-                skip = "standalone documentation; application verification not required"
+                skip = "audited standalone documentation; application verification not required"
             else:
-                skip = f"classified as unaffected ({reason})"
+                skip = f"classified as unaffected ({safe_reason})"
             jobs[name] = job_record(False, skip)
     selected = [name for name, record in jobs.items() if record["run"]]
     skipped = [name for name, record in jobs.items() if not record["run"]]
+    safe_files = []
+    for item in files:
+        try:
+            path = normalize_path(item.path)
+        except ValueError:
+            path = "invalid-path"
+        previous = None
+        if item.previous_path:
+            try:
+                previous = normalize_path(item.previous_path)
+            except ValueError:
+                previous = "invalid-path"
+        safe_files.append({"path": path, "status": item.status, "previous_path": previous})
     return {
         "ok": True,
         "schema_version": SCHEMA_VERSION,
         "mode": mode,
-        "reason": reason,
-        "event": context.event,
-        "base_ref": context.base_ref,
-        "ref": context.ref,
-        "files": [
-            {
-                "path": item.path,
-                "status": item.status,
-                "previous_path": item.previous_path,
-            }
-            for item in files
-        ],
+        "reason": safe_reason,
+        "event": sanitize_github_value(context.event),
+        "base_ref": sanitize_github_value(context.base_ref),
+        "ref": sanitize_github_value(context.ref),
+        "files": safe_files,
         "affected_apps": [app for app in APPS if app in affected],
         "jobs": jobs,
         "selected_jobs": selected,
@@ -481,10 +714,10 @@ def failed_result(message: str, context: ClassificationContext | None = None) ->
         "ok": False,
         "schema_version": SCHEMA_VERSION,
         "mode": "invalid",
-        "reason": message,
-        "event": context.event,
-        "base_ref": context.base_ref,
-        "ref": context.ref,
+        "reason": sanitize_github_value(message),
+        "event": sanitize_github_value(context.event),
+        "base_ref": sanitize_github_value(context.base_ref),
+        "ref": sanitize_github_value(context.ref),
         "files": [],
         "affected_apps": [],
         "jobs": {},
@@ -497,20 +730,21 @@ def write_github_output(path: Path, result: dict[str, object]) -> None:
     jobs = result.get("jobs") if isinstance(result.get("jobs"), dict) else {}
     lines = [
         f"ok={'true' if result.get('ok') else 'false'}",
-        f"mode={result.get('mode', 'invalid')}",
-        f"reason={result.get('reason', '')}",
-        f"affected_apps={','.join(result.get('affected_apps') or [])}",
-        f"selected_jobs={','.join(result.get('selected_jobs') or [])}",
-        f"skipped_jobs={','.join(result.get('skipped_jobs') or [])}",
+        f"mode={sanitize_github_value(result.get('mode', 'invalid'))}",
+        f"reason={sanitize_github_value(result.get('reason', ''))}",
+        f"affected_apps={sanitize_github_value(','.join(result.get('affected_apps') or []))}",
+        f"selected_jobs={sanitize_github_value(','.join(result.get('selected_jobs') or []))}",
+        f"skipped_jobs={sanitize_github_value(','.join(result.get('skipped_jobs') or []))}",
     ]
     for name in ALL_JOBS:
         record = jobs.get(name) if isinstance(jobs, dict) else None
         run = bool(isinstance(record, dict) and record.get("run"))
         lines.append(f"run_{name}={'true' if run else 'false'}")
-    payload = json.dumps(result, separators=(",", ":"), sort_keys=True)
-    lines.append("classification_json<<" + "CLASSIFICATION_EOF")
+    payload = sanitize_github_value(json.dumps(result, separators=(",", ":"), sort_keys=True))
+    delimiter = "CLASSIFICATION_EOF"
+    lines.append(f"classification_json<<{delimiter}")
     lines.append(payload)
-    lines.append("CLASSIFICATION_EOF")
+    lines.append(delimiter)
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
@@ -535,6 +769,42 @@ def truthy(value: str) -> bool:
     return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def load_changed_files(args: argparse.Namespace, repo: Path) -> list[ChangedFile]:
+    if args.files_json:
+        raw = json.loads(args.files_json)
+        if not isinstance(raw, list):
+            raise ClassificationError("files JSON must be a list")
+        files = []
+        for item in raw:
+            previous = item.get("previous_path")
+            files.append(
+                ChangedFile(
+                    path=str(item["path"]),
+                    status=str(item.get("status") or "M"),
+                    previous_path=str(previous) if previous else None,
+                )
+            )
+        return files
+    if args.from_git:
+        return collect_from_git(args.base, args.head, repo)
+    raise ClassificationError("provide --from-git or --files-json")
+
+
+def load_graph(args: argparse.Namespace, repo: Path) -> ImpactGraph | None:
+    if args.skip_graph:
+        return None
+    graphs = [build_impact_graph(repo)]
+    if args.from_git and args.base and set(args.base) > {"0"}:
+        try:
+            base_contents = collect_git_contents(repo, args.base)
+            graphs.append(build_impact_graph_from_contents(base_contents))
+        except ClassificationError as error:
+            failed = ImpactGraph(unreliable=True)
+            failed.errors.append(str(error))
+            graphs.append(failed)
+    return merge_graphs(*graphs)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     context = ClassificationContext(
@@ -545,50 +815,32 @@ def main(argv: list[str] | None = None) -> int:
     )
     repo = Path(args.repo)
     try:
-        if args.files_json:
-            raw = json.loads(args.files_json)
-            if not isinstance(raw, list):
-                raise ClassificationError("files JSON must be a list")
-            files = [
-                ChangedFile(
-                    path=normalize_path(str(item["path"])),
-                    status=str(item.get("status") or "M"),
-                    previous_path=normalize_path(str(item["previous_path"])) if item.get("previous_path") else None,
-                )
-                for item in raw
-            ]
-        elif args.from_git:
-            files = collect_from_git(args.base, args.head, repo)
-        else:
-            raise ClassificationError("provide --from-git or --files-json")
-        graph = None if args.skip_graph else build_impact_graph(repo)
+        files = load_changed_files(args, repo)
+        graph = load_graph(args, repo)
         result = classify(files, context, graph)
     except ClassificationError as error:
         result = failed_result(str(error), context)
-        if args.output:
-            Path(args.output).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        if args.github_output:
-            write_github_output(Path(args.github_output), result)
+        _write_outputs(args, result)
         print(json.dumps(result, indent=2))
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
     except (json.JSONDecodeError, KeyError, TypeError, ValueError) as error:
         result = failed_result(f"invalid classifier input: {error}", context)
-        if args.output:
-            Path(args.output).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        if args.github_output:
-            write_github_output(Path(args.github_output), result)
+        _write_outputs(args, result)
         print(json.dumps(result, indent=2))
         print(f"ERROR: invalid classifier input: {error}", file=sys.stderr)
         return 2
 
-    text = json.dumps(result, indent=2)
-    print(text)
+    print(json.dumps(result, indent=2))
+    _write_outputs(args, result)
+    return 0
+
+
+def _write_outputs(args: argparse.Namespace, result: dict[str, object]) -> None:
     if args.output:
-        Path(args.output).write_text(text + "\n", encoding="utf-8")
+        Path(args.output).write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     if args.github_output:
         write_github_output(Path(args.github_output), result)
-    return 0
 
 
 if __name__ == "__main__":

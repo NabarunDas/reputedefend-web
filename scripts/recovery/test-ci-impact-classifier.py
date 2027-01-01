@@ -25,7 +25,10 @@ ImpactGraph = classify_mod.ImpactGraph
 classify = classify_mod.classify
 collect_from_git = classify_mod.collect_from_git
 build_impact_graph = classify_mod.build_impact_graph
+build_impact_graph_from_contents = classify_mod.build_impact_graph_from_contents
 ClassificationError = classify_mod.ClassificationError
+normalize_path = classify_mod.normalize_path
+write_github_output = classify_mod.write_github_output
 
 
 def changed(*paths: str, status: str = "M") -> list[ChangedFile]:
@@ -42,6 +45,13 @@ def skipped(result: dict, *names: str) -> None:
     jobs = result["jobs"]
     for name in names:
         assert jobs[name]["run"] is False, name
+
+
+def write_tree(root: Path, files: dict[str, str]) -> None:
+    for rel, content in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
 
 
 class ClassifierRegression(unittest.TestCase):
@@ -110,15 +120,20 @@ class ClassifierRegression(unittest.TestCase):
     def test_documentation_consumed_by_automated_tests(self) -> None:
         result = self.classify(changed("docs/admin/production-cutover-readiness.md"))
         self.assertNotEqual(result["mode"], "docs_only")
+        self.assertEqual(result["mode"], "full")
         self.assertIn("admin", result["affected_apps"])
         running(result, "admin", "security", "change_impact", "verify")
+
+    def test_unproven_markdown_is_full(self) -> None:
+        result = self.classify(changed("docs/notes/standalone-note.md"))
+        self.assertEqual(result["mode"], "full")
 
     def test_workflow_changed(self) -> None:
         result = self.classify(changed(".github/workflows/admin-foundation.yml"))
         self.assertEqual(result["mode"], "full")
         running(result, "database", "core", "admin", "customer", "telloya")
 
-    def test_renamed_file_keeps_application_owner(self) -> None:
+    def test_renamed_file_forces_full(self) -> None:
         files = [
             ChangedFile(
                 path="apps/telloya/app/how-it-works/overview.tsx",
@@ -127,21 +142,17 @@ class ClassifierRegression(unittest.TestCase):
             )
         ]
         result = self.classify(files)
-        self.assertEqual(result["mode"], "selective")
-        self.assertEqual(result["affected_apps"], ["telloya"])
-        running(result, "telloya")
-        skipped(result, "admin", "customer", "core", "database")
+        self.assertEqual(result["mode"], "full")
+        running(result, "admin", "customer", "core", "database", "telloya")
 
-    def test_deleted_file_keeps_application_owner(self) -> None:
+    def test_deleted_file_forces_full(self) -> None:
         result = self.classify(changed("apps/admin/app/work/page.tsx", status="D"))
-        self.assertEqual(result["affected_apps"], ["admin"])
-        running(result, "admin")
-        skipped(result, "telloya", "customer", "core", "database")
+        self.assertEqual(result["mode"], "full")
+        running(result, "telloya", "customer", "core", "database", "admin")
 
     def test_unknown_file_runs_full_suite(self) -> None:
         result = self.classify(changed("unclassified.bin"))
         self.assertEqual(result["mode"], "full")
-        self.assertIn("unknown", result["reason"])
         running(result, "database", "core", "admin", "customer", "telloya")
 
     def test_failed_change_detection_exits_nonzero(self) -> None:
@@ -207,10 +218,26 @@ class ClassifierRegression(unittest.TestCase):
         )
         self.assertEqual(result["mode"], "full")
 
-    def test_admin_recovery_contract_includes_customer_dependents(self) -> None:
-        result = self.classify(changed("apps/admin/lib/recovery/manifest.ts"))
-        self.assertIn("admin", result["affected_apps"])
-        self.assertIn("customer", result["affected_apps"])
+    def test_missing_graph_is_full(self) -> None:
+        result = classify(changed("apps/admin/app/work/page.tsx"), self.pr, None)
+        self.assertEqual(result["mode"], "full")
+        self.assertIn("isolation cannot be proved", result["reason"])
+        running(result, "admin", "customer", "core", "telloya", "database")
+
+    def test_unreliable_graph_is_full(self) -> None:
+        graph = ImpactGraph(unreliable=True, errors=["read failed"])
+        result = self.classify(changed("apps/admin/app/work/page.tsx"), graph=graph)
+        self.assertEqual(result["mode"], "full")
+
+    def test_provider_path_is_full_without_token_match_in_filename(self) -> None:
+        result = self.classify(changed("apps/admin/lib/provider/connection.ts"))
+        self.assertEqual(result["mode"], "full")
+        running(result, "admin", "customer", "core", "telloya", "database")
+
+    def test_recovery_manifest_is_full_without_graph_consumers(self) -> None:
+        empty = ImpactGraph()
+        result = self.classify(changed("apps/admin/lib/recovery/manifest.ts"), graph=empty)
+        self.assertEqual(result["mode"], "full")
         running(result, "admin", "customer")
 
     def test_payment_path_is_full(self) -> None:
@@ -228,7 +255,83 @@ class ClassifierRegression(unittest.TestCase):
     def test_markdown_is_not_automatically_documentation_only(self) -> None:
         result = self.classify(changed("docs/telloya/phase-c/catalogue-proposal.md"))
         self.assertNotEqual(result["mode"], "docs_only")
-        self.assertIn("admin", result["affected_apps"])
+        self.assertEqual(result["mode"], "full")
+
+    def test_normalize_path_keeps_dot_github(self) -> None:
+        self.assertEqual(normalize_path(".github/workflows/admin-foundation.yml"), ".github/workflows/admin-foundation.yml")
+        self.assertEqual(normalize_path("./apps/admin/app/work/page.tsx"), "apps/admin/app/work/page.tsx")
+        with self.assertRaises(ValueError):
+            normalize_path("apps/admin/app/work/page.tsx\necho pwned")
+
+    def test_newline_quote_and_dollar_paths_are_full_and_safe(self) -> None:
+        files = [
+            ChangedFile("apps/admin/app/work/page.tsx\n`reboot`; echo \"$HOME\"", "M"),
+            ChangedFile("apps/admin/app/work/'quote'.tsx", "M"),
+            ChangedFile("apps/admin/app/work/$(touch pwned).tsx", "M"),
+        ]
+        result = classify(files, self.pr, self.graph)
+        self.assertEqual(result["mode"], "full")
+        self.assertNotIn("\n", result["reason"])
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "github-output"
+            write_github_output(output, result)
+            text = output.read_text()
+            self.assertNotIn("\n`reboot`", text)
+            self.assertNotIn("$(touch pwned)", text.split("classification_json", 1)[0])
+            self.assertIn("reason=", text)
+            for line in text.splitlines():
+                if line.startswith("reason="):
+                    self.assertNotIn("\n", line)
+
+    def test_transitive_barrel_selects_customer_or_full(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_tree(
+                root,
+                {
+                    "apps/admin/app/work/page.tsx": "export default function Page() { return null }\n",
+                    "apps/admin/lib/pages.ts": "export { default } from '../app/work/page'\n",
+                    "apps/customer/lib/use.ts": "import Work from '../../admin/lib/pages'\nexport const page = Work\n",
+                },
+            )
+            graph = build_impact_graph(root)
+            result = classify(changed("apps/admin/app/work/page.tsx"), self.pr, graph)
+            running(result, "admin", "customer")
+            self.assertIn(result["mode"], {"selective", "full"})
+            if result["mode"] == "selective":
+                self.assertEqual(set(result["affected_apps"]), {"admin", "customer"})
+
+    def test_admin_helper_via_barrel_does_not_skip_customer(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_tree(
+                root,
+                {
+                    "apps/admin/lib/helper.ts": "export const helper = 1\n",
+                    "apps/admin/lib/index.ts": "export * from './helper'\n",
+                    "apps/customer/lib/use.ts": "import { helper } from '../../admin/lib'\nexport const value = helper\n",
+                },
+            )
+            graph = build_impact_graph(root)
+            result = classify(changed("apps/admin/lib/helper.ts"), self.pr, graph)
+            self.assertEqual(result["mode"], "full")
+            running(result, "admin", "customer", "core", "telloya", "database")
+            skipped_apps = [name for name in ("admin", "customer") if not result["jobs"][name]["run"]]
+            self.assertEqual(skipped_apps, [])
+
+    def test_deleted_cross_app_target_is_full(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_tree(
+                root,
+                {
+                    "apps/customer/lib/use.ts": "import { helper } from '../../admin/lib/helper'\nexport const value = helper\n",
+                },
+            )
+            graph = build_impact_graph(root)
+            result = classify(changed("apps/admin/lib/helper.ts", status="D"), self.pr, graph)
+            self.assertEqual(result["mode"], "full")
+            running(result, "admin", "customer")
 
     def test_cli_files_json_round_trip(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -261,6 +364,31 @@ class ClassifierRegression(unittest.TestCase):
             self.assertIn("run_telloya=true", text)
             self.assertIn("run_admin=false", text)
             self.assertIn("ok=true", text)
+            reason_lines = [line for line in text.splitlines() if line.startswith("reason=")]
+            self.assertEqual(len(reason_lines), 1)
+            self.assertNotIn("`", reason_lines[0])
+
+    def test_cli_skip_graph_is_full(self) -> None:
+        completed = subprocess.run(
+            [
+                "python3",
+                str(MODULE_PATH),
+                "--files-json",
+                json.dumps([{"path": "apps/admin/app/work/page.tsx", "status": "M"}]),
+                "--event",
+                "pull_request",
+                "--base-ref",
+                "develop",
+                "--skip-graph",
+            ],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(payload["mode"], "full")
 
 
 if __name__ == "__main__":

@@ -65,6 +65,16 @@ as if those gates were already open.
 | G-C-A9 | high | Progress case stays collapsed unless CaseFlow’s primary action is a `PROGRESSION` performed in `#case-progress`. The section quotes the CaseFlow label, description and blockers. `TransitionForm` remains; `case_stage_ready_v1` still refuses unmet moves. |
 | G-C-T4 | high | Control renamed to “Transcript status”. Status remains `pending-verified-source`; no verified film transcript is in the repository. |
 
+## 1 January 2027 — hosted DEV G-C-02 continuation (PARTIAL)
+
+Independent hosted evidence, not entire Gate C and not a Production sign-off.
+
+- Historical enquiry review regression **PASS** on the authorised ABC Plumbing DEV fixture (service suspended). Dashboard started with two Not reviewed historical enquiries. Older 24 Dec 02:19 enquiry: one Mark reviewed save with note `DEV QA only — no callback made. Historical review retest.`; unique review history row reviewed 2027-01-01 00:46:28 UTC; original denial receipt 2026-12-31 18:19:32 intact. `raw_status=suspended`, `service_status=suspended`, `historical_access=ready`. Dashboard Awaiting follow-up 2 can be correct if Reviewed is not Resolved.
+- Setup Centre history and submitted questionnaire were accessible as read-only history. Source follow-up in this batch: same-page enquiry reviewStatus projection; suspended/submitted Setup Centre copy; telephone help uses verified email plus View messages; duplicate Help me set up controls removed from the submitted questionnaire desktop tree.
+- `#706` metadata-only reconciliation: canonical `20261231230000` applied once to DEV (`appliedToDev: true`, `pendingMigrations()=[]`, hosted 203 = 202 canonical + DEV-only `20261223232003`). All seven new catalogue templates were approved in DEV; 13 earlier rows unchanged. Production candidate remains withheld.
+
+G-C-02, G-C-03 and G-C-04 stay `ACTION_REQUIRED`. `ux.journey-audit` stays `ACTION_REQUIRED`. This does not pass Gate C.
+
 ## Isolated DEV Managed Review simulation
 
 A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.

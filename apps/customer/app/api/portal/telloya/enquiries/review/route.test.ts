@@ -47,7 +47,10 @@ describe("Telloya enquiry review route", () => {
     mocks.rpc.mockResolvedValueOnce({ status: "ok", reviewStatus: "reviewed" })
     const response = await POST(req({ selector, status: "reviewed", note: "DEV QA only — no callback made." }))
     expect(response.status).toBe(200)
-    expect(await response.json()).toEqual({ message: "Marked reviewed. This does not book a visit." })
+    expect(await response.json()).toEqual({
+      message: "Marked reviewed. This does not book a visit.",
+      reviewStatus: "reviewed",
+    })
     expect(mocks.rpc).toHaveBeenCalledWith("customer_portal_telloya_enquiry_review_v1", {
       p_token_hash: `hash-${token.slice(0, 8)}`,
       p_request: requestId,

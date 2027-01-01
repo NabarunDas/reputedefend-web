@@ -11,6 +11,7 @@ import {
   preferenceReviewHref,
   type SetupPreferenceReviewInput,
 } from "./preference-review-types"
+import { telloyaContactHref } from "../products/enquiry"
 
 export type SetupMilestoneState =
   | "complete"
@@ -563,7 +564,7 @@ export function presentSetupCentre(
         : managedNumber
           ? managedNumberDetail(managedState)
           : receptionistReview?.state === "accepted" && (connectionPosture === "assistance")
-            ? "This provider is not suitable for standard call forwarding. Message Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls."
+            ? "This provider is not suitable for standard call forwarding. Contact Telloya support. Managed telephony is not offered, and the receptionist is not answering live calls."
             : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
               ? "You have confirmed the configuration. Telloya still has to verify the forwarded call. The receptionist is not answering live calls."
               : receptionistReview?.state === "accepted" && (connectionReleased || connectionPosture === "configure")
@@ -635,7 +636,10 @@ export function presentSetupCentre(
   const showReceptionistNext = receptionistReview?.state === "approval_requested"
     || receptionistReview?.state === "changes_requested"
     || receptionistReview?.state === "accepted"
-  const showQuestionnaireIntro = financialVerified && !activationComplete && !showReceptionistNext
+  const showQuestionnaireIntro = financialVerified
+    && !activationComplete
+    && !showReceptionistNext
+    && !(subscription.operationalStatus === "suspended" && questionnaireState === "none")
   const workspaceHref = activationComplete ? "/portal/telloya" : null
   const href = questionnaireHref(subscription.reference)
 
@@ -683,7 +687,7 @@ export function presentSetupCentre(
           label: "Connection assistance",
           kind: "connection",
           href: `/portal/onboarding/setup/${encodeURIComponent(subscription.reference)}/connection`,
-          note: "This provider is not suitable for standard call forwarding. Managed telephony is not offered. Message Telloya support. A direct test does not verify forwarding, and the receptionist is not answering live calls.",
+          note: "This provider is not suitable for standard call forwarding. Managed telephony is not offered. Contact Telloya support. A direct test does not verify forwarding, and the receptionist is not answering live calls.",
         }
     : receptionistReview?.state === "accepted" && connectionPosture === "awaiting_verification"
       ? {
@@ -732,14 +736,16 @@ export function presentSetupCentre(
       : showQuestionnaireIntro
       ? {
           label: questionnaireSubmitted
-            ? "Review your answers"
+            ? (subscription.operationalStatus === "suspended" ? "View your submitted answers" : "Review your answers")
             : questionnaireDraft || prefsPartial || helpRequested
               ? "Continue your setup"
               : "Start personalising",
           kind: "questionnaire",
           href,
           note: questionnaireSubmitted
-            ? "Submission is for your setup consultation. It does not finalise configuration or turn the receptionist on."
+            ? (subscription.operationalStatus === "suspended"
+              ? "Your service is suspended. You can review your submitted setup details and contact us for help."
+              : "Submission is for your setup consultation. It does not finalise configuration or turn the receptionist on.")
             : helpRequested
               ? "Your help request is open. You can keep answering setup questions whenever you like."
               : "You can save as you go and come back later.",
@@ -755,14 +761,21 @@ export function presentSetupCentre(
     : primaryAction
 
   const helpAction = showQuestionnaireIntro
-    ? {
-        label: helpRequested ? "Update help request" : "Help me set up",
-        href: setupAssistancePanelHref(subscription.reference),
-        note: helpRequested
-          ? "Your help request is already open. You can update preferred times here. This does not book an appointment."
-          : "Request setup help without leaving this page. Your answers are saved first. This does not book an appointment.",
-        contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
-      }
+    ? subscription.operationalStatus === "suspended"
+      ? {
+          label: "Contact Telloya support",
+          href: telloyaContactHref ?? SETUP_CONTACT_SUPPORT_HREF,
+          note: "Email Telloya if you need help with this suspended service. This does not book an appointment or restart setup.",
+          contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
+        }
+      : {
+          label: helpRequested ? "Update help request" : "Help me set up",
+          href: setupAssistancePanelHref(subscription.reference),
+          note: helpRequested
+            ? "Your help request is already open. You can update preferred times here. This does not book an appointment."
+            : "Request setup help without leaving this page. Your answers are saved first. This does not book an appointment.",
+          contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
+        }
     : null
 
   const consultationAppointment = consultation?.status === "arranged"
@@ -810,6 +823,7 @@ export function presentSetupCentre(
   const telephoneHelp = !managedNumber
     && subscription.product === "Telloya"
     && !activationComplete
+    && subscription.operationalStatus !== "suspended"
     ? { carrierName: knownForwardingCarrier(subscription) }
     : null
 

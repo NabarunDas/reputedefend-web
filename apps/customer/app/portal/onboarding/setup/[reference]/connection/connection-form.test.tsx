@@ -203,7 +203,7 @@ describe("Telephone connection help", () => {
       />,
     )
     expect(screen.getByRole("heading", { name: "This connection needs help from Telloya." })).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
+    expect(screen.getAllByRole("link", { name: "Contact Telloya support" })[0]).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
     expect(screen.getAllByText(/Email Telloya support/).length).toBeGreaterThan(0)
     expect(screen.queryByText(/Message Telloya support in this portal/)).toBeNull()
     expect(screen.getAllByText(/does not offer managed telephony/).length).toBeGreaterThan(0)

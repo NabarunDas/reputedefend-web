@@ -240,9 +240,9 @@ function acceptPayload(offer: Result) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
+  expect(pendingMigrations()).toEqual([])
   expect(migrationHead.filename).toBe("20261231230000_telloya_customer_email_copy_draft_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.appliedToDev).toBe(true)
   expect(migrationHead.containsDataChange).toBe(true)
   await preparePlatform(db)
   await applyChain(db)

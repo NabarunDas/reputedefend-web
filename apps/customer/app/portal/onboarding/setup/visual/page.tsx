@@ -20,6 +20,7 @@ type State =
   | "active"
   | "assistance"
   | "submitted"
+  | "suspended"
   | "arranged"
   | "consulted"
   | "approval"
@@ -56,14 +57,18 @@ function fixture(state: State): readonly HandoverSubscription[] {
     periodEnd: state === "pending" ? null : "2026-12-01T00:00:00.000Z",
     operationalStatus: state === "active"
       ? "active"
-      : state === "progress"
-        ? "setup_started"
-        : "not_started",
+      : state === "suspended"
+        ? "suspended"
+        : state === "progress"
+          ? "setup_started"
+          : "not_started",
     customerDisplay: state === "pending"
       ? "Payment pending"
       : state === "active"
         ? "Service active"
-        : "Payment received — setup pending",
+        : state === "suspended"
+          ? "Service suspended"
+          : "Payment received — setup pending",
     message: state === "pending"
       ? null
       : "Your subscription payment has been confirmed. We're preparing your service and will guide you through the remaining setup steps.",
@@ -328,6 +333,7 @@ export default async function SetupVisualPage({
     || raw === "single"
     || raw === "assistance"
     || raw === "submitted"
+    || raw === "suspended"
     || raw === "arranged"
     || raw === "consulted"
     || raw === "approval"
@@ -335,8 +341,14 @@ export default async function SetupVisualPage({
       ? raw
       : "paid"
   const reviewState = state === "approval" || state === "connection"
-  const subscriptions = fixture(reviewState ? "single" : state === "assistance" || state === "submitted" || state === "arranged" || state === "consulted" ? "paid" : state)
-    .map(subscription => reviewState ? reviewReady(subscription) : subscription)
+  const subscriptions = fixture(reviewState ? "single" : state === "assistance" || state === "submitted" || state === "suspended" || state === "arranged" || state === "consulted" ? "paid" : state)
+    .map(subscription => {
+      if (reviewState) return reviewReady(subscription)
+      if (state === "suspended") {
+        return { ...subscription, operationalStatus: "suspended" as const, customerDisplay: "Service suspended" }
+      }
+      return subscription
+    })
   const receptionistReviews: Readonly<Record<string, SetupReceptionistReviewInput | null>> = state === "approval"
     ? { "VC-26-W6WUPJ": { state: "approval_requested" } }
     : state === "connection"
@@ -348,7 +360,7 @@ export default async function SetupVisualPage({
   return (
     <HandoverView
       subscriptions={subscriptions}
-      confirmations={confirmationFor(reviewState || state === "assistance" || state === "submitted" || state === "arranged" || state === "consulted" ? "paid" : state)}
+      confirmations={confirmationFor(reviewState || state === "assistance" || state === "submitted" || state === "suspended" || state === "arranged" || state === "consulted" ? "paid" : state)}
       plans={plans}
       questionnaires={questionnaireFor(reviewState ? "submitted" : state)}
       preferenceReviews={reviewState ? { "VC-26-W6WUPJ": { customerState: "confirmed", reviewVersion: 1 } } : {}}

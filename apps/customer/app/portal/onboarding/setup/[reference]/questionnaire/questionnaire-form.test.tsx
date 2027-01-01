@@ -682,6 +682,8 @@ describe("QuestionnaireForm persist integration", () => {
     expect(screen.queryByRole("button", { name: "Submit for review" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Edit Your business" })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Back to Setup Centre" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.getAllByRole("button", { name: "Help me set up" })).toHaveLength(2)
+    expect(screen.getByRole("complementary", { name: "Setup help" })).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Request an amendment" }))
     expect(screen.getByRole("button", { name: "Submit amendment" })).toBeDisabled()
   })

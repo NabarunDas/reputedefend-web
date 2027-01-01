@@ -1,6 +1,7 @@
 import { PortalLink } from "@/components/portal-link"
 import { providerConnectionAssistance, resolveCallForwardingGuide } from "@/lib/portal/telloya/call-forwarding-help"
 import { withProductContext } from "@/lib/portal/product-context"
+import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 
 export function CallForwardingHelpCard({
   carrierName,
@@ -13,7 +14,7 @@ export function CallForwardingHelpCard({
 }) {
   const guide = resolveCallForwardingGuide(carrierName)
   const assistance = providerConnectionAssistance(carrierName)
-  const supportHref = withProductContext("/portal/messages", "telloya")
+  const inboxHref = withProductContext("/portal/messages", "telloya")
   return (
     <section className={`ty-card ty-forwarding-help${compact ? " ty-forwarding-help-compact" : ""}`} aria-labelledby={headingId}>
       <h2 id={headingId}>{assistance.unsupported ? "Connection assistance" : compact ? "Telephone setup help" : "Need help forwarding your calls?"}</h2>
@@ -28,7 +29,8 @@ export function CallForwardingHelpCard({
         <a href={guide.href} target="_blank" rel="noopener noreferrer">
           {guide.linkLabel}
         </a>
-        <PortalLink href={supportHref}>Message Telloya support</PortalLink>
+        {telloyaContactHref ? <a href={telloyaContactHref}>Contact Telloya support</a> : null}
+        <PortalLink href={inboxHref}>View messages</PortalLink>
       </p>
     </section>
   )

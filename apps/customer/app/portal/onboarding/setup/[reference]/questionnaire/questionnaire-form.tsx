@@ -128,7 +128,7 @@ function HelpRail({
   children: React.ReactNode
 }) {
   return (
-    <aside className="setup-q-help-rail" aria-label="Help me set up">
+    <aside className="setup-q-help-rail" aria-label="Setup help">
       {children}
     </aside>
   )
@@ -1728,9 +1728,6 @@ export function QuestionnaireForm({
                   </button>
                 </>
               )}
-            </div>
-            <div className="setup-q-help-inline">
-              {renderAssistance("inline")}
             </div>
             <MobileHelpDetails>
               {renderAssistance("mobile")}

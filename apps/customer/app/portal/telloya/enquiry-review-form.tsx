@@ -3,14 +3,25 @@
 import { useRef, useState } from "react"
 import type { TelloyaEnquiryReviewStatus } from "@/lib/portal/telloya/types"
 
+function returnedReviewStatus(
+  payload: { reviewStatus?: string } | null,
+  requested: "reviewed" | "resolved",
+): TelloyaEnquiryReviewStatus {
+  return payload?.reviewStatus === "reviewed" || payload?.reviewStatus === "resolved"
+    ? payload.reviewStatus
+    : requested
+}
+
 export function EnquiryReviewForm({
   selector,
   status,
   note,
+  onFollowUpChange,
 }: {
   selector: string
   status: TelloyaEnquiryReviewStatus
   note: string | null
+  onFollowUpChange?: (status: TelloyaEnquiryReviewStatus, note: string | null) => void
 }) {
   const [message, setMessage] = useState<string | null>(note)
   const [current, setCurrent] = useState(status)
@@ -30,11 +41,13 @@ export function EnquiryReviewForm({
         headers: { "content-type": "application/json", "idempotency-key": key.current },
         body: JSON.stringify({ selector, status: next, note: written }),
       })
-      const payload = await response.json().catch(() => null) as { message?: string } | null
+      const payload = await response.json().catch(() => null) as { message?: string; reviewStatus?: string } | null
       if (response.ok) {
         key.current = null
-        setCurrent(next)
-        setMessage(payload?.message ?? (next === "resolved" ? "Marked resolved." : "Marked reviewed."))
+        const saved = returnedReviewStatus(payload, next)
+        setCurrent(saved)
+        onFollowUpChange?.(saved, written || note)
+        setMessage(payload?.message ?? (saved === "resolved" ? "Marked resolved." : "Marked reviewed."))
         return
       }
       if (response.status < 500 && response.status !== 408 && response.status !== 429) key.current = null

@@ -60,8 +60,11 @@ describe("issue #672 remaining-gates register", () => {
     const browserWalks = GATE_REGISTER.find(entry => entry.id === "G-C-02")
     expect(browserWalks?.status).toBe("ACTION_REQUIRED")
     expect(browserWalks?.evidenceClass).toBe("hosted")
-    expect(browserWalks?.evidence).toContain("Independently verified DEV apply of 20261231120000")
-    expect(browserWalks?.evidence).toContain("Hosted retest of G-C-02 is still outstanding")
+    expect(browserWalks?.evidence).toContain("Independently verified DEV apply of 20261231230000")
+    expect(browserWalks?.evidence).toContain("hosted ledger 203 = 202 applied")
+    expect(browserWalks?.evidence).toContain("Historical enquiry review on the ABC Plumbing DEV fixture is PASS")
+    expect(browserWalks?.evidence).toContain("not entire G-C-02")
+    expect(browserWalks?.evidence).toContain("Remaining signed-in walks still outstanding")
     expect(browserWalks?.evidence).not.toContain("source-only until hosted DEV apply")
   })
 

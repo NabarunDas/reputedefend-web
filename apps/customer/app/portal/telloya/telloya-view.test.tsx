@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import { devWorkspaceReviewOverview } from "@/lib/portal/telloya/dev-review"
@@ -36,6 +36,7 @@ vi.mock("next/navigation", () => ({
 afterEach(() => {
   cleanup()
   vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
 })
 
 describe("Telloya workspace views", () => {
@@ -572,7 +573,8 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByText("Requested", { exact: true })).toBeNull()
     expect(screen.queryByText("Follow-up needed")).toBeNull()
 
-    rerender(
+    cleanup()
+    render(
       <TelloyaEnquiryDetailView
         enquiry={{ ...enquiry!, incomplete: false, reviewStatus: null, followUpRequested: null }}
       />,
@@ -580,5 +582,36 @@ describe("Telloya workspace views", () => {
     expect(screen.getAllByText("Not recorded").length).toBeGreaterThan(0)
     expect(screen.getByText("Follow-up status is not available for this enquiry yet.")).toBeTruthy()
     expect(screen.queryByText("Requested", { exact: true })).toBeNull()
+  })
+
+  it("updates the heading badge and Caller request follow-up as soon as Mark reviewed succeeds", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
+    }))
+    const enquiry = telloyaEnquiryDetailFixture("enq-1001")
+    expect(enquiry?.reviewStatus).toBe("new")
+    render(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    expect(screen.getAllByText("Not reviewed").length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked reviewed. This does not book a visit."))
+    expect(screen.queryByText("Not reviewed")).toBeNull()
+    expect(screen.getAllByText("Reviewed").length).toBeGreaterThan(1)
+    expect(screen.getByText("You marked this enquiry reviewed. Mark it resolved when the follow-up is finished.")).toBeTruthy()
+  })
+
+  it("keeps Not reviewed on the heading and definition when Mark reviewed is denied", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      json: async () => ({ message: "This enquiry is not available for your account." }),
+    }))
+    const enquiry = telloyaEnquiryDetailFixture("enq-1001")
+    render(<TelloyaEnquiryDetailView enquiry={enquiry!} />)
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This enquiry is not available for your account."))
+    expect(screen.getAllByText("Not reviewed").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Reviewed")).toBeNull()
   })
 })

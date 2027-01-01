@@ -54,6 +54,20 @@ function SetupHero({ model, contactName }: { model: SetupCentreModel; contactNam
       </header>
     )
   }
+  if (model.operationalStatus === "suspended") {
+    return (
+      <header className="ty-pagehead setup-centre-span">
+        <div>
+          <p className="ty-eyebrow">{model.businessName} · {model.payment.planLabel}</p>
+          <h1>Your setup and connection history</h1>
+          <p className="ty-sub">
+            Your service is suspended. You can review your submitted setup details and contact us for help.
+          </p>
+        </div>
+        <p className="ty-pill ty-wait">{model.nextActionLabel}</p>
+      </header>
+    )
+  }
   const named = contactName?.trim()
   const waiting = model.nextActionLabel === "Waiting for Telloya"
   const telephoneOutstanding = waiting
@@ -62,8 +76,6 @@ function SetupHero({ model, contactName }: { model: SetupCentreModel; contactNam
     || model.nextActionLabel === "Awaiting verification"
   const status = model.heroMode === "active"
     ? "Your Telloya service is active. Setup history stays here for reference."
-    : model.heroMode === "suspended"
-      ? "This Telloya service is suspended. Historical calls, enquiries and usage remain available."
     : telephoneOutstanding
       ? "Your receptionist is ready. Telephone connection is still outstanding."
       : model.heroMode === "welcome"
@@ -148,6 +160,9 @@ function groupState(steps: SetupCentreModel["milestones"]): SetupMilestoneState 
   if (steps.some(step => step.state === "waiting_telloya")) return "waiting_telloya"
   if (steps.length > 0 && steps.every(step => step.state === "complete")) return "complete"
   if (steps.every(step => step.state === "upcoming")) return "upcoming"
+  if (steps.some(step => step.state === "complete") && steps.some(step => step.state !== "complete")) {
+    return "current"
+  }
   return steps.find(step => step.state !== "complete")?.state ?? "upcoming"
 }
 

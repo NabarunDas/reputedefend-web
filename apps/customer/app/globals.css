@@ -8024,7 +8024,7 @@ button.login-text-action:disabled {
   }
 
   .setup-q-help-inline {
-    display: inline-flex;
+    display: none;
   }
 
   .setup-q-option-cards--voice,

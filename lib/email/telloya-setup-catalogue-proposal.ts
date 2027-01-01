@@ -2,8 +2,9 @@
  * DRAFT catalogue copy for seven Telloya notices.
  * Canonical SQL lives in
  * supabase/migrations/20261231230000_telloya_customer_email_copy_draft_v1.sql.
- * That file is source-reviewed and not applied to hosted DEV from this change.
- * These rows stay DRAFT until a separate settings approval. Named greetings
+ * That file is applied once to canonical DEV. Never replay it. Do not apply
+ * it to Production. Hosted DEV later approved the seven new catalogue
+ * versions through settings; 13 earlier rows were unchanged. Named greetings
  * and consultation dates are synthetic preview-only: the database templates
  * begin with "Hello," and have no placeholders. This module does not send
  * mail or approve templates.

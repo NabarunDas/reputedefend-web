@@ -18,12 +18,12 @@ describe("EnquiryReviewForm", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ message: "Marked reviewed. This does not book a visit." }),
+        json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
       })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => ({ message: "Marked resolved. This does not book a visit." }),
+        json: async () => ({ message: "Marked resolved. This does not book a visit.", reviewStatus: "resolved" }),
       })
     vi.stubGlobal("fetch", fetchImpl)
     render(<EnquiryReviewForm selector={selector} status="new" note={null} />)
@@ -32,6 +32,7 @@ describe("EnquiryReviewForm", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked reviewed. This does not book a visit."))
+    expect(screen.getByText("You marked this enquiry reviewed. Mark it resolved when the follow-up is finished.")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked resolved. This does not book a visit."))
     expect(fetchImpl).toHaveBeenCalledTimes(2)
@@ -56,6 +57,29 @@ describe("EnquiryReviewForm", () => {
     render(<EnquiryReviewForm selector={selector} status="new" note={null} />)
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This enquiry is not available for your account."))
+    expect(screen.getByText(/Mark this enquiry reviewed after you have looked at it/)).toBeTruthy()
+  })
+
+  it("keeps the previous reviewed state when a later save is denied", async () => {
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
+      })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        json: async () => ({ message: "This enquiry is not available for your account." }),
+      })
+    vi.stubGlobal("fetch", fetchImpl)
+    render(<EnquiryReviewForm selector={selector} status="new" note="Keep this note." />)
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Marked reviewed. This does not book a visit."))
+    fireEvent.click(screen.getByRole("button", { name: "Mark resolved" }))
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("This enquiry is not available for your account."))
+    expect(screen.getByText("You marked this enquiry reviewed. Mark it resolved when the follow-up is finished.")).toBeTruthy()
+    expect(screen.getByLabelText("Follow-up note, optional")).toHaveValue("Keep this note.")
   })
 
   it("marks the review form busy while a type=button save is in flight", async () => {

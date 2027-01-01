@@ -18,14 +18,16 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 203 |
+| Repository canonical versions | 204 |
 | Applied repository versions | 203 |
 | Latest applied repository version | `20270101180000` |
-| Latest repository version | `20270101180000` |
-| `pendingMigrations()` | empty |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270101180000` |
+| Latest repository version | `20270101200000` |
+| `pendingMigrations()` | `20270101200000_monitoring_preserve_customer_identity_v1.sql` only |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270101180000`; `appliedToDev: false`, `containsDataChange: false`, `safeToReplay: false` for pending `20270101200000` |
 | Hosted canonical DEV ledger entries | 204 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
+
+`20270101200000_monitoring_preserve_customer_identity_v1.sql` is source-only. Do not apply without owner approval. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`. Production `MONITORING_PERSISTENCE_ENABLED` is UNVERIFIED (27 visible Vercel names; hidden Production entries possible; secrets not read). Do not enable monitoring persistence before this overlay is applied. SHA-256 `212b659bd7412da52d32ce1c54d0b00e1a34de552106bc73d88685c7a67ea995`.
 
 `20270101180000_sequence_function_privilege_hardening_v1.sql` is applied once to canonical DEV. Independently recorded on 1 January 2027 from merged #713 SQL (`da9abf41bbe768181ad9f179bfd913b15ccdf798`). Connector-generated `20270101174016` was aligned to canonical `20270101180000` without SQL replay. Hosted ledger 204 = 203 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8287017639.
 

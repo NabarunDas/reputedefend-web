@@ -64,9 +64,9 @@ describe("verified Production ledger", () => {
   it("accounts for every canonical version exactly once", () => {
     expect(alreadyOnProduction()).toHaveLength(41)
     expect(alreadyOnProduction().at(-1)?.version).toBe("20261014170000")
-    expect(missingFromProduction()).toHaveLength(162)
-    expect(classifiedCanonicalMigrations()).toHaveLength(203)
-    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
+    expect(missingFromProduction()).toHaveLength(163)
+    expect(classifiedCanonicalMigrations()).toHaveLength(204)
+    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101200000"])
     const classified = classifiedCanonicalMigrations()
     expect(classified.filter(entry => entry.classification === "already_on_production")).toHaveLength(41)
     expect(classifiedBy("environment_specific").map(entry => entry.version)).toEqual([...PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS])
@@ -75,7 +75,7 @@ describe("verified Production ledger", () => {
     expect(classifiedBy("dev_only").map(entry => entry.version)).toEqual([...PRODUCTION_DEV_ONLY_VERSIONS])
     expect(classified.every(entry => entry.authorisedToApply === false)).toBe(true)
     const missing = classified.filter(entry => entry.classification !== "already_on_production")
-    expect(missing).toHaveLength(162)
+    expect(missing).toHaveLength(163)
     expect(
       missing.filter(entry =>
         entry.classification === "dev_only"
@@ -85,7 +85,7 @@ describe("verified Production ledger", () => {
         || entry.classification === "manual_review"
         || entry.classification === "production_applicable"
       ),
-    ).toHaveLength(162)
+    ).toHaveLength(163)
     const counts = productionClassificationCounts()
     expect(counts.already_on_production).toBe(41)
     expect(counts.environment_specific).toBe(1)
@@ -100,7 +100,7 @@ describe("verified Production ledger", () => {
       + counts.dev_only
       + counts.manual_review
       + counts.production_applicable,
-    ).toBe(203)
+    ).toBe(204)
     expect(PRODUCTION_NON_REPOSITORY_LEDGER.map(entry => entry.classification)).toEqual([
       "production_specific_preserved",
       "excluded_dev_infrastructure",
@@ -112,6 +112,11 @@ describe("verified Production ledger", () => {
     expect(sequenceHardening?.classification).toBe("production_applicable")
     expect(sequenceHardening?.containsDataChange).toBe(false)
     expect(sequenceHardening?.authorisedToApply).toBe(false)
+    const monitoringIdentity = classified.find(entry => entry.version === "20270101200000")
+    expect(monitoringIdentity?.classification).toBe("production_applicable")
+    expect(monitoringIdentity?.containsDataChange).toBe(false)
+    expect(monitoringIdentity?.authorisedToApply).toBe(false)
+    expect(monitoringIdentity?.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
     expect(historicalReview?.authorisedToApply).toBe(false)
     const copyDraft = classified.find(entry => entry.version === "20261231230000")
     expect(copyDraft?.classification).toBe("manual_review")

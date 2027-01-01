@@ -31,9 +31,10 @@ const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}
 // history for a local rehearsal. Current canonical DEV
 // (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 203
 // applied repository versions plus the separate DEV-only infrastructure row
-// 20261223232003, which is not in this synthetic chain. Historical
+// 20261223232003, which is not in this synthetic chain. The repository has
+// 204 versions; pendingMigrations() contains only 20270101200000. Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
-// is not the current canonical DEV database. pendingMigrations() is empty.
+// is not the current canonical DEV database.
 // 20261226220000 and 20261226230000 are recorded as applied and must not be
 // replayed. 20261226200000 is applied and must not be replayed. 20261226180000 is
 // applied and must not be replayed. Production remains at SEC-08 and is NOT
@@ -58,7 +59,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual([])
+    expect(pending.map(entry => entry.version)).toEqual(["20270101200000"])
     expect(healthyRemote.at(-1)).toEqual({
       version: "20270101180000",
       name: "sequence_function_privilege_hardening_v1",

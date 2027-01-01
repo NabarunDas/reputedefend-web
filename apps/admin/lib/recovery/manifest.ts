@@ -4,7 +4,10 @@
  * Current verified state (2027-01-01): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 203 repository
  * migration versions are applied there through 20270101180000.
- * The repository chain has 203 versions. pendingMigrations() is empty.
+ * The repository chain has 204 versions and ends at 20270101200000.
+ * pendingMigrations() contains only
+ * 20270101200000_monitoring_preserve_customer_identity_v1.sql. Do not apply
+ * that overlay without owner approval. Do not apply it to Production.
  * 20270101180000_sequence_function_privilege_hardening_v1.sql is applied
  * once. Never replay 20270101180000. Do not apply it to Production.
  * 20261231230000_telloya_customer_email_copy_draft_v1.sql is applied
@@ -3334,6 +3337,27 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.generate_case_public_ref",
     },
   },
+  {
+    // Source-only pending overlay. Do not apply without owner approval. Do
+    // not apply to Production. CREATE OR REPLACE of
+    // public.create_monitoring_request_v1 so a later public monitoring
+    // submission cannot overwrite an existing customer's identity or
+    // contact. Submitted contact stays on the monitoring snapshot. Does
+    // not rewrite historical rows, enable MONITORING_PERSISTENCE_ENABLED,
+    // or change unrelated case or Telloya functions. Never replay
+    // 20270101180000. Never replay 20261227160000.
+    version: "20270101200000",
+    filename: "20270101200000_monitoring_preserve_customer_identity_v1.sql",
+    step: "Monitoring intake identity preservation",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "monitoring intake identity preservation",
+      probe: "public.create_monitoring_request_v1",
+    },
+  },
 ]
 
 /**
@@ -3346,8 +3370,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2027-01-01): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 204 entries, latest applied version
- * `20270101180000`. Repository chain 203 versions. pendingMigrations() is
- * empty. 20270101180000_sequence_function_privilege_hardening_v1.sql is
+ * `20270101180000`. Repository chain 204 versions ending at `20270101200000`.
+ * pendingMigrations() contains only
+ * `20270101200000_monitoring_preserve_customer_identity_v1.sql`. Do not apply
+ * that overlay without owner approval. Do not apply it to Production.
+ * 20270101180000_sequence_function_privilege_hardening_v1.sql is
  * applied once. Never replay 20270101180000. Do not apply it to Production.
  * 20261231230000_telloya_customer_email_copy_draft_v1.sql is
  * applied once. Never replay it. Do not apply it to Production.

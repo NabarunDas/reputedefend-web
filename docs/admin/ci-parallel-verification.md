@@ -32,7 +32,24 @@ Independent measurement of the previous sequential `verify` job: **15 minutes 43
 | `test:telloya`, `build:telloya`, `typecheck:telloya`, `smoke:telloya` | Telloya verification |
 | Job conclusion used as the required status check | Aggregate `verify` |
 
-Estimated wall-clock after parallelisation, from the sequential step timings: about **9 minutes**, dominated by Admin tests (~7 minutes) plus setup. Estimated runner minutes rise modestly (five `npm ci` installs and three PostgreSQL installs instead of one), which is extra hosted-runner time in exchange for shorter pull-request waits. Actual durations are written to the Actions job summary on each run.
+## Measured results
+
+Baseline sequential `verify` on `ba9ce9b4` (run `53160863401` attempt 2): **15 minutes 38 seconds** wall-clock, 16 billed runner minutes. Independent sequential measurement: **15 minutes 43 seconds**.
+
+Corrected parallel head `40a380ce` (run `53167607423`):
+
+| Job | Duration | Billed minutes |
+| --- | --- | ---: |
+| Security verification | 1m 59s | 2 |
+| Database and recovery verification | 32s | 1 |
+| Core application verification | 3m 56s | 4 |
+| Admin verification | 11m 28s | 12 |
+| Customer verification | 1m 51s | 2 |
+| Telloya verification | 1m 05s | 2 |
+| Aggregate `verify` | 2s | 1 |
+| **Wall-clock (run start → verify complete)** | **11m 36s** | **24** |
+
+Wall-clock improved by **4 minutes 2 seconds** (26%) versus the 15m 38s sequential run. The 8–10 minute target was not met: Admin tests plus setup/build are the floor (admin `test:admin` was 9m 30s on this runner, versus ~7 minutes when it ran later in the sequential job). Runner minutes rose from 16 to 24 (~50% more hosted-runner time) because `npm ci` and PostgreSQL install run on more than one job. Coverage is unchanged. Durations are also written to the Actions job summary on each run.
 
 ## What is not changed
 

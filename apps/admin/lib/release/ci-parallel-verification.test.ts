@@ -11,6 +11,10 @@ const workflowPath = path.join(repoRoot, ".github/workflows/admin-foundation.yml
 const installScriptPath = path.join(repoRoot, "scripts/recovery/ci-install-postgres-postgrest.sh")
 const retellBrowserTest = path.join(repoRoot, "apps/admin/lib/security/retell-gateway.browser.test.ts")
 const validator = path.join(repoRoot, "scripts/recovery/validate-github-workflows.py")
+const classifier = path.join(repoRoot, "scripts/recovery/classify-ci-impact.py")
+const classifierTests = path.join(repoRoot, "scripts/recovery/test-ci-impact-classifier.py")
+const aggregateTests = path.join(repoRoot, "scripts/recovery/test-ci-aggregate.py")
+const classificationDoc = path.join(repoRoot, "docs/admin/ci-parallel-verification.md")
 
 type WorkflowJob = {
   name?: string
@@ -19,6 +23,7 @@ type WorkflowJob = {
   if?: string
   needs?: string[] | string
   "continue-on-error"?: boolean
+  outputs?: Record<string, unknown>
   steps?: Array<{
     name?: string
     id?: string
@@ -27,6 +32,7 @@ type WorkflowJob = {
     if?: string
     "continue-on-error"?: boolean
     with?: Record<string, unknown>
+    env?: Record<string, unknown>
   }>
 }
 
@@ -38,7 +44,9 @@ type Workflow = {
   jobs?: Record<string, WorkflowJob>
 }
 
-const MANDATORY_JOBS = ["security", "database", "core", "admin", "customer", "telloya"] as const
+const ALWAYS_JOBS = ["change_impact", "security"] as const
+const SELECTIVE_JOBS = ["database", "core", "admin", "customer", "telloya"] as const
+const MANDATORY_JOBS = [...ALWAYS_JOBS, ...SELECTIVE_JOBS] as const
 
 const ORIGINAL_COMMANDS = [
   "python3 scripts/recovery/validate-github-workflows.py",
@@ -98,10 +106,13 @@ describe("parallel CI verification pipeline", () => {
     expect(source).toMatch(/^on:\s*$/m)
     expect(source).toContain("pull_request:")
     expect(source).toContain("branches: [main]")
+    expect(source).toContain("workflow_dispatch:")
+    expect(source).toContain("full_verification:")
     expect(workflow.permissions?.contents).toBe("read")
     expect(source).not.toContain("pull_request_target")
     expect(source).not.toContain("continue-on-error")
-    expect(source).not.toMatch(/paths-ignore:|paths:\s*$/m)
+    expect(source).not.toMatch(/paths-ignore:/)
+    expect(source).not.toMatch(/^on:[\s\S]*?paths:\s*$/m)
     expect(workflow.concurrency?.group).toContain("github.workflow")
     expect(workflow.concurrency?.group).toContain("github.event_name == 'pull_request'")
     expect(workflow.concurrency?.group).toContain("format('pr-{0}', github.event.pull_request.number)")
@@ -112,18 +123,39 @@ describe("parallel CI verification pipeline", () => {
 
     const jobs = workflow.jobs ?? {}
     expect(Object.keys(jobs)).toEqual([...MANDATORY_JOBS, "verify"])
-    for (const name of MANDATORY_JOBS) {
+    for (const name of ALWAYS_JOBS) {
       expect(jobs[name]?.needs, name).toBeUndefined()
+      expect(jobs[name]?.if, name).toBeUndefined()
+      expect(jobs[name]?.["runs-on"], name).toBe("ubuntu-latest")
+      expect(jobs[name]?.["continue-on-error"], name).toBeUndefined()
+    }
+    for (const name of SELECTIVE_JOBS) {
+      expect(jobs[name]?.needs, name).toEqual(["change_impact"])
+      expect(jobs[name]?.if, name).toContain(`needs.change_impact.outputs.run_${name} == 'true'`)
       expect(jobs[name]?.["runs-on"], name).toBe("ubuntu-latest")
       expect(jobs[name]?.["timeout-minutes"], name).toBe(25)
       expect(jobs[name]?.["continue-on-error"], name).toBeUndefined()
     }
+    expect(jobs.security?.["timeout-minutes"]).toBe(25)
+    expect(jobs.change_impact?.["timeout-minutes"]).toBe(15)
     expect(jobs.verify?.name).toBeUndefined()
     expect(jobs.verify?.if).toBe("${{ always() }}")
     expect(jobs.verify?.needs).toEqual([...MANDATORY_JOBS])
     expect(jobs.verify?.["continue-on-error"]).toBeUndefined()
-    expect(jobs.verify?.steps?.[0]?.run).toContain('if [ "$result" != "success" ]')
-    expect(jobs.verify?.steps?.[0]?.run).toContain("was skipped, or was cancelled")
+    const verifyRun = jobs.verify?.steps?.map(step => step.run).join("\n") ?? ""
+    expect(verifyRun).toContain("python3 scripts/recovery/verify-ci-aggregate.py")
+    expect(verifyRun).toContain("--classification-json")
+    expect(verifyRun).toContain("--event")
+    expect(verifyRun).toContain("--base-ref")
+    expect(verifyRun).toContain("--force-full")
+    expect(jobs.change_impact?.steps?.some(step => step.env?.CLASSIFY_REASON != null)).toBe(true)
+    const durationRun = jobs.change_impact?.steps?.find(step => step.id === "record_duration")?.run ?? ""
+    expect(durationRun).toContain("printf '%s\\n'")
+    expect(durationRun).not.toContain("steps.classify.outputs.reason")
+    const aggregateSource = readFileSync(path.join(repoRoot, "scripts/recovery/verify-ci-aggregate.py"), "utf8")
+    expect(aggregateSource).toContain("unexpected skipped job")
+    expect(aggregateSource).toContain("change detection did not complete successfully")
+    expect(aggregateSource).toContain("full classification omitted required job")
   })
 
   it("retains every original verification command", () => {
@@ -163,18 +195,21 @@ describe("parallel CI verification pipeline", () => {
     const adminRuns = [] as string[]
     const customerRuns = [] as string[]
     const telloyaRuns = [] as string[]
+    const changeImpactRuns = [] as string[]
     walkRuns(jobs.security, securityRuns)
     walkRuns(jobs.database, databaseRuns)
     walkRuns(jobs.core, coreRuns)
     walkRuns(jobs.admin, adminRuns)
     walkRuns(jobs.customer, customerRuns)
     walkRuns(jobs.telloya, telloyaRuns)
+    walkRuns(jobs.change_impact, changeImpactRuns)
     const security = securityRuns.join("\n")
     const database = databaseRuns.join("\n")
     const core = coreRuns.join("\n")
     const admin = adminRuns.join("\n")
     const customer = customerRuns.join("\n")
     const telloya = telloyaRuns.join("\n")
+    const changeImpact = changeImpactRuns.join("\n")
 
     expect(security).toContain("validate-github-workflows.py")
     expect(security).toContain("run-gitleaks.sh")
@@ -183,6 +218,7 @@ describe("parallel CI verification pipeline", () => {
     expect(security).toContain("test-semgrep-wrapper.py")
     expect(security).toContain("npm audit --omit=dev --audit-level=high")
     expect(security).toContain("npm audit --audit-level=high")
+    expect(security).toContain("npm run lint")
     expect(security).toContain("source-security.test.ts")
     expect(jobs.security?.steps?.some(step => step.with?.["fetch-depth"] === 0)).toBe(true)
 
@@ -215,6 +251,11 @@ describe("parallel CI verification pipeline", () => {
     expect(telloya).toContain("npm run build:telloya")
     expect(telloya).toContain("npm run typecheck:telloya")
     expect(telloya).toContain("npm run smoke:telloya")
+
+    expect(changeImpact).toContain("test-ci-impact-classifier.py")
+    expect(changeImpact).toContain("test-ci-aggregate.py")
+    expect(changeImpact).toContain("classify-ci-impact.py")
+    expect(jobs.change_impact?.steps?.some(step => step.with?.["fetch-depth"] === 0)).toBe(true)
   })
 
   it("does not skip or weaken the Retell Chrome security test", () => {
@@ -240,5 +281,31 @@ describe("parallel CI verification pipeline", () => {
     expect(yamlCheck.status, yamlCheck.stderr).toBe(0)
     const result = spawnSync("python3", [validator], { cwd: repoRoot, encoding: "utf8" })
     expect(result.status, `${result.stdout}\n${result.stderr}`).toBe(0)
+  })
+
+  it("runs classifier and aggregate regression tests", () => {
+    const classifierResult = spawnSync("python3", [classifierTests], { cwd: repoRoot, encoding: "utf8" })
+    expect(classifierResult.status, `${classifierResult.stdout}\n${classifierResult.stderr}`).toBe(0)
+    const aggregateResult = spawnSync("python3", [aggregateTests], { cwd: repoRoot, encoding: "utf8" })
+    expect(aggregateResult.status, `${aggregateResult.stdout}\n${aggregateResult.stderr}`).toBe(0)
+    expect(readFileSync(classifier, "utf8")).toContain("SCHEMA_VERSION = 1")
+    expect(readFileSync(classifier, "utf8")).toContain("PRESENTATIONAL_PREFIXES")
+    expect(readFileSync(classifier, "utf8")).toContain("git ls-tree")
+    expect(readFileSync(classifier, "utf8")).toContain("git cat-file")
+  }, 60_000)
+
+  it("documents classification rules and before-after durations", () => {
+    const doc = readFileSync(classificationDoc, "utf8")
+    expect(doc).toContain("Classification rules")
+    expect(doc).toContain("15 minutes 43 seconds")
+    expect(doc).toContain("53176243758")
+    expect(doc).toContain("docs_only")
+    expect(doc).toContain("Audited standalone documentation allowlist")
+    expect(doc).toContain("**estimates**")
+    expect(doc).toContain("paths-ignore")
+    expect(doc).toContain("are not used")
+    expect(doc).toContain("git ls-tree")
+    expect(doc).toContain("route.ts")
+    expect(doc).toContain("actions.ts")
   })
 })

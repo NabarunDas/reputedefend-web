@@ -48,6 +48,10 @@ SHELL_SCRIPTS = [
     REPO / "scripts" / "recovery" / "semgrep-summarize.py",
     REPO / "scripts" / "recovery" / "test-semgrep-wrapper.py",
     REPO / "scripts" / "recovery" / "ci-install-postgres-postgrest.sh",
+    REPO / "scripts" / "recovery" / "classify-ci-impact.py",
+    REPO / "scripts" / "recovery" / "verify-ci-aggregate.py",
+    REPO / "scripts" / "recovery" / "test-ci-impact-classifier.py",
+    REPO / "scripts" / "recovery" / "test-ci-aggregate.py",
 ]
 
 

@@ -78,6 +78,24 @@ describe("shared billing documents", () => {
     expect(pdfText(guard!)).not.toContain("£99.00")
     const recovery = paid("Managed Profile Recovery", 29900, "RC-26-RECOVR", { paymentModel: "SUCCESS_FEE" })
     expect(pdfText(recovery!)).toContain("Success fee")
+    expect(pdfText(recovery!)).toContain("Trading as ProfileRelaunch")
+    expect(pdfText(recovery!)).not.toContain("Telloya is operated by ProfileRelaunch Ltd")
+  })
+
+  it("uses Telloya operator wording on Telloya receipts without changing the legal seller name or sums", () => {
+    const document = paid("Telloya Growth", 4900, "CM-27-TELLYA", {
+      paymentModel: "RECURRING_MONTHLY",
+      ...period,
+      brandMark: "telloya",
+    })
+    expect(document?.seller.name).toBe("ProfileRelaunch Ltd")
+    expect(document?.seller.lines[0]).toBe("Telloya is operated by ProfileRelaunch Ltd")
+    expect(document?.totals.find(row => row.label === "Amount paid")?.value).toBe("£49.00")
+    const text = pdfText(document!)
+    expect(text).toContain("Telloya is operated by ProfileRelaunch Ltd")
+    expect(text).toContain("ProfileRelaunch Ltd")
+    expect(text).toContain("£49.00")
+    expect(text).not.toContain("Trading as ProfileRelaunch")
   })
 
   it("keeps the recorded receipt RC-26-NSV9PP at the amount received", () => {

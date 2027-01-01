@@ -16,6 +16,7 @@ import {
   type PersistSendResult,
   type PersistSnapshot,
 } from "@/lib/portal/onboarding/questionnaire-persist"
+import { questionnaireSaveStatusCopy } from "@/lib/portal/onboarding/questionnaire-save-status"
 import {
   CALLBACK_DAYS,
   CALLBACK_DAY_LABELS,
@@ -336,6 +337,7 @@ export function QuestionnaireForm({
       send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
         setBusy(true)
         setSaveState("saving")
+        setMessage(null)
         try {
           const response = await fetch("/api/portal/onboarding/setup/questionnaire", {
             method: "POST",
@@ -484,8 +486,11 @@ export function QuestionnaireForm({
     }
   }
 
-  const applyPersistResult = (requestCompleted: boolean) => {
+  const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
     const state = controllerRef.current!.getState()
+    if (requestCompleted && outcome === "ok") {
+      setPendingLogin(false)
+    }
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
     if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
       dirtyRef.current = false
@@ -500,7 +505,7 @@ export function QuestionnaireForm({
       return false
     }
     if (state.retry) {
-      setSaveState(pendingLogin ? "reauth" : "failed")
+      setSaveState(outcome === "unauthenticated" ? "reauth" : "failed")
       return false
     }
     if (editRevision.current > state.savedRevision) {
@@ -564,7 +569,7 @@ export function QuestionnaireForm({
       idempotencyKey: crypto.randomUUID(),
     }
     const result = await controller.persist(snapshot)
-    return applyPersistResult(result.requestCompleted)
+    return applyPersistResult(result.requestCompleted, result.outcome)
   }
 
   async function retrySave() {
@@ -580,7 +585,7 @@ export function QuestionnaireForm({
     const parked = controller.getState().retry
     if (parked) {
       const result = await controller.retry()
-      const ok = applyPersistResult(result.requestCompleted)
+      const ok = applyPersistResult(result.requestCompleted, result.outcome)
       if (!ok) return false
       if (parked.operation === "submit") {
         setStep("review")
@@ -893,13 +898,7 @@ export function QuestionnaireForm({
           </nav>
 
           <p className="setup-questionnaire-save setup-questionnaire-save--panel" role="status" aria-live="polite">
-            {saveState === "saving" ? "Saving…" : null}
-            {saveState === "saved" ? "Saved" : null}
-            {saveState === "failed" ? "Couldn’t save" : null}
-            {saveState === "stale" ? "Refresh needed" : null}
-            {saveState === "reauth" ? "Sign-in needed" : null}
-            {saveState === "idle" && dirty ? "Unsaved changes" : null}
-            {message ? ` — ${message}` : null}
+            {questionnaireSaveStatusCopy({ saveState, dirty, message })}
           </p>
           {saveState === "stale" ? (
             <p className="setup-q-note">
@@ -913,7 +912,11 @@ export function QuestionnaireForm({
               {" "}Automatic saving is paused. Your answers on this page are still here.
             </p>
           ) : null}
-          {saveState === "failed" || saveState === "reauth" || pendingLogin ? (
+          {(saveState === "failed" || saveState === "reauth" || pendingLogin)
+            && saveState !== "saving"
+            && saveState !== "saved"
+            && saveState !== "stale"
+            && !busy ? (
             <p className="setup-q-note">
               {pendingLogin || saveState === "reauth" ? (
                 <>

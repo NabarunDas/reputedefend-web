@@ -38,6 +38,7 @@ describe("documentFromCommercialReceipt", () => {
     expect(document?.status).toBe("Paid")
     expect(document?.reference).toBe("CM-26-8E894A")
     expect(document?.seller.name).toBe("ProfileRelaunch Ltd")
+    expect(document?.seller.lines[0]).toBe("Telloya is operated by ProfileRelaunch Ltd")
     expect(document?.brandMark).toBe("telloya")
     expect(document?.billTo.name).toBe("ABC Plumbing")
     expect(document?.billTo.email).toBe("accounts@abc.example")
@@ -57,6 +58,8 @@ describe("documentFromCommercialReceipt", () => {
     expect(pdf).toContain("Recorded")
     expect(pdf).toContain("Stripe invoice reference")
     expect(pdf).toContain("VAT has not been charged.")
+    expect(pdf).toContain("Telloya is operated by ProfileRelaunch Ltd")
+    expect(pdf).not.toContain("Trading as ProfileRelaunch")
     expect(pdf).not.toContain("Payment date")
   })
 
@@ -73,6 +76,7 @@ describe("documentFromCommercialReceipt", () => {
     }))
     expect(document?.lines[0]?.description).toBe("Complete")
     expect(document?.brandMark).toBe("profilerelaunch")
+    expect(document?.seller.lines[0]).toBe("Trading as ProfileRelaunch")
     expect(document?.billTo.email).toBeUndefined()
     expect(document?.details.some(row => row.label === "Stripe invoice reference")).toBe(false)
     expect(document?.notes).toEqual([

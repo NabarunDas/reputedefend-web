@@ -146,6 +146,41 @@ describe("QuestionnaireForm persist integration", () => {
     expect(screen.getByLabelText("Trading name")).toHaveValue("Edited during save")
   })
 
+  it("shows only the current save state and drops leftover Saved. text after a later edit", async () => {
+    let resolveSecond!: (value: unknown) => void
+    let calls = 0
+    fetchMock.mockImplementation(() => {
+      calls += 1
+      if (calls === 1) return Promise.resolve(okBody(2))
+      return new Promise(resolve => { resolveSecond = resolve })
+    })
+    vi.useFakeTimers()
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "First saved name" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saved$/)
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Later unsaved edit" } })
+    const panel = document.querySelector(".setup-questionnaire-save--panel")
+    expect(panel).toHaveTextContent(/^Unsaved changes$/)
+    expect(panel?.textContent).not.toMatch(/\bSaved\b/)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saving…$/)
+    expect(document.querySelector(".setup-questionnaire-save--panel")?.textContent).not.toMatch(/\bSaved\b/)
+    await act(async () => {
+      resolveSecond(okBody(3))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+  })
+
   it("does not navigate when newer unsaved edits exist after a completed request", async () => {
     let resolveSave!: (value: unknown) => void
     fetchMock.mockImplementation(() => new Promise(resolve => {
@@ -260,6 +295,9 @@ describe("QuestionnaireForm persist integration", () => {
     })
     expect(screen.getByLabelText("Trading name")).toHaveValue("Keep this trading name")
     expect(push).not.toHaveBeenCalled()
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/Sign-in needed/)
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
 
     fireEvent.click(screen.getByRole("button", { name: "Sign in without leaving this page" }))
     expect(openMock).toHaveBeenCalledWith(
@@ -278,6 +316,181 @@ describe("QuestionnaireForm persist integration", () => {
       expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
     })
     expect(push).not.toHaveBeenCalled()
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
+  })
+
+  it("hides superseded reauth copy while a manual retry is in flight and clears recovery controls after success", async () => {
+    let resolveRetry!: (value: unknown) => void
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ status: "unauthenticated" }),
+      })
+      .mockImplementationOnce(() => new Promise(resolve => {
+        resolveRetry = resolve
+      }))
+
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Keep this trading name" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sign in without leaving this page" })).toBeInTheDocument()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/sign-in expired/i)
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    const panel = document.querySelector(".setup-questionnaire-save--panel")
+    expect(panel).toHaveTextContent(/^Saving…$/)
+    expect(panel?.textContent).not.toMatch(/sign-in expired/i)
+    expect(panel?.textContent).not.toMatch(/Sign-in needed/)
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
+
+    await act(async () => {
+      resolveRetry(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saved$/)
+  })
+
+  it("recovers from 401 via later autosave without leftover recovery UI, and keeps newer edits dirty until saved", async () => {
+    const pending: Array<(value: unknown) => void> = []
+    let calls = 0
+    fetchMock.mockImplementation(() => {
+      calls += 1
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ status: "unauthenticated" }),
+        })
+      }
+      return new Promise(resolve => {
+        pending.push(resolve)
+      })
+    })
+
+    vi.useFakeTimers()
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "After expiry" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole("button", { name: "Sign in without leaving this page" })).toBeInTheDocument()
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/Sign-in needed/)
+
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Later edit after sign-in" } })
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const savingPanel = document.querySelector(".setup-questionnaire-save--panel")
+    expect(savingPanel).toHaveTextContent(/^Saving…$/)
+    expect(savingPanel?.textContent).not.toMatch(/sign-in expired/i)
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Even later unsaved edit" } })
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+
+    await act(async () => {
+      expect(pending.length).toBeGreaterThanOrEqual(1)
+      pending[0]!(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await act(async () => {
+      if (pending[1]) {
+        pending[1](okBody(3))
+        await Promise.resolve()
+        await Promise.resolve()
+        await Promise.resolve()
+      }
+    })
+
+    expect(screen.getByLabelText("Trading name")).toHaveValue("Even later unsaved edit")
+    expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("recovers from 401 via a later step save without leftover sign-in controls", async () => {
+    const pending: Array<(value: unknown) => void> = []
+    let calls = 0
+    fetchMock.mockImplementation(() => {
+      calls += 1
+      if (calls === 1) {
+        return Promise.resolve({
+          ok: false,
+          status: 401,
+          json: async () => ({ status: "unauthenticated" }),
+        })
+      }
+      return new Promise(resolve => {
+        pending.push(resolve)
+      })
+    })
+
+    renderForm()
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Sign in without leaving this page" })).toBeInTheDocument()
+    })
+
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Edited after reauth" } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saving…$/)
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
+
+    await act(async () => {
+      expect(pending.length).toBeGreaterThanOrEqual(1)
+      pending[0]!(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(pending.length).toBeGreaterThanOrEqual(2)
+    })
+    await act(async () => {
+      pending[1]!(okBody(3))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole("button", { name: "Sign in without leaving this page" })).not.toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Retry save" })).not.toBeInTheDocument()
   })
 
   it("does not treat a successful earlier save as success for a different destination step", async () => {

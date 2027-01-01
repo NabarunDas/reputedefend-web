@@ -181,7 +181,7 @@ export function InvitedLoginClient({ token, initialPhase = "start", turnstile, p
       <InvitationSteps current="start" />
       <p className="eyebrow">CUSTOMER PORTAL</p>
       <h1>Sign in with your invitation</h1>
-      <p className="lead">We&apos;ll email an eight-digit code. This page does not sign you in by itself.</p>
+      <p className="lead">This opens a secure sign-in. We&apos;ll email a one-time code. This does not take payment or start the service.</p>
       <ConnectivityNotice />
       <form onSubmit={sendCode} aria-busy={pending === "send"}>
         {error ? <p className="notice-danger" role="alert">{error}</p> : null}

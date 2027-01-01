@@ -202,7 +202,7 @@ describe("AcceptOfferForm", () => {
 
     expect(screen.getAllByRole("checkbox")).toHaveLength(2)
     expect(screen.queryByLabelText(/I accept the agreement shown above/)).toBeNull()
-    expect(screen.getByText(/This proposal uses your existing number with call forwarding/)).toBeTruthy()
+    expect(screen.getByText(/This offer uses your existing number with call forwarding/)).toBeTruthy()
     expect(screen.getByText(/forward calls only when Telloya asks me to/)).toBeTruthy()
     expect(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/)).toBeTruthy()
 
@@ -239,7 +239,7 @@ describe("AcceptOfferForm", () => {
         managedRoutingMinutes: 1000,
       },
     }} />)
-    expect(screen.getByText(/This proposal uses a Telloya Managed Business Number/)).toBeTruthy()
+    expect(screen.getByText(/This offer uses a Telloya Managed Business Number/)).toBeTruthy()
     expect(screen.getByText("I will forward calls only when Telloya asks me to.")).toBeTruthy()
     expect(screen.queryByText(/I will not configure call forwarding with my telephone provider/)).toBeNull()
     fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
@@ -271,7 +271,7 @@ describe("AcceptOfferForm", () => {
     }
     const connectionLabel = telloyaProposedAgreementConfirmations.find(item => item.key === "connection_duty")!.label
     render(<AcceptOfferForm offer={connectionOffer} />)
-    expect(screen.getByText(/This proposal uses your existing number with call forwarding/)).toBeTruthy()
+    expect(screen.getByText(/This offer uses your existing number with call forwarding/)).toBeTruthy()
     expect(screen.getByText(connectionLabel)).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
     fireEvent.click(screen.getByLabelText(/I agree to pay £49\.00 per month on a recurring basis/))
@@ -311,7 +311,7 @@ describe("AcceptOfferForm", () => {
       },
     }
     render(<AcceptOfferForm offer={growthManaged} />)
-    expect(screen.getByText(/This proposal uses a Telloya Managed Business Number/)).toBeTruthy()
+    expect(screen.getByText(/This offer uses a Telloya Managed Business Number/)).toBeTruthy()
     expect(screen.getByText(connectionLabel)).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/I accept the service agreement, including cancellation terms/))
     fireEvent.click(screen.getByLabelText(/I agree to pay £88\.99 per month on a recurring basis/))
@@ -335,9 +335,12 @@ describe("AcceptOfferForm", () => {
 
   it("does not add telephone-connection copy to a Complete offer", () => {
     render(<AcceptOfferForm offer={{ ...offer, product: "Complete" }} />)
-    expect(screen.queryByText(/This proposal uses your existing number with call forwarding/)).toBeNull()
-    expect(screen.queryByText(/This proposal uses a Telloya Managed Business Number/)).toBeNull()
+    expect(screen.queryByText(/This offer uses your existing number with call forwarding/)).toBeNull()
+    expect(screen.queryByText(/This offer uses a Telloya Managed Business Number/)).toBeNull()
     expect(screen.getByText(/does not take a payment or start the service/)).toBeTruthy()
+    expect(screen.getByText(/Extra-minute choices and confirmations are not saved until you accept/)).toBeTruthy()
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
   })
 
   it("does not invent consent when only one consolidated checkbox is ticked", async () => {

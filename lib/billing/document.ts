@@ -275,7 +275,11 @@ export function buildBillingDocument(input: BillingDocumentInput): BillingDocume
   const billName = cleanLine(input.billTo.name, "bill to")
   if (!billName) throw new BillingDocumentError("bill to name is not recorded")
   const sellerLines = [
-    seller.tradingName && seller.tradingName !== seller.legalName ? `Trading as ${seller.tradingName}` : "",
+    input.brandMark === "telloya"
+      ? "Telloya is operated by ProfileRelaunch Ltd"
+      : seller.tradingName && seller.tradingName !== seller.legalName
+        ? `Trading as ${seller.tradingName}`
+        : "",
     ...seller.addressLines,
   ].filter(Boolean)
   const sellerMeta = [

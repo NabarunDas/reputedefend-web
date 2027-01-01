@@ -196,10 +196,13 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
           {sessionEnded ? (
             <p className="notice-danger" role="status">
               Your session ended for security. Sign in again with a new email code.
+              Unsaved answers on an open page are not kept. After you sign in, you&apos;ll see the last saved draft for that account.
             </p>
           ) : null}
           <p className="lead">
             Enter your email address and we&apos;ll send you an eight-digit sign-in code. No password needed.
+            If you received an invitation or offer email, the link in that email opens this secure sign-in and emails a one-time code.
+            This page does not say whether an account exists.
           </p>
           <form className="login-auth-form" onSubmit={sendCode} aria-busy={pending === "send"}>
             <label htmlFor="portal-email">Email address</label>

@@ -121,6 +121,7 @@ export function paymentReceiptDocument(input: {
   /** False when the only stored time is the invoice record, not a verified collection. */
   paymentSettled?: boolean
   testLane?: boolean
+  brandMark?: "telloya" | "profilerelaunch"
 }): BillingDocument | null {
   return settledReceipt(input.state, () => {
     const period = input.periodStart && input.periodEnd ? billingPeriodLabel(input.periodStart, input.periodEnd) : undefined
@@ -153,6 +154,7 @@ export function paymentReceiptDocument(input: {
       totalMinor: input.amountMinor,
       details,
       testLane: input.testLane,
+      brandMark: input.brandMark,
     })
   })
 }

@@ -30,4 +30,9 @@ describe("Telloya customer email brand", () => {
     expect(isTelloyaCustomerTemplate("SETUP_PREFERENCES_READY")).toBe(true)
     expect(isTelloyaCustomerTemplate("QUOTE_OFFER")).toBe(false)
   })
+
+  it("does not rebrand the shared ProfileRelaunch Auth OTP mailbox", () => {
+    expect(telloyaFromDisplay("noreply@mail.app.supabase.io")).toBe("noreply@mail.app.supabase.io")
+    expect(TELLOYA_SENDING_MAILBOX).toBe("support@profilerelaunch.com")
+  })
 })

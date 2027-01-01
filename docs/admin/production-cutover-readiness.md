@@ -783,6 +783,28 @@ directly.
 
 No secret value appears in a release record. Record presence, not content.
 
+## Independent 1 January 2027 Vercel and Stripe preflight
+
+Issue #672 comment `8281974251`. This is a names-and-presence observation. It does **not** pass `vercel.environment-contract`, attach `telloya.com`, enable `TELLOYA_LAUNCHED`, or change production.
+
+Custom-domain prerequisites still outstanding:
+
+- Admin Production host `admin.profilerelaunch.com` is assigned.
+- Customer Production host `customer.profilerelaunch.com` is assigned.
+- ProfileRelaunch marketing Production hosts `profilerelaunch.com` and `www.profilerelaunch.com` are assigned.
+- Telloya marketing has no `telloya.com` custom-domain and no Production deployments.
+
+Production environment contract gaps still outstanding (`decrypt=false`, `hiddenProductionEnvCount=0`):
+
+- `TELLOYA_LAUNCHED` is false.
+- Admin `ADMIN_AUTH_ENABLED` is true; `ADMIN_ORIGIN` and `CRON_SECRET` were not listed in that observation.
+- Turnstile hostname variables were not listed.
+- Node 24.x is Vercel project configuration, not a verified runtime.
+
+Sandbox payment proof, not live activation: Stripe `acct_1UGQgBBq7gpSHBmB` `livemode=false`, Hawthorn Electrical GBP 4900 paid. Canonical DEV `VC-27-J6X4VW` billing ACTIVE is financial only. Zero live answering.
+
+`vercel.environment-contract` stays `ACTION_REQUIRED`.
+
 ## Step 22B
 
 **ACTION_REQUIRED — ISOLATED LOGICAL RESTORE RECORDED; EVIDENCE BYTES AND

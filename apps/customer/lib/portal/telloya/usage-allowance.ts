@@ -84,3 +84,16 @@ export function usageAllowanceNote(data: TelloyaUsageView): string | null {
   }
   return `Recorded use is above the accepted additional limit. Another call waits until a new allowance or an accepted limit is available. ${finish} ${review}`
 }
+
+/**
+ * Additional AI receptionist minutes are a separate opt-in, not routing minutes.
+ * overageOptIn false means they have not been authorised for this subscription.
+ * A missing or malformed rate does not prove that the plan excludes additional minutes.
+ */
+export function additionalAiMinutesCopy(data: Pick<TelloyaUsageView, "overageOptIn" | "overageRateMinor">): string {
+  if (data.overageOptIn == null) return "Additional usage settings are unavailable right now."
+  if (data.overageOptIn) {
+    return "Additional minutes are recorded only when this rate and limit were accepted. Any amount above the included AI receptionist allowance stays a review of recorded minutes. No payment is taken on this page."
+  }
+  return "Additional AI minutes have not been authorised for this subscription. Minutes recorded above the AI receptionist allowance are not charged."
+}

@@ -74,6 +74,15 @@ export type SetupReceptionistReviewInput = {
   state: "preparing" | "approval_requested" | "changes_requested" | "accepted" | "none"
 }
 
+export type SetupIntroKind =
+  | "draft"
+  | "submitted"
+  | "history"
+  | "confirmed"
+  | "preparing"
+  | "review"
+  | "unavailable"
+
 export type SetupCentreModel = {
   product: "Telloya" | "Complete"
   reference: string
@@ -83,6 +92,8 @@ export type SetupCentreModel = {
   financialVerified: boolean
   operationalStatus: HandoverSubscription["operationalStatus"]
   heroMode: "welcome" | "progress" | "active" | "suspended" | "pending_payment"
+  introKind: SetupIntroKind | null
+  receptionistGroupLabel: string
   showQuestionnaireIntro: boolean
   showReceptionistNext: boolean
   nextActionLabel: string
@@ -332,6 +343,7 @@ function nextActionLabelFor(
   connectionPosture: ConnectionPosture | null = null,
   managedNumber = false,
   managedReady = false,
+  questionnaireUnavailable = false,
 ): string {
   if (serviceLive) return "Service active"
   if (receptionist?.state === "approval_requested") return "Review your receptionist"
@@ -356,6 +368,7 @@ function nextActionLabelFor(
   if (questionnaireSubmitted) return "Review submitted"
   if (helpRequested) return "Help requested"
   if (questionnaireDraft) return "Continue setup"
+  if (questionnaireUnavailable) return "Setup details unavailable"
   return next?.label ?? "Setup progress"
 }
 
@@ -369,6 +382,29 @@ export function questionnaireHref(reference: string): string {
 }
 
 export { preferenceReviewHref }
+
+function setupIntroKind(input: {
+  showQuestionnaireIntro: boolean
+  historyOnly: boolean
+  questionnaireState: SetupQuestionnaireInput["state"]
+  preferenceState: SetupPreferenceReviewInput["customerState"] | null
+}): SetupIntroKind | null {
+  if (!input.showQuestionnaireIntro) return null
+  if (input.historyOnly) return "history"
+  switch (input.preferenceState) {
+    case "confirmed":
+    case "preparing_receptionist":
+      return "confirmed"
+    case "ready_for_review":
+      return "review"
+    case "change_requested":
+    case "preparing":
+      return "preparing"
+    default:
+      if (input.questionnaireState === "unavailable") return "unavailable"
+      return input.questionnaireState === "submitted" ? "submitted" : "draft"
+  }
+}
 
 export function presentSetupCentre(
   subscription: HandoverSubscription,
@@ -438,7 +474,9 @@ export function presentSetupCentre(
               ? (prefsPartial || questionnaireDraft ? "waiting_customer" : "upcoming")
             : prefsPartial || questionnaireDraft
               ? "waiting_customer"
-              : "current",
+              : questionnaireState === "unavailable"
+                ? "waiting_telloya"
+                : "current",
       detail: !financialVerified
         ? "Opens after payment is confirmed."
         : activationComplete
@@ -455,7 +493,9 @@ export function presentSetupCentre(
                   ? "Your questionnaire draft is saved. Continue when you are ready — incomplete answers are fine."
                   : prefsPartial
                     ? "Some locations still need preferences. Your setup team can help finish these."
-                    : "We'll ask a few simple questions about your business. You can request setup help at any time.",
+                    : questionnaireState === "unavailable"
+                      ? "We couldn't load your setup details. This does not say whether answers were saved. Recorded progress is unchanged."
+                      : "We'll ask a few simple questions about your business. You can request setup help at any time.",
     },
     consultationMilestone(consultation, questionnaireSubmitted, activationComplete),
     {
@@ -494,7 +534,9 @@ export function presentSetupCentre(
     },
     {
       key: "personalise",
-      label: "Personalise your receptionist",
+      label: configRecorded && !serviceLive
+        ? "Receptionist configuration recorded"
+        : "Personalise your receptionist",
       state: activationComplete
         ? "complete"
         : prefsConfirmedNow
@@ -747,6 +789,13 @@ export function presentSetupCentre(
               ? "Your change request is with the setup team. The current review is preserved."
               : "Your setup team is preparing the proposed preferences.",
           }
+      : showQuestionnaireIntro && questionnaireState === "unavailable"
+      ? {
+          label: "Try again",
+          kind: "help",
+          href: "/portal/onboarding/setup",
+          note: "This does not say whether answers were saved. Recorded progress is unchanged.",
+        }
       : showQuestionnaireIntro
       ? {
           label: questionnaireSubmitted
@@ -767,30 +816,55 @@ export function presentSetupCentre(
       : null
   const deferredNotify = primaryAction?.kind === "deferred"
     && (
-      primaryAction.label === "Changes in progress"
-      || (primaryAction.label === "Waiting for Telloya" && managedReady)
+      receptionistReview?.state === "changes_requested"
+      || (receptionistReview?.state === "accepted" && managedReady)
     )
   const resolvedPrimary = primaryAction?.kind === "deferred"
     ? { ...primaryAction, note: withWaitingGuidance(primaryAction.note, deferredNotify) }
     : primaryAction
 
-  const helpAction = historyOnly || (showQuestionnaireIntro && subscription.operationalStatus === "suspended")
+  const introKind = setupIntroKind({
+    showQuestionnaireIntro,
+    historyOnly,
+    questionnaireState,
+    preferenceState: reviewState ?? null,
+  })
+  const receptionistPreparedForCustomer = serviceLive
+    || receptionistReview?.state === "approval_requested"
+    || receptionistReview?.state === "accepted"
+    || receptionistReview?.state === "changes_requested"
+  const receptionistGroupLabel = configRecorded && !receptionistPreparedForCustomer
+    ? "Receptionist configuration recorded"
+    : "Receptionist prepared"
+  const preferenceStage = introKind === "confirmed"
+    || introKind === "review"
+    || introKind === "preparing"
+  const supportHelp = telloyaContactHref
     ? {
         label: "Contact Telloya support",
-        href: telloyaContactHref ?? SETUP_CONTACT_SUPPORT_HREF,
-        note: "Email Telloya if you need help with this suspended service. This does not book an appointment or restart setup.",
-        contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
+        href: telloyaContactHref,
+        note: historyOnly || subscription.operationalStatus === "suspended"
+          ? "Email Telloya if you need help with this suspended service. This does not book an appointment or restart setup."
+          : "Email Telloya support. This does not restart setup or change your confirmed preferences.",
+        contactFallbackHref: telloyaContactHref,
       }
-    : showQuestionnaireIntro
-      ? {
-          label: helpRequested ? "Update help request" : "Help me set up",
-          href: setupAssistancePanelHref(subscription.reference),
-          note: helpRequested
-            ? "Your help request is already open. You can update preferred times here. This does not book an appointment."
-            : "Request setup help without leaving this page. Your answers are saved first. This does not book an appointment.",
-          contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
-        }
-      : null
+    : null
+  const helpAction = historyOnly
+    || (showQuestionnaireIntro && subscription.operationalStatus === "suspended")
+    || introKind === "unavailable"
+    ? supportHelp
+    : showQuestionnaireIntro && preferenceStage
+      ? supportHelp
+      : showQuestionnaireIntro
+        ? {
+            label: helpRequested ? "Update help request" : "Help me set up",
+            href: setupAssistancePanelHref(subscription.reference),
+            note: helpRequested
+              ? "Your help request is already open. You can update preferred times here. This does not book an appointment."
+              : "Request setup help without leaving this page. Your answers are saved first. This does not book an appointment.",
+            contactFallbackHref: SETUP_CONTACT_SUPPORT_HREF,
+          }
+        : null
 
   const consultationAppointment = consultation?.status === "arranged"
     ? {
@@ -850,6 +924,8 @@ export function presentSetupCentre(
     financialVerified,
     operationalStatus: subscription.operationalStatus,
     heroMode,
+    introKind,
+    receptionistGroupLabel,
     showQuestionnaireIntro,
     showReceptionistNext,
     nextActionLabel: subscription.operationalStatus === "suspended"
@@ -867,6 +943,7 @@ export function presentSetupCentre(
         connectionPosture,
         managedNumber,
         managedReady,
+        questionnaireState === "unavailable",
       ),
     payment: {
       statusLabel: financialVerified ? "Payment confirmed" : subscription.customerDisplay,

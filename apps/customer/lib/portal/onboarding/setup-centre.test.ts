@@ -107,6 +107,8 @@ describe("presentSetupCentre", () => {
     expect(model.payment.amountLabel).toBe("£49.00")
     expect(model.payment.planLabel).toBe("Telloya Growth")
     expect(model.showQuestionnaireIntro).toBe(true)
+    expect(model.introKind).toBe("draft")
+    expect(model.receptionistGroupLabel).toBe("Receptionist prepared")
     expect(model.milestones.find(step => step.key === "payment")?.state).toBe("complete")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("current")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
@@ -139,6 +141,34 @@ describe("presentSetupCentre", () => {
     expect(model.nextActionLabel).toBe("Continue setup")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("waiting_customer")
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
+  })
+
+  it("does not treat an unavailable questionnaire read as a draft start", () => {
+    const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "unavailable" })
+    expect(model.introKind).toBe("unavailable")
+    expect(model.primaryAction?.label).toBe("Try again")
+    expect(model.primaryAction?.href).toBe("/portal/onboarding/setup")
+    expect(model.primaryAction?.note).toMatch(/does not say whether answers were saved/i)
+    expect(model.helpAction?.label).toBe("Contact Telloya support")
+    expect(model.helpAction?.href).toMatch(/^mailto:/)
+    expect(model.nextActionLabel).toBe("Setup details unavailable")
+    expect(model.milestones.find(step => step.key === "business")?.state).toBe("waiting_telloya")
+    expect(model.milestones.find(step => step.key === "business")?.detail).toMatch(/Recorded progress is unchanged/)
+    expect(model.milestones.find(step => step.key === "business")?.detail).not.toMatch(/We'll ask a few simple questions/)
+  })
+
+  it("keeps confirmed preferences ahead of an unavailable questionnaire read", () => {
+    const model = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "unavailable" },
+      null,
+      { customerState: "preparing_receptionist", reviewVersion: 1 },
+    )
+    expect(model.introKind).toBe("confirmed")
+    expect(model.primaryAction?.label).toBe("View confirmed preferences")
+    expect(model.helpAction?.label).toBe("Contact Telloya support")
   })
 
   it("surfaces open assistance without inventing a booked consultation", () => {
@@ -254,6 +284,48 @@ describe("presentSetupCentre", () => {
     expect(confirmed.nextActionLabel).toBe("Preparing your receptionist")
     expect(confirmed.primaryAction?.note).toMatch(/not operational yet/i)
     expect(confirmed.milestones.find(step => step.key === "personalise")?.detail).toMatch(/not live yet/i)
+    expect(ready.introKind).toBe("review")
+    expect(ready.helpAction?.href).toMatch(/^mailto:/)
+    expect(ready.helpAction?.label).toBe("Contact Telloya support")
+    expect(requested.introKind).toBe("preparing")
+    expect(confirmed.introKind).toBe("confirmed")
+    expect(confirmed.helpAction?.href).toMatch(/^mailto:/)
+    expect(confirmed.helpAction?.label).toBe("Contact Telloya support")
+    expect(confirmed.helpAction?.note).toMatch(/does not restart setup/i)
+  })
+
+  it("labels recorded receptionist configuration without treating it as prepared or approved", () => {
+    const model = presentSetupCentre(
+      {
+        ...base,
+        operationalStatus: "setup_started",
+        serviceConfiguration: {
+          state: "recorded",
+          recordedCount: 1,
+          locationCount: 1,
+          locations: [{
+            locationId: base.locations[0].locationId,
+            locationName: "Main depot",
+            status: "recorded",
+            note: "Receptionist recorded.",
+          }],
+        },
+      },
+      confirmation,
+      { tier: "Growth" },
+      { state: "submitted" },
+      null,
+      { customerState: "preparing_receptionist", reviewVersion: 1 },
+    )
+    expect(model.introKind).toBe("confirmed")
+    expect(model.primaryAction?.label).toBe("View confirmed preferences")
+    expect(model.receptionistGroupLabel).toBe("Receptionist configuration recorded")
+    expect(model.milestones.find(step => step.key === "personalise")?.label).toBe("Receptionist configuration recorded")
+    expect(model.milestones.find(step => step.key === "personalise")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "preview")?.state).toBe("upcoming")
+    expect(model.milestones.find(step => step.key === "preview")?.detail).toMatch(/Configuration alone does not complete/i)
+    expect(model.helpAction?.href).toMatch(/^mailto:/)
+    expect(model.helpAction?.label).toBe("Contact Telloya support")
   })
 
   it("treats a published preference revision as unconfirmed even when an earlier snapshot is complete", () => {
@@ -297,6 +369,8 @@ describe("presentSetupCentre", () => {
 
   it("shows review CTA after questionnaire submission without inventing consultation completion", () => {
     const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "submitted" })
+    expect(model.introKind).toBe("submitted")
+    expect(model.helpAction?.label).toBe("Help me set up")
     expect(model.primaryAction?.label).toBe("Review your answers")
     expect(model.nextActionLabel).toBe("Review submitted")
     expect(model.milestones.find(step => step.key === "business")?.state).toBe("complete")
@@ -484,6 +558,7 @@ describe("presentSetupCentre", () => {
       { state: "submitted" },
     )
     expect(model.showQuestionnaireIntro).toBe(true)
+    expect(model.introKind).toBe("history")
     expect(model.primaryAction?.label).toBe("View your submitted answers")
     expect(model.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire")
     expect(model.primaryAction?.note).toMatch(/Your service is suspended/)

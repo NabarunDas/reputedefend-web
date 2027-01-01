@@ -704,15 +704,17 @@ describe("payment amount headings", () => {
     expect(screen.getByText("Subscription active")).toBeTruthy()
     expect(screen.getByText(/Agreed amount £49\.00 monthly/)).toBeTruthy()
     expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Request cancellation" }).getAttribute("href")).toBe("/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Email us to request cancellation" }).getAttribute("href")).toBe("mailto:contact@profilerelaunch.com")
+    expect(screen.getByText(/Email is a request only/)).toBeTruthy()
+    expect(screen.getByText(/does not confirm cancellation/)).toBeTruthy()
     expect(screen.queryByRole("button", { name: /Pay|Checkout|Cancel now/i })).toBeNull()
 
     cleanup()
     render(<PaymentsView cases={[]} focused={false} commercialBilling={[{ ...billing, state: "PAST_DUE" }]} />)
     expect(screen.getByText("Payment needs attention")).toBeTruthy()
-    expect(screen.getByText(/This is not a cancellation/)).toBeTruthy()
+    expect(screen.getByText(/not a cancellation request/)).toBeTruthy()
     expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya" }).getAttribute("href")).toBe("/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Contact Telloya" }).getAttribute("href")).toBe("mailto:contact@profilerelaunch.com")
     expect(screen.queryByRole("link", { name: /secure payment|Checkout/i })).toBeNull()
 
     cleanup()
@@ -724,8 +726,8 @@ describe("payment amount headings", () => {
     expect(screen.getByText("Payment needs attention")).toBeTruthy()
     expect(screen.getByText(/has not confirmed an end date/)).toBeTruthy()
     expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya" }).getAttribute("href")).toBe("/portal/messages?product=telloya")
-    expect(screen.queryByText(/This is not a cancellation/)).toBeNull()
+    expect(screen.getByRole("link", { name: "View messages" }).getAttribute("href")).toBe("/portal/messages?product=telloya")
+    expect(screen.queryByText(/not a cancellation request/)).toBeNull()
 
     cleanup()
     render(<PaymentsView cases={[]} focused={false} commercialBilling={[{
@@ -736,8 +738,8 @@ describe("payment amount headings", () => {
     expect(screen.getByText("Payment needs attention")).toBeTruthy()
     expect(screen.getByText(/confirmed cancellation at the end of the paid period/)).toBeTruthy()
     expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
-    expect(screen.getByRole("link", { name: "Contact Telloya" }).getAttribute("href")).toBe("/portal/messages?product=telloya")
-    expect(screen.queryByText(/This is not a cancellation/)).toBeNull()
+    expect(screen.getByRole("link", { name: "Contact Telloya" }).getAttribute("href")).toBe("mailto:contact@profilerelaunch.com")
+    expect(screen.queryByText(/not a cancellation request/)).toBeNull()
 
     cleanup()
     render(<PaymentsView cases={[]} focused={false} commercialBilling={[{
@@ -756,10 +758,17 @@ describe("payment amount headings", () => {
     }]} />)
     expect(screen.getByText("Cancellation confirmed")).toBeTruthy()
     expect(screen.getByText(/Paid through 2 January 2027/)).toBeTruthy()
-    expect(screen.queryByRole("link", { name: "Request cancellation" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Email us to request cancellation" })).toBeNull()
 
     cleanup()
     render(<PaymentsView cases={[]} focused={false} commercialBilling={[{ ...billing, state: "CANCELED" }]} />)
     expect(screen.getByText("Subscription ended")).toBeTruthy()
+
+    cleanup()
+    render(<PaymentsView cases={[]} focused={false} commercialBilling={[{ ...billing, state: "PAUSED" }]} />)
+    expect(screen.getByText("Subscription paused")).toBeTruthy()
+    expect(screen.getByText(/does not show whether the receptionist is answering live calls/)).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact Telloya" }).getAttribute("href")).toBe("mailto:contact@profilerelaunch.com")
+    expect(screen.queryByRole("link", { name: /Messages/i })).toBeNull()
   })
 })

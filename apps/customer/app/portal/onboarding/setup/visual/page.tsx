@@ -25,6 +25,8 @@ type State =
   | "consulted"
   | "approval"
   | "connection"
+  | "confirmed"
+  | "unavailable"
 
 function fixture(state: State): readonly HandoverSubscription[] {
   if (state === "empty") return []
@@ -182,6 +184,9 @@ function questionnaireFor(state: State): Readonly<Record<string, SetupQuestionna
   if (state === "assistance" || state === "progress") {
     return { "VC-26-W6WUPJ": { state: "draft", currentStep: "hours" } }
   }
+  if (state === "unavailable") {
+    return { "VC-26-W6WUPJ": { state: "unavailable" } }
+  }
   return { "VC-26-W6WUPJ": { state: "submitted", currentStep: "review" } }
 }
 
@@ -265,6 +270,42 @@ function assistanceEvidenceFor(state: State): Readonly<Record<string, {
   return {}
 }
 
+function confirmedReady(subscription: HandoverSubscription): HandoverSubscription {
+  const place = subscription.locations[0]
+  return {
+    ...subscription,
+    operationalStatus: "setup_started",
+    customerDisplay: "Setup in progress",
+    servicePreferences: {
+      state: "complete",
+      confirmedCount: 1,
+      locationCount: 1,
+      locations: [{
+        locationId: place.locationId,
+        locationName: place.locationName,
+        status: "recorded",
+        timezone: "Europe/London",
+        hoursSummary: "Monday to Friday, 08:00–17:30",
+        greeting: "Thank you for calling ABC Plumbing.",
+        callbackInstructions: "Offer a callback the same morning.",
+        spokenLanguage: "en-GB",
+        additionalLanguages: [],
+        voicePresentation: "No preference",
+        accent: "British",
+        customerConfirmedAt: "2026-11-04T15:00:00.000Z",
+        recordedBy: "Your setup team",
+        note: "Recorded by your setup team from your confirmation.",
+      }],
+    },
+    serviceConfiguration: {
+      state: "recorded",
+      recordedCount: 1,
+      locationCount: 1,
+      locations: [{ locationId: place.locationId, locationName: place.locationName, status: "recorded", note: "Receptionist recorded." }],
+    },
+  }
+}
+
 function reviewReady(subscription: HandoverSubscription): HandoverSubscription {
   const place = subscription.locations[0]
   return {
@@ -338,12 +379,16 @@ export default async function SetupVisualPage({
     || raw === "consulted"
     || raw === "approval"
     || raw === "connection"
+    || raw === "confirmed"
+    || raw === "unavailable"
       ? raw
       : "paid"
   const reviewState = state === "approval" || state === "connection"
-  const subscriptions = fixture(reviewState ? "single" : state === "assistance" || state === "submitted" || state === "suspended" || state === "arranged" || state === "consulted" ? "paid" : state)
+  const confirmedState = state === "confirmed"
+  const subscriptions = fixture(reviewState || confirmedState ? "single" : state === "assistance" || state === "submitted" || state === "suspended" || state === "arranged" || state === "consulted" ? "paid" : state)
     .map(subscription => {
       if (reviewState) return reviewReady(subscription)
+      if (confirmedState) return confirmedReady(subscription)
       if (state === "suspended") {
         return { ...subscription, operationalStatus: "suspended" as const, customerDisplay: "Service suspended" }
       }
@@ -360,14 +405,18 @@ export default async function SetupVisualPage({
   return (
     <HandoverView
       subscriptions={subscriptions}
-      confirmations={confirmationFor(reviewState || state === "assistance" || state === "submitted" || state === "suspended" || state === "arranged" || state === "consulted" ? "paid" : state)}
+      confirmations={confirmationFor(reviewState || confirmedState || state === "assistance" || state === "submitted" || state === "suspended" || state === "arranged" || state === "consulted" ? "paid" : state)}
       plans={plans}
-      questionnaires={questionnaireFor(reviewState ? "submitted" : state)}
-      preferenceReviews={reviewState ? { "VC-26-W6WUPJ": { customerState: "confirmed", reviewVersion: 1 } } : {}}
+      questionnaires={questionnaireFor(reviewState || confirmedState ? "submitted" : state)}
+      preferenceReviews={
+        reviewState || confirmedState
+          ? { "VC-26-W6WUPJ": { customerState: confirmedState ? "preparing_receptionist" : "confirmed", reviewVersion: 1 } }
+          : {}
+      }
       receptionistReviews={receptionistReviews}
       connectionReleased={state === "connection" && params.released === "1" ? { "VC-26-W6WUPJ": true } : {}}
       testSummaryReferences={state === "connection" ? ["VC-26-W6WUPJ"] : []}
-      assistanceEvidence={reviewState ? {
+      assistanceEvidence={reviewState || confirmedState ? {
         "VC-26-W6WUPJ": {
           assistance: null,
           consultation: {

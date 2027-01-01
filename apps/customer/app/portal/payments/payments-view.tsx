@@ -354,7 +354,11 @@ export function PaymentsView({
                   {paidThrough && item.state === "ACTIVE" && !item.requestedCancelAtPeriodEnd && !item.cancelAtPeriodEnd ? (
                     <p>Next renewal date {paidThrough}.</p>
                   ) : null}
-                  {copy.action === "messages" && copy.actionLabel ? (
+                  {copy.action === "email" && copy.actionLabel && copy.actionHref ? (
+                    <p className="portal-actions payments-actions">
+                      <a className="portal-button secondary" href={copy.actionHref}>{copy.actionLabel}</a>
+                    </p>
+                  ) : copy.action === "messages" && copy.actionLabel ? (
                     <p className="portal-actions payments-actions">
                       <PortalLink className="portal-button secondary" href={withProductContext("/portal/messages", item.product === "Telloya" ? "telloya" : null)}>{copy.actionLabel}</PortalLink>
                     </p>

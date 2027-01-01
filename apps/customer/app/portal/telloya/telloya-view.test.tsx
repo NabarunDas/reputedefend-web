@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import { devWorkspaceReviewOverview } from "@/lib/portal/telloya/dev-review"
@@ -234,7 +234,21 @@ describe("Telloya workspace views", () => {
     expect(screen.getByText(/Another call waits for a new allowance/i)).toBeTruthy()
     expect(screen.getByText(/A call already connected can finish/i)).toBeTruthy()
     expect(screen.getByText(/No charge is taken here/i)).toBeTruthy()
-    expect(screen.getByText(/Additional minutes are not accepted on this plan/i)).toBeTruthy()
+    expect(screen.getByText(/Additional AI minutes have not been authorised for this subscription/i)).toBeTruthy()
+    expect(screen.getByText(/Minutes recorded above the AI receptionist allowance are not charged/i)).toBeTruthy()
+
+    rerender(
+      <TelloyaUsageViewPanel
+        data={{
+          ...telloyaUsageFixture("active"),
+          overageOptIn: false,
+          overageRateMinor: null,
+          overageCapMinor: null,
+        }}
+      />,
+    )
+    expect(screen.getByText(/Additional AI minutes have not been authorised for this subscription/i)).toBeTruthy()
+    expect(screen.queryByText(/not accepted on this plan/i)).toBeNull()
 
     rerender(
       <TelloyaUsageViewPanel
@@ -666,6 +680,29 @@ describe("Telloya workspace views", () => {
     expect(screen.queryByText("Not reviewed")).toBeNull()
     expect(screen.getAllByText("Reviewed").length).toBeGreaterThan(1)
     expect(screen.getByText("You marked this enquiry reviewed. Mark it resolved when the follow-up is finished.")).toBeTruthy()
+  })
+
+  it("ignores a late review save after the enquiry selector changes", async () => {
+    let release: (value: { ok: boolean; status: number; json: () => Promise<{ message: string; reviewStatus: string }> }) => void = () => {}
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => { release = resolve })))
+    const first = telloyaEnquiryDetailFixture("enq-1001")
+    const second = telloyaEnquiryDetailFixture("enq-1002")
+    expect(first && second).toBeTruthy()
+    const { rerender } = render(<TelloyaEnquiryDetailView enquiry={first!} />)
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    expect(screen.getByRole("button", { name: "Saving reviewed…" })).toBeTruthy()
+    rerender(<TelloyaEnquiryDetailView enquiry={second!} />)
+    expect(screen.getByRole("heading", { name: "Emergency leak" })).toBeTruthy()
+    await act(async () => {
+      release({
+        ok: true,
+        status: 200,
+        json: async () => ({ message: "Marked reviewed. This does not book a visit.", reviewStatus: "reviewed" }),
+      })
+    })
+    expect(screen.getAllByText("Not reviewed").length).toBeGreaterThan(0)
+    expect(screen.queryByText("Reviewed")).toBeNull()
+    expect(screen.getByRole("heading", { name: "Emergency leak" })).toBeTruthy()
   })
 
   it("keeps Not reviewed on the heading and definition when Mark reviewed is denied", async () => {

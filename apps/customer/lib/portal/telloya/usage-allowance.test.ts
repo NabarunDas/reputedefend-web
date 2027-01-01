@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { telloyaUsageFixture } from "./fixtures"
-import { authorisedExtraMinutes, usageAllowanceNote } from "./usage-allowance"
+import { additionalAiMinutesCopy, authorisedExtraMinutes, usageAllowanceNote } from "./usage-allowance"
 
 const base = telloyaUsageFixture("active")
 
@@ -111,5 +111,17 @@ describe("usage allowance wording", () => {
     expect(note).toMatch(/cannot tell whether another call can start/i)
     expect(note).not.toMatch(/waits/i)
     expect(note).not.toMatch(/can start while/i)
+  })
+
+  it("does not infer plan exclusion from a missing or unauthorised rate", () => {
+    expect(additionalAiMinutesCopy({ overageOptIn: false, overageRateMinor: 25 })).toMatch(
+      /Additional AI minutes have not been authorised for this subscription/,
+    )
+    expect(additionalAiMinutesCopy({ overageOptIn: false, overageRateMinor: null })).toMatch(
+      /Additional AI minutes have not been authorised for this subscription/,
+    )
+    expect(additionalAiMinutesCopy({ overageOptIn: false, overageRateMinor: null })).not.toMatch(/not accepted on this plan/)
+    expect(additionalAiMinutesCopy({ overageOptIn: null, overageRateMinor: 25 })).toMatch(/unavailable right now/)
+    expect(additionalAiMinutesCopy({ overageOptIn: true, overageRateMinor: 25 })).toMatch(/AI receptionist allowance/)
   })
 })

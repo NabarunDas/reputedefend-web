@@ -12,7 +12,7 @@ import type {
 import { withProductContext } from "@/lib/portal/product-context"
 import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import { PortalLink } from "@/components/portal-link"
-import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
+import { additionalAiMinutesCopy, usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
 import {
   allowancePercent,
   allowancePercentFromMinutes,
@@ -862,7 +862,7 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
       <section className="telloya-panel-card telloya-overage-card" aria-labelledby="telloya-overage-heading">
         <h2 id="telloya-overage-heading">Additional usage</h2>
         {data.overageOptIn == null ? (
-          <p>Additional usage settings are unavailable right now.</p>
+          <p>{additionalAiMinutesCopy(data)}</p>
         ) : data.overageOptIn ? (
           <>
             <dl className="telloya-facts telloya-overage-facts">
@@ -875,12 +875,10 @@ export function TelloyaUsageViewPanel({ data }: { data: TelloyaUsageView }) {
                 <dd>{cap ?? "No limit recorded"}</dd>
               </div>
             </dl>
-            <p className="telloya-overage-note">
-              Additional minutes are recorded only when this rate and limit were accepted. Any amount above the included allowance stays a review of recorded minutes. No payment is taken on this page.
-            </p>
+            <p className="telloya-overage-note">{additionalAiMinutesCopy(data)}</p>
           </>
         ) : (
-          <p>Additional minutes are not accepted on this plan. Minutes recorded above the allowance are not charged.</p>
+          <p>{additionalAiMinutesCopy(data)}</p>
         )}
         {allowanceNote ? <p>{allowanceNote}</p> : null}
         <p className="telloya-shared-links">

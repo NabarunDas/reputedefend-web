@@ -172,11 +172,16 @@ export function TelloyaEnquiryDetailView({
         <EnquiryReviewForm
           key={`${enquiry.selector}:${projectionKey}`}
           selector={enquiry.selector}
+          projectionKey={projectionKey}
           status={live.reviewStatus}
           note={live.reviewNote}
-          onFollowUpChange={(nextStatus, nextNote) => {
+          onFollowUpChange={(savedSelector, savedKey, nextStatus, nextNote) => {
             if (!isReviewStatus(nextStatus)) return
-            setFollowUp(current => ({ ...current, status: nextStatus, note: nextNote }))
+            setFollowUp(current =>
+              current.selector !== savedSelector || current.projectionKey !== savedKey
+                ? current
+                : { ...current, status: nextStatus, note: nextNote },
+            )
           }}
         />
       ) : (

@@ -202,6 +202,35 @@ describe("Setup Centre page loader", () => {
     expect(screen.getByRole("link", { name: "Contact Telloya support" })).toBeTruthy()
   })
 
+  it("does not treat a pending unavailable questionnaire read as a draft start", async () => {
+    handover.mockResolvedValue({ status: "ready", subscriptions: [paid] })
+    receptionist.mockResolvedValue({ status: "empty" })
+    connection.mockResolvedValue({ status: "empty" })
+
+    questionnaires.mockResolvedValue({ [paid.reference]: summary("unavailable") })
+    const unavailable = await renderPage()
+    expect(questionnaires).toHaveBeenCalledWith([paid.reference])
+    expect(screen.getByRole("heading", { name: "We couldn't load your setup details" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.getAllByRole("link", { name: "Contact Telloya support" }).length).toBeGreaterThan(0)
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Continue your setup" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Help me set up" })).toBeNull()
+    unavailable.unmount()
+
+    questionnaires.mockResolvedValue({ [paid.reference]: summary("none") })
+    const none = await renderPage()
+    expect(screen.getByRole("link", { name: "Start personalising" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
+    expect(screen.queryByRole("heading", { name: "We couldn't load your setup details" })).toBeNull()
+    none.unmount()
+
+    questionnaires.mockResolvedValue({ [paid.reference]: summary("draft") })
+    await renderPage()
+    expect(screen.getByRole("link", { name: "Continue your setup" })).toBeTruthy()
+    expect(screen.queryByRole("link", { name: "Try again" })).toBeNull()
+  })
+
   it("does not reopen questionnaire setup for an active service", async () => {
     handover.mockResolvedValue({
       status: "ready",

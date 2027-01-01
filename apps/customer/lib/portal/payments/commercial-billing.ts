@@ -1,4 +1,5 @@
 import { OFFER_REF } from "../onboarding/offer-types"
+import { telloyaContactHref } from "../products/enquiry"
 import { moneyLabel } from "./model"
 
 export type CommercialBillingState =
@@ -109,21 +110,46 @@ function cadenceLabel(cadence: CommercialBillingSubscription["cadence"]): string
 export type CommercialBillingCopy = {
   title: string
   detail: string
-  action: "messages" | null
+  action: "messages" | "email" | null
   actionLabel: string | null
+  actionHref: string | null
 }
+
+function emailAction(
+  label: string,
+  contactHref: string | null,
+): Pick<CommercialBillingCopy, "action" | "actionLabel" | "actionHref"> {
+  if (!contactHref) return { action: null, actionLabel: null, actionHref: null }
+  return { action: "email", actionLabel: label, actionHref: contactHref }
+}
+
+const messagesAction = {
+  action: "messages" as const,
+  actionLabel: "View messages",
+  actionHref: null,
+}
+
+const noAction = { action: null, actionLabel: null, actionHref: null }
 
 /**
  * Status copy for the existing payments page.
- * Cancellation stays a message to ProfileRelaunch. The accepted agreement
- * says a self-service cancellation command is not enabled.
+ * Cancellation and payment-attention support are email requests only.
+ * Already-requested cancellation keeps a read-only Messages link.
+ * The accepted agreement says a self-service cancellation command is not enabled.
  */
-export function commercialBillingCopy(item: CommercialBillingSubscription): CommercialBillingCopy {
+export function commercialBillingCopy(
+  item: CommercialBillingSubscription,
+  contactHref: string | null = telloyaContactHref,
+): CommercialBillingCopy {
   const plan = planLabel(item)
   const amount = `${moneyLabel(item.amountMinor, item.currency)} ${cadenceLabel(item.cadence)}`
   const paidThrough = commercialBillingDate(item.periodEnd)
   const paid = paidThrough ? `Paid through ${paidThrough}.` : "A paid-through date is not recorded on this subscription."
   const agreed = `${plan} for ${item.businessName}. Agreed amount ${amount}.`
+  const billingScope = item.product === "Telloya"
+    ? " This is your billing subscription. It does not show whether the receptionist is answering live calls."
+    : " This is the billing subscription."
+  const supportName = item.product === "Telloya" ? "Telloya" : "ProfileRelaunch"
 
   const confirmedCancellation = item.cancelAtPeriodEnd || item.state === "CANCEL_AT_PERIOD_END"
   const cancellation = confirmedCancellation
@@ -136,47 +162,56 @@ export function commercialBillingCopy(item: CommercialBillingSubscription): Comm
     return {
       title: "Subscription ended",
       detail: `${agreed} This subscription has ended. ${paid} Receipts already recorded stay available.`,
-      action: null,
-      actionLabel: null,
+      ...noAction,
     }
   }
-  const supportName = item.product === "Telloya" ? "Telloya" : "ProfileRelaunch"
   if (item.state === "PAST_DUE") {
+    if (item.requestedCancelAtPeriodEnd && !confirmedCancellation) {
+      return {
+        title: "Payment needs attention",
+        detail: `${agreed} The last confirmed payment still stands. ${paid} ${cancellation} Open Messages to read the recorded request. A new checkout is not started from this page.`,
+        ...messagesAction,
+      }
+    }
+    const paymentHelp = contactHref
+      ? `Email ${supportName} support about this payment. This is help with a payment that needs attention, not a cancellation request.`
+      : "This is help with a payment that needs attention, not a cancellation request."
     return {
       title: "Payment needs attention",
-      detail: `${agreed} The last confirmed payment still stands. ${paid} ${cancellation ?? "This is not a cancellation."} Contact ${supportName} through Messages. A new checkout is not started from this page.`,
-      action: "messages",
-      actionLabel: `Contact ${supportName}`,
+      detail: `${agreed} The last confirmed payment still stands. ${paid} ${cancellation ?? paymentHelp} A new checkout is not started from this page.`,
+      ...emailAction(`Contact ${supportName}`, contactHref),
     }
   }
   if (confirmedCancellation) {
     return {
       title: "Cancellation confirmed",
       detail: `${agreed} ${cancellation} ${paid}`,
-      action: null,
-      actionLabel: null,
+      ...noAction,
     }
   }
   if (item.requestedCancelAtPeriodEnd) {
     return {
       title: "Cancellation requested",
       detail: `${agreed} ${cancellation} ${paid}`,
-      action: "messages",
-      actionLabel: "View messages",
+      ...messagesAction,
     }
   }
   if (item.state === "PAUSED") {
+    const pausedHelp = contactHref
+      ? ` Email ${supportName} support. This does not change the billing state from this page.`
+      : ""
     return {
       title: "Subscription paused",
-      detail: `${agreed} ${paid} Contact ${supportName} through Messages.`,
-      action: "messages",
-      actionLabel: `Contact ${supportName}`,
+      detail: `${agreed} ${paid}${billingScope}${pausedHelp}`,
+      ...emailAction(`Contact ${supportName}`, contactHref),
     }
   }
+  const requestBoundary = contactHref
+    ? " Email is a request only. Clicking does not confirm cancellation or start a new payment."
+    : ""
   return {
     title: "Subscription active",
-    detail: `${agreed} ${paid}`,
-    action: "messages",
-    actionLabel: "Request cancellation",
+    detail: `${agreed} ${paid}${billingScope}${requestBoundary}`,
+    ...emailAction("Email us to request cancellation", contactHref),
   }
 }

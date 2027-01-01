@@ -25,12 +25,17 @@ export function questionnaireSaveStatusCopy(input: {
 function supplementarySaveMessage(saveState: QuestionnaireSaveState, message: string | null): string {
   if (!message) return ""
   const trimmed = message.trim()
+  if (!trimmed) return ""
   if (/^saved\.?$/i.test(trimmed)) return ""
-  if (saveState === "saving" || saveState === "idle") {
-    if (/^saved\.?$/i.test(trimmed)) return ""
-  }
+  // An in-flight save is the current operation. Leftover failure/reauth/conflict copy is not.
+  if (saveState === "saving") return ""
   if (saveState === "saved") {
+    if (isSupersededRecoveryMessage(trimmed)) return ""
     return trimmed.replace(/^saved\.?\s*/i, "").trim()
   }
   return trimmed
+}
+
+function isSupersededRecoveryMessage(message: string): boolean {
+  return /sign-in expired|couldn['’]t save|could not save|updated somewhere else|sign in in the new window|saving is paused/i.test(message)
 }

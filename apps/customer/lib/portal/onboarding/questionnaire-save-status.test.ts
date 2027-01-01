@@ -34,4 +34,22 @@ describe("questionnaireSaveStatusCopy", () => {
       message: "These answers are submitted. You can review them here without changing the saved copy.",
     })).toBe("These answers are submitted. You can review them here without changing the saved copy.")
   })
+
+  it("does not append superseded failure or reauth copy while saving or after a confirmed save", () => {
+    expect(questionnaireSaveStatusCopy({
+      saveState: "saving",
+      dirty: true,
+      message: "Your sign-in expired. Keep this page open — your answers are still here.",
+    })).toBe("Saving…")
+    expect(questionnaireSaveStatusCopy({
+      saveState: "saving",
+      dirty: true,
+      message: "We couldn't save your answers. Please try again.",
+    })).toBe("Saving…")
+    expect(questionnaireSaveStatusCopy({
+      saveState: "saved",
+      dirty: false,
+      message: "Your sign-in expired. Keep this page open — your answers are still here.",
+    })).toBe("Saved")
+  })
 })

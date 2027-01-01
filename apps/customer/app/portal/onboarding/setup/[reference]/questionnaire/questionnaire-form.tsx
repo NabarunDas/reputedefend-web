@@ -337,6 +337,7 @@ export function QuestionnaireForm({
       send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
         setBusy(true)
         setSaveState("saving")
+        setMessage(null)
         try {
           const response = await fetch("/api/portal/onboarding/setup/questionnaire", {
             method: "POST",
@@ -487,6 +488,9 @@ export function QuestionnaireForm({
 
   const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
     const state = controllerRef.current!.getState()
+    if (requestCompleted && outcome === "ok") {
+      setPendingLogin(false)
+    }
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
     if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
       dirtyRef.current = false
@@ -908,7 +912,11 @@ export function QuestionnaireForm({
               {" "}Automatic saving is paused. Your answers on this page are still here.
             </p>
           ) : null}
-          {saveState === "failed" || saveState === "reauth" || pendingLogin ? (
+          {(saveState === "failed" || saveState === "reauth" || pendingLogin)
+            && saveState !== "saving"
+            && saveState !== "saved"
+            && saveState !== "stale"
+            && !busy ? (
             <p className="setup-q-note">
               {pendingLogin || saveState === "reauth" ? (
                 <>

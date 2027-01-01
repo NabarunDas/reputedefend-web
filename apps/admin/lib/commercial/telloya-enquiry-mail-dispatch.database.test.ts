@@ -27,7 +27,7 @@ const ONBOARDING = "55555555-5555-4555-8555-555555555555"
 const NUMBER = "+441632960015"
 const AGENT = "agent_ops_mail"
 const PERIOD_START = "2026-11-01T00:00:00.000Z"
-const PERIOD_END = "2027-01-01T00:00:00.000Z"
+const PERIOD_END = "2028-01-01T00:00:00.000Z"
 const ENDED_AT = "2026-12-05T12:01:30.000Z"
 const EMAIL = "ada.enquiry.dispatch@example.test"
 

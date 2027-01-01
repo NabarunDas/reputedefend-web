@@ -23,9 +23,9 @@ const kitchen = "a033a000-0000-4000-8000-000000000015"
 const oven = "a033a000-0000-4000-8000-000000000024"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-12-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
-const renewalStart = "2027-01-01T00:00:00.000Z"
-const renewalEnd = "2027-02-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
+const renewalStart = "2028-01-01T00:00:00.000Z"
+const renewalEnd = "2028-02-01T00:00:00.000Z"
 
 type Result = Record<string, unknown>
 let completeSession = ""
@@ -424,10 +424,10 @@ function invoiceFacts(options: {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-  expect(migrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(true)
-  expect(migrationHead.containsDataChange).toBe(false)
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
+  expect(migrationHead.filename).toBe("20261231230000_telloya_customer_email_copy_draft_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.containsDataChange).toBe(true)
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

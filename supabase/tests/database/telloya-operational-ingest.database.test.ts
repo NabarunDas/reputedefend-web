@@ -25,7 +25,7 @@ const NUMBER_B = "+441632960011"
 const AGENT = "agent_ops_a"
 const AGENT_B = "agent_ops_b"
 const PERIOD_START = "2026-11-01T00:00:00.000Z"
-const PERIOD_END = "2027-01-01T00:00:00.000Z"
+const PERIOD_END = "2028-01-01T00:00:00.000Z"
 const ENDED_AT = "2026-12-05T12:01:30.000Z"
 const TRANSCRIPT = "TRANSCRIPT_SENTINEL_not_a_real_call"
 

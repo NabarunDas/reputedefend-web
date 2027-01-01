@@ -20,7 +20,7 @@ const dock = "a033a100-0000-4000-8000-000000000022"
 const yard = "a033a100-0000-4000-8000-000000000023"
 const stripeCustomer = "cus_NffrFeUfNV2Hib"
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 const sqlPath = new URL("../../../../../supabase/migrations/20261203010000_customer_setup_questionnaire_v1.sql", import.meta.url)
 
 type Row = Record<string, unknown>
@@ -323,7 +323,7 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
   expect(appliedMigrationHead.version).toBe("20261231120000")
   await preparePlatform(db)
   await applyChain(db)

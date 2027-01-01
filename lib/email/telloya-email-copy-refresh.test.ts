@@ -45,16 +45,23 @@ describe("Telloya customer email copy refresh inventory", () => {
     ])
   })
 
-  it("keeps the SQL catalogue proposal unapplied and DRAFT", () => {
-    const proposal = readFileSync(
+  it("keeps the SQL catalogue copy as a pending canonical DRAFT migration", () => {
+    const pointer = readFileSync(
       new URL("../../docs/admin/20261231220000_telloya_customer_email_copy_draft_v1.sql", import.meta.url),
       "utf8",
     )
-    expect(proposal).toContain("Unapplied DRAFT proposal only")
-    expect(proposal).toContain("'DRAFT'")
-    expect(proposal).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_payment_confirmation_compose_v1(")
-    expect(proposal).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_offer_compose_v1(")
-    expect(proposal).not.toMatch(/status\s*=\s*'APPROVED'/)
+    const migration = readFileSync(
+      new URL("../../supabase/migrations/20261231230000_telloya_customer_email_copy_draft_v1.sql", import.meta.url),
+      "utf8",
+    )
+    expect(pointer).toContain("20261231230000_telloya_customer_email_copy_draft_v1.sql")
+    expect(pointer).toContain("pending hosted review")
+    expect(pointer).not.toContain("BEGIN;")
+    expect(existsSync(new URL("../../supabase/migrations/20261231230000_telloya_customer_email_copy_draft_v1.sql", import.meta.url))).toBe(true)
     expect(existsSync(new URL("../../supabase/migrations/20261231220000_telloya_customer_email_copy_draft_v1.sql", import.meta.url))).toBe(false)
+    expect(migration).toContain("'DRAFT'")
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_payment_confirmation_compose_v1(")
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION admin_private.telloya_offer_compose_v1(")
+    expect(migration).not.toMatch(/SET\s+status\s*=\s*'APPROVED'/)
   })
 })

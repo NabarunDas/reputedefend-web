@@ -183,7 +183,7 @@ async function isCurrentPrice(priceVersionId: string | undefined, service: strin
   )).rows[0].ok
 }
 
-async function scheduleSuccessor(serviceCode: string, amountMinor: number, effectiveFrom = "2027-01-01T00:00:00Z") {
+async function scheduleSuccessor(serviceCode: string, amountMinor: number, effectiveFrom = "2029-01-01T00:00:00Z") {
   const predecessor = await priceId(serviceCode)
   const created = await rpc("admin_catalogue_command_v1", [token, key(), "create_price_version", {
     serviceCode, displayName: serviceCode.replaceAll("_", " "), amountMinor, effectiveFrom, taxBehaviour: "UNCONFIRMED",
@@ -264,7 +264,7 @@ describe("catalogue quotes and orders SQL", () => {
     const draft = await createDraft({ serviceCode: "MANAGED_RELAUNCH", caseId })
     expect(draft?.status).toBe("success")
     const created = await rpc("admin_catalogue_command_v1", [token, key(), "create_price_version", {
-      serviceCode: "MANAGED_RELAUNCH", displayName: "Managed Relaunch", amountMinor: 31900, effectiveFrom: "2027-01-01T00:00:00Z", taxBehaviour: "UNCONFIRMED",
+      serviceCode: "MANAGED_RELAUNCH", displayName: "Managed Relaunch", amountMinor: 31900, effectiveFrom: "2029-01-01T00:00:00Z", taxBehaviour: "UNCONFIRMED",
     }, null])
     expect(created?.status).toBe("success")
     expect((await rpc("admin_catalogue_command_v1", [token, key(), "approve_price_version", { priceVersionId: created?.id }, created?.version]))?.status).toBe("success")
@@ -272,14 +272,14 @@ describe("catalogue quotes and orders SQL", () => {
       "select effective_to::text, amount_minor from public.price_versions where id=$1", [managedId],
     )).rows[0]
     expect(predecessor.amount_minor).toBe(29900)
-    expect(predecessor.effective_to).toMatch(/^2027-01-01/)
+    expect(predecessor.effective_to).toMatch(/^2029-01-01/)
     const successor = (await db.query<{ effective_from: string; amount_minor: number; status: string }>(
       "select effective_from::text, amount_minor, status from public.price_versions where id=$1", [created?.id],
     )).rows[0]
     expect(successor).toMatchObject({ amount_minor: 31900, status: "APPROVED" })
-    expect(successor.effective_from).toMatch(/^2027-01-01/)
-    expect((await currentPrice("MANAGED_RELAUNCH", "2026-12-31T23:59:59Z")).amount_minor).toBe(29900)
-    expect((await currentPrice("MANAGED_RELAUNCH", "2027-01-01T00:00:00Z")).amount_minor).toBe(31900)
+    expect(successor.effective_from).toMatch(/^2029-01-01/)
+    expect((await currentPrice("MANAGED_RELAUNCH", "2028-12-31T23:59:59Z")).amount_minor).toBe(29900)
+    expect((await currentPrice("MANAGED_RELAUNCH", "2029-01-01T00:00:00Z")).amount_minor).toBe(31900)
     const overlaps = await db.query<{ n: number }>(`
       select count(*)::int as n
       from public.price_versions a
@@ -291,7 +291,7 @@ describe("catalogue quotes and orders SQL", () => {
     expect((await db.query<{ n: number }>(`
       select count(*)::int as n from public.price_versions
       where service_code='MANAGED_RELAUNCH' and status='APPROVED'
-        and effective_from <= '2027-01-01T00:00:00Z' and (effective_to is null or effective_to > '2026-12-31T23:59:59Z')
+        and effective_from <= '2029-01-01T00:00:00Z' and (effective_to is null or effective_to > '2028-12-31T23:59:59Z')
     `)).rows[0].n).toBe(2)
     const quoted = await db.query<{ standard_amount_minor: number }>("select standard_amount_minor from public.quote_versions where id=$1", [draft?.quoteVersionId])
     expect(quoted.rows[0].standard_amount_minor).toBe(29900)
@@ -520,7 +520,7 @@ describe("catalogue quotes and orders SQL", () => {
       quoteId: draft?.id, applyDiscount: true, qualificationId: otherService?.id,
     }, offered?.version]))?.status).toBe("denied")
     const future = await rpc("admin_catalogue_command_v1", [token, key(), "create_price_version", {
-      serviceCode: "MANAGED_RELAUNCH", displayName: "Managed Relaunch", amountMinor: 31900, effectiveFrom: "2027-01-01T00:00:00Z",
+      serviceCode: "MANAGED_RELAUNCH", displayName: "Managed Relaunch", amountMinor: 31900, effectiveFrom: "2029-01-01T00:00:00Z",
     }, null])
     expect((await rpc("admin_catalogue_command_v1", [token, key(), "approve_price_version", { priceVersionId: future?.id }, future?.version]))?.status).toBe("success")
     expect((await rpc("admin_quote_command_v1", [token, key(), "create_version", {

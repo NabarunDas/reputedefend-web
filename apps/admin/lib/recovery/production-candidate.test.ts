@@ -150,22 +150,23 @@ describe("Production release candidate", () => {
     const held = productionCandidateWithheldSteps()
     const sources = [...apply, ...held].map(step => step.sourceVersion).filter(version => /^\d{14}$/.test(version) && version !== DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version)
     expect(new Set(sources).size).toBe(sources.length)
-    expect(sources).toHaveLength(160)
+    expect(sources).toHaveLength(161)
     const counts = candidateCounts()
     expect(counts).toEqual({
       overlayPreserved: 1,
       restated: 8,
       originalSql: 142,
       apply: 150,
-      withheld: 1,
+      withheld: 2,
       excluded: 10,
       expectedLedgerRows: 192,
-      missingFromProduction: 160,
+      missingFromProduction: 161,
       recoveredBusinessSchema: 4,
     })
-    expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(160)
+    expect(counts.apply + counts.withheld + counts.excluded - 1).toBe(161)
     expect(productionCandidateWithheldSteps().filter(step => step.action === "withhold").map(step => step.sourceVersion)).toEqual([
       "20261031120000",
+      "20261231230000",
     ])
     expect(expectedProductionRemote()).toHaveLength(42)
     expect(alreadyOnProduction()).toHaveLength(41)

@@ -176,6 +176,7 @@ const upgradedFiles = [
   "20261228120000_customer_portal_message_action_status_v1.sql",
   "20261228140000_customer_portal_evidence_message_status_v1.sql",
   "20261230120000_public_table_privilege_hardening_v1.sql",
+  "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()

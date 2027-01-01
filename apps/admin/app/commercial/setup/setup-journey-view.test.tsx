@@ -44,7 +44,7 @@ function item(overrides: Partial<SetupQueueItem> = {}): SetupQueueItem {
     financialStatus: "verified",
     paymentScope: "initial_settlement",
     periodStart: "2026-11-01T00:00:00.000Z",
-    periodEnd: "2027-01-01T00:00:00.000Z",
+    periodEnd: "2028-01-01T00:00:00.000Z",
     operationalStatus: "setup_started",
     customerDisplay: "Setup in progress",
     message: null,

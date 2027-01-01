@@ -4,7 +4,8 @@
  * Current verified state (2026-12-31): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 201 repository
  * migration versions are applied there through 20261231120000.
- * The repository chain has 201 versions. pendingMigrations() is empty.
+ * The repository chain has 202 versions. pendingMigrations() contains
+ * exactly 20261231230000_telloya_customer_email_copy_draft_v1.sql.
  * 20261231120000_telloya_enquiry_review_historical_access_v1.sql is applied
  * once. Never replay 20261231120000. Do not apply it to Production.
  * Never replay 20261230120000. Do not apply it to Production.
@@ -3291,6 +3292,24 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_telloya_enquiry_review_v1",
     },
   },
+  {
+    // Source-reviewed only. Not applied to hosted DEV. Independent hosted
+    // review and authorised DEV apply remain outstanding. Never apply to
+    // Production. Inserts seven DRAFT catalogue rows and replaces payment
+    // and offer composer prose. Does not approve templates, rewrite queues
+    // or touch TELLOYA_ACTIVATION_CONFIRMATION v1/v2/v3.
+    version: "20261231230000",
+    filename: "20261231230000_telloya_customer_email_copy_draft_v1.sql",
+    step: "Telloya customer email copy draft",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: true,
+    safeToReplay: false,
+    verification: {
+      category: "Telloya customer email copy draft",
+      probe: "admin_private.telloya_payment_confirmation_compose_v1",
+    },
+  },
 ]
 
 /**
@@ -3303,8 +3322,9 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2026-12-31): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 202 entries, latest applied version
- * `20261231120000`. Repository chain 201 versions. pendingMigrations() is
- * empty. 20261231120000_telloya_enquiry_review_historical_access_v1.sql is
+ * `20261231120000`. Repository chain 202 versions. pendingMigrations()
+ * contains exactly 20261231230000_telloya_customer_email_copy_draft_v1.sql.
+ * 20261231120000_telloya_enquiry_review_historical_access_v1.sql is
  * applied once. Never replay it. Do not apply it to Production.
  * Never replay 20261230120000. Do not apply it to Production.
  * Never replay 20261228140000. Do not apply it to Production. Never replay
@@ -3644,6 +3664,7 @@ export {
   PACK_DRAFT_ACTIVATION_GATE,
   PRODUCTION_SPECIFIC_LEDGER_ENTRY,
   PUBLIC_TABLE_PRIVILEGE_HARDENING,
+  TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT,
   TELLOYA_ENQUIRY_REVIEW_HISTORICAL_ACCESS,
   CUSTOMER_PORTAL_GOOGLE_ACCESS,
   RECOVERY_EMAIL_ORIGIN,

@@ -47,12 +47,12 @@ describe("G-B15 public table privilege hardening", () => {
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
     expect(appliedMigrationHead.version).toBe("20261231120000")
     expect(appliedMigrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
-    expect(migrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
-    expect(migrationChain).toHaveLength(201)
+    expect(migrationHead.filename).toBe("20261231230000_telloya_customer_email_copy_draft_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationChain).toHaveLength(202)
   })
 
   it("revokes leftover table privileges without touching DML, supabase_admin, memberships or managed schemas", () => {

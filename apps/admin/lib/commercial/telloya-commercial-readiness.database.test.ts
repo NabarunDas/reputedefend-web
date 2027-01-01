@@ -36,7 +36,7 @@ describe("Telloya commercial migration chain", () => {
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
-    expect(pending.map(entry => entry.filename)).toEqual([])
+    expect(pending.map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -89,7 +89,7 @@ const admin = "c01c0000-0000-4000-8000-0000000000aa"
 const token = "ab".repeat(32)
 const reason = "The customer confirmed this commercial offer today."
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 const stripeCustomer = "cus_ReadyAlone01"
 
 const people = [

@@ -36,7 +36,7 @@ const admin = "c9080000-0000-4000-8000-00000000ac08"
 const token = "c8".repeat(32)
 const reason = "R9-08 disposable Admin-to-Customer Checkout rehearsal."
 const periodStart = "2026-11-01T00:00:00.000Z"
-const periodEnd = "2027-01-01T00:00:00.000Z"
+const periodEnd = "2028-01-01T00:00:00.000Z"
 const origin = "https://customer.profilerelaunch.com"
 
 const people = [
@@ -336,7 +336,7 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

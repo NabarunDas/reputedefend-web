@@ -62,9 +62,9 @@ async function portalSession(email: string, authUser: string) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
-  expect(migrationHead.filename).toBe("20261231120000_telloya_enquiry_review_historical_access_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(true)
+  expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
+  expect(migrationHead.filename).toBe("20261231230000_telloya_customer_email_copy_draft_v1.sql")
+  expect(migrationHead.appliedToDev).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })
   await db.exec(`

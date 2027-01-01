@@ -10,6 +10,7 @@ const pairs = [
   ["apps/telloya/public/brand/telloya-connected-t-icon.webp", "apps/customer/public/brand/telloya-connected-t-icon.webp"],
   ["apps/telloya/public/brand/telloya-connected-t-lockup.webp", "apps/customer/public/brand/telloya-connected-t-lockup.webp"],
   ["apps/telloya/public/brand/telloya-connected-t-lockup-dark.webp", "apps/customer/public/brand/telloya-connected-t-lockup-dark.webp"],
+  ["apps/telloya/public/brand/telloya-connected-t-lockup-dark.png", "apps/customer/public/brand/telloya-connected-t-lockup-dark.png"],
   ["apps/telloya/public/brand/telloya-cinematic-console.webp", "apps/customer/public/brand/telloya-cinematic-console.webp"],
   ["apps/telloya/public/brand/telloya-cinematic-console-mobile.webp", "apps/customer/public/brand/telloya-cinematic-console-mobile.webp"],
   ["apps/telloya/public/brand/telloya-cinematic-approved.webp", "apps/customer/public/brand/telloya-cinematic-approved.webp"],

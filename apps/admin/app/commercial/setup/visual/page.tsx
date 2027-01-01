@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation"
+import type { SetupCommandFlags } from "@/lib/commercial/setup-command-flags"
 import type { SetupQueueItem } from "@/lib/commercial/setup-queue"
 import {
   defaultWeeklyHours,
@@ -10,6 +11,7 @@ import {
   SetupPreferenceReviewPanel,
   SetupQuestionnairePanel,
 } from "../setup-enrichment-panels"
+import { SetupJourneyView } from "../setup-journey-view"
 
 export const metadata = { title: "Setup assistance visual" }
 
@@ -72,8 +74,69 @@ const item: SetupQueueItem = {
   ],
 }
 
-export default function SetupAssistanceVisualPage() {
+const visualJourneyFlags: SetupCommandFlags = {
+  beginSetupEnabled: false,
+  confirmPreferencesEnabled: false,
+  confirmAiConfigurationEnabled: false,
+  recordNumberAllocationEnabled: false,
+  releaseTestNumberEnabled: false,
+  recordForwardingInstructionsEnabled: false,
+  initiateAgentTestCallEnabled: false,
+  verifyAgentTestCallEnabled: false,
+  providerLane: "dev",
+}
+
+const hawthornJourneyItem: SetupQueueItem = {
+  ...item,
+  reference: "VC-27-J6X4VW",
+  businessName: "Hawthorn Electrical",
+  locations: [{ locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street" }],
+  operationalStatus: "not_started",
+  nextAction: "Begin setup",
+  customerDisplay: "Payment verified",
+  questionnaireStatus: null,
+  questionnaireUpdatedAt: null,
+  questionnaireStep: null,
+  questionnaireRecordVersion: null,
+  assistanceStatus: null,
+  assistanceUpdatedAt: null,
+  assistanceRecordVersion: null,
+  consultationStatus: null,
+  consultationArrangedAt: null,
+  consultationRecordVersion: null,
+  preferenceProgress: {
+    confirmedCount: 0,
+    locationCount: 1,
+    locations: [{ locationId: "a033a000-0000-4000-8000-000000000021", locationName: "High Street", confirmed: false, version: 0 }],
+  },
+  preferenceReviewStatus: "draft",
+  setupFilter: null,
+  checklist: [
+    { key: "payment", label: "Payment", state: "planned" },
+    { key: "preferences", label: "Preferences", state: "planned" },
+    { key: "agent", label: "Agent", state: "planned" },
+    { key: "number", label: "Number", state: "planned" },
+    { key: "test", label: "Test", state: "planned" },
+    { key: "activation", label: "Activation", state: "planned" },
+  ],
+}
+
+export default async function SetupAssistanceVisualPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ surface?: string; stage?: string }>
+}) {
   if (process.env.NODE_ENV === "production") notFound()
+  const params = searchParams ? await searchParams : {}
+  if (params.surface === "journey") {
+    const requestedStage = params.stage === "payment" ? "payment" : "preferences"
+    return (
+      <main className="record-form">
+        <p>Synthetic preview. This is not a customer record.</p>
+        <SetupJourneyView item={hawthornJourneyItem} requestedStage={requestedStage} flags={visualJourneyFlags} />
+      </main>
+    )
+  }
   const prepopulate = {
     tradingName: "Harbour Bakery",
     contactName: "Alex Baker",

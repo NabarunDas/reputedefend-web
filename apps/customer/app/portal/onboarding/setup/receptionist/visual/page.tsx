@@ -6,6 +6,7 @@ import {
   receptionistReviewLead,
   type ReceptionistConnectionMethod,
 } from "@/lib/portal/onboarding/receptionist-review-copy"
+import { AccountUnavailableNotice } from "../../account-unavailable-notice"
 import { ReceptionistReviewForm } from "../../[reference]/receptionist/receptionist-review"
 
 export const metadata = { title: "Receptionist review visual" }
@@ -60,6 +61,14 @@ export default async function ReceptionistVisualPage({
   const accepted = params.state === "accepted"
   const waiting = params.state === "waiting"
   const mixed = params.state === "mixed"
+  if (params.state === "unavailable") {
+    return (
+      <div>
+        <p className="telloya-synthetic-banner">Synthetic preview. This is not a customer record.</p>
+        <AccountUnavailableNotice />
+      </div>
+    )
+  }
   const method = connectionMethod(params.method)
   const locations = waiting
     ? []

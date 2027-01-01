@@ -37,9 +37,9 @@ export const managedBusinessNumberAdvertiseCopy =
 
 export const managedBusinessNumberFreephoneCopy = {
   question: "Interested in an 0800 Freephone number?",
-  invitation: "Ask us to check availability and prepare an individual quote.",
+  invitation: "Ask us to check availability and prepare a separate quote.",
   boundary:
-    `An 0800 or freephone number is not included in the ${formatGbpPrice(catalogueAddon.monthlyPriceGbp)} Managed Business Number add-on, is not a standard entitlement, and is not promised on current Production. Provisioning, inbound tariff, routing and availability still need to be confirmed.`,
+    `Freephone numbers are not included in the ${formatGbpPrice(catalogueAddon.monthlyPriceGbp)} Managed Business Number add-on. Availability, call charges and routing are confirmed separately.`,
 } as const
 
 /**

@@ -143,7 +143,7 @@ describe("Managed Business Number marketing flag", () => {
     expect(screen.getByRole("link", { name: pricingContent.managedNumber.enquireCta })).toHaveAttribute("href", "/enquire?connection=managed")
     expect(screen.getByText(pricingContent.managedNumber.freephone)).toBeInTheDocument()
     expect(pricingContent.managedNumber.freephone).toMatch(/0800/)
-    expect(pricingContent.managedNumber.freephone).toMatch(/individual quote/)
+    expect(pricingContent.managedNumber.freephone).toMatch(/separate quote/)
     expect(pricingContent.managedNumber.freephone).not.toMatch(/\bis live\b|available now/i)
   })
 

@@ -9,6 +9,8 @@ import {
 import { loadReceptionistReview } from "@/lib/portal/onboarding/receptionist-review"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
 import { getPortalSession } from "@/lib/portal/session"
+import { AccountUnavailableNotice } from "../../account-unavailable-notice"
+import { accountDestinationFromLoadedStatus } from "@/lib/portal/onboarding/account-unavailable"
 import { ReceptionistReviewForm } from "./receptionist-review"
 
 export const metadata = { title: "Review your receptionist" }
@@ -21,8 +23,9 @@ export default async function ReceptionistReviewPage({ params }: { params: Promi
   }
   const { reference } = await params
   const loaded = await loadReceptionistReview(decodeURIComponent(reference))
-  if (loaded.status === "unauthenticated") redirect("/login")
-  if (loaded.status !== "ready") redirect("/portal/onboarding/setup")
+  const destination = accountDestinationFromLoadedStatus(loaded.status)
+  if (destination === "login") redirect("/login")
+  if (loaded.status !== "ready") return <AccountUnavailableNotice />
   const readyForReview = receptionistReadyForCustomerReview(loaded.locations)
   const lead = receptionistReviewLead(loaded.businessName, loaded.locations, loaded.connectionMethod)
   const pill = receptionistInternalTestPill(loaded.locations)

@@ -179,6 +179,31 @@ describe("QuestionnaireForm persist integration", () => {
       await Promise.resolve()
       await Promise.resolve()
     })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saved$/)
+  })
+
+  it("shows Saving then Saved after a delayed persist instead of a frozen spinner", async () => {
+    let resolveSave!: (value: unknown) => void
+    fetchMock.mockImplementation(() => new Promise(resolve => {
+      resolveSave = resolve
+    }))
+    vi.useFakeTimers()
+    renderForm()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: "Delayed save" } })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+      await Promise.resolve()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saving…$/)
+    expect(screen.queryByText(/spinner|Loading this page/i)).not.toBeInTheDocument()
+    await act(async () => {
+      resolveSave(okBody(2))
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saved$/)
+    expect(screen.getByLabelText("Trading name")).toHaveValue("Delayed save")
   })
 
   it("does not navigate when newer unsaved edits exist after a completed request", async () => {

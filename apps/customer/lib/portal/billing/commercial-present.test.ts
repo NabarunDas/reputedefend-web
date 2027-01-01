@@ -5,6 +5,7 @@ import type { CommercialReceiptDocument } from "../payments/commercial-confirmat
 import { documentFromCommercialReceipt } from "./commercial-present"
 
 const logo = readFileSync(new URL("../../../public/brand/profile-relaunch-logo.png", import.meta.url))
+const telloyaLogo = readFileSync(new URL("../../../public/brand/telloya-connected-t-lockup-dark.png", import.meta.url))
 const selector = `cm-${"ab".repeat(32)}`
 
 function receipt(overrides: Partial<CommercialReceiptDocument> = {}): CommercialReceiptDocument {
@@ -50,7 +51,7 @@ describe("documentFromCommercialReceipt", () => {
       "VAT has not been charged.",
       "This is a payment receipt for the amount received. It is not a VAT invoice.",
     ])
-    const pdf = billingPdfText(buildBillingPdf(document!, logo))
+    const pdf = billingPdfText(buildBillingPdf(document!, telloyaLogo))
     expect(pdf).toContain("Payment receipt")
     expect(pdf).toContain("CM-26-8E894A")
     expect(pdf).toContain("Telloya Growth")
@@ -105,7 +106,7 @@ describe("documentFromCommercialReceipt", () => {
       "Relaunch Guard",
     ])
     expect(document?.lines.map(line => line.amount)).toEqual(["£49.00", "£9.99", "£9.99"])
-    const pdf = billingPdfText(buildBillingPdf(document!, logo))
+    const pdf = billingPdfText(buildBillingPdf(document!, telloyaLogo))
     expect(pdf).toContain("Telloya Growth")
     expect(pdf).toContain("Managed Business Number")
     expect(pdf).toContain("Relaunch Guard")

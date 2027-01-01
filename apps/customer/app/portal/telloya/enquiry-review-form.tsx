@@ -15,20 +15,32 @@ export function EnquiryReviewForm({
   selector,
   status,
   note,
+  projectionKey,
   onFollowUpChange,
 }: {
   selector: string
   status: TelloyaEnquiryReviewStatus
   note: string | null
-  onFollowUpChange?: (status: TelloyaEnquiryReviewStatus, note: string | null) => void
+  projectionKey?: string
+  onFollowUpChange?: (
+    selector: string,
+    projectionKey: string,
+    status: TelloyaEnquiryReviewStatus,
+    note: string | null,
+  ) => void
 }) {
   const [message, setMessage] = useState<string | null>(note)
   const [current, setCurrent] = useState(status)
   const [pending, setPending] = useState<"reviewed" | "resolved" | null>(null)
   const key = useRef<string | null>(null)
+  const liveKey = projectionKey ?? `${selector}:${status}:${note ?? ""}`
+  const latest = useRef({ selector, projectionKey: liveKey })
+  latest.current = { selector, projectionKey: liveKey }
 
   async function save(next: "reviewed" | "resolved", form: HTMLFormElement) {
     if (pending) return
+    const expectedSelector = selector
+    const expectedKey = liveKey
     setPending(next)
     setMessage(null)
     if (!key.current) key.current = crypto.randomUUID()
@@ -47,9 +59,12 @@ export function EnquiryReviewForm({
           setMessage("We couldn’t save that just now. Please try again shortly.")
           return
         }
+        if (latest.current.selector !== expectedSelector || latest.current.projectionKey !== expectedKey) {
+          return
+        }
         key.current = null
         setCurrent(saved)
-        onFollowUpChange?.(saved, written.length > 0 ? written : null)
+        onFollowUpChange?.(expectedSelector, expectedKey, saved, written.length > 0 ? written : null)
         setMessage(payload?.message ?? (saved === "resolved" ? "Marked resolved." : "Marked reviewed."))
         return
       }

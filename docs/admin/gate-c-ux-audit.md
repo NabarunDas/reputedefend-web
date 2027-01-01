@@ -75,6 +75,34 @@ Independent hosted evidence, not entire Gate C and not a Production sign-off.
 
 G-C-02, G-C-03 and G-C-04 stay `ACTION_REQUIRED`. `ux.journey-audit` stays `ACTION_REQUIRED`. This does not pass Gate C.
 
+## 1 January 2027 — pending UX copy consolidation (PARTIAL)
+
+Source remediations after #707. Independent hosted walk still required. This does not pass Gate C and does not authorise a Production candidate.
+
+- Setup Centre intro cards use typed questionnaire/preference/review states (`introKind`) instead of matching action-label strings. Confirmed/preparing copy: “Your preferences are confirmed. We're preparing your receptionist using your confirmed details.” CTA remains “View confirmed preferences”. Draft/not-started keeps inviting copy. Suspended submitted history stays read-only. Assistance on confirmed/review/preparing/history is verified support email, not restart consultation.
+- When only configuration is recorded, group and child labels are “Receptionist configuration recorded”. Preview/approval/test stay separate. Do not infer current acceptance from historic rows.
+- Commercial billing ACTIVE cancellation and PAST_DUE/PAUSED support email `contact@profilerelaunch.com`. Already-requested cancellation keeps read-only Messages. Email is a request only. ACTIVE billing copy does not imply live answering. Missing contact fails closed (no CTA).
+- Additional AI minutes: unauthorised opt-in vs true plan exclusion. Routing minutes stay separate. Pending usage stays “Not recorded yet”.
+- Enquiry review late callbacks are ignored when the selector or authoritative projection key changed. #707 immediate projection is preserved.
+
+Prior ABC Plumbing suspended hosted evidence (comment 8270685649 / historical enquiry review PASS above) remains valid read-only. G-C-02 stays `ACTION_REQUIRED` / PARTIAL: suspended and pending read paths are source-verified; draft/save/restore/expiry, live active/overage, and remaining hosted UX walks stay open.
+
+### Isolated reviewer cases (do not seed SQL)
+
+Reuse existing DEV fixtures. Do not alter the reserved recovery fixture, payment, telephony, provider, legal acceptance, or activation. Local visual pages are `NODE_ENV=development` only and are not hosted evidence.
+
+| Case | Fixture | Expect |
+| --- | --- | --- |
+| Pending confirmed preferences | Willowbrook Plumbing `VC-26-F6HQ9S` | Setup in progress; confirmed copy + View confirmed preferences; support mailto; “Receptionist configuration recorded”; no inviting draft copy; billing ACTIVE is not live answering |
+| Suspended history | ABC Plumbing (authorised DEV) | Submitted answers read-only; Contact Telloya support mailto; no Help me set up; no fresh questionnaire |
+| Billing postures | Same accounts + unit coverage | ACTIVE Request cancellation mailto; PAST_DUE/PAUSED email support; already-requested View messages; confirmed/ended no CTA |
+| Usage additional minutes | Pending/unauthorised vs plan exclusion | Unauthorised opt-in wording vs “not accepted on this plan”; AI vs routing distinct; pending “Not recorded yet” |
+| Enquiry projection | ABC historical enquiry | Late save after selector/projection change does not overwrite the visible enquiry |
+| Draft invite | Unstarted paid setup | “Personalise your AI receptionist” / save progress remains |
+| Approval requested | Local visual `?state=approval` only | Meet your new receptionist; not hosted evidence |
+
+AT, device, offline and slow-network remain separately evidenced. Production candidate withheld.
+
 ## Isolated DEV Managed Review simulation
 
 A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.

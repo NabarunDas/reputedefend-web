@@ -8,6 +8,7 @@ import {
   type SetupCentreModel,
   type SetupCentrePlanInput,
   type SetupMilestoneState,
+  type SetupPrimaryAction,
   type SetupQuestionnaireInput,
   type SetupPreferenceReviewInput,
   type ConnectionPosture,
@@ -147,14 +148,16 @@ function PaymentSummary({ model }: { model: SetupCentreModel }) {
   )
 }
 
-const journeyGroups: { label: string; keys: string[] }[] = [
-  { label: "Payment confirmed", keys: ["payment"] },
-  { label: "Business preferences", keys: ["business", "consultation", "preferences"] },
-  { label: "Receptionist prepared", keys: ["personalise"] },
-  { label: "Review and approve", keys: ["preview"] },
-  { label: "Telephone connection", keys: ["telephone"] },
-  { label: "Verification and activation", keys: ["activation"] },
-]
+function journeyGroupsFor(model: SetupCentreModel): { label: string; keys: string[] }[] {
+  return [
+    { label: "Payment confirmed", keys: ["payment"] },
+    { label: "Business preferences", keys: ["business", "consultation", "preferences"] },
+    { label: model.receptionistGroupLabel, keys: ["personalise"] },
+    { label: "Review and approve", keys: ["preview"] },
+    { label: "Telephone connection", keys: ["telephone"] },
+    { label: "Verification and activation", keys: ["activation"] },
+  ]
+}
 
 function groupState(steps: SetupCentreModel["milestones"]): SetupMilestoneState {
   if (steps.some(step => step.state === "current")) return "current"
@@ -169,7 +172,7 @@ function groupState(steps: SetupCentreModel["milestones"]): SetupMilestoneState 
 }
 
 function ProgressJourney({ model }: { model: SetupCentreModel }) {
-  const groups = journeyGroups.map(group => {
+  const groups = journeyGroupsFor(model).map(group => {
     const steps = model.milestones.filter(step => group.keys.includes(step.key))
     return { ...group, steps, state: groupState(steps) }
   }).filter(group => group.steps.length > 0)
@@ -359,6 +362,71 @@ function ConsultationAppointment({ model }: { model: SetupCentreModel }) {
   )
 }
 
+function receptionistNextPresentation(
+  review: SetupReceptionistReviewInput | null,
+  action: SetupPrimaryAction,
+): { eyebrow: string; heading: string; cta: string; telephoneLink: boolean } {
+  if (review?.state === "approval_requested") {
+    return {
+      eyebrow: "Next step · Receptionist review",
+      heading: "Meet your new receptionist.",
+      cta: "Review my receptionist",
+      telephoneLink: false,
+    }
+  }
+  if (review?.state === "accepted") {
+    return {
+      eyebrow: "Next step",
+      heading: "Telephone connection",
+      cta: action.label,
+      telephoneLink: action.kind === "deferred" && Boolean(action.href),
+    }
+  }
+  if (review?.state === "changes_requested") {
+    return {
+      eyebrow: "Next step",
+      heading: "Changes in progress",
+      cta: action.label,
+      telephoneLink: false,
+    }
+  }
+  return {
+    eyebrow: "Next step",
+    heading: action.label,
+    cta: action.label,
+    telephoneLink: false,
+  }
+}
+
+function ReceptionistNextCard({
+  action,
+  review,
+}: {
+  action: SetupPrimaryAction
+  review: SetupReceptionistReviewInput | null
+}) {
+  const copy = receptionistNextPresentation(review, action)
+  return (
+    <section className="ty-hero setup-centre-questionnaire setup-centre-next setup-centre-span" aria-labelledby="setup-receptionist-next-heading">
+      <div>
+        <p className="ty-eyebrow">{copy.eyebrow}</p>
+        <h2 id="setup-receptionist-next-heading">{copy.heading}</h2>
+        <p>{action.note}</p>
+        {copy.telephoneLink && action.href ? (
+          <p className="ty-fine">
+            <a className="ty-on-dark" href={action.href}>Telephone connection</a>
+          </p>
+        ) : null}
+      </div>
+      {action.kind !== "deferred" && action.href ? (
+        <div className="setup-centre-actions">
+          <a className="ty-primary portal-button" href={action.href}>{copy.cta}</a>
+        </div>
+      ) : null}
+    </section>
+  )
+}
+
 function SubscriptionSetup({
   subscription,
   confirmation,
@@ -395,37 +463,11 @@ function SubscriptionSetup({
     <article className="setup-centre-subscription">
       <SetupHero model={model} contactName={welcomeName} />
       {model.showReceptionistNext && model.primaryAction ? (
-        <section className="ty-hero setup-centre-questionnaire setup-centre-next setup-centre-span" aria-labelledby="setup-receptionist-next-heading">
-          <div>
-            <p className="ty-eyebrow">{model.primaryAction.label === "Review your receptionist" ? "Next step · Receptionist review" : "Next step"}</p>
-            <h2 id="setup-receptionist-next-heading">
-              {model.primaryAction.label === "Review your receptionist"
-                ? "Meet your new receptionist."
-                : model.primaryAction.label === "Waiting for Telloya"
-                  || model.primaryAction.label === "Telephone connection"
-                  || model.primaryAction.label === "Connection assistance"
-                  || model.primaryAction.label === "Awaiting verification"
-                  ? "Telephone connection"
-                  : model.primaryAction.label}
-            </h2>
-            <p>{model.primaryAction.note}</p>
-            {model.primaryAction.label === "Waiting for Telloya" && model.primaryAction.href ? (
-              <p className="ty-fine">
-                <a className="ty-on-dark" href={model.primaryAction.href}>Telephone connection</a>
-              </p>
-            ) : null}
-          </div>
-          {model.primaryAction.kind !== "deferred" && model.primaryAction.href ? (
-            <div className="setup-centre-actions">
-              <a className="ty-primary portal-button" href={model.primaryAction.href}>
-                {model.primaryAction.label === "Review your receptionist" ? "Review my receptionist" : model.primaryAction.label}
-              </a>
-            </div>
-          ) : null}
-        </section>
+        <ReceptionistNextCard action={model.primaryAction} review={receptionistReview} />
       ) : null}
-      {model.showQuestionnaireIntro && model.primaryAction && model.helpAction ? (
+      {model.showQuestionnaireIntro && model.primaryAction && model.introKind ? (
         <QuestionnaireIntro
+          kind={model.introKind}
           primary={model.primaryAction}
           help={model.helpAction}
           reference={subscription.reference}

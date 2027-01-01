@@ -123,6 +123,40 @@ describe("EnquiryReviewForm", () => {
     render(<EnquiryReviewForm selector={selector} status="new" note="Keep this note." onFollowUpChange={onFollowUpChange} />)
     fireEvent.change(screen.getByLabelText("Follow-up note, optional"), { target: { value: "   " } })
     fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
-    await waitFor(() => expect(onFollowUpChange).toHaveBeenCalledWith("reviewed", null))
+    await waitFor(() => expect(onFollowUpChange).toHaveBeenCalledWith(selector, `${selector}:new:Keep this note.`, "reviewed", null))
+  })
+
+  it("does not apply a late save after the selector or projection key changes", async () => {
+    let release: (value: { ok: boolean; status: number; json: () => Promise<{ message: string; reviewStatus: string }> }) => void = () => {}
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(resolve => { release = resolve })))
+    const onFollowUpChange = vi.fn()
+    const other = `te-${"cd".repeat(32)}`
+    const { rerender } = render(
+      <EnquiryReviewForm
+        selector={selector}
+        projectionKey={`${selector}:new:`}
+        status="new"
+        note={null}
+        onFollowUpChange={onFollowUpChange}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Mark reviewed" }))
+    rerender(
+      <EnquiryReviewForm
+        selector={other}
+        projectionKey={`${other}:new:`}
+        status="new"
+        note={null}
+        onFollowUpChange={onFollowUpChange}
+      />,
+    )
+    release({
+      ok: true,
+      status: 200,
+      json: async () => ({ message: "Marked reviewed.", reviewStatus: "reviewed" }),
+    })
+    await waitFor(() => expect(screen.getByRole("button", { name: "Mark reviewed" })).toBeEnabled())
+    expect(onFollowUpChange).not.toHaveBeenCalled()
+    expect(screen.getByText(/Mark this enquiry reviewed after you have looked at it/)).toBeTruthy()
   })
 })

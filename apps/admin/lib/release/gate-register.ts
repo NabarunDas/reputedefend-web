@@ -254,7 +254,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     title: "Signed-in browser acceptance walks",
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
-    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231230000 is recorded (appliedToDev true; hosted ledger 203 = 202 applied + DEV-only 20261223232003; pending empty). Historical enquiry review on the ABC Plumbing DEV fixture is PASS (2027-01-01), not entire G-C-02. Remaining signed-in walks still outstanding.",
+    evidence: "gate-c-ux-audit.md Independent review still required. Unit tests are not a signed-in walk. Independently verified DEV apply of 20261231230000 is recorded (appliedToDev true; hosted ledger 203 = 202 applied + DEV-only 20261223232003; pending empty). Historical enquiry review on the ABC Plumbing DEV fixture is PASS (2027-01-01), not entire G-C-02. 1 January 2027 pending UX copy consolidation is source-only; G-C-02 remains PARTIAL. Remaining signed-in walks still outstanding.",
     nextAction: "Walk Admin, Customer and Telloya on develop Preview. Do not enable enquiry, Stripe live or live answering.",
   },
   {

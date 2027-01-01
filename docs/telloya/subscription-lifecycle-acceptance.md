@@ -103,7 +103,7 @@ A test-mode acceptance event must arrive through the existing webhook signature 
 ### Payment failure and recovery
 
 1. On the same disposable subscription, cause the next invoice to fail with a Stripe test payment method that fails. Do not use a live card.
-2. After the worker runs, the subscription is `PAST_DUE`. The previous evidence row and the previous paid period remain. The customer payments page says payment needs attention and links to Messages. It does not open a second checkout.
+2. After the worker runs, the subscription is `PAST_DUE`. The previous evidence row and the previous paid period remain. The customer payments page says payment needs attention and emails Telloya support. It does not open a second checkout.
 3. Update the disposable test payment method so the same open invoice can be paid, or let Stripe retry it. After `invoice.paid` is verified, the worker settles the renewal and the state returns to `ACTIVE` with a second evidence row.
 4. Deliver a late `invoice.payment_failed` whose invoice period, subscription period, and amount match one paid evidence cycle exactly. Expected result after this migration is applied: `period_already_paid`, state and period unchanged. A failure that only overlaps that cycle, skips ahead, or carries a different amount must not change the paid state.
 5. Stop if the failure deletes evidence, moves the period backwards, or cancels the subscription. Payment failure is not termination and is not an admission suspension.
@@ -112,7 +112,7 @@ A test-mode acceptance event must arrive through the existing webhook signature 
 
 The assisted path is the current agreement. Do not add a self-service cancel button.
 
-1. On the disposable customer's payments page, "Request cancellation" opens `/portal/messages`. Sending that message records a portal message. It does not call `commercial_request_cancellation_v1`, and it does not set `requested_cancel_at_period_end` or `cancel_at_period_end`.
+1. On the disposable customer's payments page, "Request cancellation" opens the verified Telloya support email. That is a request only. It does not call `commercial_request_cancellation_v1`, and it does not set `requested_cancel_at_period_end` or `cancel_at_period_end`. Already-requested cancellation still opens read-only Messages.
 2. Staff read the message in the existing Admin inbox. That screen has no command that records the request. `commercial_request_cancellation_v1` exists and is granted to `service_role` only. No Admin route calls it. The staff recording step is missing integration. Do not add that command in this acceptance, and do not call the function against a hosted database from this runbook.
 3. When that function is exercised in the local harness, it sets `requested_cancel_at_period_end` only. The state stays `ACTIVE` or `PAST_DUE`. The customer page says the provider has not confirmed the end date. Payment attention stays visible if the state is also `PAST_DUE`.
 4. Provider confirmation is not an Admin button. No code in this repository calls the Stripe cancel API. The existing consumer is the DEV payment worker, which applies a signed `customer.subscription.updated` with cancel at period end through `commercial_payment_apply_subscription_lifecycle_v1`. Expected state after that event: `CANCEL_AT_PERIOD_END`. Paid access continues until `current_period_end`. Creating the Stripe cancellation itself is missing integration and needs its own approval. Do not call the Stripe cancel API from this runbook.

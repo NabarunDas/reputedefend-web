@@ -29,23 +29,19 @@ function sqlBody(sql: string): string {
 }
 
 describe("G-B-09 sequence and private-function privilege hardening", () => {
-  it("records the overlay as source-only pending, never replayed, and not Production", () => {
+  it("records the overlay as independently applied, never replayed, and not Production", () => {
     expect(findMigration(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.filename)).toMatchObject({
       version: SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.version,
-      appliedToDev: false,
+      appliedToDev: true,
       containsDataChange: false,
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([
-      SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.filename,
-    ])
-    expect(appliedMigrationHead.version).toBe("20261231230000")
-    expect(appliedMigrationHead.filename).toBe(
-      "20261231230000_telloya_customer_email_copy_draft_v1.sql",
-    )
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(appliedMigrationHead.version).toBe(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.version)
+    expect(appliedMigrationHead.filename).toBe(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.filename)
     expect(migrationHead.filename).toBe(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.filename)
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationChain).toHaveLength(203)
   })
 

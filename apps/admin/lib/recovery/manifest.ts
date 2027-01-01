@@ -2,12 +2,11 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2027-01-01): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 202 repository
- * migration versions are applied there through 20261231230000.
- * The repository chain has 203 versions. pendingMigrations() contains
- * 20270101180000_sequence_function_privilege_hardening_v1.sql.
- * Do not apply 20270101180000 to hosted DEV from this source-only change.
- * Do not apply it to Production. Never replay 20270101180000.
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 203 repository
+ * migration versions are applied there through 20270101180000.
+ * The repository chain has 203 versions. pendingMigrations() is empty.
+ * 20270101180000_sequence_function_privilege_hardening_v1.sql is applied
+ * once. Never replay 20270101180000. Do not apply it to Production.
  * 20261231230000_telloya_customer_email_copy_draft_v1.sql is applied
  * once. Never replay 20261231230000. Do not apply it to Production.
  * 20261231120000_telloya_enquiry_review_historical_access_v1.sql is applied
@@ -17,7 +16,7 @@
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
- * Hosted ledger count is 203 because of a
+ * Hosted ledger count is 204 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3316,8 +3315,8 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Not applied to canonical DEV. Never replay. Do not apply
-    // to Production. Revokes leftover anon/authenticated sequence privileges,
+    // Applied once to canonical DEV. Never replay. Do not apply to
+    // Production. Revokes leftover anon/authenticated sequence privileges,
     // postgres sequence UPDATE defaults, and unnecessary admin_private PUBLIC
     // EXECUTE, and pins the remaining non-empty SECURITY DEFINER search_paths
     // to empty. Preserves service_role object grants, owner rights, payment
@@ -3327,7 +3326,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20270101180000_sequence_function_privilege_hardening_v1.sql",
     step: "Sequence and private-function privilege hardening",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3346,11 +3345,10 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2027-01-01): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 203 entries, latest applied version
- * `20261231230000`. Repository chain 203 versions. pendingMigrations()
- * contains 20270101180000_sequence_function_privilege_hardening_v1.sql.
- * Do not apply 20270101180000 to hosted DEV from this source-only change.
- * Do not apply it to Production. Never replay 20270101180000.
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 204 entries, latest applied version
+ * `20270101180000`. Repository chain 203 versions. pendingMigrations() is
+ * empty. 20270101180000_sequence_function_privilege_hardening_v1.sql is
+ * applied once. Never replay 20270101180000. Do not apply it to Production.
  * 20261231230000_telloya_customer_email_copy_draft_v1.sql is
  * applied once. Never replay it. Do not apply it to Production.
  * 20261231120000_telloya_enquiry_review_historical_access_v1.sql is

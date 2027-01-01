@@ -11,15 +11,15 @@ const signoff = readFileSync(
 
 describe("ProfileRelaunch DEV QA sign-off", () => {
   it("records the applied canonical DEV ledger and both journey rehearsals", () => {
-    expect(appliedMigrationHead.version).toBe("20261231230000")
+    expect(appliedMigrationHead.version).toBe("20270101180000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
-    expect(appliedMigrationHead.containsDataChange).toBe(true)
+    expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101180000"])
+    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
     expect(CANONICAL_DEV.projectRef).toBe("zxrpyhqjlkkyjphctiam")
-    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(203)
+    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(204)
     expect(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount).toBe(203)
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20270101180000"])
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
     expect(signoff).toContain("`20261231120000`")
     expect(signoff).toContain("`20261230120000`")
     expect(signoff).toContain("`20261228140000`")

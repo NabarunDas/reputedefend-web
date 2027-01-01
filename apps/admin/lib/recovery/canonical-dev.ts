@@ -109,17 +109,17 @@ export const TELLOYA_ENQUIRY_REVIEW_HISTORICAL_ACCESS = {
   filename: "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
 } as const
 
-/** Source-reviewed only. Not applied to hosted DEV. Do not apply to Production. */
+/** Applied once to canonical DEV. Never replay. Do not apply to Production. */
 export const TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT = {
   version: "20261231230000",
   filename: "20261231230000_telloya_customer_email_copy_draft_v1.sql",
 } as const
 
 export const CANONICAL_DEV_LEDGER = {
-  hostedEntryCount: 202,
+  hostedEntryCount: 203,
   repositoryCanonicalVersionCount: 202,
-  appliedCanonicalVersionCount: 201,
-  latestAppliedVersion: TELLOYA_ENQUIRY_REVIEW_HISTORICAL_ACCESS.version,
+  appliedCanonicalVersionCount: 202,
+  latestAppliedVersion: TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT.version,
   latestCanonicalVersion: TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT.version,
   latestRepositoryVersion: TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT.version,
   extraInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY,
@@ -144,8 +144,9 @@ export const CANONICAL_DEV_LEDGER = {
     CUSTOMER_PORTAL_EVIDENCE_MESSAGE_STATUS.version,
     PUBLIC_TABLE_PRIVILEGE_HARDENING.version,
     TELLOYA_ENQUIRY_REVIEW_HISTORICAL_ACCESS.version,
+    TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT.version,
   ],
-  pendingVersions: [TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT.version] as const,
+  pendingVersions: [] as const,
 } as const
 
 /**
@@ -246,7 +247,7 @@ export const VERIFIED_PRODUCTION = {
 } as const
 
 export const CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT =
-  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-31. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 202 versions and ends at 20261231230000. appliedMigrationHead is 20261231120000. pendingMigrations() contains exactly 20261231230000_telloya_customer_email_copy_draft_v1.sql. That file is source-reviewed and not applied to hosted DEV. Do not apply it from this change. Independent hosted review remains outstanding. Never apply it to Production. 20261231120000_telloya_enquiry_review_historical_access_v1.sql is applied once to canonical DEV. Never replay 20261231120000. Do not apply it to Production. 20261230120000_public_table_privilege_hardening_v1.sql is applied once to canonical DEV. Never replay 20261230120000. Do not apply it to Production. Independently verified on 2026-12-31: hosted ledger 202 entries comprising 201 canonical migrations and one existing DEV-only infrastructure entry 20261223232003. All 149 application tables retain RLS. Effective unnecessary TRUNCATE/REFERENCES/TRIGGER/MAINTAIN privileges are zero for anon, authenticated and service_role. Legitimate service_role SELECT/INSERT/UPDATE/DELETE permissions are unchanged. 20261228140000_customer_portal_evidence_message_status_v1.sql is applied once to canonical DEV. Never replay 20261228140000. Do not apply it to Production. Never replay 20261228120000. Do not apply it to Production. Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not replay 20261226200000. Do not apply 20261226200000 to Production. The hosted canonical DEV ledger has 202 entries: 201 applied repository versions plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226180000. Do not apply 20261226180000 to Production. Independently verified Production ProfileRelaunch-prod (cxwwekdzkkjjbiyofrov) on 2026-12-28 records 42 migrations. Latest is production-specific 20261017114946 get_help_legacy_country_match_prod_v1, which is not in the repository chain and must be preserved. Previous canonical is the authorised historical baseline 20261014170000 evidence_content_sha256_v1. This Batch 2B change does not apply Production migrations."
+  "Canonical active Telloya DEV is profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam), independently verified on 2026-12-31, with 20261231230000 independently applied on 2027-01-01. All three Vercel develop Preview applications (telloya-marketing, profilerelaunch-admin, profilerelaunch-customer) point to it. profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is not the current target. The repository migration chain has 202 versions and ends at 20261231230000. appliedMigrationHead is 20261231230000. pendingMigrations() is empty. 20261231230000_telloya_customer_email_copy_draft_v1.sql is applied once to canonical DEV. Never replay 20261231230000. Do not apply it to Production. Independently verified on 2027-01-01: hosted ledger 203 entries comprising 202 canonical migrations and one existing DEV-only infrastructure entry 20261223232003. All seven new catalogue templates from that file were later approved in DEV via the admin settings UI; 13 earlier catalogue rows were unchanged. 20261231120000_telloya_enquiry_review_historical_access_v1.sql is applied once to canonical DEV. Never replay 20261231120000. Do not apply it to Production. 20261230120000_public_table_privilege_hardening_v1.sql is applied once to canonical DEV. Never replay 20261230120000. Do not apply it to Production. Independently verified on 2026-12-31: hosted ledger 202 entries comprising 201 canonical migrations and one existing DEV-only infrastructure entry 20261223232003. All 149 application tables retain RLS. Effective unnecessary TRUNCATE/REFERENCES/TRIGGER/MAINTAIN privileges are zero for anon, authenticated and service_role. Legitimate service_role SELECT/INSERT/UPDATE/DELETE permissions are unchanged. 20261228140000_customer_portal_evidence_message_status_v1.sql is applied once to canonical DEV. Never replay 20261228140000. Do not apply it to Production. Never replay 20261228120000. Do not apply it to Production. Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are recorded as applied to hosted canonical DEV. Do not replay them. Do not apply them to Production. Do not replay 20261226200000. Do not apply 20261226200000 to Production. The hosted canonical DEV ledger has 203 entries: 202 applied repository versions plus DEV-only infrastructure 20261223232003 dev_only_mail_scheduler_extensions. Do not add that extra entry to the production migration chain. Do not replay any applied file. Do not replay 20261226180000. Do not apply 20261226180000 to Production. Independently verified Production ProfileRelaunch-prod (cxwwekdzkkjjbiyofrov) on 2026-12-28 records 42 migrations. Latest is production-specific 20261017114946 get_help_legacy_country_match_prod_v1, which is not in the repository chain and must be preserved. Previous canonical is the authorised historical baseline 20261014170000 evidence_content_sha256_v1. This Batch 2B change does not apply Production migrations."
 
 export const CANONICAL_DEV_MAIL_SCHEDULE_REQUIREMENT =
   "Automatic DEV customer-mail recovery is not a GitHub Actions schedule. The database function checks for eligible queued mail and returns without an HTTP call when the count is zero. Canonical DEV independently verified on 2026-12-25 has pg_cron and pg_net enabled, with active job dev-mail-dispatch-recovery on */5 * * * *. The last five recorded executions between 19:55 and 20:15 UTC on 25 December succeeded. Develop Preview records DEV_MAIL_DISPATCH_SCHEDULE_INSTALLED=true, COMMUNICATIONS_SEND_ENABLED=true and JOB_PROVIDER_MODE=production. Successful cron execution does not prove delivery of every queued email. Queued communications present at apply time remain held in admin_private.dev_mail_legacy_hold. Newly generated eligible DEV mail uses the same pipeline as Production without a per-session activation row. Payment confirmations stay on the DEV payment-event worker. Production mail is unchanged and remains separately disabled."

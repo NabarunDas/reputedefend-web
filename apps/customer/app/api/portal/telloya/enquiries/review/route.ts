@@ -43,10 +43,14 @@ export async function POST(request: NextRequest) {
     })
     if (row == null) return reply("Sign in again to continue.")
     if (row.status === "ok") {
+      if (row.reviewStatus !== "reviewed" && row.reviewStatus !== "resolved") {
+        return reply("We couldn’t save that just now. Please try again shortly.", 503)
+      }
       return NextResponse.json({
-        message: body.status === "resolved"
+        message: row.reviewStatus === "resolved"
           ? "Marked resolved. This does not book a visit."
           : "Marked reviewed. This does not book a visit.",
+        reviewStatus: row.reviewStatus,
       }, { headers: privateResponseHeaders })
     }
     if (row.status === "conflict") return reply("This follow-up has changed. Refresh the page and try again.", 409)

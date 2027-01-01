@@ -461,14 +461,82 @@ describe("presentSetupCentre", () => {
       customerDisplay: "Service suspended",
     }, confirmation)
     expect(model.heroMode).toBe("progress")
-    expect(model.showQuestionnaireIntro).toBe(true)
+    expect(model.showQuestionnaireIntro).toBe(false)
     expect(model.workspaceHref).toBeNull()
-    expect(model.primaryAction?.kind).not.toBe("workspace")
+    expect(model.primaryAction).toBeNull()
     expect(model.nextActionLabel).toBe("Service suspended")
+    expect(model.telephoneHelp).toBeNull()
     expect(model.milestones.find(step => step.key === "activation")?.state).not.toBe("complete")
     expect(model.milestones.find(step => step.key === "activation")?.detail).not.toMatch(/Your service is active/)
     expect(model.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/part of the active service/)
     expect(model.milestones.find(step => step.key === "preview")?.detail).not.toMatch(/approval is recorded/i)
+  })
+
+  it("uses historical submitted copy when a suspended service still has questionnaire answers", () => {
+    const model = presentSetupCentre(
+      {
+        ...base,
+        operationalStatus: "suspended",
+        customerDisplay: "Service suspended",
+      },
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+    )
+    expect(model.showQuestionnaireIntro).toBe(true)
+    expect(model.primaryAction?.label).toBe("View your submitted answers")
+    expect(model.primaryAction?.href).toBe("/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire")
+    expect(model.primaryAction?.note).toMatch(/Your service is suspended/)
+    expect(model.helpAction?.label).toBe("Contact Telloya support")
+    expect(model.helpAction?.href).toMatch(/^mailto:/)
+    expect(model.telephoneHelp).toBeNull()
+    expect(model.milestones.find(step => step.key === "business")?.state).toBe("complete")
+    expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("waiting_telloya")
+  })
+
+  it("does not expose draft, unavailable, or preactivation setup actions from a suspended service", () => {
+    const suspended = {
+      ...base,
+      operationalStatus: "suspended" as const,
+      customerDisplay: "Service suspended",
+    }
+    const draft = presentSetupCentre(suspended, confirmation, { tier: "Basic" }, { state: "draft" })
+    expect(draft.showQuestionnaireIntro).toBe(false)
+    expect(draft.showReceptionistNext).toBe(false)
+    expect(draft.primaryAction).toBeNull()
+    expect(draft.helpAction?.label).toBe("Contact Telloya support")
+    expect(draft.telephoneHelp).toBeNull()
+
+    const unavailable = presentSetupCentre(suspended, confirmation, { tier: "Basic" }, { state: "unavailable" })
+    expect(unavailable.showQuestionnaireIntro).toBe(false)
+    expect(unavailable.primaryAction).toBeNull()
+    expect(unavailable.helpAction?.label).toBe("Contact Telloya support")
+
+    const receptionist = presentSetupCentre(
+      suspended,
+      confirmation,
+      { tier: "Basic" },
+      { state: "none" },
+      null,
+      { customerState: "ready_for_review", reviewVersion: 1 },
+      { state: "approval_requested" },
+    )
+    expect(receptionist.showReceptionistNext).toBe(false)
+    expect(receptionist.primaryAction).toBeNull()
+    expect(receptionist.helpAction?.label).toBe("Contact Telloya support")
+
+    const submittedWins = presentSetupCentre(
+      suspended,
+      confirmation,
+      { tier: "Basic" },
+      { state: "submitted" },
+      null,
+      { customerState: "ready_for_review", reviewVersion: 1 },
+      { state: "approval_requested" },
+    )
+    expect(submittedWins.showReceptionistNext).toBe(false)
+    expect(submittedWins.primaryAction?.label).toBe("View your submitted answers")
+    expect(submittedWins.showQuestionnaireIntro).toBe(true)
   })
 
   it("reflects Guard assignment evidence rather than a fixed monitoring pending phrase alone", () => {
@@ -670,10 +738,10 @@ describe("presentSetupCentre", () => {
     expect(verified.primaryAction?.note).toMatch(/No action is currently required/)
     const assistance = presentSetupCentre(accepted, confirmation, null, null, null, null, review, false, false, "assistance")
     expect(assistance.nextActionLabel).toBe("Connection assistance")
-    expect(assistance.primaryAction?.note).toMatch(/Message Telloya support/)
+    expect(assistance.primaryAction?.note).toMatch(/Contact Telloya support/)
     expect(assistance.primaryAction?.note).not.toMatch(/currently available/i)
     expect(assistance.primaryAction?.note).not.toMatch(/You can wait for a notification|do not need to do anything now/i)
-    expect(assistance.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Message Telloya support/)
+    expect(assistance.milestones.find(step => step.key === "telephone")?.detail).toMatch(/Contact Telloya support/)
     expect(assistance.milestones.find(step => step.key === "telephone")?.detail).not.toMatch(/You can wait for a notification|do not need to do anything now/i)
   })
 })

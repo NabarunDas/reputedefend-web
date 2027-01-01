@@ -19,15 +19,15 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 202 |
-| Applied repository versions | 201 |
-| Latest applied repository version | `20261231120000` |
+| Applied repository versions | 202 |
+| Latest applied repository version | `20261231230000` |
 | Latest repository version | `20261231230000` |
-| `pendingMigrations()` | `20261231230000_telloya_customer_email_copy_draft_v1.sql` (source-reviewed, not applied) |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20261231120000` |
-| Hosted canonical DEV ledger entries | 202 |
+| `pendingMigrations()` | empty |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: true`, `safeToReplay: false` for `20261231230000` |
+| Hosted canonical DEV ledger entries | 203 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-Source now includes pending `20261231230000_telloya_customer_email_copy_draft_v1.sql`. It is source-reviewed and not applied to hosted DEV. Independent hosted review remains outstanding. Do not apply it from this record. Never apply it to Production.
+`20261231230000_telloya_customer_email_copy_draft_v1.sql` is applied once to canonical DEV. Independently recorded on 1 January 2027 from merged #706 SQL (`f7d8b39ef73598ee2400aa267aeb7d3189054f79`). Connector-generated `20270101003535` was aligned to canonical `20261231230000` without SQL replay. Hosted ledger 203 = 202 canonical + DEV-only overlay `20261223232003`. All seven new catalogue templates were later approved in DEV via the admin settings UI; 13 earlier catalogue rows were unchanged. Older DRAFT rows remain DRAFT. Never replay it. Do not apply it to Production.
 
 `20261231120000_telloya_enquiry_review_historical_access_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently verified on 31 December 2026: hosted ledger 202 entries comprising 201 applied canonical migrations and one existing DEV-only infrastructure entry. All 149 application tables retain RLS. Effective unnecessary privileges are zero for anon, authenticated and service_role. Legitimate service_role SELECT/INSERT/UPDATE/DELETE permissions are unchanged. `20261230120000_public_table_privilege_hardening_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Never replay `20261230120000`. Never replay `20261231120000`. `20261228140000_customer_portal_evidence_message_status_v1.sql` is applied once to canonical DEV. Never replay it. Do not apply it to Production. Independently queried on 28 December 2026: `20261228140000` was the hosted applied head on canonical DEV. Never replay `20261228140000`. Never replay `20261228120000`. Never replay `20261227160000`. Never replay `20261227140000`. Never replay `20261227120000`. `20261226220000_authorization_request_draft_v1.sql` is applied. Do not replay it. Do not apply it to Production. `20261226200000_managed_quote_offer_email_snapshot_v1.sql` was applied once to canonical DEV through the separately approved DEV deployment process. The transient connector-generated version was reconciled to the canonical version. Do not replay it. Do not apply it to Production. `20261226180000_profilerelaunch_recovery_email_origin_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. `20261226010000_telloya_usage_seconds_metering_v1.sql` was applied once to canonical DEV. Do not replay it. Do not apply it to Production. Every applied repository migration version is present in the hosted ledger, including the three historical foundation files. The hosted extra is the only non-repository row. The files previously listed as pending were already applied and must not be replayed:
 

@@ -1,11 +1,12 @@
 /**
  * Repository migration chain, in the order a rebuild applies it.
  *
- * Current verified state (2026-12-31): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 201 repository
- * migration versions are applied there through 20261231120000.
- * The repository chain has 202 versions. pendingMigrations() contains
- * exactly 20261231230000_telloya_customer_email_copy_draft_v1.sql.
+ * Current verified state (2027-01-01): canonical DEV is
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 202 repository
+ * migration versions are applied there through 20261231230000.
+ * The repository chain has 202 versions. pendingMigrations() is empty.
+ * 20261231230000_telloya_customer_email_copy_draft_v1.sql is applied
+ * once. Never replay 20261231230000. Do not apply it to Production.
  * 20261231120000_telloya_enquiry_review_historical_access_v1.sql is applied
  * once. Never replay 20261231120000. Do not apply it to Production.
  * Never replay 20261230120000. Do not apply it to Production.
@@ -13,7 +14,7 @@
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
- * Hosted ledger count is 202 because of a
+ * Hosted ledger count is 203 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3293,16 +3294,17 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-reviewed only. Not applied to hosted DEV. Independent hosted
-    // review and authorised DEV apply remain outstanding. Never apply to
+    // Applied once to canonical DEV. Never replay. Do not apply to
     // Production. Inserts seven DRAFT catalogue rows and replaces payment
-    // and offer composer prose. Does not approve templates, rewrite queues
-    // or touch TELLOYA_ACTIVATION_CONFIRMATION v1/v2/v3.
+    // and offer composer prose. Hosted DEV later approved those seven new
+    // versions through the admin settings UI; 13 earlier catalogue rows
+    // were unchanged. Does not rewrite queues or touch
+    // TELLOYA_ACTIVATION_CONFIRMATION v1/v2/v3.
     version: "20261231230000",
     filename: "20261231230000_telloya_customer_email_copy_draft_v1.sql",
     step: "Telloya customer email copy draft",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: true,
     safeToReplay: false,
     verification: {
@@ -3320,10 +3322,11 @@ export const migrationChain: readonly MigrationEntry[] = [
 export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
- * Current verified state (2026-12-31): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 202 entries, latest applied version
- * `20261231120000`. Repository chain 202 versions. pendingMigrations()
- * contains exactly 20261231230000_telloya_customer_email_copy_draft_v1.sql.
+ * Current verified state (2027-01-01): canonical DEV profilerelaunch-clean-dev
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 203 entries, latest applied version
+ * `20261231230000`. Repository chain 202 versions. pendingMigrations() is
+ * empty. 20261231230000_telloya_customer_email_copy_draft_v1.sql is
+ * applied once. Never replay it. Do not apply it to Production.
  * 20261231120000_telloya_enquiry_review_historical_access_v1.sql is
  * applied once. Never replay it. Do not apply it to Production.
  * Never replay 20261230120000. Do not apply it to Production.

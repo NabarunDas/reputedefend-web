@@ -127,7 +127,7 @@ export async function loadSetupQuestionnaire(reference: string): Promise<Questio
 
 export type QuestionnaireSummary = {
   reference: string
-  state: "none" | "draft" | "submitted"
+  state: "none" | "draft" | "submitted" | "unavailable"
   currentStep: string | null
   recordVersion: number | null
   assistance: SetupAssistanceView | null
@@ -139,6 +139,25 @@ export type QuestionnaireSummary = {
   timezoneHint: string | null
 }
 
+function emptyQuestionnaireSummary(
+  reference: string,
+  state: "none" | "unavailable",
+): QuestionnaireSummary {
+  return {
+    reference,
+    state,
+    currentStep: null,
+    recordVersion: null,
+    assistance: null,
+    consultation: null,
+    helpRequested: false,
+    contactName: null,
+    contactEmail: null,
+    contactPhone: null,
+    timezoneHint: null,
+  }
+}
+
 export async function loadQuestionnaireSummaries(
   references: readonly string[],
 ): Promise<Readonly<Record<string, QuestionnaireSummary>>> {
@@ -146,19 +165,7 @@ export async function loadQuestionnaireSummaries(
   await Promise.all(references.map(async reference => {
     const loaded = await loadSetupQuestionnaire(reference)
     if (loaded.status !== "ready") {
-      out[reference] = {
-        reference,
-        state: "none",
-        currentStep: null,
-        recordVersion: null,
-        assistance: null,
-        consultation: null,
-        helpRequested: false,
-        contactName: null,
-        contactEmail: null,
-        contactPhone: null,
-        timezoneHint: null,
-      }
+      out[reference] = emptyQuestionnaireSummary(reference, "unavailable")
       return
     }
     out[reference] = {

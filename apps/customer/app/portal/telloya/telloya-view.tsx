@@ -3,7 +3,6 @@ import type { TestSummary } from "@/lib/portal/onboarding/test-summary"
 import { testSummaryRows } from "@/lib/portal/onboarding/test-summary"
 import type {
   TelloyaCallSummary,
-  TelloyaEnquiryDetail,
   TelloyaEnquirySummary,
   TelloyaListPage,
   TelloyaOverview,
@@ -13,7 +12,6 @@ import type {
 import { withProductContext } from "@/lib/portal/product-context"
 import { telloyaContactHref } from "@/lib/portal/products/enquiry"
 import { PortalLink } from "@/components/portal-link"
-import { telloyaCallbackHref } from "@/lib/portal/telloya/callback"
 import { usageAllowanceNote } from "@/lib/portal/telloya/usage-allowance"
 import {
   allowancePercent,
@@ -21,9 +19,10 @@ import {
   formatAllowanceDuration,
   formatIncludedMinutes,
 } from "@/lib/portal/telloya/usage-duration"
-import { EnquiryReviewForm } from "./enquiry-review-form"
 import { TelloyaLocationFilter } from "./telloya-location-filter"
 import { telloyaDevTestingNotice } from "@/lib/portal/telloya/lane"
+
+export { TelloyaEnquiryDetailView } from "./enquiry-detail-view"
 
 function when(value: string) {
   try {
@@ -770,108 +769,6 @@ export function TelloyaEnquiriesView({
           </div>
           <Pagination basePath="/portal/telloya/enquiries" selected={selected} page={page} />
         </>
-      )}
-    </div>
-  )
-}
-
-export function TelloyaEnquiryDetailView({
-  enquiry,
-  locationSelected = null,
-}: {
-  enquiry: TelloyaEnquiryDetail
-  locationSelected?: string | null
-}) {
-  const callbackHref = telloyaCallbackHref(enquiry.callbackNumber)
-  return (
-    <div className="telloya-page">
-      <p className="telloya-breadcrumb">
-        <PortalLink href={`/portal/telloya/enquiries${locationQuery(locationSelected ?? null)}`}>All enquiries</PortalLink>
-        <span aria-hidden="true"> / </span>
-        <span>{enquiry.callerName ?? "Enquiry"}</span>
-      </p>
-      <header className="telloya-page-head">
-        <div className="telloya-page-head-copy">
-          <h1>{enquiry.serviceRequested ?? enquiry.callerName ?? "Enquiry"}</h1>
-          <p className="lead">
-            {enquiry.callerName ?? "Caller"} · {when(enquiry.createdAt)} · {enquiry.locationName}
-            {" · "}
-            <EnquiryStatusPills item={enquiry} />
-          </p>
-        </div>
-      </header>
-
-      <div className="telloya-detail-split">
-        <section className="telloya-panel-card telloya-request-card" aria-labelledby="telloya-request-heading">
-          <h2 id="telloya-request-heading">Caller request</h2>
-          <dl className="telloya-facts">
-            {capturedText(enquiry.serviceRequested) ? <div><dt>Service requested</dt><dd>{enquiry.serviceRequested}</dd></div> : null}
-            {capturedText(enquiry.jobLocation) ? <div><dt>Job location</dt><dd>{enquiry.jobLocation}</dd></div> : null}
-            {enquiry.followUpRequested === true
-              ? <div><dt>Caller asked for follow-up</dt><dd>Requested</dd></div>
-              : enquiry.followUpRequested === false
-                ? <div><dt>Caller asked for follow-up</dt><dd>Follow-up not requested</dd></div>
-                : null}
-            <div>
-              <dt>AI capture</dt>
-              <dd>
-                {enquiry.analysisPending
-                  ? "Awaiting analysis"
-                  : enquiry.captureComplete === false || enquiry.incomplete
-                    ? "Incomplete"
-                    : enquiry.enquiryKind === "information"
-                      ? "Information call"
-                      : enquiry.enquiryKind === "failed"
-                        ? "Failed call"
-                        : "Captured"}
-              </dd>
-            </div>
-            <div>
-              <dt>Your follow-up</dt>
-              <dd>{followUpStatusLabel(enquiry.reviewStatus)}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <section className="telloya-panel-card telloya-contact-card" aria-labelledby="telloya-contact-heading">
-          <h2 id="telloya-contact-heading">Callback details</h2>
-          <dl className="telloya-facts">
-            {capturedText(enquiry.callerName) ? <div><dt>Caller</dt><dd>{enquiry.callerName}</dd></div> : null}
-            {capturedText(enquiry.callbackNumber) ? <div><dt>Callback number</dt><dd>{enquiry.callbackNumber}</dd></div> : null}
-            {capturedText(enquiry.callbackWindow) ? <div><dt>Preferred callback time</dt><dd>{enquiry.callbackWindow}</dd></div> : null}
-            {!capturedText(enquiry.callerName) && !capturedText(enquiry.callbackNumber) && !capturedText(enquiry.callbackWindow)
-              ? <div><dt>Contact</dt><dd>No caller contact details were recorded.</dd></div>
-              : null}
-          </dl>
-          {callbackHref ? (
-            <p className="portal-actions">
-              <PortalLink className="portal-button" href={callbackHref}>Call back</PortalLink>
-            </p>
-          ) : null}
-        </section>
-      </div>
-
-      <section className="telloya-panel-card telloya-summary-card" aria-labelledby="telloya-summary-heading">
-        <h2 id="telloya-summary-heading">Summary</h2>
-        <p className="telloya-summary-text">{enquiry.summary ?? enquiry.summaryPreview ?? "No summary available."}</p>
-      </section>
-      {enquiry.capturedAnswers.length > 0 ? (
-        <section className="telloya-panel-card" aria-labelledby="telloya-answers-heading">
-          <h2 id="telloya-answers-heading">Additional captured answers</h2>
-          <dl className="telloya-facts">
-            {enquiry.capturedAnswers.map(answer => (
-              <div key={answer.key}><dt>{answer.label}</dt><dd>{answer.value}</dd></div>
-            ))}
-          </dl>
-        </section>
-      ) : null}
-      {enquiry.reviewStatus ? (
-        <EnquiryReviewForm selector={enquiry.selector} status={enquiry.reviewStatus} note={enquiry.reviewNote} />
-      ) : (
-        <section className="telloya-panel-card" aria-labelledby="telloya-review-heading">
-          <h2 id="telloya-review-heading">Your follow-up</h2>
-          <p>Follow-up status is not available for this enquiry yet.</p>
-        </section>
       )}
     </div>
   )

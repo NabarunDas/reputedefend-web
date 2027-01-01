@@ -294,7 +294,8 @@ describe("premium Setup Centre", () => {
     const journey = screen.getByRole("list", { name: "Telloya setup journey" })
     expect(journey.textContent).toMatch(/Tell us about your business[\s\S]*Complete/)
     expect(journey.textContent).toMatch(/Setup consultation[\s\S]*(Waiting for Telloya|Awaiting your setup consultation)/i)
-    expect(document.body.textContent).toMatch(/We.ll finalise everything together/i)
+    expect(screen.getByRole("heading", { name: "Your submitted setup details" })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/We.ll finalise everything together/i)
     expect(document.body.textContent).toMatch(/does not book an appointment/i)
     expect(screen.getByRole("button", { name: "Help me set up" })).toBeTruthy()
   })
@@ -372,6 +373,8 @@ describe("premium Setup Centre", () => {
     expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
     expect(screen.getByText("Tell us about your business").closest("li")?.textContent).toContain("Complete")
+    expect(screen.getByText("Business preferences").closest("p")?.textContent).toMatch(/Next/)
+    expect(screen.getByText("Business preferences").closest("p")?.textContent).not.toMatch(/Upcoming/)
     expect(screen.getByText("Setup consultation").closest("li")?.textContent).toMatch(/when that record is available/i)
     expect(screen.getByText("Preview and approve").closest("li")?.textContent).toMatch(/when that record is available/i)
     expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
@@ -385,7 +388,9 @@ describe("premium Setup Centre", () => {
       checklist: paid.checklist.map(step => ({ ...step, state: "complete" as const })),
     }]} confirmations={{ [paid.reference]: confirmation }} plans={{ [paid.reference]: { tier: "Pro" } }} />)
     expect(screen.queryByText(/Your Telloya service is active/i)).toBeNull()
-    expect(screen.getByText(/This Telloya service is suspended/i)).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your setup and connection history" })).toBeTruthy()
+    expect(screen.getByText(/Your service is suspended. You can contact us for help/i)).toBeTruthy()
+    expect(screen.queryByText(/review your submitted setup details/i)).toBeNull()
     expect(screen.getByRole("heading", { name: "Your Telloya workspace" })).toBeTruthy()
     expect(screen.getByRole("link", { name: "Open your Telloya workspace" })).toHaveAttribute("href", "/portal/telloya")
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).toContain("Complete")
@@ -402,8 +407,78 @@ describe("premium Setup Centre", () => {
     expect(screen.queryByText(/Your Telloya service is active/i)).toBeNull()
     expect(screen.queryByRole("heading", { name: "Your Telloya workspace" })).toBeNull()
     expect(screen.queryByRole("link", { name: "Open your Telloya workspace" })).toBeNull()
-    expect(screen.getByRole("heading", { name: "Personalise your AI receptionist" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your setup and connection history" })).toBeTruthy()
+    expect(screen.getByText(/Your service is suspended. You can contact us for help/i)).toBeTruthy()
+    expect(screen.queryByText(/review your submitted setup details/i)).toBeNull()
+    expect(screen.getByRole("heading", { name: "Need a hand?" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute(
+      "href",
+      "mailto:contact@profilerelaunch.com",
+    )
+    expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Continue your setup" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
     expect(screen.getByText("Testing and activation").closest("li")?.textContent).not.toContain("Complete")
+  })
+
+  it("lets a suspended account review submitted answers without prompting a fresh setup", () => {
+    render(<HandoverView
+      subscriptions={[{
+        ...paid,
+        operationalStatus: "suspended",
+        customerDisplay: "Service suspended",
+      }]}
+      confirmations={{ [paid.reference]: confirmation }}
+      plans={{ [paid.reference]: { tier: "Pro" } }}
+      questionnaires={{ [paid.reference]: { state: "submitted" } }}
+    />)
+    expect(screen.getByRole("heading", { name: "Your setup and connection history" })).toBeTruthy()
+    expect(screen.getByRole("heading", { name: "Your submitted setup details" })).toBeTruthy()
+    expect(screen.getByRole("link", { name: "View your submitted answers" })).toHaveAttribute(
+      "href",
+      "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
+    )
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute(
+      "href",
+      "mailto:contact@profilerelaunch.com",
+    )
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Help me set up" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Telephone setup help" })).toBeNull()
+    expect(screen.queryByRole("heading", { name: "Need a hand?" })).toBeNull()
+  })
+
+  it("does not offer draft or unavailable questionnaire setup from a suspended service", () => {
+    const suspended = {
+      ...paid,
+      operationalStatus: "suspended" as const,
+      customerDisplay: "Service suspended",
+    }
+    const { rerender } = render(
+      <HandoverView
+        subscriptions={[suspended]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Pro" } }}
+        questionnaires={{ [paid.reference]: { state: "draft" } }}
+      />,
+    )
+    expect(screen.queryByRole("link", { name: "Continue your setup" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
+    expect(screen.getByRole("heading", { name: "Need a hand?" })).toBeTruthy()
+
+    rerender(
+      <HandoverView
+        subscriptions={[suspended]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Pro" } }}
+        questionnaires={{ [paid.reference]: { state: "unavailable" } }}
+      />,
+    )
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
+    expect(screen.getByText(/Setup history is not available here right now/i)).toBeTruthy()
   })
 
   it("labels multi-location cards as active or suspended from recorded operational status", () => {
@@ -472,7 +547,8 @@ describe("premium Setup Centre", () => {
     expect(guide.getAttribute("href")).toMatch(/\/call-forwarding\/ee$/)
     expect(guide).toHaveAttribute("target", "_blank")
     expect(guide).toHaveAttribute("rel", expect.stringContaining("noopener"))
-    expect(screen.getByRole("link", { name: "Message Telloya support" })).toHaveAttribute("href", "/portal/messages?product=telloya")
+    expect(screen.getByRole("link", { name: "Contact Telloya support" })).toHaveAttribute("href", "mailto:contact@profilerelaunch.com")
+    expect(screen.getByRole("link", { name: "View messages" })).toHaveAttribute("href", "/portal/messages?product=telloya")
     expect(screen.queryByText("+441632960441")).toBeNull()
     expect(screen.queryByRole("link", { name: /enquire/i })).toBeNull()
   })

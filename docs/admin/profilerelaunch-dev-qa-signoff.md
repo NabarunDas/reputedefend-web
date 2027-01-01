@@ -4,21 +4,21 @@ This is the DEV close-out record against `develop` after the independently verif
 
 ## Ledger
 
-Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independently recorded on 31 December 2026:
+Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independently recorded on 1 January 2027:
 
 | Fact | Value |
 | --- | --- |
-| Applied head | `20261231120000` |
+| Applied head | `20261231230000` |
 | Repository canonical migrations | 202 |
-| Hosted ledger entries | 202 (201 applied canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | `20261231230000_telloya_customer_email_copy_draft_v1.sql` (source-reviewed, not applied) |
-| Flags on `20261231120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+| Hosted ledger entries | 203 (202 applied canonical + 1 DEV-only `20261223232003`) |
+| `pendingMigrations()` | empty |
+| Flags on `20261231230000` | `appliedToDev: true`, `containsDataChange: true`, `safeToReplay: false` |
 
-Never replay `20261231120000`. Do not apply it to Production. Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
+Never replay `20261231230000`. Do not apply it to Production. Never replay `20261231120000`. Do not apply it to Production. Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
 
-Source now includes pending `20261231230000_telloya_customer_email_copy_draft_v1.sql`. It is not applied to hosted DEV. Independent hosted review remains outstanding. Do not apply it to Production.
+1 January 2027: `20261231230000_telloya_customer_email_copy_draft_v1.sql` is applied once to canonical DEV. Connector-generated `20270101003535` was aligned to canonical `20261231230000` without SQL replay. All seven new catalogue templates were later approved in DEV via the admin settings UI; 13 earlier catalogue rows were unchanged. Older DRAFT rows remain DRAFT. Do not replay it. Do not apply it to Production.
 
-31 December 2026: overlay `20261231120000_telloya_enquiry_review_historical_access_v1.sql` is applied once to canonical DEV. Do not replay it. Overlay `20261230120000_public_table_privilege_hardening_v1.sql` (Gate B G-B15) remains applied once. Do not replay it. Production remains unchanged. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
+31 December 2026: overlay `20261231120000_telloya_enquiry_review_historical_access_v1.sql` is applied once to canonical DEV. Do not replay it. Overlay `20261230120000_public_table_privilege_hardening_v1.sql` (Gate B G-B15) remains applied once. That dated G-B15 privilege-overlay checkpoint was hosted 201 (200 applied canonical + DEV-only overlay). Do not replay it. Production remains unchanged. Guard automation remains off. The Google Business Profile API remains inactive. Meadow `RV-26-KVCR8E` is preserved.
 
 ## Guided journey
 

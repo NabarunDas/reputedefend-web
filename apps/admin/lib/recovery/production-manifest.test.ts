@@ -66,7 +66,7 @@ describe("verified Production ledger", () => {
     expect(alreadyOnProduction().at(-1)?.version).toBe("20261014170000")
     expect(missingFromProduction()).toHaveLength(161)
     expect(classifiedCanonicalMigrations()).toHaveLength(202)
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20261231230000_telloya_customer_email_copy_draft_v1.sql"])
+    expect(pendingMigrations()).toEqual([])
     const classified = classifiedCanonicalMigrations()
     expect(classified.filter(entry => entry.classification === "already_on_production")).toHaveLength(41)
     expect(classifiedBy("environment_specific").map(entry => entry.version)).toEqual([...PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS])

@@ -67,11 +67,28 @@ function okBody(recordVersion: number) {
   }
 }
 
+function stubViewport(desktop: boolean) {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    configurable: true,
+    value: (query: string) => ({
+      matches: desktop,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }),
+  })
+}
+
 beforeEach(() => {
   push.mockReset()
   refresh.mockReset()
   fetchMock.mockReset()
   openMock.mockReset()
+  stubViewport(false)
   vi.stubGlobal("fetch", fetchMock)
   vi.stubGlobal("open", openMock)
   let uuid = 0
@@ -682,7 +699,31 @@ describe("QuestionnaireForm persist integration", () => {
     expect(screen.queryByRole("button", { name: "Submit for review" })).not.toBeInTheDocument()
     expect(screen.queryByRole("button", { name: "Edit Your business" })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Back to Setup Centre" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(screen.getAllByRole("button", { name: "Help me set up" })).toHaveLength(1)
+    expect(screen.queryByRole("complementary", { name: "Setup help" })).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Request an amendment" }))
     expect(screen.getByRole("button", { name: "Submit amendment" })).toBeDisabled()
+  })
+
+  it("exposes one Help me set up control at a mobile viewport and one at desktop", () => {
+    renderForm({
+      draftStatus: "submitted",
+      submittedAt: "2026-12-04T12:00:00.000Z",
+      initialStep: "business",
+    })
+    expect(screen.getAllByRole("button", { name: "Help me set up" })).toHaveLength(1)
+    expect(screen.getByText("Need help with setup?")).toBeTruthy()
+    expect(screen.queryByRole("complementary", { name: "Setup help" })).toBeNull()
+
+    cleanup()
+    stubViewport(true)
+    renderForm({
+      draftStatus: "submitted",
+      submittedAt: "2026-12-04T12:00:00.000Z",
+      initialStep: "business",
+    })
+    expect(screen.getAllByRole("button", { name: "Help me set up" })).toHaveLength(1)
+    expect(screen.getByRole("complementary", { name: "Setup help" })).toBeTruthy()
+    expect(screen.queryByText("Need help with setup?")).toBeNull()
   })
 })

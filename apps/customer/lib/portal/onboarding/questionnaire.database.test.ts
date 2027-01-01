@@ -323,8 +323,8 @@ async function command(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101180000"])
-  expect(appliedMigrationHead.version).toBe("20261231230000")
+  expect(pendingMigrations().map(entry => entry.version)).toEqual([])
+  expect(appliedMigrationHead.version).toBe("20270101180000")
   await preparePlatform(db)
   await applyChain(db)
   await db.exec("BEGIN")

@@ -336,7 +336,7 @@ function fakePrep(args: {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101180000"])
+    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

@@ -66,7 +66,7 @@ describe("verified Production ledger", () => {
     expect(alreadyOnProduction().at(-1)?.version).toBe("20261014170000")
     expect(missingFromProduction()).toHaveLength(162)
     expect(classifiedCanonicalMigrations()).toHaveLength(203)
-    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101180000"])
+    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
     const classified = classifiedCanonicalMigrations()
     expect(classified.filter(entry => entry.classification === "already_on_production")).toHaveLength(41)
     expect(classifiedBy("environment_specific").map(entry => entry.version)).toEqual([...PRODUCTION_ENVIRONMENT_SPECIFIC_VERSIONS])

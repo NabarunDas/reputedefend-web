@@ -264,7 +264,7 @@ in this PR unless marked external.
   still grants USAGE/SELECT/UPDATE to those roles. 171 of 864 admin_private
   functions retained PUBLIC EXECUTE (5 SECURITY DEFINER trigger helpers);
   anon/authenticated/service_role lack admin_private USAGE.
-- **Remediation (source, this PR):** Additive overlay
+- **Remediation (source overlay, applied on DEV):** Additive overlay
   `20270101180000_sequence_function_privilege_hardening_v1.sql` revokes
   leftover anon/authenticated sequence privileges, postgres sequence
   USAGE/SELECT/UPDATE defaults (including the UPDATE gap left by
@@ -272,16 +272,20 @@ in this PR unless marked external.
   the reviewed non-empty search_paths to empty with
   `extensions.gen_random_bytes` fully qualified. Existing service_role object
   grants and postgres owner rights are preserved. Sequences are not reset.
-  The overlay is `appliedToDev: false`. Do **not** apply it to hosted DEV or
-  Production from this source-only change. Never replay it.
+  The overlay is `appliedToDev: true` after the independently verified 1 Jan
+  2027 DEV apply. Never replay it. Do **not** apply it to Production.
 - **Managed residuals not changed:** `supabase_admin` default privileges on
   schemas `public`, `graphql`, `graphql_public`, `cron`, `extensions` and
   `realtime`, including public sequence USAGE/SELECT/UPDATE and function
   EXECUTE for anon/authenticated/service_role. Auth, storage and other
   Supabase-managed roles/schemas are unchanged. Per-function public RPC scope
   and provider inhibition remain `REVIEW_REQUIRED`.
-- **Hosted status:** Not applied. Production unchanged. Gate counts unchanged.
-  G-B-09 remains ACTION_REQUIRED.
+- **Hosted status:** Applied once on canonical DEV. Connector recorded
+  `20270101174016` and aligned that ledger row to canonical `20270101180000`
+  without SQL replay. Hosted ledger 204 = 203 applied canonical + DEV-only
+  `20261223232003`. Production unchanged. Gate counts unchanged. G-B-09 remains
+  ACTION_REQUIRED for remaining RPC scope and provider-inhibition review.
+  Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8287017639.
 - **Owner:** engineering.
 
 ### G-B15 — Production public-table leftovers (TRUNCATE / REFERENCES / TRIGGER / MAINTAIN)

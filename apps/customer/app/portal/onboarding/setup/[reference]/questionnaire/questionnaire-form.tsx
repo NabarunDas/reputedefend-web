@@ -324,7 +324,6 @@ export function QuestionnaireForm({
     return !OUT_OF_HOURS_OPTIONS.some(option => option.text === current)
   })
   const [pendingLogin, setPendingLogin] = useState(false)
-  const pendingLoginRef = useRef(false)
   const wideHelp = useWideQuestionnaireHelp()
 
   const editRevision = useRef(0)
@@ -357,7 +356,6 @@ export function QuestionnaireForm({
           })
           const body = await response.json().catch(() => ({})) as Record<string, unknown>
           if (response.status === 401) {
-            pendingLoginRef.current = true
             setSaveState("reauth")
             setPendingLogin(true)
             setMessage("Your sign-in expired. Keep this page open — your answers are still here. Sign in in the new window, then retry save.")
@@ -487,7 +485,7 @@ export function QuestionnaireForm({
     }
   }
 
-  const applyPersistResult = (requestCompleted: boolean) => {
+  const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
     const state = controllerRef.current!.getState()
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
     if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
@@ -503,7 +501,7 @@ export function QuestionnaireForm({
       return false
     }
     if (state.retry) {
-      setSaveState(pendingLoginRef.current ? "reauth" : "failed")
+      setSaveState(outcome === "unauthenticated" ? "reauth" : "failed")
       return false
     }
     if (editRevision.current > state.savedRevision) {
@@ -567,13 +565,12 @@ export function QuestionnaireForm({
       idempotencyKey: crypto.randomUUID(),
     }
     const result = await controller.persist(snapshot)
-    return applyPersistResult(result.requestCompleted)
+    return applyPersistResult(result.requestCompleted, result.outcome)
   }
 
   async function retrySave() {
     clearAutosaveTimer()
     const controller = controllerRef.current!
-    pendingLoginRef.current = false
     setPendingLogin(false)
     if (controller.writesBlocked()) {
       setSaveState("stale")
@@ -584,7 +581,7 @@ export function QuestionnaireForm({
     const parked = controller.getState().retry
     if (parked) {
       const result = await controller.retry()
-      const ok = applyPersistResult(result.requestCompleted)
+      const ok = applyPersistResult(result.requestCompleted, result.outcome)
       if (!ok) return false
       if (parked.operation === "submit") {
         setStep("review")

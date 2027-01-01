@@ -79,10 +79,10 @@ G-C-02, G-C-03 and G-C-04 stay `ACTION_REQUIRED`. `ux.journey-audit` stays `ACTI
 
 Source remediations after #707. Independent hosted walk still required. This does not pass Gate C and does not authorise a Production candidate.
 
-- Setup Centre intro cards use typed questionnaire/preference/review states (`introKind`) instead of matching action-label strings. Confirmed/preparing copy: “Your preferences are confirmed. We're preparing your receptionist using your confirmed details.” CTA remains “View confirmed preferences”. Draft/not-started keeps inviting copy. Suspended submitted history stays read-only. Assistance on confirmed/review/preparing/history is verified support email, not restart consultation.
+- Setup Centre intro cards use typed questionnaire/preference/review states (`introKind`) instead of matching action-label strings. Confirmed/preparing copy: “We're preparing your receptionist using your confirmed details. It won't answer live calls until activation.” CTA remains “View confirmed preferences”. Draft/not-started keeps inviting copy. Pending `unavailable` questionnaire reads get retry/support copy, not a draft start. Suspended submitted history stays read-only. Assistance on confirmed/review/preparing/history/unavailable is verified support email, not restart consultation.
 - When only configuration is recorded, group and child labels are “Receptionist configuration recorded”. Preview/approval/test stay separate. Do not infer current acceptance from historic rows.
-- Commercial billing ACTIVE cancellation and PAST_DUE/PAUSED support email `contact@profilerelaunch.com`. Already-requested cancellation keeps read-only Messages. Email is a request only. ACTIVE billing copy does not imply live answering. Missing contact fails closed (no CTA).
-- Additional AI minutes: unauthorised opt-in vs true plan exclusion. Routing minutes stay separate. Pending usage stays “Not recorded yet”.
+- Commercial billing ACTIVE cancellation and PAST_DUE/PAUSED support email `contact@profilerelaunch.com`. ACTIVE CTA is “Email us to request cancellation”; email is a request only and clicking does not confirm cancellation. PAST_DUE wording is payment support, not a cancellation request. Receptionist live-answering language is Telloya-only. Complete stays product-neutral billing copy. Already-requested cancellation keeps read-only Messages. Missing contact fails closed (no CTA and no email prompt). The lifecycle runbook does not claim that email appears in the Admin inbox.
+- Additional AI minutes: `overageOptIn` false is unauthorised for this subscription whether or not a rate is present. A missing rate does not prove plan exclusion. Routing minutes stay separate. Pending usage stays “Not recorded yet”.
 - Enquiry review late callbacks are ignored when the selector or authoritative projection key changed. #707 immediate projection is preserved.
 
 Prior ABC Plumbing suspended hosted evidence (comment 8270685649 / historical enquiry review PASS above) remains valid read-only. G-C-02 stays `ACTION_REQUIRED` / PARTIAL: suspended and pending read paths are source-verified; draft/save/restore/expiry, live active/overage, and remaining hosted UX walks stay open.
@@ -95,8 +95,9 @@ Reuse existing DEV fixtures. Do not alter the reserved recovery fixture, payment
 | --- | --- | --- |
 | Pending confirmed preferences | Willowbrook Plumbing `VC-26-F6HQ9S` | Setup in progress; confirmed copy + View confirmed preferences; support mailto; “Receptionist configuration recorded”; no inviting draft copy; billing ACTIVE is not live answering |
 | Suspended history | ABC Plumbing (authorised DEV) | Submitted answers read-only; Contact Telloya support mailto; no Help me set up; no fresh questionnaire |
-| Billing postures | Same accounts + unit coverage | ACTIVE Request cancellation mailto; PAST_DUE/PAUSED email support; already-requested View messages; confirmed/ended no CTA |
-| Usage additional minutes | Pending/unauthorised vs plan exclusion | Unauthorised opt-in wording vs “not accepted on this plan”; AI vs routing distinct; pending “Not recorded yet” |
+| Billing postures | Same accounts + unit coverage | ACTIVE “Email us to request cancellation” mailto + request-only boundary; PAST_DUE payment support (not cancellation); PAUSED email support; already-requested View messages; confirmed/ended no CTA; missing contact no CTA |
+| Usage additional minutes | Pending/unauthorised vs missing rate | Unauthorised opt-in wording even when the rate is missing; do not infer “not accepted on this plan”; AI vs routing distinct; pending “Not recorded yet” |
+| Pending unavailable questionnaire | Willowbrook / unstarted paid setup | Retry + support; no Start personalising / Help me set up; does not infer questionnaire absence |
 | Enquiry projection | ABC historical enquiry | Late save after selector/projection change does not overwrite the visible enquiry |
 | Draft invite | Unstarted paid setup | “Personalise your AI receptionist” / save progress remains |
 | Approval requested | Local visual `?state=approval` only | Meet your new receptionist; not hosted evidence |

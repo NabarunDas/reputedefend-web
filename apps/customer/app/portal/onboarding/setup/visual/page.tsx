@@ -26,6 +26,7 @@ type State =
   | "approval"
   | "connection"
   | "confirmed"
+  | "unavailable"
 
 function fixture(state: State): readonly HandoverSubscription[] {
   if (state === "empty") return []
@@ -182,6 +183,9 @@ function questionnaireFor(state: State): Readonly<Record<string, SetupQuestionna
   }
   if (state === "assistance" || state === "progress") {
     return { "VC-26-W6WUPJ": { state: "draft", currentStep: "hours" } }
+  }
+  if (state === "unavailable") {
+    return { "VC-26-W6WUPJ": { state: "unavailable" } }
   }
   return { "VC-26-W6WUPJ": { state: "submitted", currentStep: "review" } }
 }
@@ -376,6 +380,7 @@ export default async function SetupVisualPage({
     || raw === "approval"
     || raw === "connection"
     || raw === "confirmed"
+    || raw === "unavailable"
       ? raw
       : "paid"
   const reviewState = state === "approval" || state === "connection"

@@ -143,6 +143,34 @@ describe("presentSetupCentre", () => {
     expect(model.milestones.find(step => step.key === "consultation")?.state).toBe("upcoming")
   })
 
+  it("does not treat an unavailable questionnaire read as a draft start", () => {
+    const model = presentSetupCentre(base, confirmation, { tier: "Basic" }, { state: "unavailable" })
+    expect(model.introKind).toBe("unavailable")
+    expect(model.primaryAction?.label).toBe("Try again")
+    expect(model.primaryAction?.href).toBe("/portal/onboarding/setup")
+    expect(model.primaryAction?.note).toMatch(/does not say whether answers were saved/i)
+    expect(model.helpAction?.label).toBe("Contact Telloya support")
+    expect(model.helpAction?.href).toMatch(/^mailto:/)
+    expect(model.nextActionLabel).toBe("Setup details unavailable")
+    expect(model.milestones.find(step => step.key === "business")?.state).toBe("waiting_telloya")
+    expect(model.milestones.find(step => step.key === "business")?.detail).toMatch(/Recorded progress is unchanged/)
+    expect(model.milestones.find(step => step.key === "business")?.detail).not.toMatch(/We'll ask a few simple questions/)
+  })
+
+  it("keeps confirmed preferences ahead of an unavailable questionnaire read", () => {
+    const model = presentSetupCentre(
+      base,
+      confirmation,
+      { tier: "Basic" },
+      { state: "unavailable" },
+      null,
+      { customerState: "preparing_receptionist", reviewVersion: 1 },
+    )
+    expect(model.introKind).toBe("confirmed")
+    expect(model.primaryAction?.label).toBe("View confirmed preferences")
+    expect(model.helpAction?.label).toBe("Contact Telloya support")
+  })
+
   it("surfaces open assistance without inventing a booked consultation", () => {
     const model = presentSetupCentre(
       base,

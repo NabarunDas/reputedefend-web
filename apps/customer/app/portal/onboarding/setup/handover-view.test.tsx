@@ -476,6 +476,8 @@ describe("premium Setup Centre", () => {
     )
     expect(screen.getByRole("heading", { name: "Your preferences are confirmed" })).toBeTruthy()
     expect(screen.getByText(/We're preparing your receptionist using your confirmed details/i)).toBeTruthy()
+    expect(screen.getByText(/won't answer live calls until activation/i)).toBeTruthy()
+    expect(screen.queryByText(/Your preferences are confirmed\. We're preparing/i)).toBeNull()
     expect(screen.getByRole("link", { name: "View confirmed preferences" })).toHaveAttribute(
       "href",
       "/portal/onboarding/setup/VC-26-W6WUPJ/preferences",
@@ -525,6 +527,30 @@ describe("premium Setup Centre", () => {
     expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
     expect(screen.queryByRole("link", { name: "View your submitted answers" })).toBeNull()
     expect(screen.getByText(/Setup history is not available here right now/i)).toBeTruthy()
+  })
+
+  it("retries an unavailable pending questionnaire read without inviting a new draft", () => {
+    render(
+      <HandoverView
+        subscriptions={[paid]}
+        confirmations={{ [paid.reference]: confirmation }}
+        plans={{ [paid.reference]: { tier: "Basic" } }}
+        questionnaires={{ [paid.reference]: { state: "unavailable" } }}
+      />,
+    )
+    expect(screen.getByRole("heading", { name: "We couldn't load your setup details" })).toBeTruthy()
+    expect(screen.getAllByText(/does not say whether answers were saved/i).length).toBeGreaterThan(0)
+    expect(screen.getByRole("link", { name: "Try again" })).toHaveAttribute("href", "/portal/onboarding/setup")
+    expect(
+      screen.getAllByRole("link", { name: "Contact Telloya support" }).some(
+        link => link.getAttribute("href") === "mailto:contact@profilerelaunch.com",
+      ),
+    ).toBe(true)
+    expect(screen.queryByRole("heading", { name: "Personalise your AI receptionist" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Start personalising" })).toBeNull()
+    expect(screen.queryByRole("link", { name: "Continue your setup" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Help me set up" })).toBeNull()
+    expect(screen.queryByText(/Answer a few simple questions/i)).toBeNull()
   })
 
   it("labels multi-location cards as active or suspended from recorded operational status", () => {

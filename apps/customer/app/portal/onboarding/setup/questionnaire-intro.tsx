@@ -26,9 +26,16 @@ function introCopy(kind: SetupIntroKind, primary: SetupPrimaryAction): {
     case "confirmed":
       return {
         heading: "Your preferences are confirmed",
-        lead: "Your preferences are confirmed. We're preparing your receptionist using your confirmed details. You can review them here.",
+        lead: "We're preparing your receptionist using your confirmed details. It won't answer live calls until activation.",
         benefits: false,
         note: false,
+      }
+    case "unavailable":
+      return {
+        heading: "We couldn't load your setup details",
+        lead: "This does not say whether answers were saved. Try again, or email Telloya support. This does not restart setup.",
+        benefits: false,
+        note: true,
       }
     case "review":
       return {
@@ -58,6 +65,7 @@ function introCopy(kind: SetupIntroKind, primary: SetupPrimaryAction): {
  * Shared questionnaire introduction for the Setup Centre.
  * Inviting draft copy is reserved for true not-started or resumed draft.
  * Submitted, confirmed, preparing, and review cards describe what is already saved.
+ * Unavailable questionnaire reads get a retry/support card, not draft invite copy.
  * Help opens the in-portal assistance panel during draft setup only.
  */
 export function QuestionnaireIntro({

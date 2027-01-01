@@ -113,13 +113,14 @@ describe("usage allowance wording", () => {
     expect(note).not.toMatch(/can start while/i)
   })
 
-  it("distinguishes unauthorised additional AI minutes from a true plan exclusion", () => {
+  it("does not infer plan exclusion from a missing or unauthorised rate", () => {
     expect(additionalAiMinutesCopy({ overageOptIn: false, overageRateMinor: 25 })).toMatch(
       /Additional AI minutes have not been authorised for this subscription/,
     )
     expect(additionalAiMinutesCopy({ overageOptIn: false, overageRateMinor: null })).toMatch(
-      /Additional minutes are not accepted on this plan/,
+      /Additional AI minutes have not been authorised for this subscription/,
     )
+    expect(additionalAiMinutesCopy({ overageOptIn: false, overageRateMinor: null })).not.toMatch(/not accepted on this plan/)
     expect(additionalAiMinutesCopy({ overageOptIn: null, overageRateMinor: 25 })).toMatch(/unavailable right now/)
     expect(additionalAiMinutesCopy({ overageOptIn: true, overageRateMinor: 25 })).toMatch(/AI receptionist allowance/)
   })

@@ -247,7 +247,8 @@ describe("Telloya workspace views", () => {
         }}
       />,
     )
-    expect(screen.getByText(/Additional minutes are not accepted on this plan/i)).toBeTruthy()
+    expect(screen.getByText(/Additional AI minutes have not been authorised for this subscription/i)).toBeTruthy()
+    expect(screen.queryByText(/not accepted on this plan/i)).toBeNull()
 
     rerender(
       <TelloyaUsageViewPanel

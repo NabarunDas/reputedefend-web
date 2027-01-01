@@ -133,10 +133,10 @@ describe("Telloya admin preview journey", () => {
     expect(view.usage).toMatch(/not available/)
     expect(telloyaVoiceAllowed("initial_paid")).toBe(false)
     expect(requestTelloyaCancellation("initial_paid").billing).toBe("cancellation_requested")
-    expect(migrationHead.filename).toBe("20261231230000_telloya_customer_email_copy_draft_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
-    expect(migrationHead.containsDataChange).toBe(true)
-    expect(pendingMigrations()).toEqual([])
+    expect(migrationHead.filename).toBe("20270101180000_sequence_function_privilege_hardening_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.containsDataChange).toBe(false)
+    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101180000"])
   })
 
   it("covers the other catalogue choices and the closed paths", () => {

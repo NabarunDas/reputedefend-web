@@ -9,10 +9,12 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 | Fact | Value |
 | --- | --- |
 | Applied head | `20261231230000` |
-| Repository canonical migrations | 202 |
+| Repository canonical migrations | 203 |
 | Hosted ledger entries | 203 (202 applied canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | empty |
+| `pendingMigrations()` | `20270101180000_sequence_function_privilege_hardening_v1.sql` |
 | Flags on `20261231230000` | `appliedToDev: true`, `containsDataChange: true`, `safeToReplay: false` |
+
+Source-only overlay `20270101180000_sequence_function_privilege_hardening_v1.sql` is pending. Do not apply it to hosted DEV from this change. Do not apply it to Production. Never replay it.
 
 Never replay `20261231230000`. Do not apply it to Production. Never replay `20261231120000`. Do not apply it to Production. Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
 

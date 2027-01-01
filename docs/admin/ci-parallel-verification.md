@@ -42,17 +42,19 @@ Runner minutes fall when application jobs are skipped. A Telloya-only change avo
 
 ## Classification rules
 
-`scripts/recovery/classify-ci-impact.py` diffs the pull request (or push) against its base, including renamed and deleted paths. It builds a file-level dependency closure from HEAD and the comparison base (static/dynamic imports, re-exports, `@/` aliases). Isolation is allowed only for an audited UI/asset/copy leaf prefix whose dependents can be proved. If the graph is missing, unreliable, unresolved, or the change is a rename/delete, the complete suite runs.
+`scripts/recovery/classify-ci-impact.py` diffs the pull request (or push) against its base, including renamed and deleted paths. It builds a file-level dependency closure from HEAD and the comparison base using `git ls-tree` and `git cat-file --batch` (static/dynamic/side-effect imports, re-exports, `@/` aliases). Isolation is allowed only for an audited presentational/copy prefix whose dependents can be proved. API routes, server actions, login/identity, offer acceptance, static assets, missing graphs, collection errors, unresolved local imports, and renamed or deleted files run the complete suite.
 
 Always-on jobs: **Security verification** (Gitleaks, Semgrep, both `npm audit` commands, ESLint), **Change-impact verification**, and the aggregate **`verify`** check.
 
 | Change | Result |
 | --- | --- |
-| Isolated leaf under `apps/telloya/app` or `components` / `public` | Telloya verification, plus any proved dependents |
-| Isolated leaf under `apps/admin/app` or `components` / `public` | Admin verification, plus any proved dependents |
-| Isolated leaf under `apps/customer/app` or `components` / `public` | Customer verification, plus any proved dependents |
-| Isolated root marketing `app/`, `components/`, `styles/`, `public/` | Core application verification, plus any proved dependents |
-| Multiple isolated applications | Those application jobs in parallel |
+| Audited presentational copy under `apps/telloya/components` or listed Telloya copy routes | Telloya verification, plus any proved dependents |
+| Audited presentational copy under `apps/admin/components` | Admin verification, plus any proved dependents |
+| Audited presentational copy under `apps/customer/components` | Customer verification, plus any proved dependents |
+| Root marketing `components/` or `styles/` | Core application verification, plus any proved dependents |
+| Multiple isolated presentational applications | Those application jobs in parallel |
+| `app/api/`, `route.ts`, `actions.ts`, `'use server'`, login, invite, offer acceptance, agreements | Full suite |
+| Static assets under `public/` | Full suite |
 | `lib/`, recovery, provider, webhook, auth, identity, security, payment, billing, telephony, or other sensitive/operational paths | Full suite |
 | `supabase/`, `*.sql`, database-wide paths | Full suite |
 | Root `package.json`, `package-lock.json`, shared build / TypeScript / ESLint / Vitest config | Full suite |

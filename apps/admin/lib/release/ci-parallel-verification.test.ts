@@ -289,7 +289,9 @@ describe("parallel CI verification pipeline", () => {
     const aggregateResult = spawnSync("python3", [aggregateTests], { cwd: repoRoot, encoding: "utf8" })
     expect(aggregateResult.status, `${aggregateResult.stdout}\n${aggregateResult.stderr}`).toBe(0)
     expect(readFileSync(classifier, "utf8")).toContain("SCHEMA_VERSION = 1")
-    expect(readFileSync(classifier, "utf8")).toContain("ISOLATED_LEAF_PREFIXES")
+    expect(readFileSync(classifier, "utf8")).toContain("PRESENTATIONAL_PREFIXES")
+    expect(readFileSync(classifier, "utf8")).toContain("git ls-tree")
+    expect(readFileSync(classifier, "utf8")).toContain("git cat-file")
   }, 60_000)
 
   it("documents classification rules and before-after durations", () => {
@@ -302,5 +304,8 @@ describe("parallel CI verification pipeline", () => {
     expect(doc).toContain("**estimates**")
     expect(doc).toContain("paths-ignore")
     expect(doc).toContain("are not used")
+    expect(doc).toContain("git ls-tree")
+    expect(doc).toContain("route.ts")
+    expect(doc).toContain("actions.ts")
   })
 })

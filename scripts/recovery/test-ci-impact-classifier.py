@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import importlib.util
 import json
 import subprocess
@@ -24,8 +25,13 @@ ClassificationContext = classify_mod.ClassificationContext
 ImpactGraph = classify_mod.ImpactGraph
 classify = classify_mod.classify
 collect_from_git = classify_mod.collect_from_git
+collect_git_contents = classify_mod.collect_git_contents
 build_impact_graph = classify_mod.build_impact_graph
 build_impact_graph_from_contents = classify_mod.build_impact_graph_from_contents
+merge_graphs = classify_mod.merge_graphs
+tree_relative_path = classify_mod.tree_relative_path
+parse_cat_file_batch = classify_mod.parse_cat_file_batch
+load_graph = classify_mod.load_graph
 ClassificationError = classify_mod.ClassificationError
 normalize_path = classify_mod.normalize_path
 write_github_output = classify_mod.write_github_output
@@ -54,6 +60,19 @@ def write_tree(root: Path, files: dict[str, str]) -> None:
         path.write_text(content, encoding="utf-8")
 
 
+def init_git_repo(root: Path) -> None:
+    subprocess.run(["git", "init", "-b", "main"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "ci@example.test"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "CI"], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "config", "commit.gpgsign", "false"], cwd=root, check=True, capture_output=True)
+
+
+def git_commit(root: Path, message: str) -> str:
+    subprocess.run(["git", "add", "."], cwd=root, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", message], cwd=root, check=True, capture_output=True)
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip()
+
+
 class ClassifierRegression(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -64,36 +83,42 @@ class ClassifierRegression(unittest.TestCase):
         return classify(files, context or self.pr, self.graph if graph is None else graph)
 
     def test_telloya_only_change(self) -> None:
-        result = self.classify(changed("apps/telloya/app/how-it-works/page.tsx"))
+        result = self.classify(changed("apps/telloya/components/footer.tsx"))
         self.assertEqual(result["mode"], "selective")
         self.assertEqual(result["affected_apps"], ["telloya"])
         running(result, "security", "change_impact", "telloya", "verify")
         skipped(result, "database", "core", "admin", "customer")
 
     def test_admin_only_change(self) -> None:
-        result = self.classify(changed("apps/admin/app/work/page.tsx"))
+        result = self.classify(changed("apps/admin/components/label.tsx"))
         self.assertEqual(result["mode"], "selective")
         self.assertEqual(result["affected_apps"], ["admin"])
         running(result, "security", "change_impact", "admin", "verify")
         skipped(result, "database", "core", "customer", "telloya")
 
     def test_customer_only_change(self) -> None:
-        result = self.classify(changed("apps/customer/app/page.tsx"))
+        result = self.classify(changed("apps/customer/components/customer-footer.tsx"))
         self.assertEqual(result["mode"], "selective")
         self.assertEqual(result["affected_apps"], ["customer"])
         running(result, "security", "change_impact", "customer", "verify")
         skipped(result, "database", "core", "admin", "telloya")
 
     def test_core_only_change(self) -> None:
-        result = self.classify(changed("app/page.tsx"))
+        result = self.classify(changed("components/footer.tsx"))
         self.assertEqual(result["mode"], "selective")
         self.assertEqual(result["affected_apps"], ["core"])
         running(result, "security", "change_impact", "core", "verify")
         skipped(result, "database", "admin", "customer", "telloya")
 
+    def test_presentational_copy_route_is_telloya_only(self) -> None:
+        result = self.classify(changed("apps/telloya/app/how-it-works/page.tsx"))
+        self.assertEqual(result["mode"], "selective")
+        self.assertEqual(result["affected_apps"], ["telloya"])
+        skipped(result, "database", "core", "admin", "customer")
+
     def test_multiple_applications_changed(self) -> None:
         result = self.classify(
-            changed("apps/telloya/app/how-it-works/page.tsx", "apps/customer/app/page.tsx")
+            changed("apps/telloya/components/footer.tsx", "apps/customer/components/customer-footer.tsx")
         )
         self.assertEqual(result["mode"], "selective")
         self.assertEqual(result["affected_apps"], ["customer", "telloya"])
@@ -283,19 +308,140 @@ class ClassifierRegression(unittest.TestCase):
                 if line.startswith("reason="):
                     self.assertNotIn("\n", line)
 
+    def test_api_route_is_full(self) -> None:
+        result = self.classify(changed("apps/admin/app/api/enquiries/route.ts"))
+        self.assertEqual(result["mode"], "full")
+        running(result, "admin", "customer", "core", "telloya", "database")
+
+    def test_server_actions_file_is_full(self) -> None:
+        result = self.classify(changed("apps/customer/app/setup/actions.ts"))
+        self.assertEqual(result["mode"], "full")
+
+    def test_login_client_is_full(self) -> None:
+        result = self.classify(changed("apps/customer/app/login/login-client.tsx"))
+        self.assertEqual(result["mode"], "full")
+
+    def test_offer_accept_form_is_full(self) -> None:
+        result = self.classify(changed("apps/customer/app/portal/onboarding/offer/[selector]/accept-form.tsx"))
+        self.assertEqual(result["mode"], "full")
+
+    def test_static_asset_is_full(self) -> None:
+        result = self.classify(changed("apps/telloya/public/brand/telloya-logo-approved.webp"))
+        self.assertEqual(result["mode"], "full")
+
+    def test_app_page_is_not_isolated_from_prefix_alone(self) -> None:
+        result = self.classify(changed("apps/admin/app/work/page.tsx"))
+        self.assertEqual(result["mode"], "full")
+        result = self.classify(changed("apps/customer/app/page.tsx"))
+        self.assertEqual(result["mode"], "full")
+
+    def test_tree_relative_path_strips_treeish_prefix(self) -> None:
+        sha = "abc123"
+        self.assertEqual(tree_relative_path(sha, f"{sha}:apps/admin/components/index.ts"), "apps/admin/components/index.ts")
+        self.assertEqual(tree_relative_path(sha, "apps/admin/components/index.ts"), "apps/admin/components/index.ts")
+
+    def test_collect_git_contents_reads_base_only_edge(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            init_git_repo(repo)
+            write_tree(
+                repo,
+                {
+                    "apps/admin/components/label.tsx": "export const Label = 'ok'\n",
+                    "apps/admin/components/orphan.ts": "export const orphan = 1\n",
+                    "apps/admin/components/styles.css": ".label { color: black }\n",
+                    "apps/customer/components/consumer.ts": (
+                        "import { Label } from '../../admin/components/label'\n"
+                        "import '../../admin/components/styles.css'\n"
+                        "const required = require('../../admin/components/orphan')\n"
+                        "export const used = Label\n"
+                    ),
+                },
+            )
+            base = git_commit(repo, "base")
+            (repo / "apps/customer/components/consumer.ts").write_text("export const used = 'detached'\n", encoding="utf-8")
+            git_commit(repo, "head")
+            contents = collect_git_contents(repo, base)
+            self.assertGreater(len(contents), 0)
+            self.assertIn("apps/admin/components/label.tsx", contents)
+            self.assertIn("apps/admin/components/orphan.ts", contents)
+            self.assertIn("apps/admin/components/styles.css", contents)
+            self.assertIn("apps/customer/components/consumer.ts", contents)
+            self.assertTrue(contents["apps/admin/components/label.tsx"].startswith("export const Label"))
+            self.assertNotIn("import", contents["apps/admin/components/label.tsx"])
+            self.assertNotIn("import", contents["apps/admin/components/orphan.ts"])
+            self.assertFalse(any(path.startswith(base) for path in contents))
+            self.assertFalse(any(":" in path for path in contents))
+            graph = build_impact_graph_from_contents(contents)
+            self.assertIn("apps/customer/components/consumer.ts", graph.importer_files("apps/admin/components/label.tsx"))
+            self.assertIn("apps/customer/components/consumer.ts", graph.importer_files("apps/admin/components/orphan.ts"))
+            self.assertIn("apps/customer/components/consumer.ts", graph.importer_files("apps/admin/components/styles.css"))
+            head_graph = build_impact_graph(repo)
+            self.assertNotIn("apps/customer/components/consumer.ts", head_graph.importer_files("apps/admin/components/label.tsx"))
+            merged = merge_graphs(head_graph, graph)
+            result = classify(changed("apps/admin/components/label.tsx"), self.pr, merged)
+            running(result, "admin", "customer")
+            self.assertIn("customer", result["affected_apps"])
+
+    def test_parse_cat_file_batch_missing_object_fails_closed(self) -> None:
+        with self.assertRaises(ClassificationError):
+            parse_cat_file_batch(b"aaaaaaaa missing\n", ["apps/admin/components/label.tsx"])
+
+    def test_collect_git_contents_missing_tree_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            repo = Path(temp)
+            init_git_repo(repo)
+            write_tree(repo, {"apps/admin/components/label.tsx": "export const Label = 'ok'\n"})
+            git_commit(repo, "base")
+            with self.assertRaises(ClassificationError):
+                collect_git_contents(repo, "d" * 40)
+
+    def test_load_graph_marks_failed_base_collection_unreliable(self) -> None:
+        args = argparse.Namespace(skip_graph=False, from_git=True, base="deadbeef" + "0" * 32)
+        graph = load_graph(args, ROOT)
+        self.assertTrue(graph.unreliable)
+        result = classify(changed("apps/admin/components/label.tsx"), self.pr, graph)
+        self.assertEqual(result["mode"], "full")
+
+    def test_use_server_presentational_file_is_full(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_tree(
+                root,
+                {"apps/admin/components/save.ts": "'use server'\nexport async function save() { return null }\n"},
+            )
+            graph = build_impact_graph(root)
+            result = classify(changed("apps/admin/components/save.ts"), self.pr, graph)
+            self.assertEqual(result["mode"], "full")
+
+    def test_workspace_alias_import_is_full(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            write_tree(
+                root,
+                {
+                    "apps/customer/components/consumer.ts": "import { Label } from '@profilerelaunch/admin'\nexport const used = Label\n",
+                    "apps/admin/components/label.tsx": "export const Label = 'ok'\n",
+                },
+            )
+            graph = build_impact_graph(root)
+            self.assertTrue(graph.unreliable)
+            result = classify(changed("apps/admin/components/label.tsx"), self.pr, graph)
+            self.assertEqual(result["mode"], "full")
+
     def test_transitive_barrel_selects_customer_or_full(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             write_tree(
                 root,
                 {
-                    "apps/admin/app/work/page.tsx": "export default function Page() { return null }\n",
-                    "apps/admin/lib/pages.ts": "export { default } from '../app/work/page'\n",
-                    "apps/customer/lib/use.ts": "import Work from '../../admin/lib/pages'\nexport const page = Work\n",
+                    "apps/admin/components/label.tsx": "export const Label = 'ok'\n",
+                    "apps/admin/components/index.ts": "export * from './label'\n",
+                    "apps/customer/components/consumer.ts": "import { Label } from '../../admin/components'\nexport const used = Label\n",
                 },
             )
             graph = build_impact_graph(root)
-            result = classify(changed("apps/admin/app/work/page.tsx"), self.pr, graph)
+            result = classify(changed("apps/admin/components/label.tsx"), self.pr, graph)
             running(result, "admin", "customer")
             self.assertIn(result["mode"], {"selective", "full"})
             if result["mode"] == "selective":

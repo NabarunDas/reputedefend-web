@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Conservative, dependency-aware CI change classifier.
 
-Isolation is allowed only for audited UI/asset/copy leaf paths whose
-dependents can be proved. Everything else, including uncertain graphs,
-forces the full suite.
+Isolation is allowed only for audited presentational/copy leaf paths whose
+dependents can be proved from HEAD and the comparison base. API routes,
+server actions, login, offer acceptance, static assets, missing graphs,
+and unresolved local imports force the full suite.
 """
 
 from __future__ import annotations
@@ -61,21 +62,49 @@ FULL_BASENAMES = {
     "test-ci-impact-classifier.py",
     "test-ci-aggregate.py",
 }
-ISOLATED_LEAF_PREFIXES = (
-    "apps/telloya/app/",
+PRESENTATIONAL_PREFIXES = (
     "apps/telloya/components/",
-    "apps/telloya/public/",
-    "apps/admin/app/",
+    "apps/telloya/app/how-it-works/",
+    "apps/telloya/app/features/",
+    "apps/telloya/app/industries/",
+    "apps/telloya/app/cookies/",
+    "apps/telloya/app/privacy/",
+    "apps/telloya/app/terms/",
+    "apps/telloya/app/call-forwarding/",
     "apps/admin/components/",
-    "apps/admin/public/",
-    "apps/customer/app/",
     "apps/customer/components/",
-    "apps/customer/public/",
-    "app/",
     "components/",
     "styles/",
-    "public/",
 )
+OPERATIONAL_SEGMENTS = {
+    "api",
+    "login",
+    "signin",
+    "sign-in",
+    "signout",
+    "sign-out",
+    "invite",
+    "session",
+    "sessions",
+    "identity",
+    "offer",
+    "offers",
+    "accept",
+    "acceptance",
+    "agreement",
+    "agreements",
+    "action",
+    "actions",
+}
+OPERATIONAL_BASENAMES = {
+    "route.ts",
+    "route.js",
+    "route.tsx",
+    "actions.ts",
+    "actions.js",
+    "actions.tsx",
+}
+GRAPH_SUFFIXES = SOURCE_SUFFIXES | {".md", ".css", ".mjs"}
 SENSITIVE_SEGMENTS = {
     "payment",
     "payments",
@@ -128,10 +157,12 @@ STANDALONE_DOC_ALLOWLIST = {
     "CHANGELOG.md",
 }
 SPEC_RE = re.compile(
-    r"""(?:from\s+|import\s*\(\s*|require\s*\(\s*|export\s+(?:\*|\{[^}]*\})\s+from\s+)['"]([^'"]+)['"]"""
+    r"""(?:from\s+|import\s*\(\s*|require\s*\(\s*|export\s+(?:\*|\{[^}]*\})\s+from\s+|import\s+)['"]([^'"]+)['"]"""
 )
 DOC_REF_RE = re.compile(r"(docs/[A-Za-z0-9_./-]+\.(?:md|sql|txt))")
+USE_SERVER_RE = re.compile(r"""['"]use server['"]""")
 CONTROL_RE = re.compile(r"[\x00-\x1f]")
+WORKSPACE_ALIAS_PREFIXES = ("@profilerelaunch/", "apps/")
 
 
 class ClassificationError(RuntimeError):
@@ -155,6 +186,7 @@ class ChangedFile:
 class ImpactGraph:
     file_importers: dict[str, set[str]] = field(default_factory=dict)
     unresolved_targets: set[str] = field(default_factory=set)
+    operational_files: set[str] = field(default_factory=set)
     unreliable: bool = False
     errors: list[str] = field(default_factory=list)
 
@@ -279,14 +311,28 @@ def is_sensitive_path(path: str) -> bool:
     return False
 
 
+def is_operational_path(path: str) -> bool:
+    try:
+        normalized = normalize_path(path)
+    except ValueError:
+        return True
+    if "/api/" in f"/{normalized}/" or normalized.startswith("api/"):
+        return True
+    if Path(normalized).name.lower() in OPERATIONAL_BASENAMES:
+        return True
+    if path_segments(normalized) & OPERATIONAL_SEGMENTS:
+        return True
+    return False
+
+
 def is_isolated_leaf(path: str) -> bool:
     try:
         normalized = normalize_path(path)
     except ValueError:
         return False
-    if is_sensitive_path(normalized):
+    if is_sensitive_path(normalized) or is_operational_path(normalized):
         return False
-    return any(normalized.startswith(prefix) for prefix in ISOLATED_LEAF_PREFIXES)
+    return any(normalized.startswith(prefix) for prefix in PRESENTATIONAL_PREFIXES)
 
 
 def is_standalone_doc(path: str) -> bool:
@@ -362,6 +408,8 @@ def resolve_spec(source: str, spec: str, available: set[str]) -> tuple[str | Non
         except ValueError:
             return None, mapped
         return _existing_or_unresolved(candidate, available)
+    if spec.startswith(WORKSPACE_ALIAS_PREFIXES):
+        return None, spec
     return None, None
 
 
@@ -385,7 +433,7 @@ def _existing_or_unresolved(candidate: str, available: set[str]) -> tuple[str | 
 
 
 def iter_source_files(repo: Path) -> Iterable[Path]:
-    roots = [repo / "apps", repo / "lib", repo / "test", repo / "app", repo / "components", repo / "scripts"]
+    roots = [repo / "apps", repo / "lib", repo / "test", repo / "app", repo / "components", repo / "styles", repo / "scripts"]
     skip_parts = {".git", "node_modules", ".next", "dist", "coverage"}
     for root in roots:
         if not root.exists():
@@ -393,7 +441,7 @@ def iter_source_files(repo: Path) -> Iterable[Path]:
         for path in root.rglob("*"):
             if not path.is_file() or skip_parts.intersection(path.parts):
                 continue
-            if path.suffix.lower() not in SOURCE_SUFFIXES | {".md", ".mjs"}:
+            if path.suffix.lower() not in GRAPH_SUFFIXES:
                 continue
             yield path
 
@@ -408,6 +456,8 @@ def build_impact_graph_from_contents(contents: dict[str, str]) -> ImpactGraph:
             graph.unreliable = True
             graph.errors.append("invalid source path")
             continue
+        if USE_SERVER_RE.search(text):
+            graph.operational_files.add(rel)
         for spec in SPEC_RE.findall(text):
             resolved, unresolved = resolve_spec(rel, spec, available)
             if resolved:
@@ -417,6 +467,9 @@ def build_impact_graph_from_contents(contents: dict[str, str]) -> ImpactGraph:
                     graph.unresolved_targets.add(normalize_path(unresolved))
                 except ValueError:
                     graph.unresolved_targets.add(unresolved.replace("\\", "/"))
+                if spec.startswith(WORKSPACE_ALIAS_PREFIXES):
+                    graph.unreliable = True
+                    graph.errors.append(f"unresolved workspace import {spec} from {rel}")
                 graph.add_importer(unresolved.replace("\\", "/"), rel)
         for doc_path in DOC_REF_RE.findall(text):
             graph.add_importer(doc_path, rel)
@@ -445,48 +498,79 @@ def build_impact_graph(repo: Path) -> ImpactGraph:
     return build_impact_graph_from_contents(contents)
 
 
-def collect_git_contents(repo: Path, treeish: str) -> dict[str, str]:
+def tree_relative_path(treeish: str, raw: str) -> str:
+    prefix = f"{treeish}:"
+    if raw.startswith(prefix):
+        return raw[len(prefix):]
+    return raw
+
+
+def git_ls_tree_paths(repo: Path, treeish: str) -> list[str]:
     listed = subprocess.run(
-        [
-            "git",
-            "grep",
-            "-I",
-            "-l",
-            "-z",
-            "-E",
-            r"from ['\"]|import\(|export .+ from",
-            treeish,
-            "--",
-            "*.ts",
-            "*.tsx",
-            "*.js",
-            "*.jsx",
-            "*.mjs",
-            "*.cjs",
-            "*.md",
-        ],
+        ["git", "ls-tree", "-r", "-z", "--name-only", treeish],
         cwd=repo,
         capture_output=True,
         check=False,
     )
-    if listed.returncode not in {0, 1}:
-        raise ClassificationError((listed.stderr or listed.stdout).decode("utf-8", "replace") or "git grep failed")
-    paths = [item.decode("utf-8", "replace") for item in listed.stdout.split(b"\0") if item]
+    if listed.returncode != 0:
+        detail = (listed.stderr or listed.stdout).decode("utf-8", "replace").strip() or "git ls-tree failed"
+        raise ClassificationError(detail)
+    paths: list[str] = []
+    for item in listed.stdout.split(b"\0"):
+        if not item:
+            continue
+        paths.append(tree_relative_path(treeish, item.decode("utf-8", "replace")))
+    return paths
+
+
+def parse_cat_file_batch(data: bytes, wanted: list[str]) -> dict[str, str]:
     contents: dict[str, str] = {}
-    for path in paths:
-        shown = subprocess.run(
-            ["git", "show", f"{treeish}:{path}"],
-            cwd=repo,
-            capture_output=True,
-            check=False,
-        )
-        if shown.returncode != 0:
-            continue
+    offset = 0
+    for path in wanted:
+        newline = data.find(b"\n", offset)
+        if newline < 0:
+            raise ClassificationError(f"truncated git cat-file batch while reading {path}")
+        header = data[offset:newline].decode("utf-8", "replace")
+        offset = newline + 1
+        if header.endswith(" missing"):
+            raise ClassificationError(f"git cat-file missing object for {path}")
+        parts = header.split()
+        if len(parts) < 3 or parts[1] != "blob":
+            raise ClassificationError(f"unexpected git object for {path}: {header}")
         try:
-            contents[normalize_path(path)] = shown.stdout.decode("utf-8")
-        except (ValueError, UnicodeDecodeError):
-            continue
+            size = int(parts[2])
+        except ValueError as error:
+            raise ClassificationError(f"invalid git blob size for {path}") from error
+        blob = data[offset : offset + size]
+        if len(blob) != size:
+            raise ClassificationError(f"truncated git blob for {path}")
+        offset += size
+        if offset < len(data) and data[offset : offset + 1] == b"\n":
+            offset += 1
+        try:
+            contents[normalize_path(path)] = blob.decode("utf-8")
+        except (UnicodeDecodeError, ValueError) as error:
+            raise ClassificationError(f"cannot decode {path}: {error}") from error
     return contents
+
+
+def collect_git_contents(repo: Path, treeish: str) -> dict[str, str]:
+    listed = git_ls_tree_paths(repo, treeish)
+    wanted = [path for path in listed if Path(path).suffix.lower() in GRAPH_SUFFIXES]
+    if not wanted:
+        return {}
+    payload = "".join(f"{treeish}:{path}\n" for path in wanted)
+    batch = subprocess.run(
+        ["git", "cat-file", "--batch"],
+        cwd=repo,
+        input=payload.encode("utf-8"),
+        capture_output=True,
+        check=False,
+    )
+    if batch.returncode != 0:
+        detail = (batch.stderr or batch.stdout).decode("utf-8", "replace").strip() or "git cat-file failed"
+        raise ClassificationError(detail)
+    return parse_cat_file_batch(batch.stdout, wanted)
 
 
 def merge_graphs(*graphs: ImpactGraph | None) -> ImpactGraph:
@@ -502,6 +586,7 @@ def merge_graphs(*graphs: ImpactGraph | None) -> ImpactGraph:
         for target, importers in graph.file_importers.items():
             merged.file_importers.setdefault(target, set()).update(importers)
         merged.unresolved_targets.update(graph.unresolved_targets)
+        merged.operational_files.update(graph.operational_files)
     return merged
 
 
@@ -577,12 +662,17 @@ def classify(
                     include_database=True,
                 )
             consumers = graph.apps_for(path)
-            if "full" in consumers or is_sensitive_path(path):
+            if (
+                "full" in consumers
+                or is_sensitive_path(path)
+                or is_operational_path(path)
+                or path in graph.operational_files
+            ):
                 return build_result(
                     files,
                     context,
                     "full",
-                    f"{path} is shared, sensitive, or has unproven dependents",
+                    f"{path} is shared, sensitive, operational, or has unproven dependents",
                     set(APPS),
                     include_database=True,
                 )

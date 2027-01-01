@@ -129,13 +129,15 @@ Independent hosted desktop keyboard walk on merged #708 (`develop` `0dbedefe77fd
 
 ### Local QA (this PR, not hosted)
 
-Head under test: local uncommitted follow-up on `0dbedefe` (`cursor/telloya-account-menu-questionnaire-8c12`). Isolated local Next `NODE_ENV=development` on `localhost:3040` (no hosted writes, no real payment/call/email). Chrome headless via puppeteer-core against `google-chrome`. Access via `localhost` not `127.0.0.1` (Next 16 blocks `127.0.0.1` as a cross-origin HMR host).
+Follow-up to comment `8280791176` on PR #709, on top of `299292c0426d1e1009be7f5f8e32a8f5663ab086`. Isolated local Next `NODE_ENV=development` on `localhost:3040` (no hosted writes, no real payment/call/email). Chrome headless via puppeteer-core against `google-chrome`. Access via `localhost` not `127.0.0.1` (Next 16 blocks `127.0.0.1` as a cross-origin HMR host). Exact evidence head is the commit that lands this paragraph (PR #709).
+
+The earlier 51/51 Chrome pass is **synthetic local layout/read-only** against `NODE_ENV=development` visual routes. It is not hosted draft save/restore/expiry, not live ACTIVE answering, and not a saved overage transaction. Do not treat it as 100% of G-C-02.
 
 Commands:
 
 ```
 npm run test --workspace=@profilerelaunch/customer -- components/portal-account-menu.test.tsx app/portal/onboarding/setup/[reference]/questionnaire/questionnaire-form.test.tsx
-# 2 files, 30 tests PASS
+# 2 files, 32 tests PASS (jsdom Tab/Shift+Tab land on Setup Centre then Skip, not BODY; submitted already-open help opens with no questionnaire save; missing mailto does not prompt email)
 npm run typecheck --workspace=@profilerelaunch/customer
 # PASS
 npm run test --workspace=@profilerelaunch/admin -- lib/release/gate-register.test.ts
@@ -144,24 +146,27 @@ npm run test --workspace=@profilerelaunch/admin -- lib/release/gate-register.tes
 
 Quoted existing unit paths (not duplicated here; source tests, not hosted draft proof): 401 + same-page reauth retaining edits and idempotent retry (`questionnaire-form.test.tsx` “keeps answers available after session expiry…”); 400 validation retry (`does not indefinitely retry a definitive validation failure…`); 409 conflict pause (`pauses saving on a version conflict…`); usage no-extra vs cap and missing-metrics copy (`usage-allowance.test.ts` `additionalAiMinutesCopy`). PGlite questionnaire persist remains `questionnaire.database.test.ts`.
 
-Local visual pages (synthetic, not customer records; production-404):
+Local visual pages (synthetic, not customer records; production-404). Usage routes below prove layout/copy only — they are **not** evidence of a saved ACTIVE or overage billing transaction:
 
-| Route | Result |
-| --- | --- |
-| `/portal/onboarding/setup/questionnaire/visual` | PASS inviting H1 “Personalise your receptionist”, draft help copy |
-| `/portal/onboarding/setup/questionnaire/visual?status=submitted` | PASS locked H1 “Your submitted setup details”; lead as specified; 1 Help me set up; 1 Request an amendment; no persist POST on view/open; privacy H2 before later H2s |
-| `/portal/onboarding/setup/questionnaire/visual?status=submitted&consultation=completed` | PASS Contact Telloya support mailto; 0 Help me set up; no persist POST |
-| `/portal/telloya/visual?surface=usage` | PASS no overflow, no mutating requests |
-| `/portal/telloya/visual?surface=usage&meter=exhausted` | PASS unauthorised extra-minutes copy; no mutating requests |
-| `/portal/telloya/visual?surface=usage&state=pending` | PASS pending/not-recorded metrics; no mutating requests |
+| Route | Result | Class |
+| --- | --- | --- |
+| `/portal/onboarding/setup/questionnaire/visual` | PASS inviting H1 “Personalise your receptionist”, draft help copy | synthetic draft presentation |
+| `/portal/onboarding/setup/questionnaire/visual?status=submitted` | PASS locked H1 “Your submitted setup details”; tab title “Your setup details”; lead as specified; 1 Help me set up; 1 Request an amendment; no persist POST on view/open; privacy H2 before later H2s | synthetic submitted read-only |
+| `/portal/onboarding/setup/questionnaire/visual?status=submitted&assistance=open` | PASS collapsed “update your contact preferences or ask about the answers you submitted”; expanded “Update your contact preferences if anything has changed…”; Update preferences; no questionnaire POST on open | synthetic already-open help |
+| `/portal/onboarding/setup/questionnaire/visual?status=submitted&consultation=completed` | PASS Contact Telloya support mailto; 0 Help me set up; no persist POST | synthetic consulted support |
+| `/portal/telloya/visual?surface=usage` | PASS no overflow, no mutating requests | synthetic usage layout — not a saved allowance row |
+| `/portal/telloya/visual?surface=usage&meter=exhausted` | PASS unauthorised extra-minutes copy; no mutating requests | synthetic copy — not an overage charge |
+| `/portal/telloya/visual?surface=usage&state=pending` | PASS pending/not-recorded metrics; no mutating requests | synthetic pending copy — not live metering |
 
-Keyboard (submitted visual, 1440×1100, DPR 1): Tab reaches Account menu; Enter opens named Account menu and focuses Account; ArrowDown Help then Sign out; Home/End; Escape restores trigger; Shift+Tab closes without BODY strand; ArrowUp opens last item (Sign out); outside pointerdown closes; no sign-out POST. **PASS**.
+Keyboard (submitted visual, 1440×1100, DPR 1, follow-up after comment `8280791176`): Tab reaches Account menu; Enter opens named Account menu and focuses Account; ArrowDown Help then Sign out; Home/End; Escape restores trigger. **Forward Tab from the focused Account menuitem** closes the menu and moves actual focus to visible **Setup Centre** (`A`, href `/portal/onboarding/setup/visual`) — not BODY, not the Account trigger. **Shift+Tab** closes the menu and moves actual focus to visible **Switch product** (`BUTTON`) — not BODY, not the Account trigger. ArrowUp opens last item (Sign out); outside pointerdown closes; mutating request log `[]` (no sign-out POST). **PASS** for this local synthetic header.
 
-Viewports 320/390/768/1024/1440 CSS: no horizontal overflow (`scrollWidth === clientWidth`), locked copy intact. **PASS**. Actual `html { font-size: 200% }` (not screenshot scaling): H1 remains, no overflow. **PASS**. `prefers-reduced-motion: reduce` loads. **PASS**.
+Privacy aside computed style (same submitted visual): `.setup-q-privacy h2` “Your business. Your information.”; no `h3` in the aside; `font-family: Georgia, "Times New Roman", serif`; `font-size: 16.8px` (1.05rem); `font-weight: 700`; `margin: 0px`; `line-height: 21px`; `color: rgb(11, 61, 52)`. **PASS**.
 
-Chrome CDP `Network.emulateNetworkConditions` offline + cellular2g **was run** on the draft visual; persist/401/409 remain unit-covered, not a hosted draft save. Visual fixture save is not proof of hosted restore.
+Viewports 320/390/768/1024/1440 CSS: no horizontal overflow (`scrollWidth === clientWidth`), locked copy intact. **PASS** (synthetic layout). Actual `html { font-size: 200% }` (not screenshot scaling): H1 remains, no overflow. **PASS** (CSS text scaling, not a hosted device zoom pass). `prefers-reduced-motion: reduce` loads. **PASS**.
 
-VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports **not** a hosted pass.
+Network: Chrome CDP `Network.emulateNetworkConditions` offline then cellular2g **was invoked** on the draft visual. That only proves the CDP call ran. It does **not** prove an offline notice was announced or cleared, and it does **not** prove a slow pending state displayed then recovered. Persist/401/409 remain unit-covered (`questionnaire-form.test.tsx`), not a hosted draft save. Visual fixture save is not proof of hosted restore. Hosted/device network scenarios stay `ACTION_REQUIRED`.
+
+VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports **not** a hosted pass. Hosted draft/active/overage walks still missing a safe fixture on this PR; smallest blocker is a designated hosted paid draft (save/restore/expiry) plus an ACTIVE/overage usage record — propose separately, do not invent fixtures here.
 
 G-C-02 stays `ACTION_REQUIRED` / PARTIAL. G-C-03 stays `ACTION_REQUIRED` / PARTIAL (AT unrun; signed-in device pass outstanding). Production withheld.
 

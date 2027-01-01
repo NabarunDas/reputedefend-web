@@ -57,6 +57,21 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
     })
   }
 
+  function pageTabbables() {
+    const menu = menuRef.current
+    return [...document.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter(item => {
+      if (menu?.contains(item)) return false
+      if (item.hasAttribute("disabled") || item.getAttribute("aria-disabled") === "true") return false
+      if (item.closest("[inert], [hidden], [aria-hidden='true']")) return false
+      if (item.getAttribute("tabindex") === "-1") return false
+      const style = window.getComputedStyle(item)
+      if (style.display === "none" || style.visibility === "hidden") return false
+      return true
+    })
+  }
+
   useEffect(() => {
     if (!open) return
     const list = enabledItems()
@@ -71,7 +86,14 @@ export function PortalAccountMenu({ accountName }: { accountName: string | null 
         return
       }
       if (event.key === "Tab") {
+        const items = pageTabbables()
+        const index = buttonRef.current ? items.indexOf(buttonRef.current) : -1
+        const target = event.shiftKey ? items[index - 1] : items[index + 1]
         setOpen(false)
+        if (target) {
+          event.preventDefault()
+          target.focus()
+        }
         return
       }
       if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return

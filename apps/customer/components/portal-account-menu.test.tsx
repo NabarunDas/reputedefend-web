@@ -72,17 +72,28 @@ describe("PortalAccountMenu", () => {
     expect(trigger).toHaveFocus()
   })
 
-  it("closes on Tab without trapping or signing out", () => {
+  it("moves Tab and Shift+Tab to the next and previous controls, not BODY", () => {
     render(
       <>
+        <a href="/portal">Skip</a>
         <PortalAccountMenu accountName="Ada" />
         <a href="/portal/onboarding/setup">Setup Centre</a>
       </>,
     )
     openMenu()
+    expect(screen.getByRole("menuitem", { name: "Account" })).toHaveFocus()
     fireEvent.keyDown(document, { key: "Tab" })
     expect(screen.queryByRole("menu", { name: "Account" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Setup Centre" })).toHaveFocus()
+    expect(document.body).not.toHaveFocus()
     expect(screen.getByRole("button", { name: "Account menu for Ada" })).not.toHaveFocus()
+    expect(vi.mocked(fetch)).not.toHaveBeenCalled()
+
+    openMenu()
+    fireEvent.keyDown(document, { key: "Tab", shiftKey: true })
+    expect(screen.queryByRole("menu", { name: "Account" })).toBeNull()
+    expect(screen.getByRole("link", { name: "Skip" })).toHaveFocus()
+    expect(document.body).not.toHaveFocus()
     expect(vi.mocked(fetch)).not.toHaveBeenCalled()
   })
 

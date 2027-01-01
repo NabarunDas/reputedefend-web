@@ -412,6 +412,10 @@ export function QuestionnaireForm({
   const [amending, setAmending] = useState(false)
   const locked = status === "submitted" && !amending
   const supportAssistance = locked && consultation?.status === "completed"
+
+  useEffect(() => {
+    document.title = locked ? "Your setup details" : "Personalise your receptionist"
+  }, [locked])
   const progress = questionnaireProgress(answers, uncertainty, baselineAnswers)
   const review = buildQuestionnaireReview(answers, uncertainty, baselineAnswers)
   const stepIndex = QUESTIONNAIRE_STEPS.indexOf(step)
@@ -670,7 +674,11 @@ export function QuestionnaireForm({
       return (
         <div className="setup-centre-questionnaire-help">
           <p className="setup-centre-questionnaire-help-title">Need a hand?</p>
-          <p className="muted">Email Telloya support. This does not restart setup or change your submitted answers.</p>
+          <p className="muted">
+            {telloyaContactHref
+              ? "Email Telloya support. This does not restart setup or change your submitted answers."
+              : "This does not restart setup or change your submitted answers."}
+          </p>
           {telloyaContactHref ? (
             <a className="portal-button secondary" href={telloyaContactHref}>Contact Telloya support</a>
           ) : null}

@@ -6,17 +6,25 @@ import {
 } from "@/lib/portal/onboarding/questionnaire-types"
 import { QuestionnaireForm } from "../../[reference]/questionnaire/questionnaire-form"
 
-export const metadata = { title: "Setup questionnaire visual" }
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<{ status?: string }>
+}) {
+  const params = searchParams ? await searchParams : {}
+  return { title: params.status === "submitted" ? "Your setup details" : "Setup questionnaire visual" }
+}
 
 export default async function QuestionnaireVisualPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ step?: string; status?: string; consultation?: string }>
+  searchParams?: Promise<{ step?: string; status?: string; consultation?: string; assistance?: string }>
 }) {
   if (process.env.NODE_ENV === "production") notFound()
   const params = searchParams ? await searchParams : {}
   const submitted = params.status === "submitted"
   const consultationComplete = params.consultation === "completed"
+  const assistanceOpen = params.assistance === "open"
   const step = (
     params.step === "hours"
     || params.step === "receptionist"
@@ -85,6 +93,16 @@ export default async function QuestionnaireVisualPage({
         meetingDetails: null,
         customerNotes: null,
         completedAt: "2026-12-05T11:15:00.000Z",
+      } : null}
+      initialAssistance={assistanceOpen ? {
+        status: "open",
+        contactMethod: "either",
+        preferredDays: ["tue"],
+        preferredTimeWindow: "mornings",
+        timezone: "Europe/London",
+        notes: null,
+        updatedAt: "2026-12-04T13:00:00.000Z",
+        recordVersion: 2,
       } : null}
     />
   )

@@ -7658,7 +7658,7 @@ button.login-text-action:disabled {
   background: color-mix(in srgb, var(--lime) 14%, white);
 }
 
-.setup-q-privacy h3 {
+.setup-q-privacy h2 {
   margin: 0;
   font-family: Georgia, "Times New Roman", serif;
   font-size: 1.05rem;

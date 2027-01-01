@@ -11,7 +11,16 @@ import {
 
 const push = vi.fn()
 const refresh = vi.fn()
+const enquiry = vi.hoisted(() => ({ contactHref: "mailto:contact@profilerelaunch.com" as string | null }))
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh }) }))
+vi.mock("@/lib/portal/products/enquiry", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/portal/products/enquiry")>()
+  return Object.defineProperty({ ...actual }, "telloyaContactHref", {
+    enumerable: true,
+    configurable: true,
+    get: () => enquiry.contactHref,
+  })
+})
 
 import { QuestionnaireForm } from "./questionnaire-form"
 
@@ -88,6 +97,7 @@ beforeEach(() => {
   refresh.mockReset()
   fetchMock.mockReset()
   openMock.mockReset()
+  enquiry.contactHref = "mailto:contact@profilerelaunch.com"
   stubViewport(false)
   vi.stubGlobal("fetch", fetchMock)
   vi.stubGlobal("open", openMock)
@@ -696,6 +706,7 @@ describe("QuestionnaireForm persist integration", () => {
       initialStep: "business",
     })
     expect(screen.getByRole("heading", { level: 1, name: "Your submitted setup details" })).toBeTruthy()
+    expect(document.title).toBe("Your setup details")
     expect(screen.getByText(/Review the answers you submitted/i)).toBeTruthy()
     expect(screen.queryByText(/Complete what you can/i)).toBeNull()
     expect(screen.queryByText(/during your setup consultation/i)).toBeNull()
@@ -712,6 +723,34 @@ describe("QuestionnaireForm persist integration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Request an amendment" }))
     expect(screen.getByRole("button", { name: "Submit amendment" })).toBeDisabled()
     expect(screen.getByRole("heading", { level: 1, name: "Personalise your receptionist" })).toBeTruthy()
+  })
+
+  it("opens an existing submitted help request without saving the questionnaire", async () => {
+    stubViewport(true)
+    renderForm({
+      draftStatus: "submitted",
+      submittedAt: "2026-12-04T12:00:00.000Z",
+      initialAssistance: {
+        status: "open",
+        contactMethod: "either",
+        preferredDays: ["tue"],
+        preferredTimeWindow: "mornings",
+        timezone: "Europe/London",
+        notes: null,
+        updatedAt: "2026-12-04T13:00:00.000Z",
+        recordVersion: 2,
+      },
+    })
+    expect(screen.getByText(/update your contact preferences or ask about the answers you submitted/i)).toBeTruthy()
+    expect(screen.queryByText(/continue answering setup questions/i)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Update help request" }))
+    expect(fetchMock).not.toHaveBeenCalled()
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your setup help request" })).toBeTruthy()
+    })
+    expect(screen.getByText(/Update your contact preferences if anything has changed/i)).toBeTruthy()
+    expect(screen.queryByText(/keep answering setup questions whenever you like/i)).toBeNull()
+    expect(screen.getByRole("button", { name: "Update preferences" })).toBeEnabled()
   })
 
   it("emails verified support for submitted answers after consultation is complete", () => {
@@ -734,6 +773,27 @@ describe("QuestionnaireForm persist integration", () => {
       "mailto:contact@profilerelaunch.com",
     )
     expect(screen.queryByRole("button", { name: "Help me set up" })).toBeNull()
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("does not tell the customer to email support when the verified mailto is missing", () => {
+    enquiry.contactHref = null
+    renderForm({
+      draftStatus: "submitted",
+      submittedAt: "2026-12-04T12:00:00.000Z",
+      consultation: {
+        status: "completed",
+        arrangedAt: "2026-12-05T10:30:00.000Z",
+        arrangedTimezone: "Europe/London",
+        contactMethod: "video",
+        meetingDetails: null,
+        customerNotes: null,
+        completedAt: "2026-12-05T11:15:00.000Z",
+      },
+    })
+    expect(screen.queryByRole("link", { name: "Contact Telloya support" })).toBeNull()
+    expect(screen.queryByText(/Email Telloya support/i)).toBeNull()
+    expect(screen.getByText(/This does not restart setup or change your submitted answers/i)).toBeTruthy()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 

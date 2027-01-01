@@ -196,7 +196,9 @@ export function SetupAssistancePanel({
           </p>
           {alreadyOpen ? (
             <p className="setup-assistance-status" role="status">
-              Help requested — you can update your preferences or continue answering setup questions.
+              {copy === "submitted"
+                ? "Help requested — you can update your contact preferences or ask about the answers you submitted."
+                : "Help requested — you can update your preferences or continue answering setup questions."}
             </p>
           ) : null}
           <button type="button" className="portal-button secondary" disabled={busy} onClick={() => void openPanel()}>
@@ -216,7 +218,9 @@ export function SetupAssistancePanel({
             </h3>
             <p className="muted">
               {alreadyOpen
-                ? "Update your preferences if anything has changed. You can keep answering setup questions whenever you like."
+                ? (copy === "submitted"
+                  ? "Update your contact preferences if anything has changed. You can ask about the answers you submitted."
+                  : "Update your preferences if anything has changed. You can keep answering setup questions whenever you like.")
                 : "Tell us how and when to reach you. We will contact you to arrange a suitable time."}
             </p>
           </div>

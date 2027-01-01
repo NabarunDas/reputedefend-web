@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { TelloyaEnquiryReviewStatus } from "@/lib/portal/telloya/types"
 
 function authoritativeReviewStatus(
@@ -35,7 +35,9 @@ export function EnquiryReviewForm({
   const key = useRef<string | null>(null)
   const liveKey = projectionKey ?? `${selector}:${status}:${note ?? ""}`
   const latest = useRef({ selector, projectionKey: liveKey })
-  latest.current = { selector, projectionKey: liveKey }
+  useEffect(() => {
+    latest.current = { selector, projectionKey: liveKey }
+  }, [selector, liveKey])
 
   async function save(next: "reviewed" | "resolved", form: HTMLFormElement) {
     if (pending) return

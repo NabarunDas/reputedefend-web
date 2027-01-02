@@ -256,10 +256,11 @@ export function completePersist(
     }
   }
 
-  // Uncertain failure: keep newer queued edits, park exact request for idempotent replay.
+  // Uncertain failure: park the exact request for idempotent replay.
+  // Unauthenticated holds must not let a queued later write drain after the 401.
   const nextState: PersistQueueState = {
     inFlight: null,
-    queued: state.queued,
+    queued: outcome === "unauthenticated" ? null : state.queued,
     retry: {
       ...completed,
       idempotencyKey: completed.idempotencyKey,
@@ -360,6 +361,7 @@ export function canSettlePersistSuccess(
 export function createQuestionnairePersistController(options: {
   send: (snapshot: PersistSnapshot) => Promise<PersistSendResult>
   initialVersion?: number
+  writesHeld?: () => boolean
 }) {
   let state = createPersistQueueState(options.initialVersion ?? 0)
   const completedKeys = new Set<string>()
@@ -431,14 +433,14 @@ export function createQuestionnairePersistController(options: {
         return finished.wait
       }
       if (result.outcome === "invalid") {
-        current = finished.next
+        current = options.writesHeld?.() ? null : finished.next
         if (!current) {
           notify(finished.wait)
           return finished.wait
         }
         continue
       }
-      current = finished.next
+      current = options.writesHeld?.() ? null : finished.next
       if (!current) {
         const done: PersistWaitResult = {
           ok: true,
@@ -468,12 +470,21 @@ export function createQuestionnairePersistController(options: {
       state = clearStaleConflict(state)
       return state
     },
-    async persist(snapshot: PersistSnapshot): Promise<PersistWaitResult> {
+    async persist(snapshot: PersistSnapshot, opts?: { explicit?: boolean }): Promise<PersistWaitResult> {
       if (writesBlockedByConflict(state)) {
         return {
           ok: false,
           requestCompleted: false,
           outcome: "stale",
+          savedRevision: state.savedRevision,
+          acknowledgedVersion: state.acknowledgedVersion,
+        }
+      }
+      if (options.writesHeld?.() && !opts?.explicit) {
+        return {
+          ok: false,
+          requestCompleted: false,
+          outcome: "unauthenticated",
           savedRevision: state.savedRevision,
           acknowledgedVersion: state.acknowledgedVersion,
         }

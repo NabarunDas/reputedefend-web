@@ -8,6 +8,7 @@ import {
   suggestedQuestionnaireAnswers,
 } from "@/lib/portal/onboarding/questionnaire-types"
 import { productsHubEnabled } from "@/lib/portal/products-hub"
+import { questionnaireIdentityBinding } from "@/lib/portal/onboarding/questionnaire-identity-binding"
 import { getPortalSession } from "@/lib/portal/session"
 import { StateBanner, SupportLinks } from "@/components/portal-ui"
 import { QuestionnaireForm } from "./questionnaire-form"
@@ -74,10 +75,19 @@ export default async function SetupQuestionnairePage({
 
   const baseline = suggestedQuestionnaireAnswers(loaded.prepopulate)
   const answers = loaded.draft?.answers ?? baseline
+  const session = await getPortalSession()
+  const identityBinding = session
+    ? questionnaireIdentityBinding({
+      customerId: session.customerId,
+      authUserId: session.authUserId,
+      reference: loaded.reference,
+    })
+    : null
 
   return (
     <QuestionnaireForm
       reference={loaded.reference}
+      identityBinding={identityBinding}
       businessName={loaded.businessName}
       product={loaded.product}
       prepopulate={loaded.prepopulate}

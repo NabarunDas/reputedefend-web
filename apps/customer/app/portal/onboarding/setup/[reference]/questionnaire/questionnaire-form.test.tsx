@@ -41,6 +41,23 @@ const prepopulate = {
   timezoneHint: "Europe/London",
 }
 
+const IDENTITY_BINDING = "ab".repeat(32)
+
+function sessionOk() {
+  const now = Date.now()
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      status: "ok",
+      authenticatedAt: new Date(now - 60 * 60 * 1000).toISOString(),
+      expiresAt: new Date(now + 7 * 60 * 60 * 1000).toISOString(),
+      lastActivityAt: new Date(now - 20 * 60 * 1000).toISOString(),
+      idleExpiresAt: new Date(now + 30 * 60 * 1000).toISOString(),
+    }),
+  }
+}
+
 function renderForm(overrides: Partial<React.ComponentProps<typeof QuestionnaireForm>> = {}) {
   const baseline = suggestedQuestionnaireAnswers(prepopulate)
   const answers = {
@@ -53,6 +70,7 @@ function renderForm(overrides: Partial<React.ComponentProps<typeof Questionnaire
   return render(
     <QuestionnaireForm
       reference="VC-26-W6WUPJ"
+      identityBinding={IDENTITY_BINDING}
       businessName="Harbour Bakery"
       product="Telloya"
       prepopulate={prepopulate}
@@ -104,6 +122,7 @@ function isAuthorityGet(url: unknown, init?: RequestInit) {
 function mockQuestionnaireFetch(postResponses: Array<unknown | (() => unknown)>) {
   let posts = 0
   fetchMock.mockImplementation(async (url: unknown, init?: RequestInit) => {
+    if (String(url) === "/api/portal/auth/session") return sessionOk()
     if (isAuthorityGet(url, init)) return authorityReady()
     const next = postResponses[Math.min(posts, postResponses.length - 1)]
     posts += 1

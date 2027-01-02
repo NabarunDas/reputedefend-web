@@ -581,7 +581,7 @@ export const PORTAL_ROUTES: readonly PortalRoute[] = [
     origin: "none",
     contentType: "none",
     effect: "read",
-    authority: "questionnaireAuthorityGet re-checks the portal gate, CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED, and the portal session, then calls customer_portal_setup_questionnaire_v1 for that session and the commercial public reference in the selector query. It does not accept a customer id, business id, or subscription UUID from the browser. The response is status and the authorised reference only. It does not return draft answers, prepopulate, or write a draft.",
+    authority: "questionnaireAuthorityGet re-checks the portal gate, CUSTOMER_COMMERCIAL_SETUP_HANDOVER_READ_ENABLED, and the portal session, then compares a server-derived opaque identity binding for the original customerId and authUserId scoped to the selector, then calls customer_portal_setup_questionnaire_v1 for that session and the commercial public reference. It does not accept a customer id, auth user id, business id, or subscription UUID from the browser. The binding is not a session token and carries no draft. The response is status and the authorised reference only. It does not return draft answers, prepopulate, identity, or write a draft.",
     unauthenticated: "Gate off is 404. Setup handover flag off is 403 and does not call the read. Gate on without a portal session is 401. An action session is not accepted.",
     proxyClass: "session-read",
   },

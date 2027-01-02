@@ -6,13 +6,14 @@ import { useRouter } from "next/navigation"
 import { replaceExpiredPortalDocument } from "@/lib/portal/account/document"
 import {
   clearHeldQuestionnaireIf,
+  confirmHeldQuestionnaireRecovery,
   heldQuestionnaireDraft,
-  markHeldQuestionnaireVerified,
   markQuestionnaireSessionExpired,
   questionnaireHoldsExpiredDraft,
+  questionnaireHoldsWrites,
   registerDirtyQuestionnaire,
+  releaseHeldQuestionnaireWrites,
   subscribeHeldQuestionnaire,
-  verifyHeldQuestionnaireAuthority,
   type HeldQuestionnairePhase,
 } from "@/lib/portal/onboarding/questionnaire-held-draft"
 import {
@@ -87,31 +88,72 @@ function QuestionnaireExpiredRecovery({
   onRetry,
   onAbandon,
   busy,
+  verifying,
+  status,
 }: {
   onReauthenticate: () => void
   onRetry: () => void
   onAbandon: () => void
   busy: boolean
+  verifying: boolean
+  status: string | null
 }) {
+  const rootRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const root = rootRef.current
+    if (!root) return
+    const dialog = root
+    const focusables = () => [...dialog.querySelectorAll<HTMLElement>("button:not([disabled])")]
+    const start = focusables()[0] ?? dialog
+    start.focus()
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Tab") return
+      const items = focusables()
+      if (items.length === 0) {
+        event.preventDefault()
+        dialog.focus()
+        return
+      }
+      const first = items[0]
+      const last = items[items.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    document.addEventListener("keydown", onKey, true)
+    return () => document.removeEventListener("keydown", onKey, true)
+  }, [])
+
   return (
     <div
+      ref={rootRef}
       className="portal-questionnaire-recovery"
       role="dialog"
       aria-modal="true"
       aria-labelledby="portal-questionnaire-recovery-title"
+      aria-describedby="portal-questionnaire-recovery-copy"
       data-portal-questionnaire-recovery=""
+      tabIndex={-1}
     >
       <div className="portal-questionnaire-recovery-card">
         <h2 id="portal-questionnaire-recovery-title">Your sign-in expired</h2>
-        <p>
+        <p id="portal-questionnaire-recovery-copy">
           Unsaved answers are still on this page. They have not been saved. Sign in as the same customer to continue,
           or discard them and use the last saved draft.
+        </p>
+        <p className="setup-questionnaire-save" role="status" aria-live="polite">
+          {status || (verifying ? "Checking your sign-in." : "Saving is paused until you retry.")}
         </p>
         <div className="portal-questionnaire-recovery-actions">
           <button type="button" className="portal-button" onClick={onReauthenticate}>
             Sign in without leaving this page
           </button>
-          <button type="button" className="portal-button" disabled={busy} onClick={onRetry}>
+          <button type="button" className="portal-button" disabled={busy || verifying} onClick={onRetry}>
             Retry save
           </button>
           <button type="button" className="portal-button secondary" disabled={busy} onClick={onAbandon}>
@@ -322,6 +364,7 @@ function CallbackWindowsEditor({
 
 export function QuestionnaireForm({
   reference,
+  identityBinding = null,
   businessName,
   product,
   prepopulate,
@@ -337,6 +380,7 @@ export function QuestionnaireForm({
   consultation = null,
 }: {
   reference: string
+  identityBinding?: string | null
   businessName: string
   product: "Telloya" | "Complete"
   prepopulate: QuestionnairePrepopulate
@@ -379,6 +423,8 @@ export function QuestionnaireForm({
   })
   const [pendingLogin, setPendingLogin] = useState(false)
   const [heldPhase, setHeldPhase] = useState<HeldQuestionnairePhase | null>(null)
+  const [lockUntilTeardown, setLockUntilTeardown] = useState(false)
+  const recoveryLockRef = useRef(false)
   const wideHelp = useWideQuestionnaireHelp()
 
   const editRevision = useRef(0)
@@ -386,6 +432,7 @@ export function QuestionnaireForm({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [controller] = useState(() => createQuestionnairePersistController({
       initialVersion: recordVersion,
+      writesHeld: () => questionnaireHoldsWrites(),
       send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
         setBusy(true)
         setSaveState("saving")
@@ -409,7 +456,11 @@ export function QuestionnaireForm({
           })
           const body = await response.json().catch(() => ({})) as Record<string, unknown>
           if (response.status === 401) {
-            markQuestionnaireSessionExpired()
+            if (!markQuestionnaireSessionExpired()) {
+              setLockUntilTeardown(true)
+              replaceExpiredPortalDocument()
+              return { outcome: "unauthenticated", message: typeof body.message === "string" ? body.message : undefined }
+            }
             setSaveState("reauth")
             setPendingLogin(true)
             setMessage("Your sign-in expired. Keep this page open — your answers are still here. Sign in in the new window, then retry save.")
@@ -491,10 +542,10 @@ export function QuestionnaireForm({
     editRevision.current += 1
     dirtyRef.current = true
     setDirty(true)
-    registerDirtyQuestionnaire(reference)
+    if (identityBinding) registerDirtyQuestionnaire(reference, identityBinding)
     if (controller.writesBlocked()) {
       setSaveState("stale")
-    } else if (heldPhase === "expired" || questionnaireHoldsExpiredDraft()) {
+    } else if (heldPhase === "expired" || questionnaireHoldsWrites()) {
       setSaveState("reauth")
     } else {
       setSaveState("idle")
@@ -543,9 +594,14 @@ export function QuestionnaireForm({
 
   const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
     const state = controller.getState()
-    if (requestCompleted && (outcome === "ok" || outcome === "stale")) {
+    if (outcome === "ok" || outcome === "stale") {
       setPendingLogin(false)
-      if (outcome === "ok") clearHeldQuestionnaireIf(reference)
+      releaseHeldQuestionnaireWrites()
+      if (outcome === "ok" && canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
+        clearHeldQuestionnaireIf(reference)
+      } else if (outcome === "ok" && identityBinding) {
+        registerDirtyQuestionnaire(reference, identityBinding)
+      }
     }
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
     if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
@@ -597,10 +653,10 @@ export function QuestionnaireForm({
     nextStep: QuestionnaireStep,
     nextAnswers: QuestionnaireAnswers = answers,
     nextUncertainty: QuestionnaireUncertainty = uncertainty,
-    options?: { resumeAfterReauth?: boolean },
+    options?: { explicitRetry?: boolean },
   ) {
     clearAutosaveTimer()
-    if (!options?.resumeAfterReauth && (heldPhase === "expired" || questionnaireHoldsExpiredDraft())) {
+    if (!options?.explicitRetry && (heldPhase === "expired" || questionnaireHoldsWrites())) {
       setSaveState("reauth")
       setPendingLogin(true)
       return false
@@ -629,30 +685,30 @@ export function QuestionnaireForm({
       operation,
       idempotencyKey: crypto.randomUUID(),
     }
-    const result = await controller.persist(snapshot)
+    const result = await controller.persist(snapshot, options?.explicitRetry ? { explicit: true } : undefined)
     return applyPersistResult(result.requestCompleted, result.outcome)
   }
 
   async function retrySave() {
     clearAutosaveTimer()
-    if (heldPhase === "expired" || questionnaireHoldsExpiredDraft()) {
-      const authority = await verifyHeldQuestionnaireAuthority()
-      if (authority === "unauthenticated" || authority === "unknown") {
+    if (heldPhase === "expired" || questionnaireHoldsWrites() || questionnaireHoldsExpiredDraft()) {
+      const recovered = await confirmHeldQuestionnaireRecovery()
+      if (recovered.status === "unauthenticated" || recovered.status === "unknown" || recovered.status === "stale") {
         setSaveState("reauth")
         setPendingLogin(true)
         setMessage(
-          authority === "unknown"
+          recovered.status === "unknown"
             ? "We couldn't confirm your sign-in just now. Keep this page open and try again."
             : "Your sign-in expired. Keep this page open — your answers are still here. Sign in in the new window, then retry save.",
         )
         return false
       }
-      if (authority !== "ready") {
+      if (recovered.status !== "ready") {
+        setLockUntilTeardown(true)
         clearHeldQuestionnaireIf(reference)
         replaceExpiredPortalDocument()
         return false
       }
-      markHeldQuestionnaireVerified()
     }
     setPendingLogin(false)
     if (controller.writesBlocked()) {
@@ -675,7 +731,7 @@ export function QuestionnaireForm({
       return true
     }
     setMessage("Saving your current answers again. Previous rejected requests are not replayed.")
-    return persist("save", step, answers, uncertainty, { resumeAfterReauth: true })
+    return persist("save", step, answers, uncertainty, { explicitRetry: true })
   }
 
   const overwriteAfterConflict = async () => {
@@ -703,11 +759,11 @@ export function QuestionnaireForm({
   useEffect(() => {
     if (!dirty) return
     if (locked) return
-    if (heldPhase === "expired" || questionnaireHoldsExpiredDraft()) return
+    if (heldPhase === "expired" || questionnaireHoldsWrites()) return
     if (controller.writesBlocked()) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
-      if (questionnaireHoldsExpiredDraft()) return
+      if (questionnaireHoldsWrites() || questionnaireHoldsExpiredDraft()) return
       if (controller.writesBlocked()) return
       void persist("save", step, answers, uncertainty)
     }, 1200)
@@ -727,14 +783,21 @@ export function QuestionnaireForm({
 
   useEffect(() => {
     return subscribeHeldQuestionnaire(held => {
-      setHeldPhase(held?.reference === reference ? held.phase : null)
+      if (held?.reference === reference) {
+        recoveryLockRef.current = held.phase === "expired" || held.phase === "unlocked"
+        setHeldPhase(held.phase)
+        return
+      }
+      if (recoveryLockRef.current) setLockUntilTeardown(true)
+      recoveryLockRef.current = false
+      setHeldPhase(null)
     })
   }, [reference])
 
   useEffect(() => {
     return () => {
       const held = heldQuestionnaireDraft()
-      if (held?.reference === reference && held.phase !== "expired") {
+      if (held?.reference === reference && held.phase !== "expired" && !held.writesHeld) {
         clearHeldQuestionnaireIf(reference)
       }
     }
@@ -826,8 +889,9 @@ export function QuestionnaireForm({
   }
 
   const abandonExpiredDraft = () => {
-    clearHeldQuestionnaireIf(reference)
+    setLockUntilTeardown(true)
     replaceExpiredPortalDocument()
+    clearHeldQuestionnaireIf(reference)
   }
 
   const setDay = (day: OpeningHourDay["day"], patch: Partial<OpeningHourDay>) => {
@@ -965,7 +1029,8 @@ export function QuestionnaireForm({
     return "Not started"
   }
 
-  const parked = heldPhase === "expired"
+  const parked = heldPhase === "expired" || lockUntilTeardown
+  const heldStatus = heldQuestionnaireDraft()?.statusMessage ?? message
 
   return (
     <>
@@ -1912,6 +1977,8 @@ export function QuestionnaireForm({
       ? createPortal(
         <QuestionnaireExpiredRecovery
           busy={busy}
+          verifying={heldStatus === "Checking your sign-in."}
+          status={heldStatus}
           onReauthenticate={openReauthentication}
           onRetry={() => void retrySave()}
           onAbandon={abandonExpiredDraft}

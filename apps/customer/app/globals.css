@@ -1005,6 +1005,13 @@ html[data-portal-session="checking"] .portal-idle-warning {
   visibility: hidden;
 }
 
+html[data-questionnaire-recovery="parked"] .customer-header,
+html[data-questionnaire-recovery="parked"] .customer-main,
+html[data-questionnaire-recovery="parked"] .customer-footer,
+html[data-questionnaire-recovery="parked"] .skip-link {
+  visibility: hidden;
+}
+
 html[data-portal-session="checking"] .connectivity-notice,
 html[data-portal-session="held"] .connectivity-notice {
   display: none;

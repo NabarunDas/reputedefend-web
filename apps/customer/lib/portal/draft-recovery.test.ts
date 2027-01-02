@@ -42,7 +42,7 @@ describe("existing long-form draft recovery (no new storage)", () => {
 
   it("keeps global idle expiry on the security login path and does not store offer drafts in the browser", () => {
     expect(idleGuard).toContain("replaceExpiredPortalDocument()")
-    expect(idleGuard).toContain("verifyHeldQuestionnaireAuthority")
+    expect(idleGuard).toContain("confirmHeldQuestionnaireRecovery")
     expect(idleGuard).toContain("questionnaireHoldsExpiredDraft")
     expect(idleGuard).not.toContain("window.open")
     expect(loginClient).toContain("Unsaved answers on an open page are not kept")

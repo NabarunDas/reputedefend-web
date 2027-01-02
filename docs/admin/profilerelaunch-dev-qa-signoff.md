@@ -8,18 +8,18 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 
 | Fact | Value |
 | --- | --- |
-| Applied head | `20270102120000` |
+| Applied head | `20270102140000` |
 | Repository canonical migrations | 206 |
-| Hosted ledger entries | 206 (205 applied canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | `20270102140000` only |
+| Hosted ledger entries | 207 (206 applied canonical + 1 DEV-only `20261223232003`) |
+| `pendingMigrations()` | empty |
+| Flags on `20270102140000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
 | Flags on `20270102120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
-| Flags on pending `20270102140000` | `appliedToDev: false`, `containsDataChange: false`, `safeToReplay: false` |
 
-`20270102140000_customer_payment_retry_authority_current_v1.sql` is source-only and pending. Do not apply it without owner approval. Do not apply it to Production.
+`20270102140000_customer_payment_retry_authority_current_v1.sql` is applied once to canonical DEV. Connector-generated `20270102103934` was aligned to canonical `20270102140000` without SQL replay. Never replay it. Do not apply it to Production. Hosted ledger is 207 / 206 applied. Independent hosted verification recorded exact body equality for the five payment-retry routines, empty `search_path`, public service_role execute only, private invoker/no execute, invalid-input reads refused, and unchanged receipt/operation/attempt fingerprints. No Stripe/provider calls, live authenticated replay, customer data modifications or Production access/write. Not hosted E2E.
 
-`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied once to canonical DEV. Connector-generated `20270102010325` was aligned to canonical `20270102120000` without SQL replay. Never replay it. Do not apply it to Production. Hosted ledger is 206 / 205 applied. Independently evaluated 4/4 historical stale successful begin receipts refused by the current-authority helper; 0 success; 0 storage authority. Helper-level state-check verification, not live authenticated HTTP replay.
+`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied once to canonical DEV. Connector-generated `20270102010325` was aligned to canonical `20270102120000` without SQL replay. That dated overlay checkpoint was hosted 206 (205 applied canonical + DEV-only overlay). Never replay it. Do not apply it to Production. Independently evaluated 4/4 historical stale successful begin receipts refused by the current-authority helper; 0 success; 0 storage authority. Helper-level state-check verification, not live authenticated HTTP replay.
 
-`20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Connector-generated `20270102000741` was aligned to canonical `20270101200000` without SQL replay. Never replay it. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`.
+`20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Connector-generated `20270102000741` was aligned to canonical `20270101200000` without SQL replay. That dated overlay checkpoint was hosted 205 (204 applied canonical + DEV-only overlay). Never replay it. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`.
 
 `20270101180000_sequence_function_privilege_hardening_v1.sql` is applied once to canonical DEV. Connector-generated `20270101174016` was aligned to canonical `20270101180000` without SQL replay. That dated overlay checkpoint was hosted 204 (203 applied canonical + DEV-only overlay). Never replay it. Do not apply it to Production.
 

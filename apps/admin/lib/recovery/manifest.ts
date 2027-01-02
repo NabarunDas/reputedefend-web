@@ -2,13 +2,13 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2027-01-02): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 205 repository
- * migration versions are applied there through 20270102120000.
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 206 repository
+ * migration versions are applied there through 20270102140000.
  * The repository chain has 206 versions and ends at 20270102140000.
- * pendingMigrations() contains only source-only
- * 20270102140000_customer_payment_retry_authority_current_v1.sql.
- * Hosted ledger is 206 entries / 205 applied.
- * Do not apply 20270102140000 without owner approval. Do not apply it to Production.
+ * pendingMigrations() is empty.
+ * Hosted ledger is 207 entries / 206 applied.
+ * 20270102140000_customer_payment_retry_authority_current_v1.sql is applied
+ * once. Never replay 20270102140000. Do not apply it to Production.
  * 20270102120000_customer_evidence_begin_receipt_current_v1.sql is applied
  * once. Never replay 20270102120000. Do not apply it to Production.
  * 20270101200000_monitoring_preserve_customer_identity_v1.sql is applied
@@ -24,7 +24,7 @@
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
- * Hosted ledger count is 206 because of a
+ * Hosted ledger count is 207 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3384,19 +3384,20 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Do not apply without owner approval. Do not apply to
+    // Applied once to canonical DEV. Never replay. Do not apply to
     // Production. Payment command receipts are idempotency evidence only and
     // must recheck current session, owned case, selector, action, order,
     // obligation, attempt and lane before returning provider-bound success,
     // resume or needs_cancel. Preserves signatures, role grants, SECURITY
     // DEFINER, empty search_path, original fingerprint and receipt lock.
-    // Does not rewrite historical rows. Never replay 20270102120000.
-    // Never replay 20270101200000. Never replay 20270101180000.
+    // Does not rewrite historical rows. Never replay 20270102140000.
+    // Never replay 20270102120000. Never replay 20270101200000.
+    // Never replay 20270101180000.
     version: "20270102140000",
     filename: "20270102140000_customer_payment_retry_authority_current_v1.sql",
     step: "Customer payment retry current authority",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3415,12 +3416,12 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2027-01-02): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 206 entries, latest applied version
- * `20270102120000`. Repository chain 206 versions ending at `20270102140000`.
- * pendingMigrations() contains only source-only
- * 20270102140000_customer_payment_retry_authority_current_v1.sql.
- * Hosted ledger is 206 / 205 applied.
- * Do not apply 20270102140000 without owner approval. Do not apply it to Production.
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 207 entries, latest applied version
+ * `20270102140000`. Repository chain 206 versions ending at `20270102140000`.
+ * pendingMigrations() is empty.
+ * Hosted ledger is 207 / 206 applied.
+ * `20270102140000_customer_payment_retry_authority_current_v1.sql` is applied
+ * once. Never replay 20270102140000. Do not apply it to Production.
  * `20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied
  * once. Never replay 20270102120000. Do not apply it to Production.
  * `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied

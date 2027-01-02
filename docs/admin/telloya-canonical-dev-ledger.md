@@ -19,15 +19,15 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 206 |
-| Applied repository versions | 205 |
-| Latest applied repository version | `20270102120000` |
+| Applied repository versions | 206 |
+| Latest applied repository version | `20270102140000` |
 | Latest repository version | `20270102140000` |
-| `pendingMigrations()` | `20270102140000` only |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270102120000`, `20270101200000` and `20270101180000`. Source-only `20270102140000` is `appliedToDev: false`. |
-| Hosted canonical DEV ledger entries | 206 |
+| `pendingMigrations()` | empty |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270102140000`, `20270102120000`, `20270101200000` and `20270101180000`. |
+| Hosted canonical DEV ledger entries | 207 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-`20270102140000_customer_payment_retry_authority_current_v1.sql` is source-only and pending. Do not apply it without owner approval. Do not apply it to Production. Do not replay `20270102120000`. Hosted ledger remains 206 / 205 applied.
+`20270102140000_customer_payment_retry_authority_current_v1.sql` is applied once to canonical DEV. Independently recorded on 2 January 2027 from merged #720 SQL (`95860ad981918bdaf7cecc895e070821e92634d9`). Connector-generated `20270102103934` was aligned to canonical `20270102140000` without SQL replay. Hosted ledger 207 = 206 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. Merged file 42,171 bytes, SHA-256 `0450b6a16750f9fb72491aae1c2d7a3162838633f0023bba9e71c3f78f496fdc`, MD5 `f32386e11a43fadb9784887439685446`. Git blob `9b78ba7701791cb5a754613a5197cb504dd21ba8`. Independent hosted verification: exact body equality to reviewed migration for all five routines (the three public portal RPCs, private payment apply and private cached-authority helper). All have empty `search_path`; public three SECURITY DEFINER and service_role execute only (no anon/authenticated execute); private two invoker/no anon/authenticated/service_role execute. Invalid-input reads refused (three public null results, helper unavailable). Payment command receipts 11, provider operations 14, attempts 1: counts and whole-row aggregate fingerprints unchanged pre/post. Security advisory output did not mention any of the five routines. No Stripe/provider calls, live authenticated replay, customer data modifications or Production access/write. Full-chain synthetic regression coverage remains repository evidence, not hosted E2E. Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8304968176.
 
 `20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied once to canonical DEV. Independently recorded on 2 January 2027 from merged #718 SQL (`3f59148723abd84e2578af0d017adcdfaa1dccdc`). Connector-generated `20270102010325` was aligned to canonical `20270102120000` without SQL replay. Hosted ledger 206 = 205 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. Merged file 27,874 bytes, SHA-256 `2327b75d0802f3f588dd2c8c8144c93e4ed4a1710ed1d5e57788eab32c820d33`, MD5 `2116e905dd63095ebeffaa9d8b43464d`. Hosted function bodies match merged SQL: helper 5,528 characters MD5 `0f0f17b12e3cda3805d608a45fd72ca8`; `customer_evidence_begin_v1` 6,332 characters MD5 `f2e7287c12ecbeff7546de89c652d0ee`; `customer_evidence_begin_v2` 6,630 characters MD5 `fcc93dddcb4f62a1d25c48d8a29c43d1`; `customer_portal_evidence_begin_v1` 6,270 characters MD5 `ca9468fc10bf7cf6954b290c6ccc442e`. Independently evaluated the actual private current-authority helper on 4 historical stale successful begin receipts: 4/4 refused, 0 success, 0 storage authority returned. Helper-level state-check verification, not live authenticated HTTP replay. Pre/post fingerprints identical for receipts (8), versions (6), documents (6), requests (4), document events (35). Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8295337112.
 

@@ -12,17 +12,18 @@ const connectionForm = readFileSync(new URL("../../app/portal/onboarding/setup/[
 const enquiryReview = readFileSync(new URL("../../app/portal/telloya/enquiry-review-form.tsx", import.meta.url), "utf8")
 
 describe("existing long-form draft recovery (no new storage)", () => {
-  it("keeps questionnaire drafts on the server and recoverable after reauth, with stale and cross-user coverage", () => {
+  it("keeps questionnaire drafts on the server, fail-closes unsaved 401s, and covers stale and cross-user writes", () => {
     expect(questionnaireForm).toContain('draftStatus: "none" | "draft" | "submitted"')
-    expect(questionnaireForm).toContain("Sign in without leaving this page")
-    expect(questionnaireForm).toContain('window.open("/login", "telloya-setup-reauth"')
-    expect(questionnaireForm).toContain("Discard unsaved answers")
+    expect(questionnaireForm).toContain("concealExpiredPortalDocument")
     expect(questionnaireForm).toContain("replaceExpiredPortalDocument")
+    expect(questionnaireForm).not.toContain("Sign in without leaving this page")
+    expect(questionnaireForm).not.toContain("window.open")
+    expect(questionnaireForm).not.toContain("your answers are still here")
     expect(questionnaireForm).not.toContain("localStorage")
     expect(questionnaireForm).not.toContain("sessionStorage")
-    expect(questionnaireFormTest).toContain("keeps answers available after session expiry")
+    expect(questionnaireFormTest).toContain("fail-closes a dirty questionnaire 401 to the security login")
     expect(questionnaireFormTest).toContain("pauses saving on a version conflict")
-    expect(questionnaireFormTest).toContain("does not autosave a dirty questionnaire while the session is expired")
+    expect(questionnaireFormTest).toContain("does not send a later autosave after a 401 fail-closed")
     expect(questionnaireDatabase).toContain("rejects cross-customer access")
     expect(questionnaireDatabase).toContain('status: "stale"')
     expect(questionnaireDatabase).toContain("concurrent duplicate idempotency keys")
@@ -42,11 +43,12 @@ describe("existing long-form draft recovery (no new storage)", () => {
 
   it("keeps global idle expiry on the security login path and does not store offer drafts in the browser", () => {
     expect(idleGuard).toContain("replaceExpiredPortalDocument()")
-    expect(idleGuard).toContain("confirmHeldQuestionnaireRecovery")
-    expect(idleGuard).toContain("questionnaireHoldsExpiredDraft")
+    expect(idleGuard).not.toContain("confirmHeldQuestionnaireRecovery")
+    expect(idleGuard).not.toContain("questionnaireHoldsExpiredDraft")
     expect(idleGuard).not.toContain("window.open")
-    expect(loginClient).toContain("Unsaved answers on an open page are not kept")
-    expect(loginClient).toContain("last saved draft for that account")
+    expect(loginClient).toContain("Previously saved answers are still there.")
+    expect(loginClient).toContain("Anything you had not saved needs to be entered again.")
+    expect(loginClient).not.toContain("Unsaved answers on an open page are not kept")
     expect(amendmentForm).toContain("This request is not saved until you send it")
     expect(amendmentForm).toContain("beforeunload")
     expect(amendmentForm).not.toContain("localStorage")

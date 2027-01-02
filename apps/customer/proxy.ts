@@ -92,7 +92,6 @@ export async function proxy(request: NextRequest) {
     || pathname === "/api/portal/guard/document"
     || pathname === "/api/portal/documents/download"
     || pathname === "/api/portal/documents/archive"
-    || pathname === "/api/portal/onboarding/setup/questionnaire/authority"
   )
   const loginRead = portalOn && pathname === "/login" && (method === "GET" || method === "HEAD")
   const rootRead = pathname === "/" && (method === "GET" || method === "HEAD")

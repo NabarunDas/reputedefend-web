@@ -66,8 +66,9 @@ describe("portal login screen", () => {
   it("explains that the session ended for security and still asks for an email code", () => {
     render(<LoginClient sessionEnded />)
     expect(screen.getByRole("status")).toHaveTextContent("Your session ended for security. Sign in again with a new email code.")
-    expect(screen.getByRole("status")).toHaveTextContent("Unsaved answers on an open page are not kept.")
-    expect(screen.getByRole("status")).toHaveTextContent("you'll see the last saved draft for that account")
+    expect(screen.getByRole("status")).toHaveTextContent("Previously saved answers are still there.")
+    expect(screen.getByRole("status")).toHaveTextContent("Anything you had not saved needs to be entered again.")
+    expect(screen.getByRole("status").textContent).not.toMatch(/unsaved answers were saved|changes were saved/i)
     expect(screen.getByRole("heading", { name: "Welcome back." })).toBeTruthy()
     expect(screen.getByRole("button", { name: "Send sign-in code" })).toBeEnabled()
   })

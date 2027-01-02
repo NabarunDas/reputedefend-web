@@ -185,8 +185,8 @@ Hawthorn Electrical, enquiry `TY-27-M94RBB`, offer `VC-27-J6X4VW`:
 
 ### Source remediations in this batch
 
-- Questionnaire save-status copy shows only the current state. Leftover “Saved.” is not concatenated onto a later dirty or saving state. Failed / stale / reauth instructions stay on `aria-live`. Persist 401 still opens same-page reauth (`window.open("/login","telloya-setup-reauth")`) and keeps answers in memory. No `localStorage` / `sessionStorage` drafts.
-- Global idle/security teardown still replaces the document to `/login?ended=security`. That path now says unsaved open-page answers are not kept and the last authorised saved draft is restored after sign-in. Explicit sign-out and fail-closed authorisation are unchanged.
+- Questionnaire save-status copy shows only the current state. Leftover “Saved.” is not concatenated onto a later dirty or saving state. Failed / stale / reauth instructions stay on `aria-live`. Historical 1 January note: persist 401 opened same-page reauth (`window.open("/login","telloya-setup-reauth")`) and kept answers in memory. Superseded 2 January 2027 by the last-saved-only fail-closed fallback below. No `localStorage` / `sessionStorage` drafts.
+- Global idle/security teardown still replaces the document to `/login?ended=security`. Historical 1 January login copy said unsaved open-page answers are not kept. 2 January 2027 copy on that path: previously saved answers remain; unsaved answers need entering again. Explicit sign-out and fail-closed authorisation are unchanged.
 - Ordinary login adds a first-time invitation/offer hint without saying whether an account exists. Invited login says the page opens a secure sign-in and does not take payment. Shared Auth OTP copy stays ProfileRelaunch. Offer email composer / SQL fingerprint is unchanged.
 - Portal offer headings use “offer” instead of “proposal”. Legally approved terms are unchanged.
 - Telloya receipts (HTML and PDF) use “Telloya is operated by ProfileRelaunch Ltd” instead of “Trading as ProfileRelaunch”. Seller legal name, recorded sums, Recovery receipts, past receipts and tax treatment are unchanged.
@@ -239,13 +239,17 @@ VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports *
 
 G-C-02 stays `ACTION_REQUIRED` / PARTIAL. G-C-03 stays `ACTION_REQUIRED` / PARTIAL (AT unrun; signed-in device pass outstanding). Gate counts stay 12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED. Production withheld.
 
-## 2 January 2027 — questionnaire idle-guard recovery (source-only)
+## 2 January 2027 — questionnaire last-saved fallback (source-only)
 
-Owner hosted walk on Hawthorn Electrical `VC-27-J6X4VW` after #723 (`64ef6dac`) confirmed a genuine dirty autosave 401, then `PortalIdleGuard` hard-navigated to `/login?ended=security` on activity/visibility while the reauth popup was open. Unsaved marker lost from the document. Saved draft fingerprints unchanged. This is a UX recovery failure, not a security failure.
+Owner hosted walk on Hawthorn Electrical `VC-27-J6X4VW` after #723 (`64ef6dac`) confirmed a genuine dirty autosave 401, then `PortalIdleGuard` hard-navigated to `/login?ended=security` on activity/visibility while a same-page reauth popup was open. An in-memory resume of unsaved answers was attempted and then withdrawn: overlapping queue, session-check, and identity state was too much interacting machinery for this narrow expiry UX.
 
-Source-only correction parks that dirty questionnaire in current document memory, conceals private content and header, keeps recovery UI outside the concealed subtree, and unlocks only after `customer_portal_setup_questionnaire_v1` confirms the same session identity and exact selector. Clean/other routes still hard-redirect. Different identity, abandon, and navigation fail closed. No hosted re-test in this change.
+Deliberate fallback (explicitly permitted in #672): a genuine questionnaire auth rejection fail-closes immediately to `/login?ended=security`. Private content is concealed with the existing idle-guard security mechanism before teardown. There is no popup Retry, no in-memory held draft, no identity-binding authority route, and no promise that unsaved answers survive. Ordinary autosave, server draft restore after a successful save, accurate saved/unsaved/failed indicators, and stale 409 protection remain. After sign-in the customer continues from the last saved draft; anything not saved needs to be entered again. This is not a hosted PASS.
 
-G-C-02 stays `ACTION_REQUIRED` pending hosted re-test of this fixture plus remaining active/overage/device/network/AT evidence. G-C-03 stays `ACTION_REQUIRED`. Gate counts stay 12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED.
+Supported: last saved server draft; fail-closed security login; no persistent client storage of answers.
+
+Not supported: resuming unsaved in-document answers across expiry; same-page reauth; queued writes after 401.
+
+G-C-02 stays `ACTION_REQUIRED`. G-C-03 stays `ACTION_REQUIRED`. Gate counts stay 12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED. Production withheld.
 
 ## Isolated DEV Managed Review simulation
 

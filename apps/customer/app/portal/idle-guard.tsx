@@ -4,20 +4,9 @@ import { usePathname } from "next/navigation"
 import { replaceExpiredPortalDocument } from "@/lib/portal/account/document"
 import { PORTAL_ACTIVITY_DEBOUNCE_MS } from "@/lib/portal/idle-policy"
 import { portalDeadlineMs, portalExpiryWarning, type PortalClock } from "@/lib/portal/idle"
-import {
-  clearHeldQuestionnaire,
-  confirmHeldQuestionnaireRecovery,
-  heldQuestionnaireDraft,
-  markQuestionnaireSessionExpired,
-  questionnaireHoldsExpiredDraft,
-  questionnaireHoldsWrites,
-  questionnairePathFor,
-  recoveryMatches,
-  subscribeHeldQuestionnaire,
-} from "@/lib/portal/onboarding/questionnaire-held-draft"
 
 type Deadlines = PortalClock & { lastActivityAt: string }
-type Phase = "open" | "checking" | "held" | "parked"
+type Phase = "open" | "checking" | "held"
 
 const CHECKING = "checking"
 const SESSION_URL = "/api/portal/auth/session"
@@ -28,33 +17,12 @@ function sensitiveNodes() {
   return [document.querySelector(".portal-private"), document.querySelector(".customer-header-context")]
 }
 
-function parkedChromeNodes() {
-  return [
-    document.querySelector(".portal-private"),
-    document.querySelector(".customer-header-context"),
-    document.querySelector(".customer-header"),
-    document.querySelector(".customer-main"),
-    document.querySelector(".customer-footer"),
-    document.querySelector(".skip-link"),
-  ]
-}
-
-function markNodes(nodes: Array<Element | null>, state: "checking" | "held" | null) {
-  if (state) document.documentElement.dataset.portalSession = state
-  else delete document.documentElement.dataset.portalSession
-  for (const root of nodes) {
-    if (state) {
-      root?.setAttribute("inert", "")
-      root?.setAttribute("aria-hidden", "true")
-    } else {
-      root?.removeAttribute("inert")
-      root?.removeAttribute("aria-hidden")
-    }
-  }
-}
-
 function markPortal(state: "checking" | "held") {
-  markNodes(sensitiveNodes(), state)
+  document.documentElement.dataset.portalSession = state
+  for (const root of sensitiveNodes()) {
+    root?.setAttribute("inert", "")
+    root?.setAttribute("aria-hidden", "true")
+  }
 }
 
 function concealPortal(generation: { current: number }) {
@@ -66,18 +34,12 @@ function holdPortal() {
   markPortal("held")
 }
 
-function holdParkedQuestionnaire() {
-  holdPortal()
-  document.documentElement.dataset.questionnaireRecovery = "parked"
-  for (const root of parkedChromeNodes()) {
-    root?.setAttribute("inert", "")
-    root?.setAttribute("aria-hidden", "true")
-  }
-}
-
 function revealPortal() {
-  delete document.documentElement.dataset.questionnaireRecovery
-  markNodes([...sensitiveNodes(), ...parkedChromeNodes()], null)
+  delete document.documentElement.dataset.portalSession
+  for (const root of sensitiveNodes()) {
+    root?.removeAttribute("inert")
+    root?.removeAttribute("aria-hidden")
+  }
 }
 
 function sameInstant(left: string, right: string) {
@@ -144,21 +106,8 @@ export function PortalIdleGuard() {
 
   function expireDocument() {
     if (redirected.current) return
-    if (markQuestionnaireSessionExpired()) {
-      holdParkedQuestionnaire()
-      setPhase("parked")
-      setError("")
-      return
-    }
     redirected.current = true
-    replaceExpiredPortalDocument()
-  }
-
-  function failClosedHeldDraft() {
-    if (redirected.current) return
-    holdParkedQuestionnaire()
-    clearHeldQuestionnaire()
-    redirected.current = true
+    concealPortal(generation)
     replaceExpiredPortalDocument()
   }
 
@@ -170,47 +119,12 @@ export function PortalIdleGuard() {
     void runConfirm(ticket)
   }
 
-  async function recoverParkedQuestionnaire() {
-    const result = await confirmHeldQuestionnaireRecovery()
-    if (redirected.current) return
-    if (result.status === "stale") {
-      if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-        holdParkedQuestionnaire()
-        setPhase("parked")
-      }
-      return
-    }
-    const live = heldQuestionnaireDraft()
-    if (result.status === "ready" && live?.phase === "unlocked" && live.deadlines && recoveryMatches(live.generation)) {
-      remember(live.deadlines)
-      setPhase("open")
-      revealPortal()
-      return
-    }
-    if (result.status === "unauthenticated" || result.status === "unknown") {
-      holdParkedQuestionnaire()
-      setPhase("parked")
-      return
-    }
-    failClosedHeldDraft()
-  }
-
   async function runConfirm(ticket: number) {
-    if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-      await recoverParkedQuestionnaire()
-      if (flight.current === ticket) flight.current = null
-      return
-    }
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       if (flight.current !== ticket || ticket !== generation.current || redirected.current) return
       generation.current += 1
       controller.abort()
-      if (questionnaireHoldsExpiredDraft()) {
-        holdParkedQuestionnaire()
-        setPhase("parked")
-        return
-      }
       hold(CONFIRM_FAILED)
     }, PORTAL_SESSION_CONFIRM_TIMEOUT_MS)
     try {
@@ -222,10 +136,6 @@ export function PortalIdleGuard() {
       }
       const deadlines = await readJson(response)
       if (ticket !== generation.current || redirected.current) return
-      if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-        await recoverParkedQuestionnaire()
-        return
-      }
       if (!deadlines || !acceptable(deadlines)) {
         hold(CONFIRM_FAILED)
         return
@@ -237,11 +147,6 @@ export function PortalIdleGuard() {
       revealPortal()
     } catch {
       if (ticket !== generation.current || redirected.current) return
-      if (questionnaireHoldsExpiredDraft()) {
-        holdParkedQuestionnaire()
-        setPhase("parked")
-        return
-      }
       hold(CONFIRM_FAILED)
     } finally {
       window.clearTimeout(timer)
@@ -251,7 +156,6 @@ export function PortalIdleGuard() {
 
   async function postActivity(force: boolean) {
     if (redirected.current) return
-    if (questionnaireHoldsExpiredDraft()) return
     if (!force && document.visibilityState !== "visible") return
     const sentAt = Date.now()
     if (!force && sentAt - lastSent.current < PORTAL_ACTIVITY_DEBOUNCE_MS) return
@@ -289,12 +193,6 @@ export function PortalIdleGuard() {
 
   function retry() {
     if (redirected.current) return
-    if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-      holdParkedQuestionnaire()
-      setPhase("parked")
-      beginConfirm()
-      return
-    }
     concealPortal(generation)
     setPhase("checking")
     setError("")
@@ -307,12 +205,6 @@ export function PortalIdleGuard() {
     const live = clockRef.current ? portalDeadlineMs(clockRef.current) : null
     if (live === null || live !== deadline) return
     armedDeadline.current = deadline
-    if (questionnaireHoldsExpiredDraft() || heldQuestionnaireDraft()?.phase === "dirty" || questionnaireHoldsWrites()) {
-      holdParkedQuestionnaire()
-      if (markQuestionnaireSessionExpired()) setPhase("parked")
-      beginConfirm()
-      return
-    }
     concealPortal(generation)
     setPhase("checking")
     beginConfirm()
@@ -347,50 +239,8 @@ export function PortalIdleGuard() {
   }, [clock])
 
   useEffect(() => {
-    return subscribeHeldQuestionnaire(held => {
-      if (redirected.current) return
-      const ticket = held?.generation ?? 0
-      if (held?.phase === "expired" || held?.phase === "checking") {
-        holdParkedQuestionnaire()
-        window.setTimeout(() => {
-          if (redirected.current || !recoveryMatches(ticket)) return
-          const phase = heldQuestionnaireDraft()?.phase
-          if (phase !== "expired" && phase !== "checking") return
-          setPhase("parked")
-        }, 0)
-        return
-      }
-      if (held?.phase === "unlocked" && held.deadlines) {
-        const unlockTicket = held.generation
-        const deadlines = held.deadlines
-        revealPortal()
-        window.setTimeout(() => {
-          if (redirected.current) return
-          const live = heldQuestionnaireDraft()
-          if (live && live.generation !== unlockTicket) return
-          remember(live?.deadlines ?? deadlines)
-          setPhase(current => current === "parked" || current === "checking" || current === "open" ? "open" : current)
-        }, 0)
-      }
-    })
-  }, [])
-
-  useEffect(() => {
     if (seenPath.current === pathname) return
     seenPath.current = pathname
-    const held = heldQuestionnaireDraft()
-    if (held && pathname !== questionnairePathFor(held.reference)) {
-      failClosedHeldDraft()
-      return
-    }
-    if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-      holdParkedQuestionnaire()
-      const started = window.setTimeout(() => {
-        setPhase("parked")
-        confirmRef.current()
-      }, 0)
-      return () => window.clearTimeout(started)
-    }
     concealPortal(generation)
     const started = window.setTimeout(() => {
       setPhase("checking")
@@ -403,45 +253,25 @@ export function PortalIdleGuard() {
     function onActivity(event: Event) {
       if (document.visibilityState !== "visible") return
       const target = event.target
-      if (target instanceof Element && target.closest(".portal-idle-warning, .portal-questionnaire-recovery")) return
+      if (target instanceof Element && target.closest(".portal-idle-warning")) return
       void postRef.current(false)
     }
     function onHide(event: PageTransitionEvent) {
-      if (event.persisted) {
-        if (questionnaireHoldsExpiredDraft()) holdParkedQuestionnaire()
-        else concealPortal(generation)
-      }
-    }
-    function confirmParkedWithoutCheckingOverlay() {
-      holdParkedQuestionnaire()
-      setPhase("parked")
-      confirmRef.current()
+      if (event.persisted) concealPortal(generation)
     }
     function onShow(event: PageTransitionEvent) {
       if (!event.persisted) return
-      if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-        confirmParkedWithoutCheckingOverlay()
-        return
-      }
       concealPortal(generation)
       setPhase("checking")
       confirmRef.current()
     }
     function onVisible() {
       if (document.visibilityState !== "visible") return
-      if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-        confirmParkedWithoutCheckingOverlay()
-        return
-      }
       concealPortal(generation)
       setPhase("checking")
       confirmRef.current()
     }
     function onPopState() {
-      if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
-        confirmParkedWithoutCheckingOverlay()
-        return
-      }
       concealPortal(generation)
       setPhase("checking")
       confirmRef.current()
@@ -463,7 +293,6 @@ export function PortalIdleGuard() {
   }, [])
 
   const warn = clock ? portalExpiryWarning(clock, now) : false
-  if (phase === "parked") return null
   if (phase === "checking") {
     return (
       <p className="portal-session-checking" role="status">Checking your session.</p>

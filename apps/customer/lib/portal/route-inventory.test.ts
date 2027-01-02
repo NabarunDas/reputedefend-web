@@ -128,7 +128,6 @@ describe("customer portal route inventory", () => {
       "lib/portal/documents/handover.ts",
       "lib/portal/service/command.ts",
       "lib/portal/onboarding/offer-command.ts",
-      "lib/portal/onboarding/questionnaire-authority.ts",
       "lib/portal/onboarding/telloya-amendment-command.ts",
       "lib/portal/onboarding/payment-command.ts",
       "lib/portal/payments/command.ts",

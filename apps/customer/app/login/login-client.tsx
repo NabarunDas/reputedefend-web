@@ -196,7 +196,7 @@ export function LoginClient({ preview, sessionEnded = false, turnstile }: {
           {sessionEnded ? (
             <p className="notice-danger" role="status">
               Your session ended for security. Sign in again with a new email code.
-              Unsaved answers on an open page are not kept. After you sign in, you&apos;ll see the last saved draft for that account.
+              Previously saved answers are still there. Anything you had not saved needs to be entered again.
             </p>
           ) : null}
           <p className="lead">

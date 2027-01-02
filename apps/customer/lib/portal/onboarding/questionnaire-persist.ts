@@ -45,6 +45,8 @@ export type PersistQueueState = {
   conflict: null | {
     remoteVersion: number | null
   }
+  /** Auth rejection: no further writes, queued drain, or retry. */
+  closed: boolean
 }
 
 export type PersistWaitResult = {
@@ -65,6 +67,7 @@ export function createPersistQueueState(acknowledgedVersion = 0): PersistQueueSt
     acknowledgedVersion,
     savedRevision: 0,
     conflict: null,
+    closed: false,
   }
 }
 
@@ -99,6 +102,9 @@ export function enqueuePersist(
   state: PersistQueueState,
   snapshot: PersistSnapshot,
 ): { state: PersistQueueState; start: PersistSnapshot | null } {
+  if (state.closed) {
+    return { state, start: null }
+  }
   // Version conflict: never automatically queue or dispatch writes that could overwrite newer answers.
   if (writesBlockedByConflict(state)) {
     return { state, start: null }
@@ -191,6 +197,7 @@ export function completePersist(
       acknowledgedVersion: nextVersion,
       savedRevision: completed.editRevision,
       conflict: null,
+      closed: false,
     }
     return {
       state: nextState,
@@ -217,6 +224,7 @@ export function completePersist(
       conflict: {
         remoteVersion: typeof acknowledgedVersion === "number" ? acknowledgedVersion : null,
       },
+      closed: false,
     }
     return {
       state: nextState,
@@ -242,6 +250,7 @@ export function completePersist(
       acknowledgedVersion: state.acknowledgedVersion,
       savedRevision: state.savedRevision,
       conflict: null,
+      closed: false,
     }
     return {
       state: nextState,
@@ -257,11 +266,12 @@ export function completePersist(
   }
 
   // Uncertain failure: park the exact request for idempotent replay.
-  // Unauthenticated holds must not let a queued later write drain after the 401.
+  // Unauthenticated fail-closes: drop queued and retry, and refuse later writes.
+  const closed = outcome === "unauthenticated"
   const nextState: PersistQueueState = {
     inFlight: null,
-    queued: outcome === "unauthenticated" ? null : state.queued,
-    retry: {
+    queued: closed ? null : state.queued,
+    retry: closed ? null : {
       ...completed,
       idempotencyKey: completed.idempotencyKey,
       version: completed.version,
@@ -275,6 +285,7 @@ export function completePersist(
     acknowledgedVersion: state.acknowledgedVersion,
     savedRevision: state.savedRevision,
     conflict: null,
+    closed,
   }
   return {
     state: nextState,
@@ -290,7 +301,7 @@ export function completePersist(
 }
 
 export function retryPersist(state: PersistQueueState): { state: PersistQueueState; start: PersistSnapshot | null } {
-  if (writesBlockedByConflict(state) || !state.retry || state.inFlight) {
+  if (state.closed || writesBlockedByConflict(state) || !state.retry || state.inFlight) {
     return { state, start: null }
   }
   return {
@@ -315,6 +326,7 @@ export function resolveStaleConflictForOverwrite(state: PersistQueueState): Pers
     queued: null,
     retry: null,
     inFlight: null,
+    closed: false,
     acknowledgedVersion: typeof remote === "number" ? remote : state.acknowledgedVersion,
   }
 }
@@ -361,7 +373,6 @@ export function canSettlePersistSuccess(
 export function createQuestionnairePersistController(options: {
   send: (snapshot: PersistSnapshot) => Promise<PersistSendResult>
   initialVersion?: number
-  writesHeld?: () => boolean
 }) {
   let state = createPersistQueueState(options.initialVersion ?? 0)
   const completedKeys = new Set<string>()
@@ -378,7 +389,7 @@ export function createQuestionnairePersistController(options: {
       resolve({
         ok: false,
         requestCompleted: false,
-        outcome: state.conflict ? "stale" : state.retry ? "failed" : "idle",
+        outcome: state.closed ? "unauthenticated" : state.conflict ? "stale" : state.retry ? "failed" : "idle",
         savedRevision: state.savedRevision,
         acknowledgedVersion: state.acknowledgedVersion,
       })
@@ -424,24 +435,11 @@ export function createQuestionnairePersistController(options: {
       if (result.outcome === "ok") {
         completedKeys.add(current.idempotencyKey)
       }
-      if (result.outcome === "stale") {
+      if (result.outcome === "stale" || result.outcome === "unauthenticated" || state.closed) {
         notify(finished.wait)
         return finished.wait
       }
       if (result.outcome !== "ok" && isUncertainPersistOutcome(result.outcome)) {
-        notify(finished.wait)
-        return finished.wait
-      }
-      if (options.writesHeld?.()) {
-        // A 200/invalid that overlaps the hold must not leave a phantom inFlight
-        // or drain the queued snapshot. Newest dirty answers stay in the form
-        // until an authorized explicit retry.
-        state = {
-          ...finished.state,
-          inFlight: null,
-          queued: null,
-        }
-        current = null
         notify(finished.wait)
         return finished.wait
       }
@@ -474,6 +472,7 @@ export function createQuestionnairePersistController(options: {
     getState: () => state,
     acknowledgedVersion: () => state.acknowledgedVersion,
     writesBlocked: () => writesBlockedByConflict(state),
+    closed: () => state.closed,
     hasCompleted: (idempotencyKey: string) => completedKeys.has(idempotencyKey),
     resolveConflictForOverwrite() {
       state = resolveStaleConflictForOverwrite(state)
@@ -483,21 +482,21 @@ export function createQuestionnairePersistController(options: {
       state = clearStaleConflict(state)
       return state
     },
-    async persist(snapshot: PersistSnapshot, opts?: { explicit?: boolean }): Promise<PersistWaitResult> {
+    async persist(snapshot: PersistSnapshot): Promise<PersistWaitResult> {
+      if (state.closed) {
+        return {
+          ok: false,
+          requestCompleted: false,
+          outcome: "unauthenticated",
+          savedRevision: state.savedRevision,
+          acknowledgedVersion: state.acknowledgedVersion,
+        }
+      }
       if (writesBlockedByConflict(state)) {
         return {
           ok: false,
           requestCompleted: false,
           outcome: "stale",
-          savedRevision: state.savedRevision,
-          acknowledgedVersion: state.acknowledgedVersion,
-        }
-      }
-      if (options.writesHeld?.() && !opts?.explicit) {
-        return {
-          ok: false,
-          requestCompleted: false,
-          outcome: "unauthenticated",
           savedRevision: state.savedRevision,
           acknowledgedVersion: state.acknowledgedVersion,
         }
@@ -510,6 +509,15 @@ export function createQuestionnairePersistController(options: {
       return resultFor(snapshot, waited)
     },
     async retry(): Promise<PersistWaitResult> {
+      if (state.closed) {
+        return {
+          ok: false,
+          requestCompleted: false,
+          outcome: "unauthenticated",
+          savedRevision: state.savedRevision,
+          acknowledgedVersion: state.acknowledgedVersion,
+        }
+      }
       if (writesBlockedByConflict(state)) {
         return {
           ok: false,

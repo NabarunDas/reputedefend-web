@@ -38,7 +38,18 @@ export function replaceInvitedContinueDocument(
   navigate(invitedContinuePath(path))
 }
 
+/** Conceal private portal content before replacing the expired document. */
+export function concealExpiredPortalDocument() {
+  if (typeof document === "undefined") return
+  document.documentElement.dataset.portalSession = "held"
+  for (const root of [document.querySelector(".portal-private"), document.querySelector(".customer-header-context")]) {
+    root?.setAttribute("inert", "")
+    root?.setAttribute("aria-hidden", "true")
+  }
+}
+
 export function replaceExpiredPortalDocument(navigate: (path: string) => void = defaultNavigate) {
+  concealExpiredPortalDocument()
   navigate(expiredPortalLoginPath())
 }
 

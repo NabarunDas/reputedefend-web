@@ -451,7 +451,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
   v_customer uuid; v_auth uuid; v_email text; v_case uuid; a public.customer_actions;
   ord public.service_orders; ob public.payment_obligations; att public.payment_attempts; op public.provider_operations;
-  matches integer; fp text; cached jsonb;
+  matches integer; fp text; cached jsonb; elig jsonb;
 BEGIN
   IF p_token_hash IS NULL OR p_token_hash !~ '^[a-f0-9]{64}$' THEN RETURN NULL; END IF;
   SELECT customer_id, auth_user_id, email INTO v_customer, v_auth, v_email
@@ -496,14 +496,36 @@ BEGIN
   IF admin_private.obligation_has_blocking_invoice_v1(ob.id) THEN
     RETURN jsonb_build_object('status','none');
   END IF;
+  IF NOT admin_private.payment_external_lane_allowed_v1(
+    CASE WHEN admin_private.payment_expected_livemode_v1() THEN 'true' ELSE 'false' END
+  ) THEN
+    RETURN jsonb_build_object('status','denied','reason','lane_mismatch');
+  END IF;
+  elig := admin_private.evaluate_commercial_eligibility_v1(
+    ord.business_id, ord.service_code, ord.tax_behaviour, ord.currency, ord.amount_minor, ord.location_id, false
+  );
+  IF coalesce(elig->>'ok', 'false') IS DISTINCT FROM 'true' THEN
+    RETURN jsonb_build_object(
+      'status', 'eligibility_blocked',
+      'reason', coalesce(elig->>'reason', 'pending_review'),
+      'message', admin_private.commercial_eligibility_message_v1()
+    );
+  END IF;
   SELECT * INTO att FROM public.payment_attempts
     WHERE obligation_id = ob.id AND status IN ('CREATED','SUBMITTED','REQUIRES_ACTION') AND purpose = 'CHECKOUT'
     ORDER BY created_at ASC LIMIT 1;
-  IF att.id IS NULL OR att.stripe_checkout_session_id IS NULL THEN
+  IF att.id IS NULL OR att.stripe_checkout_session_id IS NULL
+    OR att.service_order_id IS DISTINCT FROM ord.id
+    OR att.obligation_id IS DISTINCT FROM ob.id
+  THEN
     RETURN jsonb_build_object('status','none');
   END IF;
   SELECT * INTO op FROM public.provider_operations WHERE id = att.provider_operation_id;
-  IF op.id IS NULL OR op.kind <> 'CREATE_CHECKOUT_SESSION' OR op.customer_id <> v_customer OR op.status NOT IN ('PENDING','SUBMITTED') THEN
+  IF op.id IS NULL OR op.kind <> 'CREATE_CHECKOUT_SESSION' OR op.customer_id <> v_customer
+    OR op.service_order_id IS DISTINCT FROM ord.id
+    OR op.obligation_id IS DISTINCT FROM ob.id
+    OR op.status NOT IN ('PENDING','SUBMITTED')
+  THEN
     RETURN jsonb_build_object('status','none');
   END IF;
   RETURN jsonb_build_object(
@@ -527,7 +549,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
   v_customer uuid; v_auth uuid; v_email text; v_case uuid; a public.customer_actions;
   ord public.service_orders; ob public.payment_obligations; op public.provider_operations;
-  matches integer; fp text; cached jsonb; replaced jsonb; nxt public.payment_attempts;
+  matches integer; fp text; cached jsonb; replaced jsonb; nxt public.payment_attempts; elig jsonb;
 BEGIN
   IF p_token_hash IS NULL OR p_token_hash !~ '^[a-f0-9]{64}$' THEN RETURN NULL; END IF;
   SELECT customer_id, auth_user_id, email INTO v_customer, v_auth, v_email
@@ -572,6 +594,16 @@ BEGIN
   IF ord.id IS NULL OR ob.id IS NULL THEN RETURN jsonb_build_object('status','unavailable'); END IF;
   IF ob.state = 'PAID' THEN RETURN jsonb_build_object('status','confirming'); END IF;
   IF ob.state = 'VOID' OR ob.kind <> 'UPFRONT' THEN RETURN jsonb_build_object('status','denied'); END IF;
+  elig := admin_private.evaluate_commercial_eligibility_v1(
+    ord.business_id, ord.service_code, ord.tax_behaviour, ord.currency, ord.amount_minor, ord.location_id, false
+  );
+  IF coalesce(elig->>'ok', 'false') IS DISTINCT FROM 'true' THEN
+    RETURN jsonb_build_object(
+      'status', 'eligibility_blocked',
+      'reason', coalesce(elig->>'reason', 'pending_review'),
+      'message', admin_private.commercial_eligibility_message_v1()
+    );
+  END IF;
   SELECT * INTO op FROM public.provider_operations WHERE id = p_operation;
   IF op.id IS NULL OR op.customer_id <> v_customer OR op.obligation_id IS DISTINCT FROM ob.id
     OR op.service_order_id IS DISTINCT FROM ord.id OR op.kind <> 'CREATE_CHECKOUT_SESSION'

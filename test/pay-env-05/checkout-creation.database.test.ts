@@ -415,6 +415,7 @@ describe("synthetic Checkout creation", () => {
       "customer_payment_command_v1",
       "payment_checkout_presentation_v1",
       "payment_provider_lane_status_v1",
+      "customer_payment_command_v1",
     ])
     expect(bridge.sessions).toHaveLength(1)
     expect(bridge.customerUpdates).toHaveLength(1)

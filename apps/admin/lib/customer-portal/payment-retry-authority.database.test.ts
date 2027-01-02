@@ -446,6 +446,53 @@ describe("customer payment retry current authority", () => {
     leak(changedPayload)
   })
 
+  it("refuses a fresh recorded lookup after commercial eligibility is withdrawn", async () => {
+    expect(await rpc<Json>("payment_record_provider_refs_v1", [
+      refreshFirst.providerOperationId, "cs_payref_cur", "checkout.session",
+    ])).toMatchObject({ status: "success" })
+    const eligible = await rpc<Json>("customer_portal_checkout_attempt_v1", [
+      alexSession, refreshReference, refreshSelector,
+    ])
+    expect(["recorded", "resume", "success"]).toContain(eligible.status)
+    expect(eligible.providerOperationId).toBeTruthy()
+    expect(eligible.customerId).toBe(alex)
+    expect(eligible.serviceOrderId).toBeTruthy()
+    expect(eligible.obligationId).toBeTruthy()
+
+    await db.exec("alter table public.service_orders disable trigger service_orders_protect")
+    await db.query(
+      `update public.service_orders
+          set currency = 'USD'
+        where case_id = (select id from public.cases where public_ref = $1)`,
+      [refreshReference],
+    )
+    try {
+      const fresh = await rpc<Json>("customer_portal_checkout_attempt_v1", [
+        alexSession, refreshReference, refreshSelector,
+      ])
+      expect(fresh.status).toBe("eligibility_blocked")
+      leak(fresh)
+      const freshRefresh = await rpc<Json>("customer_portal_checkout_refresh_v1", [
+        alexSession, key(), refreshReference, refreshSelector, refreshOriginalOp, false,
+      ])
+      expect(freshRefresh.status).toBe("eligibility_blocked")
+      leak(freshRefresh)
+    } finally {
+      await db.query(
+        `update public.service_orders
+            set currency = 'GBP'
+          where case_id = (select id from public.cases where public_ref = $1)`,
+        [refreshReference],
+      )
+      await db.exec("alter table public.service_orders enable trigger service_orders_protect")
+    }
+    const restored = await rpc<Json>("customer_portal_checkout_attempt_v1", [
+      alexSession, refreshReference, refreshSelector,
+    ])
+    expect(["recorded", "resume", "success"]).toContain(restored.status)
+    expect(restored.providerOperationId).toBeTruthy()
+  })
+
   it("binds a cached checkout-attempt refresh lookup to the environment lane", async () => {
     const testLane = await rpc<Json>("customer_portal_checkout_attempt_v1", [
       alexSession, refreshReference, refreshSelector, refreshRequest,

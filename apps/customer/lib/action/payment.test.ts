@@ -137,6 +137,17 @@ describe("customer payment command", () => {
     }))
   })
 
+  it("does not retrieve or create checkout from a stale OTP payment receipt", async () => {
+    mocks.provider.mode = "fake"
+    mocks.rpc.mockResolvedValue({ status: "unavailable", checkoutSessionId: "cs_old", providerOperationId: key })
+    const response = await paymentCommand(req({ operation: "start_checkout" }))
+    expect(response.status).toBe(401)
+    expect(mocks.provider.retrieveCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.createPaymentCheckout).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalledWith("payment_replace_expired_checkout_v1", expect.anything())
+    expect(mocks.rpc).not.toHaveBeenCalledWith("payment_checkout_presentation_v1", expect.anything())
+  })
+
   it("reuses the successor session from an idempotent replacement instead of creating another", async () => {
     mocks.provider.mode = "fake"
     mocks.provider.retrieveCheckout.mockImplementation(async (id?: string) => {
@@ -166,6 +177,9 @@ describe("customer payment command", () => {
           attemptId: key, checkoutSessionId: "cs_next",
         }
       }
+      if (name === "payment_checkout_presentation_v1") {
+        return { status: "success", serviceCode: "GUIDED_RELAUNCH", amountMinor: 9900, currency: "GBP", verifiedEmail: "buyer@example.com" }
+      }
       return { status: "success" }
     })
     const response = await paymentCommand(req({ operation: "start_checkout" }))
@@ -189,9 +203,17 @@ describe("customer payment command", () => {
       metadata: {},
       livemode: false,
     })
-    mocks.rpc.mockResolvedValue({
-      status: "success", mode: "payment", amountMinor: 9900, customerId: key, serviceOrderId: key,
-      obligationId: key, idempotencyKey: key, providerOperationId: key, checkoutSessionId: "cs_evil",
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_payment_command_v1") {
+        return {
+          status: "success", mode: "payment", amountMinor: 9900, customerId: key, serviceOrderId: key,
+          obligationId: key, idempotencyKey: key, providerOperationId: key, checkoutSessionId: "cs_evil",
+        }
+      }
+      if (name === "payment_checkout_presentation_v1") {
+        return { status: "success", serviceCode: "GUIDED_RELAUNCH", amountMinor: 9900, currency: "GBP", verifiedEmail: "buyer@example.com" }
+      }
+      return { status: "success" }
     })
     const response = await paymentCommand(req({ operation: "start_checkout" }))
     expect(response.status).toBe(503)

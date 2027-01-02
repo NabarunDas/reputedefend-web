@@ -292,6 +292,17 @@ describe("explicit checkout refresh", () => {
     })
   }
 
+  it("does not retrieve or expire from a stale refresh attempt", async () => {
+    wire(() => ({ status: "unavailable" }))
+    const response = await portalPaymentCommand(req(refresh))
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ message: "This payment step is no longer available." })
+    expect(mocks.provider.retrieveCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.expireCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.createPaymentCheckout).not.toHaveBeenCalled()
+    expect(mocks.rpc).not.toHaveBeenCalledWith("customer_portal_checkout_refresh_v1", expect.anything())
+  })
+
   it("expires the owned unpaid session and opens one branded Checkout for the same order", async () => {
     wire()
     const response = await portalPaymentCommand(req(refresh))
@@ -313,11 +324,41 @@ describe("explicit checkout refresh", () => {
     expect(JSON.stringify(mocks.provider.syncCustomerEmail.mock.calls)).toContain("buyer@example.com")
   })
 
+  it("does not retrieve, expire, cancel or create from a stale payment receipt", async () => {
+    mocks.rpc.mockResolvedValue({ status: "unavailable" })
+    const response = await portalPaymentCommand(req(checkout))
+    expect(response.status).toBe(401)
+    expect(await response.json()).toEqual({ message: "This payment step is no longer available." })
+    expect(mocks.provider.retrieveCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.createPaymentCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.expireCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.cancelPaymentIntent).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "payment_replace_expired_checkout_v1")).toBe(true)
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "payment_prepare_customer_v1")).toBe(true)
+  })
+
+  it("returns a confirming state without opening Checkout when the receipt is already settled", async () => {
+    mocks.rpc.mockResolvedValue({ status: "confirming", checkoutSessionId: "cs_old", providerOperationId: operationId })
+    const response = await portalPaymentCommand(req(checkout))
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ status: "ok", confirming: true, message: "We're confirming your payment." })
+    expect(mocks.provider.retrieveCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.createPaymentCheckout).not.toHaveBeenCalled()
+  })
+
   it("keeps Pay on the open session and does not expire it", async () => {
     mocks.provider.retrieveCheckout.mockResolvedValue(openSession())
-    mocks.rpc.mockResolvedValue({
-      status: "success", mode: "payment", amountMinor: 9900, customerId: key, serviceOrderId: key,
-      obligationId: key, providerOperationId: operationId, idempotencyKey: operationId, checkoutSessionId: "cs_old",
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_payment_command_v1") {
+        return {
+          status: "success", mode: "payment", amountMinor: 9900, customerId: key, serviceOrderId: key,
+          obligationId: key, providerOperationId: operationId, idempotencyKey: operationId, checkoutSessionId: "cs_old",
+        }
+      }
+      if (name === "payment_checkout_presentation_v1") {
+        return { status: "success", serviceCode: "GUIDED_RELAUNCH", amountMinor: 9900, currency: "GBP", verifiedEmail: "buyer@example.com" }
+      }
+      return { status: "success" }
     })
     const response = await portalPaymentCommand(req(checkout))
     expect(response.status).toBe(200)

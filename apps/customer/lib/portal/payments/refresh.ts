@@ -74,6 +74,9 @@ export async function refreshPortalCheckout(input: {
   if (loaded.status === "confirming") {
     return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
   }
+  if (loaded.status === "denied" || loaded.status === "unavailable" || loaded.status === "invalid") {
+    return json(UNAVAILABLE, 401)
+  }
   if (loaded.status === "success" || loaded.status === "resume") {
     return openCustomerCheckout(input.origin, checkoutResult(loaded))
   }

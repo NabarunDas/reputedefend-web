@@ -74,6 +74,9 @@ export async function paymentCommand(request: NextRequest) {
       return NextResponse.json({ status: "denied", message: eligibilityEnquiryMessage }, { status: 403, headers: privateResponseHeaders })
     }
     if (result.status === "invalid") return NextResponse.json({ message: ACTION_UNAVAILABLE }, { status: 400, headers: privateResponseHeaders })
+    if (result.status === "confirming") {
+      return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
+    }
     if (result.status === "needs_cancel") {
       const cancelled = await settleRecoveryCancel(result)
       if (cancelled === "paid") {
@@ -114,8 +117,19 @@ export async function openCustomerCheckout(origin: string, result: {
   orderRef?: string
   checkoutSessionId?: string
 }) {
+  if (result.status === "confirming") {
+    return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
+  }
   if (result.status !== "success") return reply()
-  const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
+  const rpc = (name: string, args?: Record<string, unknown>) => backend().rpc(name, args ?? {})
+  const mode = result.mode === "setup" ? "setup" : "payment"
+  const presentation = await readCheckoutPresentation(rpc, {
+    customerId: result.customerId || "",
+    serviceOrderId: result.serviceOrderId || "",
+    amountMinor: result.amountMinor || 0,
+    mode,
+  })
+  const lane = await guardExternalPayment(rpc)
   const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
   const reuseOpen = (session: { url: string | null; status: string; mode: string } | null | undefined) => {
     if (!session?.url || session.status !== "open") return null
@@ -128,13 +142,13 @@ export async function openCustomerCheckout(origin: string, result: {
     const reused = reuseOpen(existing)
     if (reused) return reused
     if (existing && existing.status !== "open") {
-      const replaced = await backend().rpc<{
+      const replaced = await rpc("payment_replace_expired_checkout_v1", { p_operation: result.providerOperationId, ...declaredLivemodeArgument() }) as {
         status?: string
         providerOperationId?: string
         idempotencyKey?: string
         attemptId?: string
         checkoutSessionId?: string
-      }>("payment_replace_expired_checkout_v1", { p_operation: result.providerOperationId, ...declaredLivemodeArgument() })
+      }
       if (replaced.status !== "success" || !replaced.providerOperationId || !replaced.idempotencyKey) return reply()
       result = {
         ...result,
@@ -149,14 +163,6 @@ export async function openCustomerCheckout(origin: string, result: {
       if (successor) return successor
     }
   }
-  const rpc = (name: string, args?: Record<string, unknown>) => backend().rpc(name, args ?? {})
-  const mode = result.mode === "setup" ? "setup" : "payment"
-  const presentation = await readCheckoutPresentation(rpc, {
-    customerId: result.customerId || "",
-    serviceOrderId: result.serviceOrderId || "",
-    amountMinor: result.amountMinor || 0,
-    mode,
-  })
   const stripeCustomer = await ensureMappedStripeCustomer({
     rpc,
     customerId: result.customerId || "",

@@ -568,6 +568,7 @@ describe("customer evidence begin receipt current authority", () => {
     const upgraded = await applyUpgrade(chainDb, "20270101200000")
     expect(upgraded.applied.map(item => item.entry.filename)).toEqual([
       "20270102120000_customer_evidence_begin_receipt_current_v1.sql",
+      "20270102140000_customer_payment_retry_authority_current_v1.sql",
     ])
     postOverlay = await chainSnapshot()
   }, 180000)

@@ -159,6 +159,9 @@ export async function portalPaymentCommand(request: NextRequest) {
     const result = await call(key)
     if (result == null) return reply(SIGN_IN)
     if (!isRecord(result) || typeof result.status !== "string") return reply(RETRY, 503)
+    if (result.status === "confirming") {
+      return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
+    }
     if (result.status === "needs_cancel") {
       const cancelled = await settleRecoveryCancel(result)
       if (cancelled === "paid") {

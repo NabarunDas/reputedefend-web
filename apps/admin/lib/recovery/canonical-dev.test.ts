@@ -39,6 +39,7 @@ import {
   SEQUENCE_FUNCTION_PRIVILEGE_HARDENING,
   MONITORING_PRESERVE_CUSTOMER_IDENTITY,
   CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT,
+  CUSTOMER_PAYMENT_RETRY_AUTHORITY_CURRENT,
   CANONICAL_DEV_EVIDENCE_RECEIPT_APPLY_EVIDENCE,
   CANONICAL_DEV_MONITORING_IDENTITY_APPLY_EVIDENCE,
   CANONICAL_DEV_G_B09_SEQUENCE_HARDENING_APPLY_EVIDENCE,
@@ -77,7 +78,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
       CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount + 1,
@@ -97,7 +98,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(canonicalRemote).toHaveLength(206)
     expect(canonicalHistory.status).toBe("clean")
     expect(mayApplyMigrations(canonicalHistory)).toBe(true)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() contains only source-only 20270102140000_customer_payment_retry_authority_current_v1.sql")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261228140000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227160000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql and")
@@ -111,12 +112,12 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261226010000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     expect(USAGE_SECONDS_METERING.version).toBe("20261226010000")
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20270102140000"])
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(206)
     expect(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount).toBe(205)
-    expect(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount).toBe(205)
+    expect(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount).toBe(206)
     expect(CANONICAL_DEV_LEDGER.latestAppliedVersion).toBe("20270102120000")
-    expect(CANONICAL_DEV_LEDGER.latestRepositoryVersion).toBe("20270102120000")
+    expect(CANONICAL_DEV_LEDGER.latestRepositoryVersion).toBe("20270102140000")
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(USAGE_SECONDS_METERING.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(RECOVERY_EMAIL_ORIGIN.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(MANAGED_QUOTE_OFFER_SNAPSHOT.version)
@@ -127,6 +128,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(MONITORING_PRESERVE_CUSTOMER_IDENTITY.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.version)
+    expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).not.toContain(CUSTOMER_PAYMENT_RETRY_AUTHORITY_CURRENT.version)
     expect(MONITORING_PRESERVE_CUSTOMER_IDENTITY.version).toBe("20270101200000")
     expect(findMigration(MONITORING_PRESERVE_CUSTOMER_IDENTITY.filename)?.appliedToDev).toBe(true)
     expect(CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.version).toBe("20270102120000")

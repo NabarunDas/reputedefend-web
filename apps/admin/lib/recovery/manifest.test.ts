@@ -24,9 +24,9 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20270102120000_customer_evidence_begin_receipt_current_v1.sql")
-    expect(migrationHead.version).toBe("20270102120000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20270102140000_customer_payment_retry_authority_current_v1.sql")
+    expect(migrationHead.version).toBe("20270102140000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261231230000_telloya_customer_email_copy_draft_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: true,
@@ -98,7 +98,7 @@ describe("the migration chain manifest", () => {
     expect(Buffer.byteLength(handoverSql)).toBe(82240)
     expect(createHash("md5").update(handoverSql).digest("hex")).toBe("2235ba113bdfd0c5f81c7d10fd755a43")
     expect(createHash("sha256").update(handoverSql).digest("hex")).toBe("eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const connectionAgreementSql = readFileSync(new URL("20261220210000_telloya_connection_agreement_v1.sql", directory), "utf8")
@@ -396,7 +396,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270102140000"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -575,7 +575,7 @@ describe("the migration chain manifest", () => {
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.containsDataChange).toBe(true)
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.appliedToDev).toBe(true)
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261209160000_telloya_voice_operations_v1.sql")?.verification).toEqual({
@@ -743,8 +743,8 @@ describe("the migration chain manifest", () => {
       probe: "public.customer_evidence_begin_v1",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "customer evidence begin receipt current authority",
-      probe: "public.customer_evidence_begin_v1",
+      category: "customer payment retry current authority",
+      probe: "public.customer_portal_payment_command_v1",
     })
     expect(findMigration("20270101200000_monitoring_preserve_customer_identity_v1.sql")).toMatchObject({
       appliedToDev: true,
@@ -759,6 +759,13 @@ describe("the migration chain manifest", () => {
       safeToReplay: false,
       kind: "additive",
     })
+    expect(findMigration("20270102140000_customer_payment_retry_authority_current_v1.sql")).toMatchObject({
+      version: "20270102140000",
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+      kind: "additive",
+    })
     const evidenceReceiptSql = readFileSync(new URL("20270102120000_customer_evidence_begin_receipt_current_v1.sql", directory), "utf8")
     expect(createHash("sha256").update(evidenceReceiptSql).digest("hex")).toBe("2327b75d0802f3f588dd2c8c8144c93e4ed4a1710ed1d5e57788eab32c820d33")
     expect(evidenceReceiptSql).toContain("admin_private.customer_evidence_begin_cached_current_v1")
@@ -767,6 +774,17 @@ describe("the migration chain manifest", () => {
     expect(evidenceReceiptSql).toContain("CREATE OR REPLACE FUNCTION public.customer_portal_evidence_begin_v1(")
     expect(evidenceReceiptSql).toContain("Source-only. Do not apply without owner approval.")
     expect(evidenceReceiptSql).toContain("Do not apply to Production.")
+    const paymentRetrySql = readFileSync(new URL("20270102140000_customer_payment_retry_authority_current_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(paymentRetrySql)).toBe(36938)
+    expect(createHash("md5").update(paymentRetrySql).digest("hex")).toBe("21960d275e86d2f9eaeaa7ad504d71af")
+    expect(createHash("sha256").update(paymentRetrySql).digest("hex")).toBe("576c60ebbb49e5fed213589fa3338b8f87f0d12a3c7c8a3e46b94c9abfd8e964")
+    expect(paymentRetrySql).toContain("admin_private.customer_payment_cached_current_v1")
+    expect(paymentRetrySql).toContain("CREATE OR REPLACE FUNCTION public.customer_portal_payment_command_v1(")
+    expect(paymentRetrySql).toContain("CREATE OR REPLACE FUNCTION public.customer_portal_checkout_attempt_v1(")
+    expect(paymentRetrySql).toContain("CREATE OR REPLACE FUNCTION public.customer_portal_checkout_refresh_v1(")
+    expect(paymentRetrySql).toContain("CREATE OR REPLACE FUNCTION admin_private.customer_payment_apply_v1(")
+    expect(paymentRetrySql).toContain("Source-only. Do not apply without owner approval.")
+    expect(paymentRetrySql).toContain("Do not apply to Production.")
     const monitoringIdentitySql = readFileSync(new URL("20270101200000_monitoring_preserve_customer_identity_v1.sql", directory), "utf8")
     expect(Buffer.byteLength(monitoringIdentitySql)).toBe(15669)
     expect(createHash("md5").update(monitoringIdentitySql).digest("hex")).toBe("6d1adf8bc9a08d969de8e75a0135a959")

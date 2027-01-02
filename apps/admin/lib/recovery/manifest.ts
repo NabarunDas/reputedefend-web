@@ -2,11 +2,13 @@
  * Repository migration chain, in the order a rebuild applies it.
  *
  * Current verified state (2027-01-02): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 206 repository
- * migration versions are applied there through 20270102140000.
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 207 repository
+ * migration versions are applied there through 20270102160000.
  * The repository chain has 207 versions and ends at 20270102160000.
- * pendingMigrations() contains 20270102160000.
- * Hosted ledger is 207 entries / 206 applied.
+ * pendingMigrations() is empty.
+ * Hosted ledger is 208 entries / 207 applied.
+ * 20270102160000_customer_guard_subscription_authority_current_v1.sql is applied
+ * once. Never replay 20270102160000. Do not apply it to Production.
  * 20270102140000_customer_payment_retry_authority_current_v1.sql is applied
  * once. Never replay 20270102140000. Do not apply it to Production.
  * 20270102120000_customer_evidence_begin_receipt_current_v1.sql is applied
@@ -24,7 +26,7 @@
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
- * Hosted ledger count is 207 because of a
+ * Hosted ledger count is 208 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3406,7 +3408,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only. Do not apply without owner approval. Do not apply to
+    // Applied once to canonical DEV. Never replay. Do not apply to
     // Production. Guard command receipts are idempotency evidence only and
     // must recheck current session, coverage, action, membership,
     // subscription, offer, consent, cancellation intent and lane before
@@ -3419,7 +3421,7 @@ export const migrationChain: readonly MigrationEntry[] = [
     filename: "20270102160000_customer_guard_subscription_authority_current_v1.sql",
     step: "Customer Guard subscription current authority",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3438,10 +3440,12 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
  * Current verified state (2027-01-02): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 207 entries, latest applied version
- * `20270102140000`. Repository chain 207 versions ending at `20270102160000`.
- * pendingMigrations() contains 20270102160000.
- * Hosted ledger is 207 / 206 applied.
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 208 entries, latest applied version
+ * `20270102160000`. Repository chain 207 versions ending at `20270102160000`.
+ * pendingMigrations() is empty.
+ * Hosted ledger is 208 / 207 applied.
+ * `20270102160000_customer_guard_subscription_authority_current_v1.sql` is applied
+ * once. Never replay 20270102160000. Do not apply it to Production.
  * `20270102140000_customer_payment_retry_authority_current_v1.sql` is applied
  * once. Never replay 20270102140000. Do not apply it to Production.
  * `20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied

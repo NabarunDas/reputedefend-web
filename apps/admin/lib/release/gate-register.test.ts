@@ -55,7 +55,7 @@ describe("issue #672 remaining-gates register", () => {
     const privilegeOverlay = GATE_REGISTER.find(entry => entry.id === "G-B-06")
     expect(privilegeOverlay?.status).toBe("PASS")
     expect(privilegeOverlay?.evidence).toContain("Dated hosted-201 privilege-overlay checkpoint")
-    expect(privilegeOverlay?.evidence).toContain("hosted 205")
+    expect(privilegeOverlay?.evidence).toContain("hosted 206")
     expect(privilegeOverlay?.evidence).toContain("not a claim that the current hosted ledger is still 201")
     const rpcReview = GATE_REGISTER.find(entry => entry.id === "G-B-09")
     expect(rpcReview?.status).toBe("ACTION_REQUIRED")

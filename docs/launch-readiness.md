@@ -28,6 +28,7 @@ Verified in this repository:
 - Connect Google is not available. How It Works shows a native disabled Connect Google control. The working manual enquiry route is Tell us what happened / Get Help.
 - A controlled Preview test of monitoring intake was previously reported successful. This documentation update does not repeat that test.
 - Tests never send live email. No measurement ID or verification token is committed.
+- Source Open Graph and Twitter images are implemented for both ProfileRelaunch and Telloya. Visual external social-share preview (how Slack, X and iMessage render those cards) is not yet independently verified. This document does not change brand assets or public launch gates.
 
 ### GA cookie decision
 

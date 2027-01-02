@@ -8,13 +8,13 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 
 | Fact | Value |
 | --- | --- |
-| Applied head | `20270101200000` |
+| Applied head | `20270102120000` |
 | Repository canonical migrations | 205 |
-| Hosted ledger entries | 205 (204 applied canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | source-only `20270102120000` |
-| Flags on `20270101200000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+| Hosted ledger entries | 206 (205 applied canonical + 1 DEV-only `20261223232003`) |
+| `pendingMigrations()` | empty |
+| Flags on `20270102120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
 
-`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is source-only. Do not apply it without owner approval. Do not apply it to Production. Hosted ledger remains 205 / 204 applied.
+`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied once to canonical DEV. Connector-generated `20270102010325` was aligned to canonical `20270102120000` without SQL replay. Never replay it. Do not apply it to Production. Hosted ledger is 206 / 205 applied. Independently evaluated 4/4 historical stale successful begin receipts refused by the current-authority helper; 0 success; 0 storage authority. Helper-level state-check verification, not live authenticated HTTP replay.
 
 `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Connector-generated `20270102000741` was aligned to canonical `20270101200000` without SQL replay. Never replay it. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`.
 

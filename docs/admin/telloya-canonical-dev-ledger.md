@@ -19,15 +19,15 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 | Fact | Value |
 | --- | --- |
 | Repository canonical versions | 205 |
-| Applied repository versions | 204 |
-| Latest applied repository version | `20270101200000` |
+| Applied repository versions | 205 |
+| Latest applied repository version | `20270102120000` |
 | Latest repository version | `20270102120000` |
-| `pendingMigrations()` | source-only `20270102120000` |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270101200000` and `20270101180000` |
-| Hosted canonical DEV ledger entries | 205 |
+| `pendingMigrations()` | empty |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270102120000`, `20270101200000` and `20270101180000` |
+| Hosted canonical DEV ledger entries | 206 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
 
-`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is source-only. Do not apply it without owner approval. Do not apply it to Production. Hosted ledger remains 205 entries / 204 applied. This overlay is not applied from this change.
+`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied once to canonical DEV. Independently recorded on 2 January 2027 from merged #718 SQL (`3f59148723abd84e2578af0d017adcdfaa1dccdc`). Connector-generated `20270102010325` was aligned to canonical `20270102120000` without SQL replay. Hosted ledger 206 = 205 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. Merged file 27,874 bytes, SHA-256 `2327b75d0802f3f588dd2c8c8144c93e4ed4a1710ed1d5e57788eab32c820d33`, MD5 `2116e905dd63095ebeffaa9d8b43464d`. Hosted function bodies match merged SQL: helper 5,528 characters MD5 `0f0f17b12e3cda3805d608a45fd72ca8`; `customer_evidence_begin_v1` 6,332 characters MD5 `f2e7287c12ecbeff7546de89c652d0ee`; `customer_evidence_begin_v2` 6,630 characters MD5 `fcc93dddcb4f62a1d25c48d8a29c43d1`; `customer_portal_evidence_begin_v1` 6,270 characters MD5 `ca9468fc10bf7cf6954b290c6ccc442e`. Independently evaluated the actual private current-authority helper on 4 historical stale successful begin receipts: 4/4 refused, 0 success, 0 storage authority returned. Helper-level state-check verification, not live authenticated HTTP replay. Pre/post fingerprints identical for receipts (8), versions (6), documents (6), requests (4), document events (35). Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8295337112.
 
 `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Independently recorded on 2 January 2027 from merged #716 SQL (`782c160d`). Connector-generated `20270102000741` was aligned to canonical `20270101200000` without SQL replay. Hosted ledger 205 = 204 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`. Production `MONITORING_PERSISTENCE_ENABLED` is UNVERIFIED (27 visible Vercel names; hidden Production entries possible; secrets not read). Do not enable monitoring persistence. Merged file 15,669 bytes, SHA-256 `9526d72c9e8483ecfbc2d695588943b7b8e602a470fa7c9270d5b73e50e617e8`, MD5 `6d1adf8bc9a08d969de8e75a0135a959`. Hosted function body 10,474 characters, MD5 `59251d878f2838db8ab92b5414788176`. The overlay also aligns `communications_invitation_case_check` with `communications_exactly_one_parent` so a new monitoring receipt can attach to `monitoring_request_id` without a `case_id`. Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8294326487.
 

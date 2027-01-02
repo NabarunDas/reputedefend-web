@@ -156,8 +156,8 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "ACTION_REQUIRED",
     evidenceClass: "hosted",
     evidence:
-      "Application scan-boundary is READY in source. Production IAM GetObject on cases/* has no GuardDuty tag condition. DEV Admin IAM does.",
-    nextAction: "CloudFormation follow-up or written owner acceptance of the application-layer residual. Not this PR.",
+      "Application scan-boundary is READY in source. Source infra/aws/prod-evidence.yaml now splits GetObjectTagging from GetObject and denies ProfileRelaunchProdAdminEvidence and ProfileRelaunchProdCustomerEvidence byte reads on cases/* unless GuardDutyMalwareScanStatus=NO_THREATS_FOUND, including missing and GuardDuty failure tags. Hosted Production IAM is still the ungated CloudShell observation. DEV Admin hosted IAM already scan-gates GetObject. This is not hosted PASS.",
+    nextAction: "Run read-only IAM policy simulation before and after a separately approved CloudFormation change set. Do not apply AWS from this PR. Do not mark hosted PASS until the live policy is verified.",
   },
   {
     id: "G-B-12",

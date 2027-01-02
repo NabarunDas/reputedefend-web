@@ -66,6 +66,8 @@ Resources:
 
   EvidenceBucketPolicy:
     Type: AWS::S3::BucketPolicy
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       Bucket: !Ref EvidenceBucket
       PolicyDocument:
@@ -81,9 +83,57 @@ Resources:
             Condition:
               Bool:
                 aws:SecureTransport: "false"
+          - Sid: DenyApplicationGetObjectUnlessCleanScan
+            Effect: Deny
+            Principal:
+              AWS:
+                - !GetAtt AdminEvidenceRole.Arn
+                - !GetAtt CustomerEvidenceRole.Arn
+            Action: s3:GetObject
+            Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+            Condition:
+              StringNotEquals:
+                s3:ExistingObjectTag/GuardDutyMalwareScanStatus: NO_THREATS_FOUND
+          - Sid: DenyApplicationGetObjectIfScanTagMissing
+            Effect: Deny
+            Principal:
+              AWS:
+                - !GetAtt AdminEvidenceRole.Arn
+                - !GetAtt CustomerEvidenceRole.Arn
+            Action: s3:GetObject
+            Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+            Condition:
+              Null:
+                s3:ExistingObjectTag/GuardDutyMalwareScanStatus: "true"
+          - Sid: DenyApplicationObjectTagMutation
+            Effect: Deny
+            Principal:
+              AWS:
+                - !GetAtt AdminEvidenceRole.Arn
+                - !GetAtt CustomerEvidenceRole.Arn
+            Action:
+              - s3:PutObjectTagging
+              - s3:DeleteObjectTagging
+              - s3:PutObjectVersionTagging
+              - s3:DeleteObjectVersionTagging
+            Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+          - Sid: DenyApplicationGuardDutyTagSpoofOnUpload
+            Effect: Deny
+            Principal:
+              AWS:
+                - !GetAtt AdminEvidenceRole.Arn
+                - !GetAtt CustomerEvidenceRole.Arn
+            Action: s3:PutObject
+            Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+            Condition:
+              ForAnyValue:StringEquals:
+                s3:RequestObjectTagKeys:
+                  - GuardDutyMalwareScanStatus
 
   AdminEvidenceRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: ProfileRelaunchProdAdminEvidence
       AssumeRolePolicyDocument:
@@ -107,12 +157,19 @@ Resources:
                 Action:
                   - s3:PutObject
                 Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
-              - Sid: EvidenceObjectReadAndScanStatus
+              - Sid: EvidenceObjectScanStatus
+                Effect: Allow
+                Action:
+                  - s3:GetObjectTagging
+                Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+              - Sid: EvidenceObjectByteRead
                 Effect: Allow
                 Action:
                   - s3:GetObject
-                  - s3:GetObjectTagging
                 Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+                Condition:
+                  StringEquals:
+                    s3:ExistingObjectTag/GuardDutyMalwareScanStatus: NO_THREATS_FOUND
       Tags:
         - Key: Application
           Value: ProfileRelaunch
@@ -123,6 +180,8 @@ Resources:
 
   CustomerEvidenceRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: ProfileRelaunchProdCustomerEvidence
       AssumeRolePolicyDocument:
@@ -146,12 +205,19 @@ Resources:
                 Action:
                   - s3:PutObject
                 Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
-              - Sid: EvidenceObjectReadAndScanStatus
+              - Sid: EvidenceObjectScanStatus
+                Effect: Allow
+                Action:
+                  - s3:GetObjectTagging
+                Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+              - Sid: EvidenceObjectByteRead
                 Effect: Allow
                 Action:
                   - s3:GetObject
-                  - s3:GetObjectTagging
                 Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
+                Condition:
+                  StringEquals:
+                    s3:ExistingObjectTag/GuardDutyMalwareScanStatus: NO_THREATS_FOUND
       Tags:
         - Key: Application
           Value: ProfileRelaunch
@@ -162,6 +228,8 @@ Resources:
 
   GuardDutyMalwareRole:
     Type: AWS::IAM::Role
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     Properties:
       RoleName: ProfileRelaunchProdEvidenceGuardDuty
       AssumeRolePolicyDocument:
@@ -233,6 +301,8 @@ Resources:
 
   MalwareProtectionPlan:
     Type: AWS::GuardDuty::MalwareProtectionPlan
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
     DependsOn:
       - EvidenceBucketPolicy
       - GuardDutyMalwareRole

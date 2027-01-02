@@ -399,9 +399,9 @@ describe("customer portal relaunch guard", () => {
     expect(sql).not.toMatch(/\bformat\s*\(/i)
     const command = (await rows<{ def: string }>("select pg_get_functiondef('public.customer_guard_subscription_command_v1(text,uuid,text,jsonb)'::regprocedure) as def"))[0].def
     expect(command).toContain("customer_guard_subscription_apply_v1")
-    expect(command).toContain("subscriptionId")
+    expect(command).not.toContain("subscriptionId")
     expect(command).not.toContain("INSERT INTO public.provider_operations")
-    expect(command).not.toContain("customer_portal_guard_subscription_capabilities_v1")
+    expect(command).toContain("customer_portal_guard_subscription_capabilities_v1")
     const portal = (await rows<{ def: string }>("select pg_get_functiondef('public.customer_portal_guard_command_v1(text,uuid,text,text,text,jsonb)'::regprocedure) as def"))[0].def
     expect(portal).toContain("customer_portal_guard_subscription_capabilities_v1")
     const core = (await rows<{ def: string }>("select pg_get_functiondef('admin_private.customer_action_command_core_v1(text,uuid,text,jsonb)'::regprocedure) as def"))[0].def

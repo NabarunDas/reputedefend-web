@@ -24,18 +24,18 @@ an approved Step 22B target.
 | Fact | Value |
 | --- | --- |
 | Develop SHA | `cf6353d3a54b714b2e33de456fe4452b1a068632` |
-| Candidate digest | `7b97f13e45fc43d041f8342436d77fe8e022d3075be76927bcdf10d83eba7e1f` |
+| Candidate digest | `485d70998865f27d65ef0fec2593ab692442adae2ff97046cb9207d6543cf067` |
 | Production project | ProfileRelaunch-prod `cxwwekdzkkjjbiyofrov` |
 | Verified Production ledger | 42 rows; latest overlay `20261017114946` `get_help_legacy_country_match_prod_v1`; previous canonical `20261014170000` |
 | Overlay SQL in the repository | No. Preserve it. Do not replay it. Do not copy it into `supabase/migrations`. |
 | Overlay rehearsal fixture | `docs/customer/proposed-intake-country-key-v1.sql` SHA-256 `49fb697ed300fcbb9360e29cd4e2eb93013f1db5e393cb368055a7ada44c69a5`. Hosted byte identity is **not** verified. |
 | DEV-only infrastructure `20261223232003` | Excluded |
-| Apply steps | 154 (6 overlay-blocked restatements + 2 SQL restatements + 146 original SQL) |
+| Apply steps | 155 (6 overlay-blocked restatements + 2 SQL restatements + 147 original SQL) |
 | Withheld | 2 (`20261031120000` DEV pack retry dispatcher; `20261231230000` unreviewed DML) |
 | Excluded (including overlay-adjacent DEV files and infrastructure) | 10 |
-| Expected resulting ledger if ever applied | 196 rows, ending at `20270102140000` `customer_payment_retry_authority_current_v1` |
+| Expected resulting ledger if ever applied | 197 rows, ending at `20270102160000` `customer_guard_subscription_authority_current_v1` |
 | Authorised to apply on hosted Production | No |
-| Disposable rehearsal | Internally constructed in-memory PGlite: 41-row canonical prefix, overlay fixture, country-match probe, 154 apply steps, country-match probe again. Not Step 22B. |
+| Disposable rehearsal | Internally constructed in-memory PGlite: 41-row canonical prefix, overlay fixture, country-match probe, 155 apply steps, country-match probe again. Not Step 22B. |
 
 The digest hashes
 `reservedVersion:sourceVersion:action:sourceSha256:renderedSqlSha256` for
@@ -98,7 +98,7 @@ completeness stays blocked.
 `rehearseProductionCandidate()` constructs `new PGlite()` with no
 `dataDir`, rebuilds the Production canonical prefix through
 `20261014170000`, applies the overlay structural fixture, then executes
-the 154 apply steps with checksum checks. It does not accept a
+the 155 apply steps with checksum checks. It does not accept a
 `MigrationExecutor` or `projectRef`. The suite
 `apps/admin/lib/recovery/production-candidate.database.test.ts` asserts:
 
@@ -117,7 +117,7 @@ That is not a hosted restore, not a Production apply, and not Step 22B.
 The first 42 rows stay the independently verified Production transcription,
 including the overlay. The next six are the reserved overlay-blocked
 restatements. The remainder follow the original source versions from
-`20261017145801` through `20270102140000`, including the restated
+`20261017145801` through `20270102160000`, including the restated
 offer-mail allowlist and receptionist files and the overlay-preserving
 intake replacement, omitting withheld and excluded files.
 
@@ -138,6 +138,7 @@ intake replacement, omitting withheld and excluded files.
 | 194 | `20270101200000` | `monitoring_preserve_customer_identity_v1` |
 | 195 | `20270102120000` | `customer_evidence_begin_receipt_current_v1` |
 | 196 | `20270102140000` | `customer_payment_retry_authority_current_v1` |
+| 197 | `20270102160000` | `customer_guard_subscription_authority_current_v1` |
 
 A future hosted apply must take a new Production backup that itself records
 the 42-row overlay ledger before any of these statements run. See
@@ -339,3 +340,4 @@ source file bytes.
 | `20270101200000` | `20270101200000` | `apply_original_sql` | `9526d72c9e8483ecfbc2d695588943b7b8e602a470fa7c9270d5b73e50e617e8` |
 | `20270102120000` | `20270102120000` | `apply_original_sql` | `2327b75d0802f3f588dd2c8c8144c93e4ed4a1710ed1d5e57788eab32c820d33` |
 | `20270102140000` | `20270102140000` | `apply_original_sql` | `0450b6a16750f9fb72491aae1c2d7a3162838633f0023bba9e71c3f78f496fdc` |
+| `20270102160000` | `20270102160000` | `apply_original_sql` | `4ee5b306bd482ef45407096285c143f96f03a957d78bfe9a1bdd9f3006d21e42` |

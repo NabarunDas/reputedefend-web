@@ -513,6 +513,7 @@ describe("monitoring intake identity preservation", () => {
     expect(later).toEqual([
       "20270102120000_customer_evidence_begin_receipt_current_v1.sql",
       "20270102140000_customer_payment_retry_authority_current_v1.sql",
+      "20270102160000_customer_guard_subscription_authority_current_v1.sql",
     ])
     for (const filename of later) {
       const laterSql = loadSql(filename)

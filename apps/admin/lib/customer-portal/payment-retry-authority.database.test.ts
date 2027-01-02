@@ -344,7 +344,7 @@ beforeAll(async () => {
   expect(cancelFirst.paymentIntentId).toBe("pi_paycan_seed")
 
   preOverlayReceipts = (await rows("select request_id, actor_id, fingerprint, response from admin_private.customer_action_command_receipts order by created_at, request_id")).map(row => row)
-  const upgraded = await applyUpgrade(db, "20270102120000")
+  const upgraded = await applyUpgrade(db, "20270102120000", { stopBefore: "20270102160000" })
   expect(upgraded.applied.map(item => item.entry.filename)).toEqual([overlay])
   postOverlayReceipts = (await rows("select request_id, actor_id, fingerprint, response from admin_private.customer_action_command_receipts order by created_at, request_id")).map(row => row)
 }, 240000)

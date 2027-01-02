@@ -814,7 +814,7 @@ async function recordEvidence(
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.version)).toEqual([])
+  expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270102160000"])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

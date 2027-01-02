@@ -7,6 +7,8 @@ import { stripUntrustedHostedInvoice } from "../../../../lib/payments/stripe-url
 import { CUSTOMER_ADMIN_EMAIL, ensureCustomerAuthIdentity } from "./identity"
 import { queueAcceptedGuidedPayment } from "../payments/queue-accepted-guided-payment"
 import { isUuid } from "../uuid"
+import { declaredLivemodeField } from "../../../../lib/payments/lane-agreement"
+import { recheckGuardProviderAuthority, type GuardProviderAuthority } from "./guard-subscription"
 
 const reply = (extra: Record<string, unknown> = {}, http = 401) =>
   NextResponse.json({ message: ACTION_UNAVAILABLE, ...extra }, { status: http, headers: privateResponseHeaders })
@@ -160,26 +162,15 @@ export async function command(request: NextRequest) {
       ...(plainObject(body.businessPurpose) ? { businessPurpose: body.businessPurpose } : {}),
       ...(plainObject(body.terms) ? { terms: body.terms } : {}),
       ...(Object.hasOwn(body, "feeBasis") ? { feeBasis: body.feeBasis } : {}),
+      ...(exactKeys(body, ["operation", "accepted"]) ? declaredLivemodeField() : {}),
     }
     : operation === "revoke" ? { confirmed: true } : {}
   try {
-    const result = await backend().rpc<{
-      status?: string
-      providerOperationId?: string
-      idempotencyKey?: string
-      stripeSubscriptionId?: string
-      subscriptionItemId?: string
-      newStripePriceId?: string
-      oldStripePriceId?: string
-      periodEnd?: string
-      cancelAtPeriodEnd?: boolean
-      unapplied?: boolean
-      providerOperationStatus?: string
-      stripeCustomerId?: string
-      scheduleId?: string
-    }>("customer_action_command_v1", {
+    const commandArgs = {
       p_token_hash: tokenHash(token), p_request: key, p_operation: operation, p_data: data,
-    })
+    }
+    const result = await backend().rpc<GuardProviderAuthority>("customer_action_command_v1", commandArgs)
+    const scopedCurrent = () => backend().rpc<GuardProviderAuthority>("customer_action_command_v1", commandArgs)
     if (result.status === "invalid") return NextResponse.json({ message: ACTION_UNAVAILABLE }, { status: 400, headers: privateResponseHeaders })
     if (result.status !== "success") return reply()
     if (operation === "accept" && result.providerOperationId && result.stripeSubscriptionId && result.newStripePriceId && !result.unapplied) {
@@ -188,32 +179,59 @@ export async function command(request: NextRequest) {
         && result.providerOperationStatus !== "SUCCEEDED") {
         const { paymentProvider, paymentProviderWithLane } = await import("../../../../lib/payments")
         const { guardExternalPayment } = await import("../../../../lib/payments/lane-agreement")
-        const periodEnd = Math.floor(Date.parse(result.periodEnd) / 1000)
-        if (Number.isFinite(periodEnd)) {
-          const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
-          const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
-          const current = await provider.retrieveSubscription(result.stripeSubscriptionId)
-          if (current?.scheduleId) {
-            await backend().rpc("guard_record_price_schedule_v1", {
-              p_operation: result.providerOperationId,
-              p_schedule_id: current.scheduleId,
-              p_subscription_item_id: result.subscriptionItemId,
-            })
-          } else {
-            const schedule = await provider.createSubscriptionSchedule({
-              idempotencyKey: result.idempotencyKey || key,
-              subscriptionId: result.stripeSubscriptionId,
-              subscriptionItemId: result.subscriptionItemId,
-              currentPriceId: result.oldStripePriceId,
-              nextPriceId: result.newStripePriceId,
-              periodEnd,
-              customerId: result.stripeCustomerId,
-            })
-            await backend().rpc("guard_record_price_schedule_v1", {
-              p_operation: result.providerOperationId,
-              p_schedule_id: schedule.id,
-              p_subscription_item_id: result.subscriptionItemId,
-            })
+        const current = await recheckGuardProviderAuthority(result, scopedCurrent)
+        if (current == null) return reply()
+        if (!current.unapplied && current.providerOperationStatus !== "SUCCEEDED" && current.providerOperationId
+          && current.subscriptionItemId && current.oldStripePriceId && current.newStripePriceId
+          && current.stripeSubscriptionId && current.periodEnd) {
+          const periodEnd = Math.floor(Date.parse(current.periodEnd) / 1000)
+          if (Number.isFinite(periodEnd)) {
+            const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
+            const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
+            const observed = await provider.retrieveSubscription(current.stripeSubscriptionId)
+            const later = await recheckGuardProviderAuthority(result, scopedCurrent)
+            if (later == null) return reply()
+            if (later.unapplied) {
+              /* Record-only: do not create or attach a schedule. */
+            } else if (later.providerOperationId !== current.providerOperationId) {
+              return reply()
+            } else if (later.providerOperationStatus !== "SUCCEEDED" && later.oldStripePriceId
+              && later.newStripePriceId && later.subscriptionItemId && later.stripeSubscriptionId && later.periodEnd) {
+              const laterPeriodEnd = Math.floor(Date.parse(later.periodEnd) / 1000)
+              if (!Number.isFinite(laterPeriodEnd)) return NextResponse.json({ status: "ok", message: "This action is complete." }, { headers: privateResponseHeaders })
+              if (observed?.scheduleId) {
+                if (later.scheduleId && later.scheduleId === observed.scheduleId) {
+                  await backend().rpc("guard_record_price_schedule_v1", {
+                    p_operation: later.providerOperationId,
+                    p_schedule_id: observed.scheduleId,
+                    p_subscription_item_id: later.subscriptionItemId,
+                  })
+                }
+              } else {
+                const schedule = await provider.createSubscriptionSchedule({
+                  idempotencyKey: later.idempotencyKey || key,
+                  subscriptionId: later.stripeSubscriptionId,
+                  subscriptionItemId: later.subscriptionItemId,
+                  currentPriceId: later.oldStripePriceId,
+                  nextPriceId: later.newStripePriceId,
+                  periodEnd: laterPeriodEnd,
+                  customerId: later.stripeCustomerId,
+                })
+                const afterCreate = await recheckGuardProviderAuthority(result, scopedCurrent)
+                if (afterCreate == null) return reply()
+                if (afterCreate.unapplied) {
+                  /* Record-only: do not attach this schedule. */
+                } else if (afterCreate.providerOperationId !== later.providerOperationId) {
+                  return reply()
+                } else if (afterCreate.providerOperationStatus !== "SUCCEEDED") {
+                  await backend().rpc("guard_record_price_schedule_v1", {
+                    p_operation: afterCreate.providerOperationId,
+                    p_schedule_id: schedule.id,
+                    p_subscription_item_id: afterCreate.subscriptionItemId || later.subscriptionItemId,
+                  })
+                }
+              }
+            }
           }
         }
       }

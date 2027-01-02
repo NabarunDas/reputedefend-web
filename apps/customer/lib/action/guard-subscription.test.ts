@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => {
       createSubscriptionCheckout: vi.fn(async (): Promise<{ id: string; url: string; mode: string; amountMinor: number; livemode: boolean }> => { throw new Disabled() }),
       createSetupCheckout: vi.fn(async () => { throw new Disabled() }),
       createGuardRecoveryCheckout: vi.fn(async (): Promise<{ id: string; url: string; mode: string; amountMinor: number; livemode: boolean }> => { throw new Disabled() }),
-      setCancelAtPeriodEnd: vi.fn(async () => { throw new Disabled() }),
+      setCancelAtPeriodEnd: vi.fn(),
     },
   }
 })
@@ -239,5 +239,125 @@ describe("customer Guard subscription HTTP", () => {
     expect(mocks.provider.createSubscriptionCheckout).toHaveBeenCalled()
     const calls = mocks.provider.createSubscriptionCheckout.mock.calls as unknown as Array<[{ trialEnd?: number }]>
     expect(calls[0][0].trialEnd).toBeUndefined()
+  })
+
+  it("does not create checkout or setCancel from a stale OTP Guard receipt", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.rpc.mockResolvedValue({ status: "unavailable" })
+    const checkout = await guardPost(req({ operation: "start_checkout" }))
+    expect(checkout.status).toBe(401)
+    expect(mocks.provider.createSubscriptionCheckout).not.toHaveBeenCalled()
+    expect(mocks.provider.createGuardRecoveryCheckout).not.toHaveBeenCalled()
+    const cancel = await guardPost(req({ operation: "request_period_end_cancellation" }))
+    expect(cancel.status).toBe(401)
+    expect(mocks.provider.setCancelAtPeriodEnd).not.toHaveBeenCalled()
+  })
+
+  it("does not create checkout after a scoped recheck invalidates the original OTP operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.createSubscriptionCheckout.mockResolvedValue({
+      id: "cs_ok", url: "https://checkout.stripe.test/sub", mode: "subscription", amountMinor: 0, livemode: false,
+    })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_guard_subscription_command_v1") {
+        commands += 1
+        if (commands === 1) {
+          return {
+            status: "success",
+            mode: "subscription",
+            providerOperationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            idempotencyKey: "33333333-3333-4333-8333-333333333333",
+            stripeCustomerId: "cus_ok",
+            stripePriceId: "price_test",
+            customerId: "22222222-2222-4222-8222-222222222222",
+            serviceOrderId: "55555555-5555-4555-8555-555555555555",
+            guardSubscriptionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          }
+        }
+        return { status: "unavailable" }
+      }
+      return { status: "success" }
+    })
+    const checkout = await guardPost(req({ operation: "start_checkout" }))
+    expect(checkout.status).toBe(401)
+    expect(commands).toBeGreaterThan(1)
+    expect(mocks.provider.createSubscriptionCheckout).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_provider_refs_v1")).toBe(true)
+  })
+
+  it("does not setCancel after a scoped recheck invalidates the original OTP cancellation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.setCancelAtPeriodEnd.mockResolvedValue({ id: "sub_ok", cancelAtPeriodEnd: true })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_guard_subscription_command_v1") {
+        commands += 1
+        if (commands === 1) {
+          return {
+            status: "success",
+            providerOperationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            idempotencyKey: "33333333-3333-4333-8333-333333333333",
+            stripeSubscriptionId: "sub_ok",
+            providerOperationStatus: "PENDING",
+          }
+        }
+        return { status: "unavailable" }
+      }
+      return { status: "success" }
+    })
+    const cancel = await guardPost(req({ operation: "request_period_end_cancellation" }))
+    expect(cancel.status).toBe(401)
+    expect(mocks.provider.setCancelAtPeriodEnd).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_confirm_cancellation_v1")).toBe(true)
+  })
+
+  it("rejects a later OTP recheck that names a different provider operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.createSubscriptionCheckout.mockResolvedValue({
+      id: "cs_ok", url: "https://checkout.stripe.test/sub", mode: "subscription", amountMinor: 0, livemode: false,
+    })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_guard_subscription_command_v1") {
+        commands += 1
+        const base = {
+          status: "success",
+          mode: "subscription",
+          idempotencyKey: "33333333-3333-4333-8333-333333333333",
+          stripeCustomerId: "cus_ok",
+          stripePriceId: "price_test",
+          customerId: "22222222-2222-4222-8222-222222222222",
+          serviceOrderId: "55555555-5555-4555-8555-555555555555",
+          guardSubscriptionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        }
+        if (commands === 1) return { ...base, providerOperationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }
+        return { ...base, providerOperationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }
+      }
+      return { status: "success" }
+    })
+    const checkout = await guardPost(req({ operation: "start_checkout" }))
+    expect(checkout.status).toBe(401)
+    expect(mocks.provider.createSubscriptionCheckout).not.toHaveBeenCalled()
+  })
+
+  it("acknowledges a SUCCEEDED OTP checkout without opening Stripe", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.rpc.mockResolvedValue({
+      status: "success",
+      mode: "subscription",
+      providerOperationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      idempotencyKey: "33333333-3333-4333-8333-333333333333",
+      stripeCustomerId: "cus_ok",
+      stripePriceId: "price_test",
+      customerId: "22222222-2222-4222-8222-222222222222",
+      serviceOrderId: "55555555-5555-4555-8555-555555555555",
+      guardSubscriptionId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      providerOperationStatus: "SUCCEEDED",
+    })
+    const checkout = await guardPost(req({ operation: "start_checkout" }))
+    expect(checkout.status).toBe(200)
+    expect(await checkout.json()).toMatchObject({ confirming: true })
+    expect(mocks.provider.createSubscriptionCheckout).not.toHaveBeenCalled()
   })
 })

@@ -106,7 +106,7 @@ export const GATE_REGISTER: readonly GateRegisterItem[] = [
     status: "PASS",
     evidenceClass: "source",
     evidence:
-      "20261230120000_public_table_privilege_hardening_v1.sql applied once to profilerelaunch-clean-dev. Dated hosted-201 privilege-overlay checkpoint at that G-B15 apply. Current canonical DEV ledger is hosted 207 (206 applied + DEV-only 20261223232003). pendingMigrations() is empty. Hosted 207 / 206 applied. Never replay 20270102140000. Do not apply it to Production. 149 application tables retain RLS. Effective leftovers 0 for Data API roles. Never replay. This PASS is the dated overlay checkpoint, not a claim that the current hosted ledger is still 201.",
+      "20261230120000_public_table_privilege_hardening_v1.sql applied once to profilerelaunch-clean-dev. Dated hosted-201 privilege-overlay checkpoint at that G-B15 apply. Current canonical DEV ledger is hosted 207 (206 applied + DEV-only 20261223232003). pendingMigrations() contains 20270102160000. Hosted 207 / 206 applied. 20270102160000_customer_guard_subscription_authority_current_v1.sql is source-only. Do not apply without owner approval. Do not apply it to Production. Never replay 20270102140000. Do not apply it to Production. 149 application tables retain RLS. Effective leftovers 0 for Data API roles. Never replay. This PASS is the dated overlay checkpoint, not a claim that the current hosted ledger is still 201.",
     nextAction: "Do not replay. Do not apply to Production from this register.",
   },
   {

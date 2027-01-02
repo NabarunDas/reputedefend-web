@@ -14,6 +14,72 @@ import { guardSubscriptionsEnabled } from "../../../../lib/guard-billing/config"
 const reply = (extra: Record<string, unknown> = {}, http = 401) =>
   NextResponse.json({ message: ACTION_UNAVAILABLE, ...extra }, { status: http, headers: privateResponseHeaders })
 
+export type GuardProviderAuthority = {
+  status?: string
+  providerOperationId?: string
+  idempotencyKey?: string
+  stripeCustomerId?: string
+  stripePriceId?: string
+  stripeSubscriptionId?: string
+  amountMinor?: number
+  customerId?: string
+  serviceOrderId?: string
+  guardCoverageId?: string
+  guardSubscriptionId?: string
+  priceVersionId?: string
+  continuationId?: string
+  mode?: string
+  reviewRequired?: boolean
+  trialEnd?: string
+  includedEndAt?: string
+  reason?: string
+  providerOperationStatus?: string
+  subscriptionItemId?: string
+  newStripePriceId?: string
+  oldStripePriceId?: string
+  periodEnd?: string
+  cancelAtPeriodEnd?: boolean
+  unapplied?: boolean
+  scheduleId?: string
+}
+
+function samePresentField(original?: string, current?: string) {
+  if (!original) return true
+  return current === original
+}
+
+export function sameGuardProviderBinding(
+  original: GuardProviderAuthority,
+  current: GuardProviderAuthority,
+) {
+  if (current.status !== "success") return false
+  if (!current.providerOperationId) return false
+  if (current.providerOperationId !== original.providerOperationId) return false
+  if (!samePresentField(original.idempotencyKey, current.idempotencyKey)) return false
+  if (!samePresentField(original.guardSubscriptionId, current.guardSubscriptionId)) return false
+  if (!samePresentField(original.stripeSubscriptionId, current.stripeSubscriptionId)) return false
+  if (!samePresentField(original.subscriptionItemId, current.subscriptionItemId)) return false
+  if (!samePresentField(original.newStripePriceId, current.newStripePriceId)) return false
+  if (!samePresentField(original.oldStripePriceId, current.oldStripePriceId)) return false
+  if (!samePresentField(original.customerId, current.customerId)) return false
+  if (!samePresentField(original.serviceOrderId, current.serviceOrderId)) return false
+  if (!samePresentField(original.periodEnd, current.periodEnd)) return false
+  if (!samePresentField(original.stripeCustomerId, current.stripeCustomerId)) return false
+  return true
+}
+
+export async function recheckGuardProviderAuthority(
+  original: GuardProviderAuthority,
+  loadCurrent: () => Promise<GuardProviderAuthority | null | undefined>,
+) {
+  const current = await loadCurrent()
+  if (current == null || typeof current !== "object") return null
+  if (current.status !== "success") return null
+  if (current.unapplied) return current
+  if (!sameGuardProviderBinding(original, current)) return null
+  return current
+}
+
 async function readJson(request: NextRequest, limit: number) {
   const reader = request.body?.getReader(), decoder = new TextDecoder()
   let raw = "", size = 0
@@ -90,10 +156,13 @@ export async function guardSubscriptionCommand(request: NextRequest) {
         message: "Immediate cancellation is with Finance for review. A refund is not promised until an approved amount is confirmed by Stripe.",
       }, { headers: privateResponseHeaders })
     }
+    const scopedCurrent = () => backend().rpc<GuardProviderAuthority>("customer_guard_subscription_command_v1", {
+      p_token_hash: tokenHash(token), p_request: key, p_operation: operation, p_data: data,
+    })
     if (operation === "request_period_end_cancellation" || operation === "undo_period_end_cancellation") {
-      return await settleGuardCancellation(result, operation === "request_period_end_cancellation")
+      return await settleGuardCancellation(result, operation === "request_period_end_cancellation", scopedCurrent)
     }
-    return await openGuardSubscriptionCheckout(config.origin, result)
+    return await openGuardSubscriptionCheckout(config.origin, result, scopedCurrent)
   } catch (error) {
     if (error instanceof PaymentsDisabledError) {
       return NextResponse.json({ status: "disabled", message: "Secure Stripe Checkout is not available yet." }, { status: 503, headers: privateResponseHeaders })
@@ -102,12 +171,11 @@ export async function guardSubscriptionCommand(request: NextRequest) {
   }
 }
 
-export async function settleGuardCancellation(result: {
-  providerOperationId?: string
-  idempotencyKey?: string
-  stripeSubscriptionId?: string
-  providerOperationStatus?: string
-}, cancel: boolean) {
+export async function settleGuardCancellation(
+  result: GuardProviderAuthority,
+  cancel: boolean,
+  recheckCurrent?: () => Promise<GuardProviderAuthority | null | undefined>,
+) {
   if (!result.stripeSubscriptionId || !result.idempotencyKey || !result.providerOperationId) {
     return NextResponse.json({ status: "ok", message: "The request is recorded. Provider cancellation stays pending while Stripe is disabled." }, { headers: privateResponseHeaders })
   }
@@ -124,15 +192,29 @@ export async function settleGuardCancellation(result: {
       message: ACTION_UNAVAILABLE, reason: "subscriptions_disabled",
     }, { status: 403, headers: privateResponseHeaders })
   }
+  const current = await recheckGuardProviderAuthority(result, recheckCurrent || (async () => result))
+  if (current == null || current.providerOperationStatus === "SUCCEEDED") {
+    if (current?.providerOperationStatus === "SUCCEEDED") {
+      return NextResponse.json({
+        status: "ok",
+        message: cancel
+          ? "Cancellation is scheduled at period end. Already-paid service continues until paid-through."
+          : "The scheduled cancellation was reversed for this location only.",
+      }, { headers: privateResponseHeaders })
+    }
+    return reply()
+  }
   const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
   const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
   const updated = await provider.setCancelAtPeriodEnd({
-    id: result.stripeSubscriptionId,
-    idempotencyKey: result.idempotencyKey,
+    id: current.stripeSubscriptionId || result.stripeSubscriptionId,
+    idempotencyKey: current.idempotencyKey || result.idempotencyKey,
     cancel,
   })
+  const after = await recheckGuardProviderAuthority(result, recheckCurrent || (async () => current))
+  if (after == null || after.providerOperationId !== current.providerOperationId) return reply()
   await backend().rpc("guard_confirm_cancellation_v1", {
-    p_operation: result.providerOperationId,
+    p_operation: after.providerOperationId,
     p_object_id: updated.id,
     p_cancel: updated.cancelAtPeriodEnd,
     p_status: "SUCCEEDED",
@@ -145,27 +227,27 @@ export async function settleGuardCancellation(result: {
   }, { headers: privateResponseHeaders })
 }
 
-export async function openGuardSubscriptionCheckout(origin: string, result: {
-  providerOperationId?: string
-  idempotencyKey?: string
-  stripeCustomerId?: string
-  stripePriceId?: string
-  stripeSubscriptionId?: string
-  customerId?: string
-  serviceOrderId?: string
-  guardCoverageId?: string
-  guardSubscriptionId?: string
-  priceVersionId?: string
-  continuationId?: string
-  mode?: string
-  trialEnd?: string
-  includedEndAt?: string
-  providerOperationStatus?: string
-}) {
+export async function openGuardSubscriptionCheckout(
+  origin: string,
+  result: GuardProviderAuthority,
+  recheckCurrent?: () => Promise<GuardProviderAuthority | null | undefined>,
+) {
   if (!guardSubscriptionsEnabled()) {
     return NextResponse.json({
       message: ACTION_UNAVAILABLE, reason: "subscriptions_disabled",
     }, { status: 403, headers: privateResponseHeaders })
+  }
+  const current = await recheckGuardProviderAuthority(result, recheckCurrent || (async () => result))
+  if (current == null) return reply()
+  result = current
+  if (result.providerOperationStatus === "SUCCEEDED") {
+    return NextResponse.json({
+      status: "ok",
+      mode: result.mode || "subscription",
+      confirming: true,
+      delayedUntil: result.trialEnd || result.includedEndAt || null,
+      message: "Returning from Stripe does not start Guard billing. A confirmed invoice payment is required.",
+    }, { headers: privateResponseHeaders })
   }
   const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
   const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
@@ -189,15 +271,6 @@ export async function openGuardSubscriptionCheckout(origin: string, result: {
       message: ACTION_UNAVAILABLE, reason: "included_trial_window_unsupported",
     }, { status: 403, headers: privateResponseHeaders })
   }
-  if (result.providerOperationStatus === "SUCCEEDED") {
-    return NextResponse.json({
-      status: "ok",
-      mode: result.mode || "subscription",
-      confirming: true,
-      delayedUntil: result.trialEnd || result.includedEndAt || null,
-      message: "Returning from Stripe does not start Guard billing. A confirmed invoice payment is required.",
-    }, { headers: privateResponseHeaders })
-  }
   const checkout = result.mode === "setup"
     ? await provider.createGuardRecoveryCheckout({
       idempotencyKey: result.idempotencyKey || "",
@@ -215,8 +288,10 @@ export async function openGuardSubscriptionCheckout(origin: string, result: {
       metadata,
       ...(trialEnd ? { trialEnd } : {}),
     })
+  const after = await recheckGuardProviderAuthority(result, recheckCurrent || (async () => result))
+  if (after == null || after.providerOperationId !== result.providerOperationId) return reply()
   await backend().rpc("guard_record_provider_refs_v1", {
-    p_operation: result.providerOperationId, p_object_id: checkout.id, p_object_type: "checkout.session",
+    p_operation: after.providerOperationId, p_object_id: checkout.id, p_object_type: "checkout.session",
   })
   const trusted = trustedStripeUrl(checkout.url, "checkout")
   if (!trusted) throw new PaymentsDisabledError("Stripe Checkout URL was rejected.")

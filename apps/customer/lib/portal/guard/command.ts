@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from "next/server"
 import { privateResponseHeaders } from "@/lib/access"
 import { backend, tokenHash, validToken } from "@/lib/backend"
 import { customerBackendConfig, customerRequestOriginAllowed } from "@/lib/config"
-import { openGuardSubscriptionCheckout, settleGuardCancellation } from "@/lib/action/guard-subscription"
+import {
+  openGuardSubscriptionCheckout,
+  recheckGuardProviderAuthority,
+  settleGuardCancellation,
+  type GuardProviderAuthority,
+} from "@/lib/action/guard-subscription"
 import { declaredLivemodeField, guardExternalPayment } from "../../../../../lib/payments/lane-agreement"
 import { PaymentsDisabledError } from "../../../../../lib/payments/provider"
 import { guardSubscriptionsEnabled } from "../../../../../lib/guard-billing/config"
@@ -93,6 +98,7 @@ type GuardResult = {
   cancelAtPeriodEnd?: boolean
   unapplied?: boolean
   reason?: string
+  scheduleId?: string
 }
 
 function confirmationFor(operation: Operation, value: unknown): Record<string, unknown> | null {
@@ -154,20 +160,22 @@ export async function portalGuardCommand(request: NextRequest) {
     if (operation === "accept_price") {
       await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
     }
-    const result = await backend().rpc<GuardResult | null>("customer_portal_guard_command_v1", {
+    const commandArgs = {
       p_token_hash: tokenHash(token),
       p_request: key,
       p_selector: body.selector,
       p_action_selector: body.actionSelector,
       p_operation: operation,
       p_data: data,
-    })
+    }
+    const result = await backend().rpc<GuardResult | null>("customer_portal_guard_command_v1", commandArgs)
+    const scopedCurrent = () => backend().rpc<GuardProviderAuthority | null>("customer_portal_guard_command_v1", commandArgs)
     if (result == null) return reply(SIGN_IN)
     if (operation === "accept_permission") return present(result, PERMISSION_RECORDED)
     if (operation === "decline_permission") return present(result, PERMISSION_DECLINED)
     if (operation === "accept_consent") return present(result, CONSENT_RECORDED)
     if (operation === "decline_price") return present(result, PRICE_DECLINED)
-    if (operation === "accept_price") return presentPrice(result)
+    if (operation === "accept_price") return presentPrice(result, scopedCurrent)
     if (operation === "request_immediate_cancellation") {
       if (result.status !== "success" || result.reviewRequired !== true) return present(result, REVIEW)
       return NextResponse.json({ status: "ok", message: REVIEW }, { headers: privateResponseHeaders })
@@ -180,9 +188,9 @@ export async function portalGuardCommand(request: NextRequest) {
     const config = customerBackendConfig()
     if (!config) return reply(RETRY, 503)
     if (operation === "request_period_end_cancellation" || operation === "undo_period_end_cancellation") {
-      return settleGuardCancellation(result, operation === "request_period_end_cancellation")
+      return settleGuardCancellation(result, operation === "request_period_end_cancellation", scopedCurrent)
     }
-    const checkout = await openGuardSubscriptionCheckout(config.origin, result)
+    const checkout = await openGuardSubscriptionCheckout(config.origin, result, scopedCurrent)
     if (checkout.status === 403) return reply(DISABLED, 503)
     return checkout
   } catch (error) {
@@ -191,7 +199,15 @@ export async function portalGuardCommand(request: NextRequest) {
   }
 }
 
-async function presentPrice(result: GuardResult) {
+function unixPeriodEnd(value?: string) {
+  if (!value) return NaN
+  return Math.floor(Date.parse(value) / 1000)
+}
+
+async function presentPrice(
+  result: GuardResult,
+  recheckCurrent: () => Promise<GuardProviderAuthority | null | undefined>,
+) {
   if (result.status !== "success") return present(result, PRICE_RECORDED)
   if (result.unapplied || !result.providerOperationId || !result.stripeSubscriptionId || !result.newStripePriceId) {
     return NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
@@ -200,39 +216,62 @@ async function presentPrice(result: GuardResult) {
     || result.providerOperationStatus === "SUCCEEDED") {
     return NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
   }
+  const recorded = () => NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
   try {
+    const current = await recheckGuardProviderAuthority(result, recheckCurrent)
+    if (current == null) return reply(UNAVAILABLE, 403)
+    if (current.unapplied || current.providerOperationStatus === "SUCCEEDED") return recorded()
+    if (!current.providerOperationId || !current.subscriptionItemId || !current.oldStripePriceId || !current.newStripePriceId
+      || !current.stripeSubscriptionId || !current.periodEnd) {
+      return recorded()
+    }
+    const periodEnd = unixPeriodEnd(current.periodEnd)
+    if (!Number.isFinite(periodEnd)) return recorded()
     const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
     const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
-    const periodEnd = Math.floor(Date.parse(result.periodEnd) / 1000)
-    if (!Number.isFinite(periodEnd)) return NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
-    const current = await provider.retrieveSubscription(result.stripeSubscriptionId)
-    if (current?.scheduleId) {
-      await backend().rpc("guard_record_price_schedule_v1", {
-        p_operation: result.providerOperationId,
-        p_schedule_id: current.scheduleId,
-        p_subscription_item_id: result.subscriptionItemId,
-      })
-    } else {
-      const schedule = await provider.createSubscriptionSchedule({
-        idempotencyKey: result.idempotencyKey || result.providerOperationId,
-        subscriptionId: result.stripeSubscriptionId,
-        subscriptionItemId: result.subscriptionItemId,
-        currentPriceId: result.oldStripePriceId,
-        nextPriceId: result.newStripePriceId,
-        periodEnd,
-        customerId: result.stripeCustomerId,
-      })
-      await backend().rpc("guard_record_price_schedule_v1", {
-        p_operation: result.providerOperationId,
-        p_schedule_id: schedule.id,
-        p_subscription_item_id: result.subscriptionItemId,
-      })
+    const observed = await provider.retrieveSubscription(current.stripeSubscriptionId)
+    const later = await recheckGuardProviderAuthority(result, recheckCurrent)
+    if (later == null) return reply(UNAVAILABLE, 403)
+    if (later.unapplied) return recorded()
+    if (later.providerOperationId !== current.providerOperationId) return reply(UNAVAILABLE, 403)
+    if (later.providerOperationStatus === "SUCCEEDED") return recorded()
+    const laterPeriodEnd = unixPeriodEnd(later.periodEnd)
+    if (!later.subscriptionItemId || !later.oldStripePriceId || !later.newStripePriceId
+      || !later.stripeSubscriptionId || !Number.isFinite(laterPeriodEnd)) {
+      return recorded()
     }
+    if (observed?.scheduleId) {
+      if (later.scheduleId && later.scheduleId === observed.scheduleId) {
+        await backend().rpc("guard_record_price_schedule_v1", {
+          p_operation: later.providerOperationId,
+          p_schedule_id: observed.scheduleId,
+          p_subscription_item_id: later.subscriptionItemId,
+        })
+      }
+      return recorded()
+    }
+    const schedule = await provider.createSubscriptionSchedule({
+      idempotencyKey: later.idempotencyKey || later.providerOperationId,
+      subscriptionId: later.stripeSubscriptionId,
+      subscriptionItemId: later.subscriptionItemId,
+      currentPriceId: later.oldStripePriceId,
+      nextPriceId: later.newStripePriceId,
+      periodEnd: laterPeriodEnd,
+      customerId: later.stripeCustomerId,
+    })
+    const afterCreate = await recheckGuardProviderAuthority(result, recheckCurrent)
+    if (afterCreate == null) return reply(UNAVAILABLE, 403)
+    if (afterCreate.unapplied) return recorded()
+    if (afterCreate.providerOperationId !== later.providerOperationId) return reply(UNAVAILABLE, 403)
+    if (afterCreate.providerOperationStatus === "SUCCEEDED") return recorded()
+    await backend().rpc("guard_record_price_schedule_v1", {
+      p_operation: afterCreate.providerOperationId,
+      p_schedule_id: schedule.id,
+      p_subscription_item_id: afterCreate.subscriptionItemId || later.subscriptionItemId,
+    })
   } catch (error) {
-    if (error instanceof PaymentsDisabledError) {
-      return NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
-    }
+    if (error instanceof PaymentsDisabledError) return recorded()
     return reply(RETRY, 503)
   }
-  return NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
+  return recorded()
 }

@@ -22,6 +22,9 @@ export type CustomerEvidenceStorage = {
  * These conditions do not deny overwrite and do not bind a checksum.
  * An unexpired presigned POST can replace the object. After it expires, any
  * principal with s3:PutObject on the key can still replace the latest version.
+ * Already-issued POST leases remain valid until expiry. Checksum binding,
+ * write-once, and immutable version-ID enforcement are a separate residual
+ * and are not claimed here.
  */
 export function presignedPostInput(key: string, contentType: string) {
   return {

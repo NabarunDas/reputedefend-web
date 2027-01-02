@@ -32,7 +32,14 @@ function originOk(request: NextRequest) {
   return customerRequestOriginAllowed(request.headers.get("origin"), request.nextUrl.origin)
 }
 
-function isBeginResult(value: unknown): value is { status: string; versionId?: string } {
+function isBeginResult(value: unknown): value is {
+  status: string
+  versionId?: string
+  storageKey?: string
+  storageBucket?: string
+  contentType?: string
+  maxBytes?: number
+} {
   return !!value && typeof value === "object" && "status" in value
 }
 
@@ -74,6 +81,17 @@ export async function caseEvidenceUpload(request: NextRequest, storage: Customer
       if (!version || version.submissionSource !== "CUSTOMER" || version.uploadStatus !== "PENDING_UPLOAD") {
         return reply("That upload cannot be completed.", 409)
       }
+      if (
+        version.versionId !== begun.versionId
+        || version.evidenceRequestId !== args.evidenceRequestId
+        || version.storageKey !== begun.storageKey
+        || version.storageBucket !== begun.storageBucket
+        || version.contentType !== begun.contentType
+        || version.contentType !== args.contentType
+        || version.sizeBytes !== args.size
+      ) {
+        return reply("That upload cannot be completed.", 409)
+      }
       if (!isOpaqueEvidenceKey(version.storageKey, args.filename) || !usesConfiguredEvidenceBucket(version, storage.bucket)) {
         return reply("We couldn’t create a safe upload. Please try again shortly.", 503)
       }
@@ -85,6 +103,7 @@ export async function caseEvidenceUpload(request: NextRequest, storage: Customer
         upload: { url: upload.url, fields: upload.fields, expiresSeconds: upload.expiresSeconds },
       })
     }
+    // Finalize acknowledges an existing object. Success is not permission to mint another upload.
     const version = await backend().rpc<CustomerUploadVersion | null>("customer_evidence_upload_version_v1", {
       p_token_hash: tokenHash(token), p_version: args.versionId,
     })

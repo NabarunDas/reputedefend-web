@@ -178,6 +178,7 @@ const upgradedFiles = [
   "20261231120000_telloya_enquiry_review_historical_access_v1.sql",
   "20261231230000_telloya_customer_email_copy_draft_v1.sql",
   "20270101180000_sequence_function_privilege_hardening_v1.sql",
+  "20270101200000_monitoring_preserve_customer_identity_v1.sql",
   migrationHead.filename,
 ].join(",")
 const db = new PGlite()
@@ -620,6 +621,73 @@ describe("portal evidence upload", () => {
     ])).toEqual({ status: "unavailable" })
     expect(await rpc("customer_portal_evidence_begin_v1", [null, randomUUID(), "PR-26-EVDCC2", "er-1", "portal-proof.pdf", "application/pdf", 1200, bucket])).toBeNull()
   })
+
+  it("does not treat a historic begin receipt as authority after the current pending version is gone", async () => {
+    const caseId = await insertCase({ reference: "PR-26-EVDRP2" })
+    await request(caseId, "Replay proof", "2026-06-03T12:00:00Z")
+    const receiptsBefore = Number((await rows<{ n: number }>("select count(*)::int as n from admin_private.customer_evidence_upload_receipts"))[0].n)
+    const versionsBefore = Number((await rows<{ n: number }>("select count(*)::int as n from public.case_document_versions"))[0].n)
+    const requestId = randomUUID()
+    const begun = await rpc<{ status: string; storageKey: string }>("customer_portal_evidence_begin_v1", [
+      alexSession, requestId, "PR-26-EVDRP2", "er-1", "replay-proof.pdf", "application/pdf", 1300, bucket,
+    ])
+    expect(begun.status).toBe("success")
+    const pendingReplay = await rpc<{ status: string; storageKey: string }>("customer_portal_evidence_begin_v1", [
+      alexSession, requestId, "PR-26-EVDRP2", "er-1", "replay-proof.pdf", "application/pdf", 1300, bucket,
+    ])
+    expect(pendingReplay).toEqual(begun)
+    expect(Number((await rows<{ n: number }>("select count(*)::int as n from admin_private.customer_evidence_upload_receipts"))[0].n)).toBe(receiptsBefore + 1)
+    expect(Number((await rows<{ n: number }>(
+      `select count(*)::int as n from public.case_document_versions
+       where storage_key = $1 and upload_status = 'PENDING_UPLOAD'`,
+      [begun.storageKey],
+    ))[0].n)).toBe(1)
+
+    const finalized = await rpc<{ status: string }>("customer_portal_evidence_finalize_v1", [
+      alexSession, randomUUID(), "PR-26-EVDRP2", "er-1",
+    ])
+    expect(finalized).toEqual({ status: "success" })
+    expect(await rpc("customer_portal_evidence_begin_v1", [
+      alexSession, requestId, "PR-26-EVDRP2", "er-1", "replay-proof.pdf", "application/pdf", 1300, bucket,
+    ])).toEqual({ status: "conflict" })
+
+    const closedCase = await insertCase({ reference: "PR-26-EVDRQ2" })
+    await request(closedCase, "Closed replay", "2026-06-03T13:00:00Z")
+    const closedKey = randomUUID()
+    const closedBegin = await rpc<{ status: string }>("customer_portal_evidence_begin_v1", [
+      alexSession, closedKey, "PR-26-EVDRQ2", "er-1", "closed-replay.pdf", "application/pdf", 1300, bucket,
+    ])
+    expect(closedBegin.status).toBe("success")
+    await db.query("update public.cases set status = 'CLOSED', work_stage = 'FINISHED', closed_at = now(), outcome = 'RESTORED' where id = $1", [closedCase])
+    expect(await rpc("customer_portal_evidence_begin_v1", [
+      alexSession, closedKey, "PR-26-EVDRQ2", "er-1", "closed-replay.pdf", "application/pdf", 1300, bucket,
+    ])).toEqual({ status: "unavailable" })
+
+    const fulfilledCase = await insertCase({ reference: "PR-26-EVDRR2" })
+    const fulfilledRequest = await request(fulfilledCase, "Fulfilled replay", "2026-06-03T14:00:00Z")
+    const fulfilledKey = randomUUID()
+    const fulfilledBegin = await rpc<{ status: string; storageKey: string }>("customer_portal_evidence_begin_v1", [
+      alexSession, fulfilledKey, "PR-26-EVDRR2", "er-1", "fulfilled-replay.pdf", "application/pdf", 1300, bucket,
+    ])
+    expect(fulfilledBegin.status).toBe("success")
+    await db.query("update public.evidence_requests set status = 'FULFILLED' where id = $1", [fulfilledRequest])
+    expect(await rpc("customer_portal_evidence_begin_v1", [
+      alexSession, fulfilledKey, "PR-26-EVDRR2", "er-1", "fulfilled-replay.pdf", "application/pdf", 1300, bucket,
+    ])).toEqual({ status: "unavailable" })
+
+    const failedCase = await insertCase({ reference: "PR-26-EVDRS2" })
+    await request(failedCase, "Failed replay", "2026-06-03T15:00:00Z")
+    const failedKey = randomUUID()
+    const failedBegin = await rpc<{ status: string; storageKey: string }>("customer_portal_evidence_begin_v1", [
+      alexSession, failedKey, "PR-26-EVDRS2", "er-1", "failed-replay.pdf", "application/pdf", 1300, bucket,
+    ])
+    expect(failedBegin.status).toBe("success")
+    await db.query("update public.case_document_versions set upload_status = 'FAILED' where storage_key = $1", [failedBegin.storageKey])
+    expect(await rpc("customer_portal_evidence_begin_v1", [
+      alexSession, failedKey, "PR-26-EVDRS2", "er-1", "failed-replay.pdf", "application/pdf", 1300, bucket,
+    ])).toEqual({ status: "unavailable" })
+    expect(Number((await rows<{ n: number }>("select count(*)::int as n from public.case_document_versions"))[0].n)).toBeGreaterThan(versionsBefore)
+  })
 })
 
 describe("published documents", () => {
@@ -679,6 +747,7 @@ describe("portal document privileges", () => {
     "admin_private.customer_portal_evidence_selector_v1(uuid,text)",
     "admin_private.customer_published_pack_documents_v1(uuid)",
     "admin_private.customer_portal_case_evidence_v1(uuid)",
+    "admin_private.customer_evidence_begin_cached_current_v1(jsonb,uuid,uuid,boolean,uuid,uuid,text,text,text,text,text,bigint,text)",
   ]
 
   async function canExecute(role: string, signature: string) {
@@ -699,6 +768,20 @@ describe("portal document privileges", () => {
       await expect(db.query("select admin_private.customer_portal_case_evidence_v1($1)", [randomUUID()])).rejects.toThrow(/permission denied/)
     } finally {
       await db.exec("reset role")
+    }
+    const searchPaths = await rows<{ proname: string; config: string[] | null }>(
+      `select p.proname, p.proconfig as config
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where p.proname in (
+         'customer_portal_evidence_begin_v1',
+         'customer_evidence_begin_v1',
+         'customer_evidence_begin_v2',
+         'customer_evidence_begin_cached_current_v1'
+       )`,
+    )
+    for (const row of searchPaths) {
+      expect(row.config).toEqual(['search_path=""'])
     }
   })
 })

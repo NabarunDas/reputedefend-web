@@ -72,12 +72,21 @@ describe("portal evidence upload", () => {
   })
 
   it("returns presigned fields without a storage key or version id of its own", async () => {
+    const store = storage()
     mocks.rpc.mockResolvedValueOnce({
       status: "success",
       storageKey,
       storageBucket: "test-evidence",
       contentType: "application/pdf",
       maxBytes: 10485760,
+    }).mockResolvedValueOnce({
+      found: true,
+      available: true,
+      filename: "bill.pdf",
+      storageBucket: "test-evidence",
+      storageKey,
+      contentType: "application/pdf",
+      uploadStatus: "PENDING_UPLOAD",
     })
     const response = await portalEvidenceUpload(req({
       operation: "begin",
@@ -86,16 +95,20 @@ describe("portal evidence upload", () => {
       filename: "bill.pdf",
       contentType: "application/pdf",
       size: 1024,
-    }), storage())
+    }), store)
     const payload = await response.json()
     expect(response.status).toBe(200)
     expect(payload.versionId).toBeUndefined()
     expect(payload.storageKey).toBeUndefined()
     expect(payload.storageBucket).toBeUndefined()
     expect(payload.upload.url).toBe("https://uploads.example/post")
-    expect(mocks.rpc.mock.calls[0][0]).toBe("customer_portal_evidence_begin_v1")
+    expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual([
+      "customer_portal_evidence_begin_v1",
+      "customer_portal_evidence_target_v1",
+    ])
     expect(mocks.rpc.mock.calls[0][1]).not.toHaveProperty("p_evidence_request")
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toMatch(/customerId|caseId/)
+    expect(store.createUpload).toHaveBeenCalledWith({ key: storageKey, contentType: "application/pdf" })
   })
 
   it("keeps a file-constraint failure distinct from a storage failure", async () => {
@@ -164,5 +177,56 @@ describe("portal evidence upload", () => {
     expect(payload).not.toHaveProperty("uploadStatus")
     expect(payload).not.toHaveProperty("versionId")
     expect(mocks.rpc.mock.calls[1][0]).toBe("customer_portal_evidence_finalize_v1")
+  })
+
+  it("does not mint an upload when a cached begin is no longer the current pending version", async () => {
+    const store = storage()
+    mocks.rpc.mockResolvedValueOnce({
+      status: "success",
+      storageKey,
+      storageBucket: "test-evidence",
+      contentType: "application/pdf",
+      maxBytes: 10485760,
+    }).mockResolvedValueOnce({
+      found: true,
+      available: true,
+      filename: "bill.pdf",
+      storageBucket: "test-evidence",
+      storageKey,
+      contentType: "application/pdf",
+      uploadStatus: "UPLOADED",
+    })
+    const uploaded = await portalEvidenceUpload(req({
+      operation: "begin",
+      reference: "PR-26-ABCDEF",
+      selector: "er-1",
+      filename: "bill.pdf",
+      contentType: "application/pdf",
+      size: 1024,
+    }), store)
+    expect(uploaded.status).toBe(409)
+    expect(store.createUpload).not.toHaveBeenCalled()
+
+    mocks.rpc.mockReset()
+    mocks.rpc.mockResolvedValueOnce({
+      status: "success",
+      storageKey,
+      storageBucket: "test-evidence",
+      contentType: "application/pdf",
+      maxBytes: 10485760,
+    }).mockResolvedValueOnce({
+      found: false,
+      available: false,
+    })
+    const stale = await portalEvidenceUpload(req({
+      operation: "begin",
+      reference: "PR-26-ABCDEF",
+      selector: "er-1",
+      filename: "bill.pdf",
+      contentType: "application/pdf",
+      size: 1024,
+    }), store)
+    expect(stale.status).toBe(401)
+    expect(store.createUpload).not.toHaveBeenCalled()
   })
 })

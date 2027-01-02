@@ -206,6 +206,14 @@ BEGIN
     END IF;
     SELECT * INTO map FROM public.guard_provider_price_maps WHERE price_version_id = offer.new_price_version_id;
     SELECT * INTO old_map FROM public.guard_provider_price_maps WHERE price_version_id = offer.old_price_version_id;
+    IF offer.status = 'APPLIED' THEN
+      RETURN jsonb_strip_nulls(jsonb_build_object(
+        'status', 'success',
+        'actionStatus', a.status,
+        'offerStatus', 'APPLIED',
+        'replay', true
+      ));
+    END IF;
     IF offer.provider_operation_id IS NULL THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status', 'success',
@@ -231,7 +239,7 @@ BEGIN
     THEN
       RETURN jsonb_build_object('status', 'unavailable');
     END IF;
-    IF op.status = 'SUCCEEDED' OR offer.status = 'APPLIED' THEN
+    IF op.status = 'SUCCEEDED' THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status', 'success',
         'actionStatus', a.status,
@@ -562,6 +570,11 @@ BEGIN
   IF offer.status IN ('ACCEPTED','SCHEDULE_PENDING','SCHEDULED','APPLIED') THEN
     UPDATE public.customer_actions SET status = 'COMPLETED', completed_at = coalesce(completed_at, now())
       WHERE id = p_action.id AND status = 'OPEN';
+    IF offer.status = 'APPLIED' THEN
+      RETURN jsonb_strip_nulls(jsonb_build_object(
+        'status','success','replay', true, 'offerStatus', 'APPLIED'
+      ));
+    END IF;
     IF offer.provider_operation_id IS NULL THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status','success','offerId', offer.id, 'replay', true,
@@ -579,7 +592,7 @@ BEGIN
     THEN
       RETURN jsonb_build_object('status','unavailable');
     END IF;
-    IF op.status = 'SUCCEEDED' OR offer.status = 'APPLIED' THEN
+    IF op.status = 'SUCCEEDED' THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status','success','offerId', offer.id, 'replay', true,
         'providerOperationId', op.id, 'idempotencyKey', op.idempotency_key,
@@ -987,6 +1000,7 @@ BEGIN
       'status', result->>'status',
       'actionStatus', result->>'actionStatus',
       'offerStatus', result->>'offerStatus',
+      'replay', result->'replay',
       'unapplied', result->'unapplied',
       'reason', result->>'reason',
       'providerOperationId', result->>'providerOperationId',
@@ -1187,5 +1201,66 @@ BEGIN
   INSERT INTO admin_private.customer_action_command_receipts VALUES (p_request, sess.auth_user_id, fp, result, now());
   RETURN result;
 END; $$;
+
+CREATE OR REPLACE FUNCTION public.guard_record_price_schedule_v1(p_operation uuid, p_schedule_id text, p_subscription_item_id text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
+DECLARE
+  op public.provider_operations;
+  offer public.guard_price_change_offers;
+  sub public.guard_subscriptions;
+  recorded jsonb;
+BEGIN
+  IF p_operation IS NULL OR p_schedule_id IS NULL OR p_schedule_id !~ '^sub_sched_[A-Za-z0-9]+$' THEN
+    RETURN jsonb_build_object('status','invalid');
+  END IF;
+  SELECT * INTO op FROM public.provider_operations
+    WHERE id = p_operation AND kind = 'CREATE_SUBSCRIPTION_SCHEDULE' FOR UPDATE;
+  IF op.id IS NULL THEN
+    RETURN jsonb_build_object('status','invalid');
+  END IF;
+  SELECT * INTO sub FROM public.guard_subscriptions WHERE id = op.guard_subscription_id FOR UPDATE;
+  SELECT * INTO offer FROM public.guard_price_change_offers
+    WHERE provider_operation_id = op.id FOR UPDATE;
+  IF sub.id IS NULL
+    OR offer.id IS NULL
+    OR offer.subscription_id IS DISTINCT FROM sub.id
+    OR op.customer_id IS DISTINCT FROM sub.customer_id
+    OR op.service_order_id IS DISTINCT FROM sub.service_order_id
+  THEN
+    RETURN jsonb_build_object('status','unavailable');
+  END IF;
+  IF offer.status = 'SCHEDULED'
+    AND op.status = 'SUCCEEDED'
+    AND op.provider_object_id IS NOT DISTINCT FROM p_schedule_id
+  THEN
+    RETURN jsonb_build_object('status','success','scheduleId', p_schedule_id);
+  END IF;
+  IF sub.cancel_at_period_end IS TRUE THEN
+    RETURN jsonb_build_object('status','denied','reason','cancel_at_period_end');
+  END IF;
+  IF offer.status NOT IN ('ACCEPTED','SCHEDULE_PENDING')
+    OR op.status NOT IN ('PENDING','SUBMITTED')
+  THEN
+    RETURN jsonb_build_object('status','unavailable');
+  END IF;
+  recorded := public.payment_record_provider_refs_v1(p_operation, p_schedule_id, 'subscription_schedule', 'SUCCEEDED');
+  IF recorded->>'status' IS DISTINCT FROM 'success' THEN RETURN recorded; END IF;
+  UPDATE public.guard_subscriptions SET
+    stripe_schedule_id = coalesce(stripe_schedule_id, p_schedule_id),
+    stripe_subscription_item_id = coalesce(stripe_subscription_item_id, p_subscription_item_id)
+    WHERE id = sub.id;
+  UPDATE public.guard_price_change_offers SET
+    status = 'SCHEDULED', scheduled_at = coalesce(scheduled_at, now())
+    WHERE id = offer.id AND provider_operation_id = op.id AND status IN ('ACCEPTED','SCHEDULE_PENDING');
+  PERFORM admin_private.guard_subscription_append_v1(
+    sub.id, 'PROVIDER', NULL, 'PRICE_CHANGE_SCHEDULED', sub.lifecycle_state, sub.lifecycle_state,
+    'Provider schedule confirmed for next renewal',
+    jsonb_build_object('scheduleId', p_schedule_id, 'subscriptionItemId', p_subscription_item_id)
+  );
+  RETURN jsonb_build_object('status','success','scheduleId', p_schedule_id);
+END; $$;
+
+REVOKE ALL ON FUNCTION public.guard_record_price_schedule_v1(uuid, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.guard_record_price_schedule_v1(uuid, text, text) TO service_role;
 
 COMMIT;

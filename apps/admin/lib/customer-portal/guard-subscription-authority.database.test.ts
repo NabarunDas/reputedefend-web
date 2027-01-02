@@ -545,14 +545,26 @@ describe("customer Guard subscription current authority", () => {
   })
 
   it("binds an accepted price replay to that offer's schedule operation, not an earlier offer on the same subscription", async () => {
-    const replayA = await rpc<Json>("customer_action_command_v1", [await (async () => {
-      const session = (await rows<{ token_hash: string }>("select token_hash from admin_private.customer_action_sessions where action_id = $1 and expires_at > now()", [priceActionA]))[0]
-      return session.token_hash
-    })(), priceRequestA, "accept", { accepted: true }])
-    expect(replayA.status).toBe("success")
-    expect(replayA.providerOperationId).toBe(priceFirstA.providerOperationId)
-    expect(replayA.providerOperationId).not.toBe(priceFirstB.providerOperationId)
-    expect(replayA.newStripePriceId).toBe("price_testguardA")
+    const sessionA = (await rows<{ token_hash: string }>("select token_hash from admin_private.customer_action_sessions where action_id = $1 and expires_at > now()", [priceActionA]))[0]
+    const priceActionSelectorA = await actionSelector(priceActionA)
+    const ackA = (value: Json, label: string) => {
+      expect(value, label).toMatchObject({ status: "success", offerStatus: "APPLIED", replay: true })
+      expect(value.providerOperationId, label).toBeUndefined()
+      expect(value.newStripePriceId, label).toBeUndefined()
+      expect(value.stripeSubscriptionId, label).toBeUndefined()
+      expect(value.idempotencyKey, label).toBeUndefined()
+      expect(value.providerOperationStatus, label).toBeUndefined()
+      expect(value.periodEnd, label).toBeUndefined()
+      leak(value)
+    }
+    ackA(await rpc<Json>("customer_action_command_v1", [sessionA.token_hash, priceRequestA, "accept", { accepted: true }]), "otp-old")
+    ackA(await rpc<Json>("customer_action_command_v1", [sessionA.token_hash, key(), "accept", { accepted: true }]), "otp-new")
+    ackA(await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, key(), priceSelector, priceActionSelectorA, "accept_price", { accepted: true },
+    ]), "portal-new")
+    ackA(await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, key(), priceSelector, priceActionSelectorA, "accept_price", { accepted: true },
+    ]), "portal-new-2")
 
     const replayB = await rpc<Json>("customer_portal_guard_command_v1", [
       alexSession, priceRequestB, priceSelector, await actionSelector(priceActionB), "accept_price", { accepted: true },
@@ -563,6 +575,77 @@ describe("customer Guard subscription current authority", () => {
 
     const otpReplay = await rpc<Json>("customer_action_command_v1", [priceOtpSession, priceOtpRequest, "accept", { accepted: true }])
     expect(otpReplay.providerOperationId).toBe(priceFirstB.providerOperationId)
+
+    const offerA = (await rows<{ id: string; status: string; provider_operation_id: string }>(
+      "select id, status, provider_operation_id from public.guard_price_change_offers where provider_operation_id = $1",
+      [priceFirstA.providerOperationId],
+    ))[0]
+    const offerB = (await rows<{ id: string; status: string; provider_operation_id: string }>(
+      "select id, status, provider_operation_id from public.guard_price_change_offers where provider_operation_id = $1",
+      [priceFirstB.providerOperationId],
+    ))[0]
+    const opA = (await rows<{ status: string; provider_object_id: string | null }>(
+      "select status, provider_object_id from public.provider_operations where id = $1",
+      [priceFirstA.providerOperationId],
+    ))[0]
+    const opB = (await rows<{ status: string; provider_object_id: string | null }>(
+      "select status, provider_object_id from public.provider_operations where id = $1",
+      [priceFirstB.providerOperationId],
+    ))[0]
+    const subRow = (await rows<{ id: string; stripe_schedule_id: string | null; stripe_subscription_item_id: string | null }>(
+      "select id, stripe_schedule_id, stripe_subscription_item_id from public.guard_subscriptions where id = (select guard_subscription_id from public.customer_actions where id = $1)",
+      [priceActionB],
+    ))[0]
+    const staleRecord = await rpc<Json>("guard_record_price_schedule_v1", [
+      priceFirstA.providerOperationId, "sub_sched_staleA", "si_price",
+    ])
+    expect(staleRecord).toEqual({ status: "unavailable" })
+    leak(staleRecord)
+    expect((await rows<{ id: string; status: string; provider_operation_id: string }>(
+      "select id, status, provider_operation_id from public.guard_price_change_offers where id = $1",
+      [offerB.id],
+    ))[0]).toEqual(offerB)
+    expect((await rows<{ status: string; provider_object_id: string | null }>(
+      "select status, provider_object_id from public.provider_operations where id = $1",
+      [priceFirstA.providerOperationId],
+    ))[0]).toEqual(opA)
+    expect((await rows<{ status: string }>("select status from public.guard_price_change_offers where id = $1", [offerA.id]))[0].status).toBe("APPLIED")
+
+    try {
+      const recorded = await rpc<Json>("guard_record_price_schedule_v1", [
+        priceFirstB.providerOperationId, "sub_sched_exactB", "si_price",
+      ])
+      expect(recorded).toEqual({ status: "success", scheduleId: "sub_sched_exactB" })
+      expect((await rows<{ status: string; provider_operation_id: string }>(
+        "select status, provider_operation_id from public.guard_price_change_offers where id = $1",
+        [offerB.id],
+      ))[0]).toEqual({ status: "SCHEDULED", provider_operation_id: priceFirstB.providerOperationId })
+      expect((await rows<{ provider_operation_id: string }>(
+        "select provider_operation_id from public.guard_price_change_offers where id = $1",
+        [offerA.id],
+      ))[0].provider_operation_id).toBe(priceFirstA.providerOperationId)
+      const recordedAgain = await rpc<Json>("guard_record_price_schedule_v1", [
+        priceFirstB.providerOperationId, "sub_sched_exactB", "si_price",
+      ])
+      expect(recordedAgain).toEqual({ status: "success", scheduleId: "sub_sched_exactB" })
+      expect((await rows<{ status: string; provider_operation_id: string }>(
+        "select status, provider_operation_id from public.guard_price_change_offers where id = $1",
+        [offerB.id],
+      ))[0].provider_operation_id).toBe(priceFirstB.providerOperationId)
+    } finally {
+      await db.query(
+        "update public.provider_operations set status = $2, provider_object_id = $3, provider_object_type = null where id = $1",
+        [priceFirstB.providerOperationId, opB.status, opB.provider_object_id],
+      )
+      await db.query(
+        "update public.guard_price_change_offers set status = $2, scheduled_at = null where id = $1",
+        [offerB.id, offerB.status],
+      )
+      await db.query(
+        "update public.guard_subscriptions set stripe_schedule_id = $2, stripe_subscription_item_id = $3 where id = $1",
+        [subRow.id, subRow.stripe_schedule_id, subRow.stripe_subscription_item_id],
+      )
+    }
   })
 
   it("refuses revoked, expired, ended and lane-mismatched Guard provider replay", async () => {
@@ -1075,8 +1158,9 @@ describe("customer Guard subscription current authority", () => {
     const portalAckA = await rpc<Json>("customer_portal_guard_command_v1", [
       alexSession, portalRequestA, priceSelector, await actionSelector(priceActionA), "accept_price", { accepted: true },
     ])
-    expect(portalAckA.status).toBe("success")
-    expect(portalAckA.providerOperationId).toBe(priceFirstA.providerOperationId)
+    expect(portalAckA).toMatchObject({ status: "success", offerStatus: "APPLIED", replay: true })
+    expect(portalAckA.providerOperationId).toBeUndefined()
+    leak(portalAckA)
 
     await db.query("update public.guard_price_change_offers set status = 'EXPIRED' where provider_operation_id = $1", [priceFirstA.providerOperationId])
     const sessionA = (await rows<{ token_hash: string }>("select token_hash from admin_private.customer_action_sessions where action_id = $1 and expires_at > now()", [priceActionA]))[0]
@@ -1104,6 +1188,7 @@ describe("customer Guard subscription current authority", () => {
         "public.customer_portal_guard_command_v1(text,uuid,text,text,text,jsonb)",
         "public.customer_guard_subscription_command_v1(text,uuid,text,jsonb)",
         "public.customer_action_command_v1(text,uuid,text,jsonb)",
+        "public.guard_record_price_schedule_v1(uuid,text,text)",
         "admin_private.customer_guard_cached_current_v1(jsonb,uuid,uuid,text,text,text,uuid,text,jsonb,boolean)",
       ]) {
         const granted = await db.query<{ ok: boolean }>("select has_function_privilege($1,$2,'EXECUTE') as ok", [role, signature])
@@ -1114,6 +1199,10 @@ describe("customer Guard subscription current authority", () => {
       "select has_function_privilege('service_role','admin_private.customer_guard_cached_current_v1(jsonb,uuid,uuid,text,text,text,uuid,text,jsonb,boolean)','EXECUTE') as ok",
     )
     expect(helperService.rows[0].ok).toBe(false)
+    const recordService = await db.query<{ ok: boolean }>(
+      "select has_function_privilege('service_role','public.guard_record_price_schedule_v1(uuid,text,text)','EXECUTE') as ok",
+    )
+    expect(recordService.rows[0].ok).toBe(true)
     const searchPaths = await db.query<{ proname: string; config: string[] | null }>(
       `select p.proname, p.proconfig as config
        from pg_proc p
@@ -1124,7 +1213,8 @@ describe("customer Guard subscription current authority", () => {
          'customer_action_command_v1',
          'customer_guard_cached_current_v1',
          'accept_guard_price_change_v1',
-         'customer_guard_subscription_apply_v1'
+         'customer_guard_subscription_apply_v1',
+         'guard_record_price_schedule_v1'
        )`,
     )
     for (const row of searchPaths.rows) expect(row.config).toEqual(['search_path=""'])

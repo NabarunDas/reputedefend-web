@@ -328,4 +328,46 @@ describe("questionnaire persist controller integration", () => {
     expect(send.mock.calls.at(-1)?.[0].operation).toBe("submit")
     expect(send.mock.calls.at(-1)?.[0].version).toBe(2)
   })
+
+  it("does not drain a queued write after an unauthenticated response", async () => {
+    let resolveFirst!: (result: PersistSendResult) => void
+    const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+      if (snapshot.editRevision === 1 && send.mock.calls.length === 1) {
+        return new Promise(resolve => {
+          resolveFirst = resolve
+        })
+      }
+      return { outcome: "ok", recordVersion: snapshot.version + 1 }
+    })
+    const controller = createQuestionnairePersistController({ send, initialVersion: 1 })
+    const firstPromise = controller.persist(snap({
+      editRevision: 1,
+      version: 1,
+      idempotencyKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    }))
+    const queuedPromise = controller.persist(snap({
+      editRevision: 2,
+      version: 1,
+      idempotencyKey: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    }))
+    resolveFirst({ outcome: "unauthenticated" })
+    const [firstResult, queuedResult] = await Promise.all([firstPromise, queuedPromise])
+    expect(firstResult.outcome).toBe("unauthenticated")
+    expect(queuedResult.outcome).toBe("unauthenticated")
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(controller.getState().inFlight).toBeNull()
+    expect(controller.getState().queued).toBeNull()
+    expect(controller.getState().retry).toBeNull()
+    expect(controller.getState().closed).toBe(true)
+
+    const later = await controller.persist(snap({
+      editRevision: 3,
+      version: 1,
+      idempotencyKey: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+    }))
+    const retried = await controller.retry()
+    expect(later.outcome).toBe("unauthenticated")
+    expect(retried.outcome).toBe("unauthenticated")
+    expect(send).toHaveBeenCalledTimes(1)
+  })
 })

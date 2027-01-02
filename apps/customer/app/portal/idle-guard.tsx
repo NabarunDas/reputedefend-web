@@ -107,6 +107,7 @@ export function PortalIdleGuard() {
   function expireDocument() {
     if (redirected.current) return
     redirected.current = true
+    concealPortal(generation)
     replaceExpiredPortalDocument()
   }
 

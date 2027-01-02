@@ -38,6 +38,11 @@ describe("authenticated document boundary", () => {
 
     expect(documentSource).toContain("window.location.replace(path)")
     expect(documentSource).toContain("window.location.reload()")
+    expect(documentSource).toContain("concealExpiredPortalDocument")
+    expect(documentSource).toContain("replaceExpiredPortalDocument")
+    expect(documentSource.indexOf("concealExpiredPortalDocument()")).toBeLessThan(
+      documentSource.lastIndexOf("navigate(expiredPortalLoginPath())"),
+    )
     expect(documentSource).not.toMatch(/localStorage|sessionStorage|router/)
     expect(login).toContain('replaceAuthenticatedDocument("portal")')
     expect(invited).toContain("replaceInvitedContinueDocument(continuePath)")

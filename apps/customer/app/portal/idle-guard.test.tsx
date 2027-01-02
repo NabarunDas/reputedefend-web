@@ -6,7 +6,8 @@ import "@testing-library/jest-dom/vitest"
 import { PortalIdleGuard, PORTAL_SESSION_CONFIRM_TIMEOUT_MS } from "@/app/portal/idle-guard"
 
 const replaceExpired = vi.hoisted(() => vi.fn())
-vi.mock("next/navigation", () => ({ usePathname: () => "/portal" }))
+const navigation = vi.hoisted(() => ({ pathname: "/portal" }))
+vi.mock("next/navigation", () => ({ usePathname: () => navigation.pathname }))
 vi.mock("@/lib/portal/account/document", () => ({
   replaceExpiredPortalDocument: replaceExpired,
 }))
@@ -30,6 +31,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 beforeEach(() => {
   replaceExpired.mockReset()
+  navigation.pathname = "/portal"
   fetchMock.mockReset()
   vi.stubGlobal("fetch", fetchMock)
   delete document.documentElement.dataset.portalSession
@@ -87,6 +89,47 @@ describe("portal idle guard", () => {
     document.dispatchEvent(new Event("visibilitychange"))
     await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
     expect(fetchMock.mock.calls.at(-1)?.[1]?.method ?? "GET").toBe("GET")
+  })
+
+  it("fail-closes a questionnaire route on session 401 without storing the unsaved marker", async () => {
+    navigation.pathname = "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire"
+    fetchMock.mockResolvedValue(jsonResponse(deadlines(30 * 60 * 1000)))
+    render(
+      <>
+        <p className="customer-header-context">Mina Cole</p>
+        <div className="portal-private">QA-unsaved-marker-J6X4VW</div>
+        <PortalIdleGuard />
+      </>,
+    )
+    await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+    fetchMock.mockResolvedValue(jsonResponse({ message: "ended" }, 401))
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+    expect(document.querySelector(".portal-private")?.getAttribute("aria-hidden")).toBe("true")
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+    expect(window.location.search).not.toContain("QA-unsaved-marker-J6X4VW")
+  })
+
+  it("fail-closes a questionnaire route on activity 401 without storing the unsaved marker", async () => {
+    navigation.pathname = "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire"
+    fetchMock.mockResolvedValue(jsonResponse(deadlines(30 * 60 * 1000)))
+    render(
+      <>
+        <p className="customer-header-context">Mina Cole</p>
+        <div className="portal-private">QA-unsaved-marker-J6X4VW</div>
+        <PortalIdleGuard />
+      </>,
+    )
+    await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+    fetchMock.mockResolvedValue(jsonResponse({ message: "ended" }, 401))
+    fireEvent.pointerDown(document)
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+    expect(document.querySelector(".portal-private")?.getAttribute("aria-hidden")).toBe("true")
+    expect(document.documentElement.dataset.portalSession).toBe("checking")
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+    expect(window.location.search).not.toContain("QA-unsaved-marker-J6X4VW")
   })
 
   it("hides portal content before a back-forward restore check completes", async () => {

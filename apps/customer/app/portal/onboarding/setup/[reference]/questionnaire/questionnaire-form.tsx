@@ -2,6 +2,7 @@
 
 import { cloneElement, isValidElement, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
+import { concealExpiredPortalDocument, replaceExpiredPortalDocument } from "@/lib/portal/account/document"
 import {
   CALL_HANDLING_OPTIONS,
   CALL_SCENARIOS,
@@ -323,18 +324,14 @@ export function QuestionnaireForm({
     if (!current) return false
     return !OUT_OF_HOURS_OPTIONS.some(option => option.text === current)
   })
-  const [pendingLogin, setPendingLogin] = useState(false)
   const wideHelp = useWideQuestionnaireHelp()
 
   const editRevision = useRef(0)
   const dirtyRef = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const controllerRef = useRef<ReturnType<typeof createQuestionnairePersistController> | null>(null)
-
-  if (controllerRef.current == null) {
-    controllerRef.current = createQuestionnairePersistController({
-      initialVersion: recordVersion,
-      send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+  const [controller] = useState(() => createQuestionnairePersistController({
+    initialVersion: recordVersion,
+    send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
         setBusy(true)
         setSaveState("saving")
         setMessage(null)
@@ -357,9 +354,8 @@ export function QuestionnaireForm({
           })
           const body = await response.json().catch(() => ({})) as Record<string, unknown>
           if (response.status === 401) {
-            setSaveState("reauth")
-            setPendingLogin(true)
-            setMessage("Your sign-in expired. Keep this page open — your answers are still here. Sign in in the new window, then retry save.")
+            concealExpiredPortalDocument()
+            replaceExpiredPortalDocument()
             return { outcome: "unauthenticated", message: typeof body.message === "string" ? body.message : undefined }
           }
           if (response.status === 409) {
@@ -406,8 +402,7 @@ export function QuestionnaireForm({
           setBusy(false)
         }
       },
-    })
-  }
+    }))
 
   const hoursSaved = openingHoursSaved(answers)
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
@@ -439,7 +434,7 @@ export function QuestionnaireForm({
     editRevision.current += 1
     dirtyRef.current = true
     setDirty(true)
-    if (controllerRef.current?.writesBlocked()) {
+    if (controller.writesBlocked()) {
       setSaveState("stale")
     } else {
       setSaveState("idle")
@@ -487,9 +482,12 @@ export function QuestionnaireForm({
   }
 
   const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
-    const state = controllerRef.current!.getState()
-    if (requestCompleted && outcome === "ok") {
-      setPendingLogin(false)
+    const state = controller.getState()
+    if (outcome === "unauthenticated" || state.closed) {
+      clearAutosaveTimer()
+      dirtyRef.current = false
+      setDirty(false)
+      return false
     }
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
     if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
@@ -505,7 +503,7 @@ export function QuestionnaireForm({
       return false
     }
     if (state.retry) {
-      setSaveState(outcome === "unauthenticated" ? "reauth" : "failed")
+      setSaveState("failed")
       return false
     }
     if (editRevision.current > state.savedRevision) {
@@ -544,7 +542,7 @@ export function QuestionnaireForm({
   ) {
     clearAutosaveTimer()
     if (status === "submitted" && !amending && operation === "save") return true
-    const controller = controllerRef.current!
+    if (controller.closed()) return false
     if (controller.writesBlocked()) {
       setSaveState("stale")
       setMessage("Saving is paused because this questionnaire changed elsewhere. Your answers on this page are still here.")
@@ -574,8 +572,7 @@ export function QuestionnaireForm({
 
   async function retrySave() {
     clearAutosaveTimer()
-    const controller = controllerRef.current!
-    setPendingLogin(false)
+    if (controller.closed()) return false
     if (controller.writesBlocked()) {
       setSaveState("stale")
       setMessage("Saving is paused because this questionnaire changed elsewhere. Choose how to continue below.")
@@ -601,7 +598,6 @@ export function QuestionnaireForm({
 
   const overwriteAfterConflict = async () => {
     clearAutosaveTimer()
-    const controller = controllerRef.current!
     if (!controller.getState().conflict) return
     const confirmed = window.confirm(
       "Save the answers on this page over the newer answers saved elsewhere? This cannot be undone from here.",
@@ -618,17 +614,18 @@ export function QuestionnaireForm({
       "Reload the questionnaire saved on the server? Answers only on this page that were not saved will be lost.",
     )
     if (!confirmed) return
-    controllerRef.current?.clearConflict()
+    controller.clearConflict()
     window.location.assign(`/portal/onboarding/setup/${encodeURIComponent(reference)}/questionnaire`)
   }
 
   useEffect(() => {
     if (!dirty) return
     if (locked) return
-    if (controllerRef.current?.writesBlocked()) return
+    if (controller.closed()) return
+    if (controller.writesBlocked()) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
-      if (controllerRef.current?.writesBlocked()) return
+      if (controller.writesBlocked()) return
       void persist("save", step, answers, uncertainty)
     }, 1200)
     return () => clearAutosaveTimer()
@@ -722,12 +719,6 @@ export function QuestionnaireForm({
     setAmending(false)
     setStep("review")
     router.refresh()
-  }
-
-  const openReauthentication = () => {
-    // Keep this questionnaire page mounted so unsaved answers stay available.
-    window.open("/login", "telloya-setup-reauth", "noopener,noreferrer,width=480,height=720")
-    setMessage("Sign in in the new window. Keep this page open — your answers stay here. Then choose Retry save.")
   }
 
   const setDay = (day: OpeningHourDay["day"], patch: Partial<OpeningHourDay>) => {
@@ -912,20 +903,8 @@ export function QuestionnaireForm({
               {" "}Automatic saving is paused. Your answers on this page are still here.
             </p>
           ) : null}
-          {(saveState === "failed" || saveState === "reauth" || pendingLogin)
-            && saveState !== "saving"
-            && saveState !== "saved"
-            && saveState !== "stale"
-            && !busy ? (
+          {saveState === "failed" && !busy ? (
             <p className="setup-q-note">
-              {pendingLogin || saveState === "reauth" ? (
-                <>
-                  <button type="button" className="portal-button" onClick={openReauthentication}>
-                    Sign in without leaving this page
-                  </button>
-                  {" "}
-                </>
-              ) : null}
               <button type="button" className="portal-button" disabled={busy} onClick={() => void retrySave()}>
                 Retry save
               </button>

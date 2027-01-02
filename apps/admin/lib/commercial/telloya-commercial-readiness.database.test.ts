@@ -36,7 +36,7 @@ describe("Telloya commercial migration chain", () => {
     const pending = pendingMigrations()
     const afterPreviousHead = chainAfter("20261105120000")
     expect(afterPreviousHead.slice(0, commercialTail.length).map(entry => entry.filename)).toEqual(commercialTail)
-    expect(pending.map(entry => entry.version)).toEqual([])
+    expect(pending.map(entry => entry.version)).toEqual(["20270102140000"])
     expect(pending.map(entry => entry.filename)).toEqual(chainAfter(appliedMigrationHead.version).map(entry => entry.filename))
     expect(findMigration("20261128120000_commercial_recurring_billing_v1.sql")).toMatchObject({
       appliedToDev: true,

@@ -510,11 +510,16 @@ describe("monitoring intake identity preservation", () => {
 
     const later = readdirSync(new URL(".", migrationsDir))
       .filter(name => name.endsWith(".sql") && name > OVERLAY)
-    expect(later).toEqual(["20270102120000_customer_evidence_begin_receipt_current_v1.sql"])
-    const laterSql = loadSql(later[0])
-    expect(laterSql).not.toMatch(/CREATE OR REPLACE FUNCTION public\.create_monitoring_request_v1/)
-    expect(laterSql).not.toMatch(/UPDATE public\.customers[\s\S]*full_name/)
-    expect(laterSql).toContain("Source-only. Do not apply without owner approval.")
+    expect(later).toEqual([
+      "20270102120000_customer_evidence_begin_receipt_current_v1.sql",
+      "20270102140000_customer_payment_retry_authority_current_v1.sql",
+    ])
+    for (const filename of later) {
+      const laterSql = loadSql(filename)
+      expect(laterSql).not.toMatch(/CREATE OR REPLACE FUNCTION public\.create_monitoring_request_v1/)
+      expect(laterSql).not.toMatch(/UPDATE public\.customers[\s\S]*full_name/)
+      expect(laterSql).toContain("Source-only. Do not apply without owner approval.")
+    }
 
     const otherPublicIntake = [
       "20260916000000_relaunch_guard_data_foundation_v1.sql",

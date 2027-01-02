@@ -89,7 +89,12 @@ function confirmationFor(operation: Operation, value: unknown, key: string): Rec
 }
 
 async function presentCheckout(response: NextResponse) {
-  const payload = await response.json().catch(() => null) as { status?: string; checkoutUrl?: string; message?: string } | null
+  const payload = await response.json().catch(() => null) as {
+    status?: string
+    checkoutUrl?: string
+    message?: string
+    confirming?: boolean
+  } | null
   if (response.status === 503 && payload?.status === "disabled") {
     const message = payload.message === CHECKOUT_EMAIL_UNVERIFIED_MESSAGE ? CHECKOUT_EMAIL_UNVERIFIED_MESSAGE : DISABLED
     return NextResponse.json({ status: "disabled", message }, { status: 503, headers: privateResponseHeaders })
@@ -100,6 +105,15 @@ async function presentCheckout(response: NextResponse) {
       { status: "ok", checkoutUrl: trusted, confirming: true },
       { headers: privateResponseHeaders },
     )
+  }
+  if (response.status === 200 && payload?.status === "ok" && payload.confirming === true && !payload.checkoutUrl) {
+    return NextResponse.json(
+      { status: "ok", confirming: true, message: typeof payload.message === "string" ? payload.message : CONFIRMING },
+      { headers: privateResponseHeaders },
+    )
+  }
+  if (response.status !== 200) {
+    return NextResponse.json(payload ?? { message: RETRY }, { status: response.status, headers: privateResponseHeaders })
   }
   return reply(RETRY, 503)
 }
@@ -159,21 +173,25 @@ export async function portalPaymentCommand(request: NextRequest) {
     const result = await call(key)
     if (result == null) return reply(SIGN_IN)
     if (!isRecord(result) || typeof result.status !== "string") return reply(RETRY, 503)
+    if (result.status === "confirming") {
+      return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
+    }
     if (result.status === "needs_cancel") {
-      const cancelled = await settleRecoveryCancel(result)
+      const cancelled = await settleRecoveryCancel(result, () => call(key))
       if (cancelled === "paid") {
         return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
       }
       if (!cancelled) return reply(CANNOT_CLOSE, 409)
-      const retry = await call(crypto.randomUUID())
+      const retryRequest = crypto.randomUUID()
+      const retry = await call(retryRequest)
       if (retry == null) return reply(SIGN_IN)
       if (!isRecord(retry) || retry.status !== "success") return mapStatus(String(retry?.status ?? ""), 503)
-      return presentCheckout(await openCustomerCheckout(config.origin, retry))
+      return presentCheckout(await openCustomerCheckout(config.origin, retry, () => call(retryRequest)))
     }
     if (result.status === "success" && operation === "confirm_consent") {
       return NextResponse.json({ status: "ok", message: CONSENT }, { headers: privateResponseHeaders })
     }
-    if (result.status === "success") return presentCheckout(await openCustomerCheckout(config.origin, result))
+    if (result.status === "success") return presentCheckout(await openCustomerCheckout(config.origin, result, () => call(key)))
     return mapStatus(result.status, 503)
   } catch (error) {
     if (error instanceof CheckoutEmailUnverifiedError || (error instanceof PaymentsDisabledError && error.message === CHECKOUT_EMAIL_UNVERIFIED_MESSAGE)) {

@@ -4,8 +4,11 @@
  * Current verified state (2027-01-02): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 205 repository
  * migration versions are applied there through 20270102120000.
- * The repository chain has 205 versions and ends at 20270102120000.
- * pendingMigrations() is empty. Hosted ledger is 206 entries / 205 applied.
+ * The repository chain has 206 versions and ends at 20270102140000.
+ * pendingMigrations() contains only source-only
+ * 20270102140000_customer_payment_retry_authority_current_v1.sql.
+ * Hosted ledger is 206 entries / 205 applied.
+ * Do not apply 20270102140000 without owner approval. Do not apply it to Production.
  * 20270102120000_customer_evidence_begin_receipt_current_v1.sql is applied
  * once. Never replay 20270102120000. Do not apply it to Production.
  * 20270101200000_monitoring_preserve_customer_identity_v1.sql is applied
@@ -3380,6 +3383,27 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_evidence_begin_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. Payment command receipts are idempotency evidence only and
+    // must recheck current session, owned case, selector, action, order,
+    // obligation, attempt and lane before returning provider-bound success,
+    // resume or needs_cancel. Preserves signatures, role grants, SECURITY
+    // DEFINER, empty search_path, original fingerprint and receipt lock.
+    // Does not rewrite historical rows. Never replay 20270102120000.
+    // Never replay 20270101200000. Never replay 20270101180000.
+    version: "20270102140000",
+    filename: "20270102140000_customer_payment_retry_authority_current_v1.sql",
+    step: "Customer payment retry current authority",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "customer payment retry current authority",
+      probe: "public.customer_portal_payment_command_v1",
+    },
+  },
 ]
 
 /**
@@ -3392,8 +3416,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2027-01-02): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 206 entries, latest applied version
- * `20270102120000`. Repository chain 205 versions ending at `20270102120000`.
- * pendingMigrations() is empty. Hosted ledger is 206 / 205 applied.
+ * `20270102120000`. Repository chain 206 versions ending at `20270102140000`.
+ * pendingMigrations() contains only source-only
+ * 20270102140000_customer_payment_retry_authority_current_v1.sql.
+ * Hosted ledger is 206 / 205 applied.
+ * Do not apply 20270102140000 without owner approval. Do not apply it to Production.
  * `20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied
  * once. Never replay 20270102120000. Do not apply it to Production.
  * `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied

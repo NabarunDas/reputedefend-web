@@ -309,8 +309,8 @@ describe("synthetic Checkout creation", () => {
     expect(bridge.calls).toEqual([
       "payment_provider_lane_status_v1",
       "customer_payment_command_v1",
-      "payment_provider_lane_status_v1",
       "payment_checkout_presentation_v1",
+      "payment_provider_lane_status_v1",
       "payment_provider_lane_status_v1",
       "payment_prepare_customer_v1",
       "payment_record_customer_map_v1",
@@ -339,8 +339,8 @@ describe("synthetic Checkout creation", () => {
     expect(bridge.calls).toEqual([
       "payment_provider_lane_status_v1",
       "customer_payment_command_v1",
-      "payment_provider_lane_status_v1",
       "payment_checkout_presentation_v1",
+      "payment_provider_lane_status_v1",
       "payment_provider_lane_status_v1",
       "payment_prepare_customer_v1",
       "payment_record_provider_refs_v1",
@@ -413,7 +413,9 @@ describe("synthetic Checkout creation", () => {
     expect(bridge.calls).toEqual([
       "payment_provider_lane_status_v1",
       "customer_payment_command_v1",
+      "payment_checkout_presentation_v1",
       "payment_provider_lane_status_v1",
+      "customer_payment_command_v1",
     ])
     expect(bridge.sessions).toHaveLength(1)
     expect(bridge.customerUpdates).toHaveLength(1)

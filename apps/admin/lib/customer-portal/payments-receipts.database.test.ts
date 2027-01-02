@@ -255,12 +255,21 @@ describe("customer portal payments and receipts", () => {
     expect(await count("select count(*)::int as n from public.payment_attempts where service_order_id = $1 and status in ('CREATED','SUBMITTED','REQUIRES_ACTION')", [order.id])).toBe(1)
     const conflict = await rpc<Json>("customer_portal_payment_command_v1", [alexSession, request, reference, actionSelector, "confirm_consent", { accepted: true }])
     expect(conflict.status).toBe("conflict")
-    const legacy = await rpc<Json>("customer_payment_command_v1", [opened.session, key(), "start_checkout", { idempotencyKey: key() }])
+    const legacyRequest = key()
+    const legacyData = { idempotencyKey: legacyRequest }
+    const legacy = await rpc<Json>("customer_payment_command_v1", [opened.session, legacyRequest, "start_checkout", legacyData])
     expect(legacy.status).toBe("success")
     expect(legacy.reused).toBe(true)
     expect(await count("select count(*)::int as n from public.payment_attempts where service_order_id = $1", [order.id])).toBe(1)
     expect(await rpc<Json>("customer_payment_command_v1", [opened.session, key(), "mark_paid", {}])).toMatchObject({ status: "unavailable" })
     expect(await rpc<Json>("customer_action_command_v1", [opened.session, key(), "accept", { accepted: true }])).toMatchObject({ status: "unavailable" })
+    await db.query("update public.cases set status = 'CLOSED', closed_at = now() where id = $1", [caseId])
+    const closedReplay = await rpc<Json>("customer_portal_payment_command_v1", [alexSession, request, reference, actionSelector, "start_checkout", data])
+    expect(closedReplay).toEqual({ status: "unavailable" })
+    leak(closedReplay)
+    const closedLegacy = await rpc<Json>("customer_payment_command_v1", [opened.session, legacyRequest, "start_checkout", legacyData])
+    expect(closedLegacy.status).toBe("unavailable")
+    leak(closedLegacy)
   })
 
   it("records managed consent without a charge and keeps the canonical consent text", async () => {

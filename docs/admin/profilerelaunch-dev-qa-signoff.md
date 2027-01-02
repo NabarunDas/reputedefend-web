@@ -9,10 +9,13 @@ Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independe
 | Fact | Value |
 | --- | --- |
 | Applied head | `20270102120000` |
-| Repository canonical migrations | 205 |
+| Repository canonical migrations | 206 |
 | Hosted ledger entries | 206 (205 applied canonical + 1 DEV-only `20261223232003`) |
-| `pendingMigrations()` | empty |
+| `pendingMigrations()` | `20270102140000` only |
 | Flags on `20270102120000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+| Flags on pending `20270102140000` | `appliedToDev: false`, `containsDataChange: false`, `safeToReplay: false` |
+
+`20270102140000_customer_payment_retry_authority_current_v1.sql` is source-only and pending. Do not apply it without owner approval. Do not apply it to Production.
 
 `20270102120000_customer_evidence_begin_receipt_current_v1.sql` is applied once to canonical DEV. Connector-generated `20270102010325` was aligned to canonical `20270102120000` without SQL replay. Never replay it. Do not apply it to Production. Hosted ledger is 206 / 205 applied. Independently evaluated 4/4 historical stale successful begin receipts refused by the current-authority helper; 0 success; 0 storage authority. Helper-level state-check verification, not live authenticated HTTP replay.
 

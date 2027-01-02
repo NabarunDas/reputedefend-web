@@ -9,6 +9,7 @@ import {
   heldQuestionnaireDraft,
   markHeldQuestionnaireVerified,
   markQuestionnaireSessionExpired,
+  questionnaireHoldsExpiredDraft,
   registerDirtyQuestionnaire,
   subscribeHeldQuestionnaire,
   verifyHeldQuestionnaireAuthority,
@@ -382,12 +383,8 @@ export function QuestionnaireForm({
 
   const editRevision = useRef(0)
   const dirtyRef = useRef(false)
-  const reauthHoldRef = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const controllerRef = useRef<ReturnType<typeof createQuestionnairePersistController> | null>(null)
-
-  if (controllerRef.current == null) {
-    controllerRef.current = createQuestionnairePersistController({
+  const [controller] = useState(() => createQuestionnairePersistController({
       initialVersion: recordVersion,
       send: async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
         setBusy(true)
@@ -412,7 +409,6 @@ export function QuestionnaireForm({
           })
           const body = await response.json().catch(() => ({})) as Record<string, unknown>
           if (response.status === 401) {
-            reauthHoldRef.current = true
             markQuestionnaireSessionExpired()
             setSaveState("reauth")
             setPendingLogin(true)
@@ -463,8 +459,7 @@ export function QuestionnaireForm({
           setBusy(false)
         }
       },
-    })
-  }
+    }))
 
   const hoursSaved = openingHoursSaved(answers)
   const hours = answers.hours.openingHours ?? defaultWeeklyHours()
@@ -497,9 +492,9 @@ export function QuestionnaireForm({
     dirtyRef.current = true
     setDirty(true)
     registerDirtyQuestionnaire(reference)
-    if (controllerRef.current?.writesBlocked()) {
+    if (controller.writesBlocked()) {
       setSaveState("stale")
-    } else if (reauthHoldRef.current || heldPhase === "expired") {
+    } else if (heldPhase === "expired" || questionnaireHoldsExpiredDraft()) {
       setSaveState("reauth")
     } else {
       setSaveState("idle")
@@ -547,10 +542,9 @@ export function QuestionnaireForm({
   }
 
   const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
-    const state = controllerRef.current!.getState()
+    const state = controller.getState()
     if (requestCompleted && (outcome === "ok" || outcome === "stale")) {
       setPendingLogin(false)
-      reauthHoldRef.current = false
       if (outcome === "ok") clearHeldQuestionnaireIf(reference)
     }
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
@@ -606,13 +600,12 @@ export function QuestionnaireForm({
     options?: { resumeAfterReauth?: boolean },
   ) {
     clearAutosaveTimer()
-    if (!options?.resumeAfterReauth && (heldPhase === "expired" || reauthHoldRef.current)) {
+    if (!options?.resumeAfterReauth && (heldPhase === "expired" || questionnaireHoldsExpiredDraft())) {
       setSaveState("reauth")
       setPendingLogin(true)
       return false
     }
     if (status === "submitted" && !amending && operation === "save") return true
-    const controller = controllerRef.current!
     if (controller.writesBlocked()) {
       setSaveState("stale")
       setMessage("Saving is paused because this questionnaire changed elsewhere. Your answers on this page are still here.")
@@ -642,8 +635,7 @@ export function QuestionnaireForm({
 
   async function retrySave() {
     clearAutosaveTimer()
-    const controller = controllerRef.current!
-    if (heldPhase === "expired" || reauthHoldRef.current) {
+    if (heldPhase === "expired" || questionnaireHoldsExpiredDraft()) {
       const authority = await verifyHeldQuestionnaireAuthority()
       if (authority === "unauthenticated" || authority === "unknown") {
         setSaveState("reauth")
@@ -688,7 +680,6 @@ export function QuestionnaireForm({
 
   const overwriteAfterConflict = async () => {
     clearAutosaveTimer()
-    const controller = controllerRef.current!
     if (!controller.getState().conflict) return
     const confirmed = window.confirm(
       "Save the answers on this page over the newer answers saved elsewhere? This cannot be undone from here.",
@@ -705,19 +696,19 @@ export function QuestionnaireForm({
       "Reload the questionnaire saved on the server? Answers only on this page that were not saved will be lost.",
     )
     if (!confirmed) return
-    controllerRef.current?.clearConflict()
+    controller.clearConflict()
     window.location.assign(`/portal/onboarding/setup/${encodeURIComponent(reference)}/questionnaire`)
   }
 
   useEffect(() => {
     if (!dirty) return
     if (locked) return
-    if (heldPhase === "expired" || reauthHoldRef.current) return
-    if (controllerRef.current?.writesBlocked()) return
+    if (heldPhase === "expired" || questionnaireHoldsExpiredDraft()) return
+    if (controller.writesBlocked()) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
-      if (reauthHoldRef.current || heldQuestionnaireDraft()?.phase === "expired") return
-      if (controllerRef.current?.writesBlocked()) return
+      if (questionnaireHoldsExpiredDraft()) return
+      if (controller.writesBlocked()) return
       void persist("save", step, answers, uncertainty)
     }, 1200)
     return () => clearAutosaveTimer()

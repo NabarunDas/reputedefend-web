@@ -313,12 +313,18 @@ export function PortalIdleGuard() {
       if (redirected.current) return
       if (held?.phase === "expired") {
         holdPortal()
-        setPhase("parked")
+        window.setTimeout(() => {
+          if (redirected.current) return
+          setPhase("parked")
+        }, 0)
         return
       }
       if (held?.phase === "verified") {
-        setPhase(current => current === "parked" ? "open" : current)
-        revealPortal()
+        window.setTimeout(() => {
+          if (redirected.current) return
+          setPhase(current => current === "parked" ? "open" : current)
+          revealPortal()
+        }, 0)
       }
     })
   }, [])
@@ -333,8 +339,8 @@ export function PortalIdleGuard() {
     }
     if (questionnaireHoldsExpiredDraft()) {
       holdPortal()
-      setPhase("parked")
       const started = window.setTimeout(() => {
+        setPhase("parked")
         confirmRef.current()
       }, 0)
       return () => window.clearTimeout(started)

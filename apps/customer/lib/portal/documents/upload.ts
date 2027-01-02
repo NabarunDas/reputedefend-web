@@ -122,7 +122,29 @@ export async function portalEvidenceUpload(
       if (!isOpaqueEvidenceKey(payload.storageKey, file.filename) || !usesConfiguredEvidenceBucket({ storageBucket: payload.storageBucket }, storage.bucket)) {
         return reply(RETRY, 503)
       }
-      const upload = await storage.createUpload({ key: payload.storageKey, contentType: payload.contentType })
+      const current = await backend().rpc<unknown>("customer_portal_evidence_target_v1", {
+        p_token_hash: tokenHash(token),
+        p_reference: identity.reference,
+        p_selector: identity.selector,
+      })
+      if (current == null) return reply(SIGN_IN)
+      if (!isRecord(current)) return reply(UNAVAILABLE)
+      const version = current as TargetPayload
+      if (version.uploadStatus === "UPLOADED") return reply(ALREADY, 409)
+      if (!version.found || !version.available || version.uploadStatus !== "PENDING_UPLOAD") {
+        return reply(UNAVAILABLE)
+      }
+      if (
+        version.storageKey !== payload.storageKey
+        || version.storageBucket !== payload.storageBucket
+        || version.contentType !== payload.contentType
+        || version.filename !== file.filename
+      ) {
+        return reply(UNAVAILABLE)
+      }
+      if (!usesConfiguredEvidenceBucket({ storageBucket: version.storageBucket }, storage.bucket)) return reply(RETRY, 503)
+      if (!isOpaqueEvidenceKey(version.storageKey, version.filename)) return reply(RETRY, 503)
+      const upload = await storage.createUpload({ key: version.storageKey, contentType: version.contentType })
       if (upload.expiresSeconds > UPLOAD_EXPIRES_SECONDS) return reply(RETRY, 503)
       return NextResponse.json({
         message: "Upload the file directly using the provided fields.",
@@ -131,6 +153,7 @@ export async function portalEvidenceUpload(
       }, { headers: privateResponseHeaders })
     }
 
+    // Finalize acknowledges an existing object. Success is not permission to mint another upload.
     if (!onlyKeys(body, ["operation", "reference", "selector"])) return reply(UNAVAILABLE)
     const target = await backend().rpc<unknown>("customer_portal_evidence_target_v1", {
       p_token_hash: tokenHash(token),

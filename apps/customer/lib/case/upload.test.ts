@@ -95,7 +95,14 @@ describe("customer evidence upload HTTP", () => {
 
   it("mints a constrained presigned POST without returning storageKey as a normal field", async () => {
     const store = storage()
-    mocks.rpc.mockResolvedValueOnce({ status: "success", versionId }).mockResolvedValueOnce(version)
+    mocks.rpc.mockResolvedValueOnce({
+      status: "success",
+      versionId,
+      storageKey,
+      storageBucket: "test-evidence",
+      contentType: "application/pdf",
+      maxBytes: MAX_EVIDENCE_BYTES,
+    }).mockResolvedValueOnce(version)
     const response = await caseEvidenceUpload(req(beginBody), store)
     const payload = await response.json()
     expect(response.status).toBe(200)
@@ -115,7 +122,14 @@ describe("customer evidence upload HTTP", () => {
 
   it("binds the selected document title to the new scoped upload RPC", async () => {
     const store = storage()
-    mocks.rpc.mockResolvedValueOnce({ status: "success", versionId }).mockResolvedValueOnce(version)
+    mocks.rpc.mockResolvedValueOnce({
+      status: "success",
+      versionId,
+      storageKey,
+      storageBucket: "test-evidence",
+      contentType: "application/pdf",
+      maxBytes: MAX_EVIDENCE_BYTES,
+    }).mockResolvedValueOnce(version)
     const body = { ...beginBody, itemTitle: "Google suspension or rejection notice" }
     const response = await caseEvidenceUpload(req(body), store)
     expect(response.status).toBe(200)
@@ -168,5 +182,37 @@ describe("customer evidence upload HTTP", () => {
     expect(store.probeObject).toHaveBeenCalledWith(storageKey)
     expect(mocks.rpc.mock.calls.map(call => call[0])).toEqual(["customer_evidence_upload_version_v1", "customer_evidence_finalize_v1"])
     expect(JSON.stringify(mocks.rpc.mock.calls)).not.toMatch(/X-Amz|presigned|https:\/\/s3/)
+  })
+
+  it("does not mint an upload when the current version is no longer pending or no longer matches", async () => {
+    const store = storage()
+    mocks.rpc.mockResolvedValueOnce({
+      status: "success",
+      versionId,
+      storageKey,
+      storageBucket: "test-evidence",
+      contentType: "application/pdf",
+    }).mockResolvedValueOnce({ ...version, uploadStatus: "UPLOADED" })
+    const uploaded = await caseEvidenceUpload(req(beginBody), store)
+    expect(uploaded.status).toBe(409)
+    expect(store.createUpload).not.toHaveBeenCalled()
+
+    mocks.rpc.mockReset()
+    mocks.rpc.mockResolvedValueOnce({
+      status: "success",
+      versionId,
+      storageKey,
+      storageBucket: "test-evidence",
+      contentType: "application/pdf",
+    }).mockResolvedValueOnce({ ...version, evidenceRequestId: "99999999-9999-4999-8999-999999999999" })
+    const mismatched = await caseEvidenceUpload(req(beginBody), store)
+    expect(mismatched.status).toBe(409)
+    expect(store.createUpload).not.toHaveBeenCalled()
+
+    mocks.rpc.mockReset()
+    mocks.rpc.mockResolvedValueOnce({ status: "unavailable" })
+    const unavailable = await caseEvidenceUpload(req(beginBody), store)
+    expect(unavailable.status).toBe(401)
+    expect(store.createUpload).not.toHaveBeenCalled()
   })
 })

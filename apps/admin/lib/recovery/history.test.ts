@@ -32,7 +32,8 @@ const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}
 // (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 204
 // applied repository versions plus the separate DEV-only infrastructure row
 // 20261223232003, which is not in this synthetic chain. The repository has
-// 204 versions; pendingMigrations() is empty. Historical
+// 205 versions; pendingMigrations() contains only source-only 20270102120000.
+// Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
 // is not the current canonical DEV database.
 // 20261226220000 and 20261226230000 are recorded as applied and must not be
@@ -59,7 +60,7 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual([])
+    expect(pending.map(entry => entry.version)).toEqual(["20270102120000"])
     expect(healthyRemote.at(-1)).toEqual({
       version: "20270101200000",
       name: "monitoring_preserve_customer_identity_v1",

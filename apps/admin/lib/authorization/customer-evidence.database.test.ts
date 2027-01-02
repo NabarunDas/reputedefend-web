@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { readFileSync, readdirSync } from "node:fs"
 import { createHash, randomBytes } from "node:crypto"
+import { applyChain, applyUpgrade, preparePlatform } from "../recovery/harness"
 
 const db = new PGlite()
 const uid = "11111111-1111-4111-8111-111111111111"
@@ -437,5 +438,252 @@ describe("customer evidence upload SQL", () => {
     )).rejects.toThrow(/unique|one_customer|duplicate/i)
     const active = await db.query<{ n: number }>("select count(*)::int as n from public.case_document_versions where customer_evidence_request_id=$1 and upload_status in ('PENDING_UPLOAD','UPLOADED')", [request?.id])
     expect(active.rows[0].n).toBe(1)
+  })
+})
+
+const chainDb = new PGlite()
+const chainCase = "c1555555-5555-4555-8555-555555555555"
+const chainCustomer = "c1222222-2222-4222-8222-222222222222"
+const chainAuth = "c1666666-6666-4666-8666-666666666666"
+const chainBusiness = "c1333333-3333-4333-8333-333333333333"
+const chainLocation = "c1444444-4444-4444-8444-444444444444"
+const chainAdmin = "c1111111-1111-4111-8111-111111111111"
+const chainToken = "b".repeat(64)
+const chainBucket = "test-evidence"
+
+type ChainRpc = {
+  status?: string
+  id?: string
+  version?: number
+  versionId?: string
+  documentId?: string
+  storageKey?: string
+  storageBucket?: string
+  contentType?: string
+}
+
+async function chainRpc(name: string, args: unknown[] = []): Promise<ChainRpc | null> {
+  return (await chainDb.query<{ value: ChainRpc | null }>(
+    `select public.${name}(${args.map((_, i) => `$${i + 1}`).join(",")}) as value`,
+    args,
+  )).rows[0].value
+}
+
+async function chainSnapshot() {
+  const receipts = (await chainDb.query<{
+    request_id: string
+    actor_id: string
+    fingerprint: string
+    response: unknown
+  }>("select request_id, actor_id, fingerprint, response from admin_private.customer_evidence_upload_receipts order by request_id, actor_id, fingerprint")).rows
+  const versions = (await chainDb.query<{
+    id: string
+    upload_status: string
+    storage_key: string
+    original_filename: string
+    customer_action_id: string | null
+    evidence_item_title: string | null
+  }>(`select id, upload_status, storage_key, original_filename, customer_action_id, evidence_item_title
+      from public.case_document_versions order by created_at, id`)).rows
+  const documents = (await chainDb.query<{ id: string; title: string }>(
+    "select id, title from public.case_documents order by created_at, id",
+  )).rows
+  return { receipts, versions, documents }
+}
+
+async function chainFinishAccess() {
+  const hash = secretHash(secret())
+  const created = await chainRpc("admin_authorization_command_v1", [
+    chainToken, key(), chainCase, "create_case_access_action", { expiresAt: expires(), secretHash: hash },
+  ])
+  expect(created?.status).toBe("success")
+  const pending = secretHash(secret())
+  const session = secretHash(secret())
+  expect(await chainRpc("customer_action_exchange_v1", [created?.id, hash, pending])).toMatchObject({ status: "ok", kind: "CASE_ACCESS" })
+  expect(await chainRpc("customer_action_begin_otp_v1", [pending])).toMatchObject({ status: "ok" })
+  expect(await chainRpc("customer_action_confirm_otp_sent_v1", [pending])).toMatchObject({ status: "ok" })
+  expect(await chainRpc("customer_action_attempt_otp_v1", [pending])).toMatchObject({ status: "ok" })
+  expect(await chainRpc("customer_action_finish_otp_v1", [pending, session, chainAuth, "alex@example.com"])).toMatchObject({ status: "ok", kind: "CASE_ACCESS" })
+  return { created, session }
+}
+
+describe("customer evidence begin receipt current authority", () => {
+  let preOverlay: Awaited<ReturnType<typeof chainSnapshot>>
+  let postOverlay: Awaited<ReturnType<typeof chainSnapshot>>
+  let v1Session: string
+  let originalActionId: string | undefined
+  let v1RequestId: string
+  let v1BeginKey: string
+  let v1Begun: ChainRpc | null
+  let v2Session: string
+  let v2RequestId: string
+  let v2BeginKey: string
+  let v2Begun: ChainRpc | null
+
+  beforeAll(async () => {
+    await preparePlatform(chainDb)
+    await applyChain(chainDb, { through: "20270101200000" })
+    await chainDb.exec(`
+      insert into auth.users values('${chainAdmin}','admin@profilerelaunch.com',now(),null,null);
+      insert into auth.users values('${chainAuth}','alex@example.com',now(),null,null);
+      update public.admin_identity set auth_user_id='${chainAdmin}', enabled=true where singleton;
+      insert into public.admin_sessions(token_hash,auth_user_id,created_at) values('${chainToken}','${chainAdmin}',now());
+      insert into public.customers(id,full_name,email) values('${chainCustomer}','Alex','alex@example.com');
+      insert into public.businesses(id,display_name) values('${chainBusiness}','Bakery');
+      insert into public.locations(id,business_id,country,location_name) values('${chainLocation}','${chainBusiness}','UK','High Street');
+      insert into public.cases(id,case_type,customer_id,business_id,location_id,issue_description,created_at,information_accurate_at,privacy_accepted_at,service_track)
+      values('${chainCase}','PROFILE_RECOVERY','${chainCustomer}','${chainBusiness}','${chainLocation}','Profile suspended','2026-01-01',now(),now(),'MANAGED');
+    `)
+    await chainDb.query(
+      "insert into public.customer_contact_verifications(customer_id,channel,verified_value,verified_by,evidence) values($1,'email',$2,$3,$4)",
+      [chainCustomer, "alex@example.com", chainAdmin, "Verified from a live call with the customer."],
+    )
+    await chainDb.query(
+      "insert into public.business_memberships(customer_id,business_id,status,verified_at,verified_by,evidence) values($1,$2,'verified',now(),$3,$4)",
+      [chainCustomer, chainBusiness, chainAdmin, "Companies House match discussed on a live call."],
+    )
+    const access = await chainFinishAccess()
+    v1Session = access.session
+    v2Session = access.session
+    originalActionId = access.created?.id
+    const v1Request = await chainRpc("admin_evidence_request_v1", [
+      chainToken, key(), chainCase, null, null, "create", "Utility bill", "Please upload a recent utility bill.", null, null,
+    ])
+    v1RequestId = v1Request?.id ?? key()
+    v1BeginKey = key()
+    v1Begun = await chainRpc("customer_evidence_begin_v1", [
+      v1Session, v1BeginKey, v1RequestId, "bill.pdf", "application/pdf", 1024, chainBucket,
+    ])
+    expect(v1Begun?.status).toBe("success")
+    const v2Request = await chainRpc("admin_evidence_request_v1", [
+      chainToken, key(), chainCase, null, null, "create", "Notice; Invoice", "Upload both items.", null, null,
+    ])
+    v2RequestId = v2Request?.id ?? key()
+    v2BeginKey = key()
+    v2Begun = await chainRpc("customer_evidence_begin_v2", [
+      v2Session, v2BeginKey, v2RequestId, "Notice", "notice.pdf", "application/pdf", 1024, chainBucket,
+    ])
+    expect(v2Begun?.status).toBe("success")
+    preOverlay = await chainSnapshot()
+    const upgraded = await applyUpgrade(chainDb, "20270101200000")
+    expect(upgraded.applied.map(item => item.entry.filename)).toEqual([
+      "20270102120000_customer_evidence_begin_receipt_current_v1.sql",
+    ])
+    postOverlay = await chainSnapshot()
+  }, 180000)
+
+  afterAll(async () => { await chainDb.close() })
+
+  it("does not rewrite historical evidence rows when the overlay is applied", () => {
+    expect(postOverlay).toEqual(preOverlay)
+    expect(preOverlay.receipts.length).toBeGreaterThan(0)
+    expect(preOverlay.versions.map(row => row.upload_status)).toEqual(["PENDING_UPLOAD", "PENDING_UPLOAD"])
+  })
+
+  it("keeps an honest pending retry idempotent and refuses uploaded, cancelled, failed and closed-case receipt replay", async () => {
+    expect(await chainRpc("customer_evidence_begin_v1", [
+      v1Session, v1BeginKey, v1RequestId, "bill.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual(v1Begun)
+    expect(await chainRpc("customer_evidence_begin_v2", [
+      v2Session, v2BeginKey, v2RequestId, "Notice", "notice.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual(v2Begun)
+    expect((await chainSnapshot()).versions).toEqual(postOverlay.versions)
+
+    expect(await chainRpc("customer_evidence_finalize_v1", [v1Session, key(), v1Begun?.versionId])).toMatchObject({
+      status: "success", uploadStatus: "UPLOADED",
+    })
+    expect(await chainRpc("customer_evidence_begin_v1", [
+      v1Session, v1BeginKey, v1RequestId, "bill.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual({ status: "conflict" })
+
+    const invoice = await chainRpc("customer_evidence_begin_v2", [
+      v2Session, key(), v2RequestId, "Invoice", "invoice.pdf", "application/pdf", 2048, chainBucket,
+    ])
+    expect(invoice?.status).toBe("success")
+    expect(invoice?.storageKey).not.toBe(v2Begun?.storageKey)
+
+    await chainDb.query("update public.evidence_requests set status='CANCELLED' where id=$1", [v2RequestId])
+    expect(await chainRpc("customer_evidence_begin_v2", [
+      v2Session, v2BeginKey, v2RequestId, "Notice", "notice.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual({ status: "unavailable" })
+    await chainDb.query("update public.evidence_requests set status='OPEN' where id=$1", [v2RequestId])
+    await chainDb.query("update public.case_document_versions set upload_status='FAILED' where id=$1", [v2Begun?.versionId])
+    expect(await chainRpc("customer_evidence_begin_v2", [
+      v2Session, v2BeginKey, v2RequestId, "Notice", "notice.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual({ status: "unavailable" })
+    const restarted = await chainRpc("customer_evidence_begin_v2", [
+      v2Session, key(), v2RequestId, "Notice", "notice.pdf", "application/pdf", 1024, chainBucket,
+    ])
+    expect(restarted?.status).toBe("success")
+    expect(restarted?.versionId).not.toBe(v2Begun?.versionId)
+
+    const closedRequest = await chainRpc("admin_evidence_request_v1", [
+      chainToken, key(), chainCase, null, null, "create", "Closed bill", "Upload after close.", null, null,
+    ])
+    const closedKey = key()
+    const closedBegin = await chainRpc("customer_evidence_begin_v1", [
+      v1Session, closedKey, closedRequest?.id, "closed.pdf", "application/pdf", 1024, chainBucket,
+    ])
+    expect(closedBegin?.status).toBe("success")
+    await chainDb.query("update public.cases set status='CLOSED' where id=$1", [chainCase])
+    expect(await chainRpc("customer_evidence_begin_v1", [
+      v1Session, closedKey, closedRequest?.id, "closed.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual({ status: "unavailable" })
+    await chainDb.query("update public.cases set status='RECEIVED' where id=$1", [chainCase])
+  })
+
+  it("does not reissue an obsolete version to a later action, and keeps grants and search_path", async () => {
+    if (originalActionId) {
+      await chainRpc("admin_authorization_command_v1", [
+        chainToken, key(), chainCase, "revoke_action", { actionId: originalActionId, reason: "Customer reported the link was lost.", confirmed: true },
+      ])
+    }
+    const first = await chainFinishAccess()
+    const request = await chainRpc("admin_evidence_request_v1", [
+      chainToken, key(), chainCase, null, null, "create", "Later action", "Upload after revoke.", null, null,
+    ])
+    const oldKey = key()
+    const old = await chainRpc("customer_evidence_begin_v1", [
+      first.session, oldKey, request?.id, "later.pdf", "application/pdf", 1024, chainBucket,
+    ])
+    expect(old?.status).toBe("success")
+    await chainRpc("admin_authorization_command_v1", [
+      chainToken, key(), chainCase, "revoke_action", { actionId: first.created?.id, reason: "Customer reported the link was lost.", confirmed: true },
+    ])
+    const next = await chainFinishAccess()
+    expect(await chainRpc("customer_evidence_begin_v1", [
+      next.session, oldKey, request?.id, "later.pdf", "application/pdf", 1024, chainBucket,
+    ])).toEqual({ status: "unavailable" })
+    const fresh = await chainRpc("customer_evidence_begin_v1", [
+      next.session, key(), request?.id, "later.pdf", "application/pdf", 1024, chainBucket,
+    ])
+    expect(fresh?.status).toBe("success")
+    expect(fresh?.versionId).not.toBe(old?.versionId)
+
+    for (const role of ["anon", "authenticated"]) {
+      for (const signature of [
+        "public.customer_evidence_begin_v1(text,uuid,uuid,text,text,bigint,text)",
+        "public.customer_evidence_begin_v2(text,uuid,uuid,text,text,text,bigint,text)",
+        "admin_private.customer_evidence_begin_cached_current_v1(jsonb,uuid,uuid,boolean,uuid,uuid,text,text,text,text,text,bigint,text)",
+      ]) {
+        const granted = await chainDb.query<{ ok: boolean }>("select has_function_privilege($1,$2,'EXECUTE') as ok", [role, signature])
+        expect(granted.rows[0].ok).toBe(false)
+      }
+    }
+    const helperService = await chainDb.query<{ ok: boolean }>(
+      "select has_function_privilege('service_role','admin_private.customer_evidence_begin_cached_current_v1(jsonb,uuid,uuid,boolean,uuid,uuid,text,text,text,text,text,bigint,text)','EXECUTE') as ok",
+    )
+    expect(helperService.rows[0].ok).toBe(false)
+    const searchPaths = await chainDb.query<{ proname: string; config: string[] | null }>(
+      `select p.proname, p.proconfig as config
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where p.proname in (
+         'customer_evidence_begin_v1',
+         'customer_evidence_begin_v2',
+         'customer_evidence_begin_cached_current_v1'
+       )`,
+    )
+    for (const row of searchPaths.rows) expect(row.config).toEqual(['search_path=""'])
   })
 })

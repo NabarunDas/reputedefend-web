@@ -37,12 +37,12 @@ describe("G-B-09 sequence and private-function privilege hardening", () => {
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20270102120000_customer_evidence_begin_receipt_current_v1.sql"])
     expect(appliedMigrationHead.version).toBe("20270101200000")
     expect(appliedMigrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
-    expect(migrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
-    expect(migrationChain).toHaveLength(204)
+    expect(migrationHead.filename).toBe("20270102120000_customer_evidence_begin_receipt_current_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationChain).toHaveLength(205)
   })
 
   it("revokes leftover sequence and PUBLIC execute privileges without GRANTing or touching managed roles", () => {

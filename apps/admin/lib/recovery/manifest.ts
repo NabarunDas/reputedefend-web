@@ -4,8 +4,11 @@
  * Current verified state (2027-01-02): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 204 repository
  * migration versions are applied there through 20270101200000.
- * The repository chain has 204 versions and ends at 20270101200000.
- * pendingMigrations() is empty.
+ * The repository chain has 205 versions and ends at 20270102120000.
+ * pendingMigrations() contains only source-only
+ * 20270102120000_customer_evidence_begin_receipt_current_v1.sql.
+ * Hosted ledger remains 205 entries / 204 applied. Do not apply
+ * 20270102120000 without owner approval. Do not apply it to Production.
  * 20270101200000_monitoring_preserve_customer_identity_v1.sql is applied
  * once. Never replay 20270101200000. Do not apply it to Production.
  * 20270101180000_sequence_function_privilege_hardening_v1.sql is applied
@@ -3358,6 +3361,26 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.create_monitoring_request_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. Evidence-upload begin receipt replay must recheck current
+    // authority instead of returning historic success. Preserves signatures,
+    // role grants, SECURITY DEFINER, empty search_path, original fingerprint
+    // and receipt lock. Does not rewrite historical rows, switch buckets,
+    // reset customer data, or enable MONITORING_PERSISTENCE_ENABLED.
+    // Never replay 20270101200000. Never replay 20270101180000.
+    version: "20270102120000",
+    filename: "20270102120000_customer_evidence_begin_receipt_current_v1.sql",
+    step: "Customer evidence begin receipt current authority",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "customer evidence begin receipt current authority",
+      probe: "public.customer_evidence_begin_v1",
+    },
+  },
 ]
 
 /**
@@ -3370,8 +3393,11 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2027-01-02): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 205 entries, latest applied version
- * `20270101200000`. Repository chain 204 versions ending at `20270101200000`.
- * pendingMigrations() is empty.
+ * `20270101200000`. Repository chain 205 versions ending at `20270102120000`.
+ * pendingMigrations() contains only source-only
+ * `20270102120000_customer_evidence_begin_receipt_current_v1.sql`.
+ * Hosted ledger remains 205 / 204 applied. Do not apply 20270102120000
+ * without owner approval. Do not apply it to Production.
  * `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied
  * once. Never replay 20270101200000. Do not apply it to Production.
  * 20270101180000_sequence_function_privilege_hardening_v1.sql is

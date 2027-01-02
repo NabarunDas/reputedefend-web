@@ -18,14 +18,16 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 204 |
+| Repository canonical versions | 205 |
 | Applied repository versions | 204 |
 | Latest applied repository version | `20270101200000` |
-| Latest repository version | `20270101200000` |
-| `pendingMigrations()` | empty |
+| Latest repository version | `20270102120000` |
+| `pendingMigrations()` | source-only `20270102120000` |
 | Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270101200000` and `20270101180000` |
 | Hosted canonical DEV ledger entries | 205 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
+
+`20270102120000_customer_evidence_begin_receipt_current_v1.sql` is source-only. Do not apply it without owner approval. Do not apply it to Production. Hosted ledger remains 205 entries / 204 applied. This overlay is not applied from this change.
 
 `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Independently recorded on 2 January 2027 from merged #716 SQL (`782c160d`). Connector-generated `20270102000741` was aligned to canonical `20270101200000` without SQL replay. Hosted ledger 205 = 204 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`. Production `MONITORING_PERSISTENCE_ENABLED` is UNVERIFIED (27 visible Vercel names; hidden Production entries possible; secrets not read). Do not enable monitoring persistence. Merged file 15,669 bytes, SHA-256 `9526d72c9e8483ecfbc2d695588943b7b8e602a470fa7c9270d5b73e50e617e8`, MD5 `6d1adf8bc9a08d969de8e75a0135a959`. Hosted function body 10,474 characters, MD5 `59251d878f2838db8ab92b5414788176`. The overlay also aligns `communications_invitation_case_check` with `communications_exactly_one_parent` so a new monitoring receipt can attach to `monitoring_request_id` without a `case_id`. Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8294326487.
 

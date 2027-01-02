@@ -98,7 +98,8 @@ describe("production evidence scan-gate source policy", () => {
     }
     expect(notClean).toContain("StringNotEquals:")
     expect(notClean).toContain(`${SCAN_TAG}: ${CLEAN}`)
-    expect(missing).toContain("Null:")
+    expect(missing).toContain('"Null":')
+    expect(missing).not.toMatch(/^\s+Null:/m)
     expect(missing).toContain(`${SCAN_TAG}: "true"`)
     const scanner = statement("AllowMalwareScan")
     expect(scanner).toContain("s3:GetObject")
@@ -120,6 +121,8 @@ describe("production evidence scan-gate source policy", () => {
     expect(template).toContain("- cases/")
     expect(template).not.toMatch(/s3:DeleteObject(?:\s|$)/)
     expect(template).not.toContain("environment:preview")
+    expect(template).not.toMatch(/^\s+Null:/m)
+    expect(template).not.toMatch(/^\s+ForAnyValue:StringEquals:/m)
   })
 
   it("stops application roles spoofing or deleting GuardDuty scan tags, including on upload", () => {
@@ -132,6 +135,8 @@ describe("production evidence scan-gate source policy", () => {
     expect(mutate).toContain("!GetAtt CustomerEvidenceRole.Arn")
     const spoof = statement("DenyApplicationGuardDutyTagSpoofOnUpload")
     expect(spoof).toContain("s3:PutObject")
+    expect(spoof).toContain('"ForAnyValue:StringEquals":')
+    expect(spoof).not.toMatch(/^\s+ForAnyValue:StringEquals:/m)
     expect(spoof).toContain("s3:RequestObjectTagKeys")
     expect(spoof).toContain("GuardDutyMalwareScanStatus")
     expect(template.indexOf("Sid: AllowPostScanTag")).toBeGreaterThan(template.indexOf("Sid: DenyApplicationObjectTagMutation"))

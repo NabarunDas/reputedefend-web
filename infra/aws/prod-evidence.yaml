@@ -103,7 +103,7 @@ Resources:
             Action: s3:GetObject
             Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
             Condition:
-              Null:
+              "Null":
                 s3:ExistingObjectTag/GuardDutyMalwareScanStatus: "true"
           - Sid: DenyApplicationObjectTagMutation
             Effect: Deny
@@ -126,7 +126,7 @@ Resources:
             Action: s3:PutObject
             Resource: !Sub "${EvidenceBucket.Arn}/cases/*"
             Condition:
-              ForAnyValue:StringEquals:
+              "ForAnyValue:StringEquals":
                 s3:RequestObjectTagKeys:
                   - GuardDutyMalwareScanStatus
 

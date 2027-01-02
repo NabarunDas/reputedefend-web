@@ -78,7 +78,7 @@ The recovery name has to be a separate bucket for the same environment:
 
 S3 `GetObject` and `GetObjectTagging` use the recovery bucket, never the row’s bucket, when the flag is set.
 
-This role cannot read that bucket yet. `infra/aws/prod-evidence.yaml` grants the Admin evidence role `s3:GetObject` and `s3:GetObjectTagging` only on `${EvidenceBucket.Arn}/cases/*`. A distinct recovery bucket returns `AccessDenied` until a reviewed IAM change grants exactly those two actions on `arn:aws:s3:::<recovery-bucket>/cases/*`. Do not add `PutObject`, `DeleteObject`, `ListBucket`, or a broader prefix. Do not change the trust policy, versioning, Object Lock, CORS, or retention. This pull request does not apply that change.
+This role cannot read that bucket yet. `infra/aws/prod-evidence.yaml` grants the Admin evidence role `s3:GetObjectTagging` on `${EvidenceBucket.Arn}/cases/*` and `s3:GetObject` on the same prefix only when `GuardDutyMalwareScanStatus = NO_THREATS_FOUND`. A distinct recovery bucket returns `AccessDenied` until a reviewed IAM change grants exactly those two actions on `arn:aws:s3:::<recovery-bucket>/cases/*`. Do not add `PutObject`, `DeleteObject`, `ListBucket`, or a broader prefix. Do not change the trust policy, versioning, Object Lock, CORS, or retention. This pull request does not apply that change.
 
 ## Credentials
 

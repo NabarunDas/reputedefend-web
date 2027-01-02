@@ -29,7 +29,9 @@ describe("production evidence infrastructure policy", () => {
     expect(template).toContain("s3:PutObject")
     expect(template).toContain("s3:GetObject")
     expect(template).toContain("s3:GetObjectTagging")
-    expect(template).not.toContain("s3:DeleteObject")
+    expect(template).toContain("Sid: EvidenceObjectScanStatus")
+    expect(template).toContain("Sid: EvidenceObjectByteRead")
+    expect(template).not.toMatch(/s3:DeleteObject(?:\s|$)/)
     expect(template).not.toContain('Action: "s3:*"\n                Resource: !Sub "${EvidenceBucket.Arn}/cases/*"')
   })
 

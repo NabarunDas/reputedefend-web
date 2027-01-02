@@ -37,7 +37,7 @@ hosted decision before that live capability).
 | `G-B-08` | G-B15 leftovers on hosted Production | ACTION_REQUIRED | hosted | Overlay is source-applied on DEV only. Production public-table `TRUNCATE`/`REFERENCES`/`TRIGGER`/`MAINTAIN` leftovers remain until an authorised apply. Historical `restore-acl-default-baseline.json` is unchanged. |
 | `G-B-09` | Non-admin RPC and provider-inhibition review | ACTION_REQUIRED | hosted | Direct PUBLIC/anon/authenticated EXECUTE 0 on 30 Dec is a narrow dated check. Independently verified 1 Jan 2027 overlay apply of `20270101180000` on canonical DEV: low-privilege sequence access 4 -> 0; leftover postgres sequence defaults 2 -> 0; private PUBLIC EXECUTE 171 -> 0; nonempty SECURITY DEFINER search_paths 7 -> 0. All 10 explicit private service_role EXECUTE grants remain. `supabase_admin` public sequence/function defaults are unchanged (managed). Never replay. Do not apply to Production. Per-function RPC scope remains `REVIEW_REQUIRED`. Stripe/Retell/Resend recovery bindings remain `REVIEW_REQUIRED`. |
 | `G-B-10` | Production Auth Redirect URLs and Turnstile hostnames | ACTION_REQUIRED | hosted | G-B3 Site URL is `https://admin.profilerelaunch.com`. Redirect URLs remain empty. Turnstile production hostnames must be present in Vercel at cutover (names only). |
-| `G-B-11` | Production evidence IAM GetObject scan-gate (G-B5) | ACTION_REQUIRED | hosted | Application scan-boundary is READY in source. Production IAM GetObject on `cases/*` has no GuardDuty tag condition. DEV Admin IAM does. |
+| `G-B-11` | Production evidence IAM GetObject scan-gate (G-B5) | ACTION_REQUIRED | hosted | Application scan-boundary is READY in source. Source `infra/aws/prod-evidence.yaml` now splits `GetObjectTagging` from `GetObject` and denies `ProfileRelaunchProdAdminEvidence` and `ProfileRelaunchProdCustomerEvidence` byte reads on `cases/*` unless `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`, including missing and GuardDuty failure tags. Hosted Production IAM is still the ungated CloudShell observation. DEV Admin hosted IAM already scan-gates `GetObject`. This is not hosted PASS. |
 | `G-B-12` | Evidence-byte recovery and full-service RTO (G-B13) | ACTION_REQUIRED | hosted | Inventory `PASS_REFERENCE_ONLY`. `evidence_bytes_read` false. full-service RTO `NOT_VERIFIED`. Isolated DB restore is not core-service RTO. |
 | `G-B-13` | Recovery project cleanup | ACTION_REQUIRED | owner | Replacement recovery `mwslcylayvqjiwdldwos` retained until separately approved cleanup. Not listed by DEV MCP. |
 | `G-B-14` | Independent Gate B sign-off | ACTION_REQUIRED | owner | Issue #672: code inspection alone does not pass the gate. `security.source-runtime-audit` stays `ACTION_REQUIRED`. Source scans in this PR are not hosted sign-off. |
@@ -67,7 +67,7 @@ Do not execute these from this repository change:
 - Authorised Production apply of G-B15 (G-B-08). Not a restore.
 - Non-admin RPC / provider-inhibition review (G-B-09).
 - Auth Redirect URLs and Turnstile hostnames at cutover (G-B-10).
-- Production evidence IAM scan-gate or written residual acceptance (G-B-11).
+- Production evidence IAM scan-gate hosted apply or written residual acceptance (G-B-11). Source template is ready. Do not apply AWS from the source PR.
 - Evidence-byte recovery and full-service RTO (G-B-12). Do not restore again.
 - Recovery-project cleanup (G-B-13).
 - Independent Gate B and Gate C sign-off (G-B-14, G-C-04).

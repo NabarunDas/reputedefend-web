@@ -170,7 +170,8 @@ Payment/permission workflow gates, Google submission and customer replacement up
 - S3 Block Public Access, BucketOwnerEnforced ownership, SSE-S3 encryption and versioning;
 - production-only CORS for `admin.profilerelaunch.com` and `customer.profilerelaunch.com`;
 - separate Vercel OIDC roles for Admin and Customer, each restricted to the exact Vercel project and `environment:production`;
-- no static AWS credentials and no `DeleteObject` or `ListBucket` permission for the application roles; and
-- GuardDuty Malware Protection for the `cases/` prefix with `GuardDutyMalwareScanStatus` tagging enabled.
+- no static AWS credentials and no `DeleteObject` or `ListBucket` permission for the application roles;
+- GuardDuty Malware Protection for the `cases/` prefix with `GuardDutyMalwareScanStatus` tagging enabled; and
+- application-role byte reads (`s3:GetObject`) only when that tag is `NO_THREATS_FOUND`, with `s3:GetObjectTagging` kept independent so scan polling does not download bytes. Application roles cannot write or delete GuardDuty tags. Hosted Production still needs a separately approved change set before this matches live IAM.
 
 The DEV evidence bucket and DEV IAM roles are separate resources and are not modified by this production stack.

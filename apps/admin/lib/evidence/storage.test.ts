@@ -126,6 +126,8 @@ describe("evidence storage policy", () => {
     expect(source).toContain("AWS_ACCESS_KEY_ID")
     expect(source).toContain("@aws-sdk/s3-request-presigner")
     expect(source).toContain("expiresIn: READ_EXPIRES_SECONDS")
+    expect(source).toContain("GetObjectTaggingCommand")
+    expect(source).not.toContain("HeadObject")
   })
 
   it("builds RFC-safe content disposition and 60-second read inputs", () => {

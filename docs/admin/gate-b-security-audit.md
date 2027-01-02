@@ -28,7 +28,7 @@ outstanding.
 | Versions / support | PASS with residuals | Node 24 (CI and this environment) is the even-numbered LTS line. Next 16 / React 19 are current majors; no security-driven major upgrade is proposed. |
 | Dependencies / lockfile | PASS with residuals | Production `npm audit --omit=dev --audit-level=high` is 0 after version-scoped `cross-spawn@7` and `semver@7` pins. Full-tree `npm audit --audit-level=high` is 0 after version-scoped `vite@8`, `js-yaml@4`, `parse5@8`, `typescript-eslint@8` and `minimatch@11` pins. CI runs both audits. Residual: do not blanket-pin those packages; 6.x `semver` stays on patched 6.3.2. |
 | Auth / OTP / sessions / CAPTCHA / RLS | PARTIAL | OTP-only Admin, `__Host-` cookies, Turnstile, RLS-on / grants-revoked pattern are in source. Production Auth Site URL is `https://admin.profilerelaunch.com` as of 29 December 2026 (G-B3). Redirect URLs remain empty. |
-| API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Production IAM GetObject is not scan-gated. |
+| API / webhooks / payments / uploads / secrets | PASS with residuals | Stripe signature + livemode checks, evidence scan-boundary in application code, static AWS keys fail closed. Source Production evidence template now scan-gates application-role GetObject; hosted Production IAM is still ungated until a separately approved change set. |
 | CI/CD / IaC | PASS with residuals | Workflows are `contents: read` (backup/restore add `id-token: write`). Job-level escalation is rejected. checkout `persist-credentials` is `false`. `pull_request_target` is absent. Dependabot, production `npm audit --omit=dev --audit-level=high`, full-tree `npm audit --audit-level=high`, limited first-party SAST rules, maintained Semgrep (pinned wheel, fail-closed high/critical and JSON scanner errors), and Gitleaks (tree + history, redacted) run in CI. Residual: GitHub Code Scanning / CodeQL is not enabled. |
 | AWS residuals / advisors / DR | PARTIAL | Gate A AWS isolation is PASS with residuals (triaged below). Production advisors 0 errors / 0 warnings. Step 22B isolated logical restore and archive-bound ACL review executed (issue #672); evidence-byte recovery, full-service RTO and hosted Production G-B15 remain outstanding. Overlay `20261230120000` is applied once to canonical DEV. Never replay it. Production leftovers remain until an authorised apply. |
 | Recurring checks | PASS with residuals | Isolation, RLS, limited first-party SAST rules, limited credential-shape scanning, maintained Semgrep (G-B-18), Gitleaks (committed tree and history, secret values never printed), production `npm audit --omit=dev --audit-level=high`, full-tree `npm audit --audit-level=high` (dev/build included), Dependabot, and workflow **and job** permission checks run in CI. Limited first-party rules are not comprehensive SAST. Semgrep is not CodeQL or GitHub code scanning. Gitleaks is not GitHub Secret Protection. None of these is Gate B sign-off. |
@@ -150,13 +150,21 @@ in this PR unless marked external.
 
 - **Severity:** Medium (defense in depth). Application scan-boundary is
   READY in source.
-- **Evidence:** Gate A CloudShell. DEV Admin IAM and bucket policy require
-  `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`. Production roles allow
-  `GetObject` on `cases/*` with no tag condition, matching
-  `infra/aws/prod-evidence.yaml`.
-- **Remediation:** Optional CloudFormation follow-up to add DEV-equivalent
-  Deny/Allow tag conditions on Production. Do not apply hosted IAM in this
-  PR. Application still refuses review until a clean scan is recorded.
+- **Evidence:** Gate A CloudShell (dated hosted observation): DEV Admin IAM
+  and bucket policy require
+  `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`. Hosted Production roles
+  allow `GetObject` on `cases/*` with no tag condition. Source review is
+  not a new live IAM observation.
+- **Source 2 January 2027:** `infra/aws/prod-evidence.yaml` now splits
+  `GetObjectTagging` from `GetObject`, allows byte reads only when
+  `s3:ExistingObjectTag/GuardDutyMalwareScanStatus = NO_THREATS_FOUND`,
+  and adds application-role bucket denies for missing and non-clean tags
+  plus GuardDuty tag spoofing. GuardDuty scanner, HTTPS deny, OIDC trust
+  and upload `PutObject` stay. This is not hosted PASS.
+- **Remediation:** Separately approved CloudFormation change set after
+  read-only IAM policy simulation before and after. Do not apply hosted
+  IAM from the source PR. Application still refuses review until a clean
+  scan is recorded.
 - **Owner:** engineering / AWS operator. **Deadline:** before evidence is
   accepted on Production, or accept as residual with owner sign-off.
 
@@ -405,8 +413,10 @@ is appropriate. Confirm the backup role cannot write evidence buckets
 3. **Before live payments:** Stripe live onboarding + Production webhook on
    `admin.profilerelaunch.com` (G-B4). Do not attach live endpoints to
    Preview or `dev-hooks`.
-4. **Before Production evidence acceptance:** decide G-B5 (IAM scan-gate)
-   vs accept application-layer residual in writing.
+4. **Before Production evidence acceptance:** apply the source G-B5 IAM
+   scan-gate with a separately approved change set, or accept the hosted
+   application-layer residual in writing. Do not apply AWS from the
+   source PR.
 5. **Before launch RTO claim:** evidence-byte recovery and full-service RTO
    (G-B13). Isolated logical restore is recorded; do not restore again.
 6. **Before telephony activation:** Retell segregation (G-B12).

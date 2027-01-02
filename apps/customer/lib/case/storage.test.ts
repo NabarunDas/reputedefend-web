@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { afterEach, describe, expect, it } from "vitest"
 import { DEV_ADMIN_EVIDENCE_ROLE_ARN, DEV_CUSTOMER_EVIDENCE_ROLE_ARN, PROD_CUSTOMER_EVIDENCE_ROLE_ARN } from "../../../../lib/isolation/resources"
 import { DEV_EVIDENCE_BUCKET, PROD_EVIDENCE_BUCKET, customerEvidenceAwsConfig } from "./config"
@@ -81,5 +82,15 @@ describe("customer evidence storage policy", () => {
     expect(signedUrlExpiresSeconds("https://s3.example/object?X-Amz-Expires=60")).toBe(60)
     expect(signedUrlExpiresSeconds("https://s3.example/object?X-Amz-Expires=120")).toBe(120)
     expect(isAllowedReadExpiry(signedUrlExpiresSeconds("https://s3.example/object?X-Amz-Expires=120"))).toBe(false)
+  })
+
+  it("polls GuardDuty tags without HeadObject or downloading bytes", () => {
+    const source = readFileSync(new URL("./storage.ts", import.meta.url), "utf8")
+    expect(source).toContain("GetObjectTaggingCommand")
+    expect(source).toContain("GetObjectCommand")
+    expect(source).not.toContain("HeadObject")
+    expect(source.indexOf("async probeObject")).toBeLessThan(source.indexOf("async createReadUrl"))
+    expect(source.indexOf("new GetObjectTaggingCommand")).toBeGreaterThan(source.indexOf("async probeObject"))
+    expect(source.indexOf("new GetObjectCommand")).toBeGreaterThan(source.indexOf("async createReadUrl"))
   })
 })

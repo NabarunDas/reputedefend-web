@@ -196,7 +196,7 @@ Buckets:
 | Default encryption | AES256; SSE-C blocked | AES256; SSE-C blocked |
 | Versioning | unset (empty `get-bucket-versioning`) | Enabled |
 | Last application use of Admin/Customer roles | 2026-12-27, `eu-west-2` | never (`RoleLastUsed` empty) |
-| Bucket policy | HTTPS deny; Admin GetObject denied unless `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`; Admin cannot change object tags on `cases/*` | HTTPS deny only (`DenyInsecureTransport`). Matches `infra/aws/prod-evidence.yaml`. No scan-tag or tag-lock denies. |
+| Bucket policy | HTTPS deny; Admin GetObject denied unless `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`; Admin cannot change object tags on `cases/*` | Hosted 28 Dec 2026 CloudShell: HTTPS deny only (`DenyInsecureTransport`). Source `infra/aws/prod-evidence.yaml` now also denies application-role `GetObject` unless `NO_THREATS_FOUND` (including a missing tag) and denies application GuardDuty tag mutation/spoofing. That source policy is not hosted until a separately approved change set. |
 | CORS origins | `https://profilerelaunch-admin-*.vercel.app`, `https://profilerelaunch-customer-*.vercel.app` | `https://admin.profilerelaunch.com`, `https://customer.profilerelaunch.com` |
 | CORS methods / headers | GET, POST, HEAD; `AllowedHeaders: *`; MaxAge 300 | GET, HEAD, POST; `AllowedHeaders: *`; MaxAge 300 |
 | Inline IAM policy names | `ProfileRelaunchAdminEvidenceDevRolePolicy`, `ProfileRelaunchCustomerEvidenceReadPolicyRolePolicy` | `ProductionEvidenceAdminAccess`, `ProductionEvidenceCustomerAccess` |
@@ -233,11 +233,13 @@ CORS isolation from this dump, without mutating objects:
 
 Bucket-policy isolation:
 
-- Production policy matches the source template: HTTPS only.
+- Hosted Production policy remains HTTPS only (dated CloudShell). Source
+  `infra/aws/prod-evidence.yaml` now adds application-role scan-gate and
+  tag-lock denies on `cases/*`. Do not treat the source template as live.
 - DEV adds scan-gate and tag-lock denies for the Admin role on `cases/*`.
   Application scan-boundary (`aws.evidence-scan-boundary`) is already READY
-  in source. Production S3 does not repeat those denies. Recorded, not
-  changed in this pass.
+  in source. DEV Customer GetObject remains ungated (G-B8); this source PR
+  does not invent a DEV stack or change live DEV policies.
 
 IAM permission documents (inline only):
 
@@ -245,8 +247,8 @@ IAM permission documents (inline only):
 | --- | --- | --- | --- |
 | DEV Admin | `PutObject`, `GetObjectTagging`, `GetObject` | `GetObject` requires `GuardDutyMalwareScanStatus=NO_THREATS_FOUND` | none |
 | DEV Customer | `PutObject`, `GetObject`, `GetObjectTagging` | none | none |
-| Production Admin | `PutObject`, `GetObject`, `GetObjectTagging` | none (matches `infra/aws/prod-evidence.yaml`) | none |
-| Production Customer | `PutObject`, `GetObject`, `GetObjectTagging` | none (matches template) | none |
+| Production Admin | `PutObject`, `GetObject`, `GetObjectTagging` | Hosted: none. Source template: `GetObject` requires `GuardDutyMalwareScanStatus=NO_THREATS_FOUND`; `GetObjectTagging` stays unconditional. | none |
+| Production Customer | `PutObject`, `GetObject`, `GetObjectTagging` | Hosted: none. Source template matches Admin scan-gate. DEV Customer remains ungated (G-B8); this source PR does not change live DEV IAM. | none |
 
 No role allows `ListBucket`, `DeleteObject`, or any action on the other
 environment’s evidence bucket. Cross-environment object access is denied by

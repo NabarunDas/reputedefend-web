@@ -38,6 +38,8 @@ import {
   TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT,
   SEQUENCE_FUNCTION_PRIVILEGE_HARDENING,
   MONITORING_PRESERVE_CUSTOMER_IDENTITY,
+  CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT,
+  CANONICAL_DEV_EVIDENCE_RECEIPT_APPLY_EVIDENCE,
   CANONICAL_DEV_MONITORING_IDENTITY_APPLY_EVIDENCE,
   CANONICAL_DEV_G_B09_SEQUENCE_HARDENING_APPLY_EVIDENCE,
   CANONICAL_DEV_G_B15_APPLY_EVIDENCE,
@@ -75,7 +77,7 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(appliedMigrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestAppliedVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestCanonicalVersion)
     expect(migrationHead.version).toBe(CANONICAL_DEV_LEDGER.latestRepositoryVersion)
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(
       CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount + 1,
@@ -92,14 +94,14 @@ describe("canonical DEV ledger reconciliation", () => {
       remote: canonicalRemote,
       environment: CANONICAL_DEV_HISTORY_ENVIRONMENT,
     })
-    expect(canonicalRemote).toHaveLength(205)
+    expect(canonicalRemote).toHaveLength(206)
     expect(canonicalHistory.status).toBe("clean")
     expect(mayApplyMigrations(canonicalHistory)).toBe(true)
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() contains only source-only 20270102120000")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("pendingMigrations() is empty")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261228140000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227160000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261227140000_profilerelaunch_experience_v1.sql and")
-    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("appliedMigrationHead is 20270101200000")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("appliedMigrationHead is 20270102120000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("hosted canonical DEV ledger has 203 entries")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261227160000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261227140000")
@@ -109,11 +111,11 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261226010000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).not.toContain("pendingMigrations() contains 20261224200000")
     expect(USAGE_SECONDS_METERING.version).toBe("20261226010000")
-    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual(["20270102120000"])
-    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(205)
-    expect(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount).toBe(204)
+    expect(CANONICAL_DEV_LEDGER.pendingVersions).toEqual([])
+    expect(CANONICAL_DEV_LEDGER.hostedEntryCount).toBe(206)
+    expect(CANONICAL_DEV_LEDGER.appliedCanonicalVersionCount).toBe(205)
     expect(CANONICAL_DEV_LEDGER.repositoryCanonicalVersionCount).toBe(205)
-    expect(CANONICAL_DEV_LEDGER.latestAppliedVersion).toBe("20270101200000")
+    expect(CANONICAL_DEV_LEDGER.latestAppliedVersion).toBe("20270102120000")
     expect(CANONICAL_DEV_LEDGER.latestRepositoryVersion).toBe("20270102120000")
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(USAGE_SECONDS_METERING.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(RECOVERY_EMAIL_ORIGIN.version)
@@ -124,14 +126,55 @@ describe("canonical DEV ledger reconciliation", () => {
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(TELLOYA_CUSTOMER_EMAIL_COPY_DRAFT.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.version)
     expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(MONITORING_PRESERVE_CUSTOMER_IDENTITY.version)
+    expect(CANONICAL_DEV_LEDGER.independentlyAppliedCanonicalVersions).toContain(CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.version)
     expect(MONITORING_PRESERVE_CUSTOMER_IDENTITY.version).toBe("20270101200000")
     expect(findMigration(MONITORING_PRESERVE_CUSTOMER_IDENTITY.filename)?.appliedToDev).toBe(true)
+    expect(CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.version).toBe("20270102120000")
+    expect(findMigration(CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.filename)?.appliedToDev).toBe(true)
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Production MONITORING_PERSISTENCE_ENABLED is UNVERIFIED")
+    expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20270102120000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20270101200000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261231120000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Never replay 20261230120000")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("All 149 application tables retain RLS")
     expect(CANONICAL_DEV_APPLIED_HEAD_REQUIREMENT).toContain("Effective unnecessary TRUNCATE/REFERENCES/TRIGGER/MAINTAIN privileges are zero")
+    expect(CANONICAL_DEV_EVIDENCE_RECEIPT_APPLY_EVIDENCE).toEqual({
+      verifiedOn: "2027-01-02",
+      overlay: CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.filename,
+      hostedEntryCount: 206,
+      appliedCanonicalVersionCount: 205,
+      existingDevOnlyInfrastructureEntry: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version,
+      connectorRecordedVersion: "20270102010325",
+      canonicalVersion: CUSTOMER_EVIDENCE_BEGIN_RECEIPT_CURRENT.version,
+      alignedWithoutSqlReplay: true,
+      mergedBytes: 27874,
+      mergedSha256: "2327b75d0802f3f588dd2c8c8144c93e4ed4a1710ed1d5e57788eab32c820d33",
+      mergedMd5: "2116e905dd63095ebeffaa9d8b43464d",
+      helperBodyCharacters: 5528,
+      helperBodyMd5: "0f0f17b12e3cda3805d608a45fd72ca8",
+      beginV1BodyCharacters: 6332,
+      beginV1BodyMd5: "f2e7287c12ecbeff7546de89c652d0ee",
+      beginV2BodyCharacters: 6630,
+      beginV2BodyMd5: "fcc93dddcb4f62a1d25c48d8a29c43d1",
+      portalBeginV1BodyCharacters: 6270,
+      portalBeginV1BodyMd5: "ca9468fc10bf7cf6954b290c6ccc442e",
+      staleHistoricalReceiptsEvaluated: 4,
+      staleHistoricalReceiptsRefused: 4,
+      staleHistoricalReceiptsSucceeded: 0,
+      storageAuthorityReturned: 0,
+      helperLevelStateCheckOnly: true,
+      liveAuthenticatedHttpReplay: false,
+      receiptsFingerprintUnchanged: true,
+      versionsFingerprintUnchanged: true,
+      documentsFingerprintUnchanged: true,
+      requestsFingerprintUnchanged: true,
+      documentEventsFingerprintUnchanged: true,
+      neverReplay: true,
+      productionUnchanged: true,
+      remainingRpcScopeReview: "ACTION_REQUIRED",
+      remainingProviderInhibitionReview: "ACTION_REQUIRED",
+      evidenceUrl: "https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8295337112",
+    })
     expect(CANONICAL_DEV_MONITORING_IDENTITY_APPLY_EVIDENCE).toEqual({
       verifiedOn: "2027-01-02",
       overlay: MONITORING_PRESERVE_CUSTOMER_IDENTITY.filename,

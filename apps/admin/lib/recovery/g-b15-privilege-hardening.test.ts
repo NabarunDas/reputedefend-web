@@ -47,11 +47,11 @@ describe("G-B15 public table privilege hardening", () => {
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270102120000"])
-    expect(appliedMigrationHead.version).toBe("20270101200000")
-    expect(appliedMigrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
+    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
+    expect(appliedMigrationHead.version).toBe("20270102120000")
+    expect(appliedMigrationHead.filename).toBe("20270102120000_customer_evidence_begin_receipt_current_v1.sql")
     expect(migrationHead.filename).toBe("20270102120000_customer_evidence_begin_receipt_current_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationChain).toHaveLength(205)
   })
 

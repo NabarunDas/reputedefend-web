@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { privateResponseHeaders } from "@/lib/access"
 import { backend } from "@/lib/backend"
-import { openCustomerCheckout } from "@/lib/action/payment"
+import { openCustomerCheckout, type CustomerCheckoutAuthority } from "@/lib/action/payment"
 import { declaredLivemodeArgument, guardExternalPayment } from "../../../../../lib/payments/lane-agreement"
 import { paymentProvider, paymentProviderWithLane } from "../../../../../lib/payments"
 import { decideCheckoutRefresh, expireConfirmed, type CheckoutRefreshAttempt } from "../../../../../lib/payments/checkout-refresh"
@@ -77,7 +77,7 @@ export async function refreshPortalCheckout(input: {
   if (loaded.status === "denied" || loaded.status === "unavailable" || loaded.status === "invalid") {
     return json(UNAVAILABLE, 401)
   }
-  const recheckAttempt = async () => {
+  const recheckAttempt = async (): Promise<CustomerCheckoutAuthority | null> => {
     const again = row(await rpc("customer_portal_checkout_attempt_v1", {
       p_token_hash: input.tokenHash,
       p_reference: input.reference,
@@ -151,7 +151,7 @@ export async function refreshPortalCheckout(input: {
     p_request: input.requestId,
     p_reference: input.reference,
     p_selector: input.selector,
-    p_operation: current.providerOperationId || loaded.providerOperationId,
+    p_operation: current.providerOperationId ?? loaded.providerOperationId,
     ...declaredLivemodeArgument(),
   }))
   if (replaced == null) return json("Sign in again to continue.", 401)
@@ -165,7 +165,7 @@ export async function refreshPortalCheckout(input: {
   return openCustomerCheckout(
     input.origin,
     checkoutResult({ ...replaced, checkoutSessionId: replaced.checkoutSessionId }),
-    async () => {
+    async (): Promise<CustomerCheckoutAuthority | null> => {
       const again = row(await rpc("customer_portal_checkout_refresh_v1", {
         p_token_hash: input.tokenHash,
         p_request: input.requestId,

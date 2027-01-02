@@ -26,13 +26,13 @@ const infrastructureRemote: RemoteMigration = {
   name: DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name,
 }
 const infrastructureCandidate = `${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.version}_${DEV_ONLY_INFRASTRUCTURE_LEDGER_ENTRY.name}.sql`
-// This validator fixture models the complete applied repository chain (205
+// This validator fixture models the complete applied repository chain (206
 // versions, including the three foundation files). That is the correct remote
 // history for a local rehearsal. Current canonical DEV
-// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 205
+// (profilerelaunch-clean-dev / zxrpyhqjlkkyjphctiam) also contains those 206
 // applied repository versions plus the separate DEV-only infrastructure row
 // 20261223232003, which is not in this synthetic chain. The repository has
-// 205 applied versions plus source-only pending 20270102140000. Hosted ledger remains 206 / 205.
+// 206 applied versions; pendingMigrations() is empty. Hosted ledger is 207 / 206.
 // Historical
 // profilerelaunch-dev omitted three foundation ledger rows (issue #190); that
 // is not the current canonical DEV database.
@@ -60,12 +60,12 @@ describe("the migration history validator", () => {
 
   it("keeps synthetic remote history aligned through the observed DEV head", () => {
     const pending = migrationChain.filter(entry => !entry.appliedToDev)
-    expect(pending.map(entry => entry.version)).toEqual(["20270102140000"])
+    expect(pending.map(entry => entry.version)).toEqual([])
     expect(healthyRemote.at(-1)).toEqual({
-      version: "20270102120000",
-      name: "customer_evidence_begin_receipt_current_v1",
+      version: "20270102140000",
+      name: "customer_payment_retry_authority_current_v1",
     })
-    const appliedPredecessor = healthyRemote.slice(0, -6)
+    const appliedPredecessor = healthyRemote.slice(0, -7)
     expect(appliedPredecessor.at(-1)).toEqual({
       version: "20261228140000",
       name: "customer_portal_evidence_message_status_v1",
@@ -880,9 +880,9 @@ function withInfrastructure(remote: readonly RemoteMigration[], extra: RemoteMig
 }
 
 describe("canonical DEV infrastructure ledger recognition", () => {
-  it("accepts the 206-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
+  it("accepts the 207-entry canonical DEV ledger when the extra row is the authorised infrastructure entry", () => {
     const remote = withInfrastructure(healthyRemote)
-    expect(remote).toHaveLength(206)
+    expect(remote).toHaveLength(207)
     expect(remote.filter(row => row.version === infrastructureRemote.version)).toEqual([infrastructureRemote])
     const result = validateMigrationHistory({
       repoFilenames,
@@ -897,7 +897,7 @@ describe("canonical DEV infrastructure ledger recognition", () => {
   })
 
   it("keeps the applied repository chain valid for a local rehearsal", () => {
-    expect(healthyRemote).toHaveLength(205)
+    expect(healthyRemote).toHaveLength(206)
     expect(healthyRemote.some(row => row.version === infrastructureRemote.version)).toBe(false)
     const result = validateMigrationHistory({
       repoFilenames,

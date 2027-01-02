@@ -36,7 +36,7 @@ function invitationHashes(requestId: string) {
 }
 
 beforeAll(async () => {
-    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270102140000"])
+    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
   await preparePlatform(db)
   await applyChain(db)
   await db.exec(`

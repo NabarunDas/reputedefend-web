@@ -95,9 +95,9 @@ function acceptPayload(offer: Record<string, unknown>) {
 }
 
 beforeAll(async () => {
-  expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270102140000"])
+  expect(pendingMigrations().map(entry => entry.version)).toEqual([])
   expect(migrationHead.filename).toBe("20270102140000_customer_payment_retry_authority_current_v1.sql")
-  expect(migrationHead.appliedToDev).toBe(false)
+  expect(migrationHead.appliedToDev).toBe(true)
   expect(migrationHead.containsDataChange).toBe(false)
   await preparePlatform(db)
   await applyChain(db, { through: "20261220200000" })

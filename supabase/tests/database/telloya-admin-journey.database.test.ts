@@ -69,7 +69,7 @@ describe("Telloya admin journey migration", () => {
       safeToReplay: false,
     })
     expect(migrationHead.filename).toBe("20270102140000_customer_payment_retry_authority_current_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const privileges = await rows<{ role: string; allowed: boolean }>(

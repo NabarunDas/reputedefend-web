@@ -4,8 +4,8 @@
  * Current verified state (2027-01-02): canonical DEV is
  * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 206 repository
  * migration versions are applied there through 20270102140000.
- * The repository chain has 206 versions and ends at 20270102140000.
- * pendingMigrations() is empty.
+ * The repository chain has 207 versions and ends at 20270102160000.
+ * pendingMigrations() contains 20270102160000.
  * Hosted ledger is 207 entries / 206 applied.
  * 20270102140000_customer_payment_retry_authority_current_v1.sql is applied
  * once. Never replay 20270102140000. Do not apply it to Production.
@@ -3405,6 +3405,28 @@ export const migrationChain: readonly MigrationEntry[] = [
       probe: "public.customer_portal_payment_command_v1",
     },
   },
+  {
+    // Source-only. Do not apply without owner approval. Do not apply to
+    // Production. Guard command receipts are idempotency evidence only and
+    // must recheck current session, coverage, action, membership,
+    // subscription, offer, consent, cancellation intent and lane before
+    // returning provider-bound success. Preserves signatures, role grants,
+    // SECURITY DEFINER, empty search_path, original fingerprint and receipt
+    // lock. Does not rewrite historical rows. Never replay 20270102160000.
+    // Never replay 20270102140000. Never replay 20270102120000.
+    // Never replay 20270101200000. Never replay 20270101180000.
+    version: "20270102160000",
+    filename: "20270102160000_customer_guard_subscription_authority_current_v1.sql",
+    step: "Customer Guard subscription current authority",
+    kind: "additive",
+    appliedToDev: false,
+    containsDataChange: false,
+    safeToReplay: false,
+    verification: {
+      category: "customer Guard subscription current authority",
+      probe: "public.customer_portal_guard_command_v1",
+    },
+  },
 ]
 
 /**
@@ -3417,8 +3439,8 @@ export const migrationHead = migrationChain[migrationChain.length - 1]
 /**
  * Current verified state (2027-01-02): canonical DEV profilerelaunch-clean-dev
  * (zxrpyhqjlkkyjphctiam) hosted ledger 207 entries, latest applied version
- * `20270102140000`. Repository chain 206 versions ending at `20270102140000`.
- * pendingMigrations() is empty.
+ * `20270102140000`. Repository chain 207 versions ending at `20270102160000`.
+ * pendingMigrations() contains 20270102160000.
  * Hosted ledger is 207 / 206 applied.
  * `20270102140000_customer_payment_retry_authority_current_v1.sql` is applied
  * once. Never replay 20270102140000. Do not apply it to Production.

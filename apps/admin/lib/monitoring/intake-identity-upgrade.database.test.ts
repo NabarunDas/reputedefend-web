@@ -265,8 +265,8 @@ describe("monitoring intake identity upgrade harness", () => {
     expect(PRE_OVERLAY_CHECKPOINT).toBe("20270101180000")
     expect(appliedMigrationHead.version).toBe("20270102140000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
-    expect(migrationHead.filename).toBe("20270102140000_customer_payment_retry_authority_current_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20270102160000_customer_guard_subscription_authority_current_v1.sql")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(overlayFilenames).toEqual(["20270101200000_monitoring_preserve_customer_identity_v1.sql"])
   })
 

@@ -1,0 +1,684 @@
+import { createHash, randomBytes, randomUUID } from "node:crypto"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { PGlite } from "@electric-sql/pglite"
+import { syntheticPurchasingEstablishmentSql } from "../commercial/purchasing-establishment.fixture"
+import { applyChain, applyUpgrade, preparePlatform } from "../recovery/harness"
+import { paidQuoteCommand } from "../commercial/paid-quote-acceptance"
+import { SYNTHETIC_APPROVAL_EVIDENCE, SYNTHETIC_APPROVAL_REQUEST } from "../commercial/paid-service-approval.fixture"
+
+const overlay = "20270102160000_customer_guard_subscription_authority_current_v1.sql"
+const db = new PGlite()
+
+const admin = "11111111-1111-4111-8111-111111111111"
+const alex = "22222222-2222-4222-8222-222222222222"
+const sam = "77777777-7777-4777-8777-777777777777"
+const alexAuth = "66666666-6666-4666-8666-666666666666"
+const samAuth = "88888888-8888-4888-8888-888888888888"
+const business = "33333333-3333-4333-8333-333333333333"
+const location = "44444444-4444-4444-8444-444444444444"
+const adminToken = "a".repeat(64)
+
+const token = () => randomBytes(32).toString("hex")
+const hash = (value: string) => createHash("sha256").update(value).digest("hex")
+const key = () => randomUUID()
+const later = () => new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString()
+const actionExpiry = () => new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString()
+const periodEnd = () => new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString()
+
+type Json = Record<string, unknown> & { status?: string; id?: string; version?: number; subscriptionId?: string }
+
+async function rows<T>(sql: string, params: unknown[] = []): Promise<T[]> {
+  return (await db.query<T>(sql, params)).rows
+}
+
+async function rpc<T>(name: string, args: unknown[] = []): Promise<T> {
+  const sql = `select public.${name}(${args.map((_, index) => `$${index + 1}`).join(",")}) as value`
+  return (await db.query<{ value: T }>(sql, args)).rows[0].value
+}
+
+function leak(value: unknown) {
+  const serialised = JSON.stringify(value)
+  expect(serialised).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i)
+  expect(serialised.replaceAll("Card payment through Stripe", "")).not.toMatch(/cus_|pi_|cs_|sub_|price_|si_|sk_|stripe/i)
+  return serialised
+}
+
+async function portalSession(email: string, authUser: string) {
+  const pending = hash(token())
+  await rpc("customer_portal_begin_login_v1", [email, pending])
+  await rpc("customer_portal_confirm_otp_sent_v1", [pending])
+  const sessionHash = hash(token())
+  const finished = await rpc<{ status: string }>("customer_portal_finish_otp_v1", [pending, sessionHash, authUser, email])
+  if (finished.status !== "ok") throw new Error(finished.status)
+  return sessionHash
+}
+
+async function verify(id = alex, email = "alex@example.com", businessId = business) {
+  await db.query(
+    `insert into public.customer_contact_verifications(customer_id, channel, verified_value, verified_by, evidence)
+     values ($1,'email',$2,$3,$4) on conflict (customer_id, channel) do update set verified_value = excluded.verified_value`,
+    [id, email, admin, "Verified from a live call with the customer."],
+  )
+  await db.query(
+    `insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
+     values ($1,$2,'verified',now(),$3,$4)
+     on conflict (customer_id, business_id) do update
+       set status = 'verified', verified_at = now(), verified_by = excluded.verified_by, evidence = excluded.evidence`,
+    [id, businessId, admin, "Companies House match discussed on a live call."],
+  )
+}
+
+async function completeOtp(actionId: string, secretHash: string, authUser = alexAuth, email = "alex@example.com") {
+  const pending = hash(token())
+  const session = hash(token())
+  expect(await rpc("customer_action_exchange_v1", [actionId, secretHash, pending])).toMatchObject({ status: "ok" })
+  expect(await rpc("customer_action_begin_otp_v1", [pending])).toMatchObject({ status: "ok" })
+  expect(await rpc("customer_action_confirm_otp_sent_v1", [pending])).toMatchObject({ status: "ok" })
+  expect(await rpc("customer_action_finish_otp_v1", [pending, session, authUser, email])).toMatchObject({ status: "ok" })
+  return session
+}
+
+async function priceId(code = "RELAUNCH_GUARD") {
+  return (await rows<{ id: string }>("select id from public.price_versions where service_code = $1 and seed_key is not null", [code]))[0].id
+}
+
+async function acceptGuardOrder(locationId = location, businessId = business) {
+  const draft = await rpc<Json>("admin_quote_command_v1", [adminToken, key(), "create_draft", {
+    serviceCode: "RELAUNCH_GUARD", customerId: alex, businessId, caseId: null, locationId,
+    priceVersionId: await priceId(),
+    scope: "Monitor this exact location after access and permission are confirmed.",
+    exclusions: "Payment collection, Google decisions, and automatic activation are excluded.",
+    validUntil: later(), applyDiscount: false,
+  }, null])
+  expect(draft.status).toBe("success")
+  expect((await rpc<Json>("admin_quote_command_v1", [adminToken, key(), "set_draft_tax", { quoteId: draft.id, taxBehaviour: "NOT_APPLICABLE" }, draft.version])).status).toBe("success")
+  expect((await rpc<Json>("admin_quote_command_v1", [adminToken, key(), "offer", { quoteId: draft.id, quoteVersionId: draft.quoteVersionId }, (draft.version || 1) + 1])).status).toBe("success")
+  const secretHash = hash(token())
+  const issued = await rpc<Json>("admin_quote_command_v1", [adminToken, key(), "create_quote_acceptance_action", { quoteId: draft.id, expiresAt: actionExpiry(), secretHash }, null])
+  const session = await completeOtp(String(issued.id), secretHash)
+  const accepted = await rpc<Json>("customer_action_command_v1", [session, key(), "accept", paidQuoteCommand({
+    quoteVersionId: String(draft.quoteVersionId),
+    serviceCode: "RELAUNCH_GUARD",
+    locationId,
+    amountMinor: 999,
+  })])
+  expect(accepted.status).toBe("success")
+  return String(accepted.orderId)
+}
+
+async function createCoverage() {
+  const businessId = randomUUID()
+  const locationId = randomUUID()
+  await db.query(
+    `insert into public.businesses(id, display_name) values ($1,$2)`,
+    [businessId, `Harbour ${businessId.slice(0, 8)}`],
+  )
+  await db.query(
+    `insert into public.locations(id, business_id, country, location_name) values ($1,$2,'UK',$3)`,
+    [locationId, businessId, `Harbour ${locationId.slice(0, 8)}`],
+  )
+  await db.query(
+    `insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
+     values ($1,$2,'verified',now(),$3,$4)`,
+    [alex, businessId, admin, "Companies House match discussed on a live call."],
+  )
+  await db.exec(syntheticPurchasingEstablishmentSql(businessId, admin))
+  const requestId = randomUUID()
+  await db.query(
+    `insert into public.monitoring_requests(id, submission_key, customer_id, business_id, location_id, status, number_of_locations, source, intake_snapshot, terms_accepted_at)
+     values ($1,$2,$3,$4,$5,'REQUESTED',1,'START_MONITORING','{}',now())`,
+    [requestId, randomUUID(), alex, businessId, locationId],
+  )
+  const orderId = await acceptGuardOrder(locationId, businessId)
+  const mapping = (await rows<{ id: string; record_version: number }>("select id, record_version from public.guard_onboarding_locations where monitoring_request_id = $1 and location_id = $2", [requestId, locationId]))[0]
+  expect(await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "mark_mapping_ready", { mappingId: mapping.id }, mapping.record_version])).toMatchObject({ status: "success" })
+  const created = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "create_direct_coverage", { mappingId: mapping.id, serviceOrderId: orderId }, null])
+  expect(created.status).toBe("success")
+  return String(created.id)
+}
+
+async function mapGuardPrice() {
+  const price = await priceId()
+  const mapped = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "map_provider_price", { priceVersionId: price }, null])
+  expect(mapped.status).toBe("success")
+  const recorded = await rpc<Json>("guard_record_provider_price_map_v1", [mapped.providerOperationId, price, "prod_testguard1", "price_testguard1", admin])
+  expect(recorded.status).toBe("success")
+}
+
+async function seedCoverageReady(coverageId: string) {
+  const coverageRow = (await rows<{ location_id: string; business_id: string }>("select location_id, business_id from public.guard_coverages where id = $1", [coverageId]))[0]
+  const secretHash = hash(token())
+  const issued = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "issue_permission_action", {
+    coverageId, expiresAt: actionExpiry(), secretHash,
+  }, null])
+  expect(issued.status).toBe("success")
+  const session = await completeOtp(String(issued.id), secretHash)
+  expect(await rpc<Json>("customer_action_command_v1", [session, key(), "accept", {
+    accepted: true, permissionVersion: "GUARD_PERMISSION_V1",
+  }])).toMatchObject({ status: "success" })
+  await db.query(
+    `insert into public.location_manager_access(business_id, location_id, status, access_level, verified_at, verified_by, evidence)
+     values ($1,$2,'VERIFIED','MANAGER',now(),$3,$4)
+     on conflict (location_id) do update set status='VERIFIED', access_level='MANAGER', verified_at=now(), revoked_at=null`,
+    [coverageRow.business_id, coverageRow.location_id, admin, "Manager access confirmed on a live screenshare."],
+  )
+  await db.query(
+    `insert into public.guard_baselines(
+      coverage_id, location_id, version_number, status, profile_url, profile_availability,
+      displayed_business_name, review_count, rating, capture_method, captured_by, notes
+    ) values ($1,$2,1,'VERIFIED','https://maps.google.com/?cid=1','AVAILABLE','Harbour Bakery',4,4.2,'MANUAL_ADMIN',$3,'baseline')`,
+    [coverageId, coverageRow.location_id, admin],
+  )
+  await db.query(
+    `insert into public.guard_rota_assignments(coverage_id, assignee_auth_user_id, created_by)
+     values ($1,$2,$2)`,
+    [coverageId, admin],
+  )
+}
+
+async function issueStart(coverageId: string) {
+  const secretHash = hash(token())
+  const issued = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "issue_subscription_start_action", {
+    coverageId, expiresAt: actionExpiry(), secretHash,
+  }, null])
+  expect(issued.status).toBe("success")
+  return { actionId: String(issued.id), subscriptionId: String(issued.subscriptionId), secretHash }
+}
+
+async function acceptConsent(actionId: string, secretHash: string) {
+  const session = await completeOtp(actionId, secretHash)
+  const accepted = await rpc<Json>("customer_action_command_v1", [session, key(), "accept", {
+    accepted: true, consentVersion: "GUARD_RECURRING_CONSENT_V1",
+  }])
+  expect(accepted.status).toBe("success")
+  return session
+}
+
+async function guardSelector(coverageId: string) {
+  return (await rows<{ value: string }>("select admin_private.customer_portal_guard_selector_v1($1) as value", [coverageId]))[0].value
+}
+
+async function actionSelector(actionId: string) {
+  return (await rows<{ value: string }>("select admin_private.customer_portal_action_selector_v1($1) as value", [actionId]))[0].value
+}
+
+async function subVersion(subscriptionId: string) {
+  return (await rows<{ record_version: number }>("select record_version from public.guard_subscriptions where id = $1", [subscriptionId]))[0].record_version
+}
+
+let alexSession = ""
+let samSession = ""
+let preOverlayReceipts: unknown[] = []
+let postOverlayReceipts: unknown[] = []
+
+let checkoutCoverage = ""
+let checkoutSelector = ""
+let checkoutAction = ""
+let checkoutRequest = ""
+let checkoutData: { idempotencyKey: string }
+let checkoutFirst: Json
+let checkoutOtpSession = ""
+let checkoutOtpRequest = ""
+let checkoutOtpData: { idempotencyKey: string }
+let checkoutOtpFirst: Json
+
+let cancelCoverage = ""
+let cancelSelector = ""
+let cancelAction = ""
+let cancelRequest = ""
+let cancelData: { idempotencyKey: string }
+let cancelFirst: Json
+let undoRequest = ""
+let undoData: { idempotencyKey: string }
+let undoFirst: Json
+
+let reverseCoverage = ""
+let reverseSelector = ""
+let reverseAction = ""
+let reverseUndoRequest = ""
+let reverseUndoData: { idempotencyKey: string }
+let reverseUndoFirst: Json
+let reverseCancelRequest = ""
+let reverseCancelData: { idempotencyKey: string }
+let reverseCancelFirst: Json
+
+let priceCoverage = ""
+let priceSelector = ""
+let priceActionA = ""
+let priceActionB = ""
+let priceRequestA = ""
+let priceFirstA: Json
+let priceRequestB = ""
+let priceFirstB: Json
+let priceOtpSession = ""
+let priceOtpRequest = ""
+let priceOtpFirst: Json
+
+let succeededCoverage = ""
+let succeededSelector = ""
+let succeededAction = ""
+let succeededRequest = ""
+let succeededData: { idempotencyKey: string }
+let succeededFirst: Json
+
+beforeAll(async () => {
+  await preparePlatform(db)
+  await applyChain(db, { through: "20270102140000" })
+  await db.exec(`
+    insert into auth.users(id, email, email_confirmed_at) values
+      ('${admin}', 'admin@profilerelaunch.com', now()),
+      ('${alexAuth}', 'alex@example.com', now()),
+      ('${samAuth}', 'sam@example.com', now());
+    update public.admin_identity set auth_user_id = '${admin}', enabled = true where singleton;
+    insert into public.admin_sessions(token_hash, auth_user_id, created_at) values ('${adminToken}', '${admin}', now());
+    insert into public.customers(id, full_name, email) values
+      ('${alex}', 'Alex', 'alex@example.com'),
+      ('${sam}', 'Sam', 'sam@example.com');
+    insert into public.businesses(id, display_name) values ('${business}', 'Harbour Bakery');
+    insert into public.locations(id, business_id, country, location_name) values ('${location}', '${business}', 'UK', 'High Street');
+  `)
+  await verify()
+  await verify(sam, "sam@example.com")
+  await db.exec(syntheticPurchasingEstablishmentSql(business, admin))
+  const approved = await rpc<{ status: string }>("admin_confirm_paid_service_agreement_v1", [adminToken, SYNTHETIC_APPROVAL_REQUEST, SYNTHETIC_APPROVAL_EVIDENCE])
+  if (approved.status !== "confirmed") throw new Error(approved.status ?? "approval missing")
+  alexSession = await portalSession("alex@example.com", alexAuth)
+  samSession = await portalSession("sam@example.com", samAuth)
+  await db.exec(`
+    alter table public.price_versions disable trigger price_versions_protect;
+    update public.price_versions
+      set tax_behaviour = 'NOT_APPLICABLE'
+      where service_code = 'RELAUNCH_GUARD' and seed_key is not null;
+    alter table public.price_versions enable trigger price_versions_protect;
+  `)
+  await mapGuardPrice()
+  await db.query(
+    `insert into public.stripe_customer_maps(customer_id, stripe_customer_id) values ($1,'cus_testguard1')
+     on conflict (customer_id) do nothing`,
+    [alex],
+  )
+
+  checkoutCoverage = await createCoverage()
+  await seedCoverageReady(checkoutCoverage)
+  const checkoutStart = await issueStart(checkoutCoverage)
+  checkoutOtpSession = await acceptConsent(checkoutStart.actionId, checkoutStart.secretHash)
+  checkoutSelector = await guardSelector(checkoutCoverage)
+  checkoutAction = await actionSelector(checkoutStart.actionId)
+  checkoutRequest = key()
+  checkoutData = { idempotencyKey: checkoutRequest }
+  checkoutFirst = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", checkoutData,
+  ])
+  expect(checkoutFirst).toMatchObject({ status: "success" })
+  expect(checkoutFirst.providerOperationId).toBeTruthy()
+  checkoutOtpRequest = key()
+  checkoutOtpData = { idempotencyKey: checkoutOtpRequest }
+  checkoutOtpFirst = await rpc<Json>("customer_guard_subscription_command_v1", [
+    checkoutOtpSession, checkoutOtpRequest, "start_checkout", checkoutOtpData,
+  ])
+  expect(checkoutOtpFirst.status).toBe("success")
+
+  cancelCoverage = await createCoverage()
+  await seedCoverageReady(cancelCoverage)
+  const cancelStart = await issueStart(cancelCoverage)
+  await acceptConsent(cancelStart.actionId, cancelStart.secretHash)
+  await db.query(
+    `update public.guard_subscriptions
+        set lifecycle_state = 'ACTIVE', stripe_subscription_id = 'sub_cancel', stripe_customer_id = 'cus_testguard1'
+      where id = $1`,
+    [cancelStart.subscriptionId],
+  )
+  cancelSelector = await guardSelector(cancelCoverage)
+  cancelAction = await actionSelector(cancelStart.actionId)
+  cancelRequest = key()
+  cancelData = { idempotencyKey: cancelRequest }
+  cancelFirst = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, cancelRequest, cancelSelector, cancelAction, "request_period_end_cancellation", cancelData,
+  ])
+  expect(cancelFirst.status).toBe("success")
+  undoRequest = key()
+  undoData = { idempotencyKey: undoRequest }
+  undoFirst = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, undoRequest, cancelSelector, cancelAction, "undo_period_end_cancellation", undoData,
+  ])
+  expect(undoFirst.status).toBe("success")
+  expect(undoFirst.providerOperationId).not.toBe(cancelFirst.providerOperationId)
+
+  reverseCoverage = await createCoverage()
+  await seedCoverageReady(reverseCoverage)
+  const reverseStart = await issueStart(reverseCoverage)
+  await acceptConsent(reverseStart.actionId, reverseStart.secretHash)
+  await db.query(
+    `update public.guard_subscriptions
+        set lifecycle_state = 'ACTIVE', stripe_subscription_id = 'sub_reverse', stripe_customer_id = 'cus_testguard1',
+            cancel_at_period_end = true, requested_cancel_at_period_end = true, cancellation_intent = 'CANCEL_AT_PERIOD_END'
+      where id = $1`,
+    [reverseStart.subscriptionId],
+  )
+  reverseSelector = await guardSelector(reverseCoverage)
+  reverseAction = await actionSelector(reverseStart.actionId)
+  reverseUndoRequest = key()
+  reverseUndoData = { idempotencyKey: reverseUndoRequest }
+  reverseUndoFirst = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, reverseUndoRequest, reverseSelector, reverseAction, "undo_period_end_cancellation", reverseUndoData,
+  ])
+  expect(reverseUndoFirst.status).toBe("success")
+  await db.query("update public.provider_operations set status = 'SUCCEEDED' where id = $1", [reverseUndoFirst.providerOperationId])
+  await db.query(
+    `update public.guard_subscriptions
+        set cancel_at_period_end = false, requested_cancel_at_period_end = false, cancellation_intent = null
+      where id = $1`,
+    [reverseStart.subscriptionId],
+  )
+  reverseCancelRequest = key()
+  reverseCancelData = { idempotencyKey: reverseCancelRequest }
+  reverseCancelFirst = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, reverseCancelRequest, reverseSelector, reverseAction, "request_period_end_cancellation", reverseCancelData,
+  ])
+  expect(reverseCancelFirst.status).toBe("success")
+
+  priceCoverage = await createCoverage()
+  await seedCoverageReady(priceCoverage)
+  const priceStart = await issueStart(priceCoverage)
+  await acceptConsent(priceStart.actionId, priceStart.secretHash)
+  await db.query(
+    `update public.guard_subscriptions
+        set lifecycle_state = 'ACTIVE', stripe_subscription_id = 'sub_price', stripe_subscription_item_id = 'si_price',
+            stripe_price_id = 'price_testguard1', stripe_customer_id = 'cus_testguard1', current_period_end = $2
+      where id = $1`,
+    [priceStart.subscriptionId, periodEnd()],
+  )
+  await db.exec("alter table public.price_versions disable trigger price_versions_protect; alter table public.price_versions disable trigger price_versions_overlap;")
+  const newPriceA = randomUUID()
+  const newPriceB = randomUUID()
+  await db.query(
+    "insert into public.price_versions(id,service_code,display_name,amount_minor,currency,payment_model,billing_cadence,billing_unit,effective_from,status,tax_behaviour,created_by,approved_by,approved_at,seed_key) values($1,'RELAUNCH_GUARD','Relaunch Guard',1299,'GBP','RECURRING_MONTHLY','MONTHLY','LOCATION_MONTH',now() + interval '40 days','APPROVED','NOT_APPLICABLE',$2,$2,now(),'TEST_GUARD_PRICE_A')",
+    [newPriceA, admin],
+  )
+  await db.query(
+    "insert into public.price_versions(id,service_code,display_name,amount_minor,currency,payment_model,billing_cadence,billing_unit,effective_from,status,tax_behaviour,created_by,approved_by,approved_at,seed_key) values($1,'RELAUNCH_GUARD','Relaunch Guard',1499,'GBP','RECURRING_MONTHLY','MONTHLY','LOCATION_MONTH',now() + interval '50 days','APPROVED','NOT_APPLICABLE',$2,$2,now(),'TEST_GUARD_PRICE_B')",
+    [newPriceB, admin],
+  )
+  await db.exec("alter table public.price_versions enable trigger price_versions_protect; alter table public.price_versions enable trigger price_versions_overlap;")
+  const mapA = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "map_provider_price", { priceVersionId: newPriceA }, null])
+  expect(mapA.status).toBe("success")
+  expect(await rpc<Json>("guard_record_provider_price_map_v1", [mapA.providerOperationId, newPriceA, "prod_testguard1", "price_testguardA", admin])).toMatchObject({ status: "success" })
+  const mapB = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "map_provider_price", { priceVersionId: newPriceB }, null])
+  expect(mapB.status).toBe("success")
+  expect(await rpc<Json>("guard_record_provider_price_map_v1", [mapB.providerOperationId, newPriceB, "prod_testguard1", "price_testguardB", admin])).toMatchObject({ status: "success" })
+  const hashA = hash(token())
+  const offerA = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "issue_price_change_action", {
+    subscriptionId: priceStart.subscriptionId, priceVersionId: newPriceA, expiresAt: actionExpiry(), secretHash: hashA,
+  }, await subVersion(priceStart.subscriptionId)])
+  expect(offerA.status).toBe("success")
+  priceActionA = String(offerA.id)
+  const sessionA = await completeOtp(priceActionA, hashA)
+  priceRequestA = key()
+  priceFirstA = await rpc<Json>("customer_action_command_v1", [sessionA, priceRequestA, "accept", { accepted: true }])
+  expect(priceFirstA.status).toBe("success")
+  expect(priceFirstA.providerOperationId).toBeTruthy()
+  await db.query("update public.guard_price_change_offers set status = 'APPLIED' where provider_operation_id = $1", [priceFirstA.providerOperationId])
+  const hashB = hash(token())
+  const offerB = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "issue_price_change_action", {
+    subscriptionId: priceStart.subscriptionId, priceVersionId: newPriceB, expiresAt: actionExpiry(), secretHash: hashB,
+  }, await subVersion(priceStart.subscriptionId)])
+  expect(offerB.status).toBe("success")
+  priceActionB = String(offerB.id)
+  priceOtpSession = await completeOtp(priceActionB, hashB)
+  priceSelector = await guardSelector(priceCoverage)
+  priceRequestB = key()
+  priceFirstB = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, priceRequestB, priceSelector, await actionSelector(priceActionB), "accept_price", { accepted: true },
+  ])
+  expect(priceFirstB.status).toBe("success")
+  expect(priceFirstB.providerOperationId).toBeTruthy()
+  expect(priceFirstB.providerOperationId).not.toBe(priceFirstA.providerOperationId)
+  priceOtpRequest = key()
+  priceOtpFirst = await rpc<Json>("customer_action_command_v1", [priceOtpSession, priceOtpRequest, "accept", { accepted: true }])
+  expect(priceOtpFirst.status).toBe("success")
+  expect(priceOtpFirst.providerOperationId).toBeTruthy()
+
+  succeededCoverage = await createCoverage()
+  await seedCoverageReady(succeededCoverage)
+  const succeededStart = await issueStart(succeededCoverage)
+  await acceptConsent(succeededStart.actionId, succeededStart.secretHash)
+  succeededSelector = await guardSelector(succeededCoverage)
+  succeededAction = await actionSelector(succeededStart.actionId)
+  succeededRequest = key()
+  succeededData = { idempotencyKey: succeededRequest }
+  succeededFirst = await rpc<Json>("customer_portal_guard_command_v1", [
+    alexSession, succeededRequest, succeededSelector, succeededAction, "start_checkout", succeededData,
+  ])
+  expect(succeededFirst.status).toBe("success")
+  await db.query("update public.provider_operations set status = 'SUCCEEDED' where id = $1", [succeededFirst.providerOperationId])
+
+  preOverlayReceipts = (await rows("select request_id, actor_id, fingerprint, response from admin_private.customer_action_command_receipts order by created_at, request_id")).map(row => row)
+  const upgraded = await applyUpgrade(db, "20270102140000")
+  expect(upgraded.applied.map(item => item.entry.filename)).toEqual([overlay])
+  postOverlayReceipts = (await rows("select request_id, actor_id, fingerprint, response from admin_private.customer_action_command_receipts order by created_at, request_id")).map(row => row)
+}, 240000)
+
+afterAll(async () => { await db.close() })
+
+describe("customer Guard subscription current authority", () => {
+  it("does not rewrite historical Guard receipts when the overlay is applied", () => {
+    expect(postOverlayReceipts).toEqual(preOverlayReceipts)
+    expect(preOverlayReceipts.length).toBeGreaterThan(0)
+  })
+
+  it("keeps an honest checkout retry idempotent and refuses closed membership, foreign and wrong-selector replay", async () => {
+    const replay = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", checkoutData,
+    ])
+    expect(replay.status).toBe("success")
+    expect(replay.providerOperationId).toBe(checkoutFirst.providerOperationId)
+    expect(replay.idempotencyKey).toBe(checkoutFirst.idempotencyKey)
+
+    const otpReplay = await rpc<Json>("customer_guard_subscription_command_v1", [
+      checkoutOtpSession, checkoutOtpRequest, "start_checkout", checkoutOtpData,
+    ])
+    expect(otpReplay.status).toBe("success")
+    expect(otpReplay.providerOperationId).toBe(checkoutOtpFirst.providerOperationId)
+
+    const foreign = await rpc<Json>("customer_portal_guard_command_v1", [
+      samSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", checkoutData,
+    ])
+    expect(foreign.status).toBe("conflict")
+    leak(foreign)
+
+    const wrongSelector = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, key(), checkoutSelector, `ca-${"00".repeat(32)}`, "start_checkout", { idempotencyKey: key() },
+    ])
+    expect(wrongSelector.status).toBe("not_found")
+    leak(wrongSelector)
+
+    const changedPayload = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", { idempotencyKey: key() },
+    ])
+    expect(changedPayload.status).toBe("conflict")
+    leak(changedPayload)
+  })
+
+  it("returns a SUCCEEDED checkout as acknowledgement and refuses it after membership is lost", async () => {
+    const replay = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, succeededRequest, succeededSelector, succeededAction, "start_checkout", succeededData,
+    ])
+    expect(replay.status).toBe("success")
+    expect(replay.providerOperationStatus).toBe("SUCCEEDED")
+    expect(replay.providerOperationId).toBe(succeededFirst.providerOperationId)
+
+    const succeededBusiness = (await rows<{ business_id: string }>("select business_id from public.guard_coverages where id = $1", [succeededCoverage]))[0].business_id
+    await db.query("delete from public.business_memberships where customer_id = $1 and business_id = $2", [alex, succeededBusiness])
+    try {
+      const lost = await rpc<Json>("customer_portal_guard_command_v1", [
+        alexSession, succeededRequest, succeededSelector, succeededAction, "start_checkout", succeededData,
+      ])
+      expect(lost).toEqual({ status: "unavailable" })
+      leak(lost)
+    } finally {
+      await verify(alex, "alex@example.com", succeededBusiness)
+    }
+  })
+
+  it("refuses a historic cancel receipt after a later undo, and the reverse ordering", async () => {
+    const staleCancel = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, cancelRequest, cancelSelector, cancelAction, "request_period_end_cancellation", cancelData,
+    ])
+    expect(staleCancel).toEqual({ status: "unavailable" })
+    leak(staleCancel)
+    const liveUndo = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, undoRequest, cancelSelector, cancelAction, "undo_period_end_cancellation", undoData,
+    ])
+    expect(liveUndo.status).toBe("success")
+    expect(liveUndo.providerOperationId).toBe(undoFirst.providerOperationId)
+
+    const staleUndo = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, reverseUndoRequest, reverseSelector, reverseAction, "undo_period_end_cancellation", reverseUndoData,
+    ])
+    expect(staleUndo).toEqual({ status: "unavailable" })
+    leak(staleUndo)
+    const liveCancel = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, reverseCancelRequest, reverseSelector, reverseAction, "request_period_end_cancellation", reverseCancelData,
+    ])
+    expect(liveCancel.status).toBe("success")
+    expect(liveCancel.providerOperationId).toBe(reverseCancelFirst.providerOperationId)
+  })
+
+  it("binds an accepted price replay to that offer's schedule operation, not an earlier offer on the same subscription", async () => {
+    const replayA = await rpc<Json>("customer_action_command_v1", [await (async () => {
+      const session = (await rows<{ token_hash: string }>("select token_hash from admin_private.customer_action_sessions where action_id = $1 and expires_at > now()", [priceActionA]))[0]
+      return session.token_hash
+    })(), priceRequestA, "accept", { accepted: true }])
+    expect(replayA.status).toBe("success")
+    expect(replayA.providerOperationId).toBe(priceFirstA.providerOperationId)
+    expect(replayA.providerOperationId).not.toBe(priceFirstB.providerOperationId)
+    expect(replayA.newStripePriceId).toBe("price_testguardA")
+
+    const replayB = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, priceRequestB, priceSelector, await actionSelector(priceActionB), "accept_price", { accepted: true },
+    ])
+    expect(replayB.status).toBe("success")
+    expect(replayB.providerOperationId).toBe(priceFirstB.providerOperationId)
+    expect(replayB.newStripePriceId).toBe("price_testguardB")
+
+    const otpReplay = await rpc<Json>("customer_action_command_v1", [priceOtpSession, priceOtpRequest, "accept", { accepted: true }])
+    expect(otpReplay.providerOperationId).toBe(priceFirstB.providerOperationId)
+  })
+
+  it("refuses revoked, expired, ended and lane-mismatched Guard provider replay", async () => {
+    const replay = () => rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", checkoutData,
+    ])
+    const actionId = (await rows<{ id: string }>(
+      "select id from public.customer_actions where admin_private.customer_portal_action_selector_v1(id) = $1",
+      [checkoutAction],
+    ))[0].id
+    const originalExpiry = (await rows<{ expires_at: string }>("select expires_at from public.customer_actions where id = $1", [actionId]))[0].expires_at
+
+    await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+    await db.query("update public.customer_actions set expires_at = now() - interval '1 hour' where id = $1", [actionId])
+    const expired = await replay()
+    expect(expired).toEqual({ status: "unavailable" })
+    leak(expired)
+    await db.query("update public.customer_actions set expires_at = $2 where id = $1", [actionId, originalExpiry])
+    await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+    expect((await replay()).providerOperationId).toBe(checkoutFirst.providerOperationId)
+
+    await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+    await db.query(
+      `update public.customer_actions
+          set status = 'REVOKED', revoked_at = now(), completed_at = null
+        where id = $1`,
+      [actionId],
+    )
+    await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+    const revoked = await replay()
+    expect(revoked).toEqual({ status: "unavailable" })
+    leak(revoked)
+    await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+    await db.query(
+      `update public.customer_actions
+          set status = 'COMPLETED', revoked_at = null, completed_at = now()
+        where id = $1`,
+      [actionId],
+    )
+    await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+
+    await db.query("update public.provider_operations set status = 'CANCELLED' where id = $1", [checkoutFirst.providerOperationId])
+    const settled = await replay()
+    expect(settled).toEqual({ status: "unavailable" })
+    leak(settled)
+    await db.query("update public.provider_operations set status = 'PENDING' where id = $1", [checkoutFirst.providerOperationId])
+
+    await db.exec(`
+      insert into admin_private.payment_provider_lane(singleton, mode, expected_livemode)
+      values (true, 'stripe_live', true)
+      on conflict (singleton) do update
+        set mode = excluded.mode, expected_livemode = excluded.expected_livemode, updated_at = now()
+    `)
+    try {
+      const live = await rpc<Json>("customer_portal_guard_command_v1", [
+        alexSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", checkoutData,
+      ])
+      expect(live).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(live)
+    } finally {
+      await db.exec("delete from admin_private.payment_provider_lane")
+    }
+  })
+
+  it("refuses OTP checkout on the wrong action and an expired price offer", async () => {
+    const wrongKind = await rpc<Json>("customer_guard_subscription_command_v1", [
+      priceOtpSession, key(), "start_checkout", { idempotencyKey: key() },
+    ])
+    expect(wrongKind).toEqual({ status: "unavailable" })
+    leak(wrongKind)
+
+    await db.query("update public.guard_price_change_offers set status = 'EXPIRED' where provider_operation_id = $1", [priceFirstA.providerOperationId])
+    const sessionA = (await rows<{ token_hash: string }>("select token_hash from admin_private.customer_action_sessions where action_id = $1 and expires_at > now()", [priceActionA]))[0]
+    const expiredOffer = await rpc<Json>("customer_action_command_v1", [sessionA.token_hash, priceRequestA, "accept", { accepted: true }])
+    expect(expiredOffer).toEqual({ status: "unavailable" })
+    leak(expiredOffer)
+  })
+
+  it("keeps grants, empty search_path and a signed-out portal session fail-closed", async () => {
+    for (const role of ["anon", "authenticated"]) {
+      for (const signature of [
+        "public.customer_portal_guard_command_v1(text,uuid,text,text,text,jsonb)",
+        "public.customer_guard_subscription_command_v1(text,uuid,text,jsonb)",
+        "public.customer_action_command_v1(text,uuid,text,jsonb)",
+        "admin_private.customer_guard_cached_current_v1(jsonb,uuid,uuid,text,text,text,uuid,text,jsonb,boolean)",
+      ]) {
+        const granted = await db.query<{ ok: boolean }>("select has_function_privilege($1,$2,'EXECUTE') as ok", [role, signature])
+        expect(granted.rows[0].ok).toBe(false)
+      }
+    }
+    const helperService = await db.query<{ ok: boolean }>(
+      "select has_function_privilege('service_role','admin_private.customer_guard_cached_current_v1(jsonb,uuid,uuid,text,text,text,uuid,text,jsonb,boolean)','EXECUTE') as ok",
+    )
+    expect(helperService.rows[0].ok).toBe(false)
+    const searchPaths = await db.query<{ proname: string; config: string[] | null }>(
+      `select p.proname, p.proconfig as config
+       from pg_proc p
+       join pg_namespace n on n.oid = p.pronamespace
+       where p.proname in (
+         'customer_portal_guard_command_v1',
+         'customer_guard_subscription_command_v1',
+         'customer_action_command_v1',
+         'customer_guard_cached_current_v1',
+         'accept_guard_price_change_v1',
+         'customer_guard_subscription_apply_v1'
+       )`,
+    )
+    for (const row of searchPaths.rows) expect(row.config).toEqual(['search_path=""'])
+
+    await db.query(
+      "update admin_private.customer_portal_sessions set revoked_at = now(), revocation_reason = 'test-session-end' where token_hash = $1",
+      [alexSession],
+    )
+    const signedOut = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, checkoutRequest, checkoutSelector, checkoutAction, "start_checkout", checkoutData,
+    ])
+    expect(signedOut).toBeNull()
+  })
+})

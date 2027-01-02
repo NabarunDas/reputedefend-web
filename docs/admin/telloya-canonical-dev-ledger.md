@@ -18,14 +18,16 @@ The original `profilerelaunch-dev` project (`rmzozuiamjcclvtgutgd`) is a legacy 
 
 | Fact | Value |
 | --- | --- |
-| Repository canonical versions | 206 |
+| Repository canonical versions | 207 |
 | Applied repository versions | 206 |
 | Latest applied repository version | `20270102140000` |
-| Latest repository version | `20270102140000` |
-| `pendingMigrations()` | empty |
-| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270102140000`, `20270102120000`, `20270101200000` and `20270101180000`. |
+| Latest repository version | `20270102160000` |
+| `pendingMigrations()` | `20270102160000` |
+| Applied migration flags | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` for `20270102140000`, `20270102120000`, `20270101200000` and `20270101180000`. Source-only `20270102160000` is `appliedToDev: false`, `containsDataChange: false`, `safeToReplay: false`. |
 | Hosted canonical DEV ledger entries | 207 |
 | Extra hosted entry | `20261223232003` `dev_only_mail_scheduler_extensions` |
+
+`20270102160000_customer_guard_subscription_authority_current_v1.sql` is source-only. Do not apply without owner approval. Do not apply it to Production. Pending until an independent hosted apply. Independently recorded: 111/111 STABLE invalid-session probes across 37 customer_portal functions (54 NULL + 6 exact unauthorized, 0 other responses; together with 51 earlier distinct probes). This is a precise record, not Gate B sign-off. Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8305440351.
 
 `20270102140000_customer_payment_retry_authority_current_v1.sql` is applied once to canonical DEV. Independently recorded on 2 January 2027 from merged #720 SQL (`95860ad981918bdaf7cecc895e070821e92634d9`). Connector-generated `20270102103934` was aligned to canonical `20270102140000` without SQL replay. Hosted ledger 207 = 206 canonical + DEV-only overlay `20261223232003`. Never replay it. Do not apply it to Production. Merged file 42,171 bytes, SHA-256 `0450b6a16750f9fb72491aae1c2d7a3162838633f0023bba9e71c3f78f496fdc`, MD5 `f32386e11a43fadb9784887439685446`. Git blob `9b78ba7701791cb5a754613a5197cb504dd21ba8`. Independent hosted verification: exact body equality to reviewed migration for all five routines (the three public portal RPCs, private payment apply and private cached-authority helper). All have empty `search_path`; public three SECURITY DEFINER and service_role execute only (no anon/authenticated execute); private two invoker/no anon/authenticated/service_role execute. Invalid-input reads refused (three public null results, helper unavailable). Payment command receipts 11, provider operations 14, attempts 1: counts and whole-row aggregate fingerprints unchanged pre/post. Security advisory output did not mention any of the five routines. No Stripe/provider calls, live authenticated replay, customer data modifications or Production access/write. Full-chain synthetic regression coverage remains repository evidence, not hosted E2E. Evidence: https://github.com/NabarunDas/reputedefend-web/issues/672#issuecomment-8304968176.
 

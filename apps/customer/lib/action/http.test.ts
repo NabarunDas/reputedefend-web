@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), createUser: vi.fn(), listUsers: vi.fn(), updateUserById: vi.fn(), signInWithOtp: vi.fn(), verifyOtp: vi.fn(), signOut: vi.fn(),
+  provider: {
+    retrieveSubscription: vi.fn(),
+    createSubscriptionSchedule: vi.fn(),
+  },
 }))
 vi.mock("@/lib/backend", async original => ({
   ...await original<typeof import("@/lib/backend")>(),
@@ -13,6 +17,10 @@ vi.mock("@/lib/backend", async original => ({
   }),
   newToken: () => "c".repeat(64),
   tokenHash: (value: string) => `hash-${value.slice(0, 8)}`,
+}))
+vi.mock("../../../../lib/payments", () => ({
+  paymentProvider: () => mocks.provider,
+  paymentProviderWithLane: () => mocks.provider,
 }))
 import { POST as exchangePost } from "@/app/api/action/exchange/route"
 import { POST as otpPost } from "@/app/api/action/otp/route"
@@ -47,6 +55,8 @@ beforeEach(() => {
   mocks.signInWithOtp.mockReset().mockResolvedValue({ error: null })
   mocks.verifyOtp.mockReset()
   mocks.signOut.mockReset().mockResolvedValue({ error: null })
+  mocks.provider.retrieveSubscription.mockReset()
+  mocks.provider.createSubscriptionSchedule.mockReset()
 })
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -371,5 +381,98 @@ describe("customer action HTTP", () => {
     expect(mocks.signInWithOtp).toHaveBeenCalledOnce()
     expect(fetchImpl).not.toHaveBeenCalled()
     vi.unstubAllGlobals()
+  })
+
+  const priceSuccess = {
+    status: "success",
+    providerOperationId: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    idempotencyKey: "33333333-3333-4333-8333-333333333333",
+    stripeSubscriptionId: "sub_ok",
+    stripeCustomerId: "cus_ok",
+    subscriptionItemId: "si_ok",
+    oldStripePriceId: "price_old",
+    newStripePriceId: "price_new",
+    periodEnd: new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString(),
+    providerOperationStatus: "PENDING",
+  }
+
+  it("does not retrieve or create a schedule from a stale OTP price receipt", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.rpc.mockResolvedValue({ status: "unavailable" })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(401)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not record an unrelated existing Stripe schedule on OTP price acceptance", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: "sub_sched_other",
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    mocks.rpc.mockResolvedValue({ ...priceSuccess, scheduleId: "sub_sched_ours" })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
+  })
+
+  it("does not create a schedule after retrieve when OTP current authority is gone", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_action_command_v1") {
+        commands += 1
+        if (commands === 1) return priceSuccess
+        return { status: "unavailable" }
+      }
+      return { status: "success" }
+    })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(401)
+    expect(commands).toBeGreaterThan(1)
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("creates an OTP price schedule only after the scoped recheck authorizes the exact operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    mocks.provider.createSubscriptionSchedule.mockResolvedValue({
+      id: "sub_sched_created", subscriptionId: "sub_ok", livemode: false,
+    })
+    mocks.rpc.mockResolvedValue(priceSuccess)
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.provider.createSubscriptionSchedule).toHaveBeenCalled()
+    expect(mocks.rpc).toHaveBeenCalledWith("guard_record_price_schedule_v1", expect.objectContaining({
+      p_operation: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      p_schedule_id: "sub_sched_created",
+    }))
   })
 })

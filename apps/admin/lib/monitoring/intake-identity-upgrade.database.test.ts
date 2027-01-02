@@ -1,7 +1,8 @@
 /**
  * Full-chain upgrade regression for public monitoring intake identity.
- * Seeds a portal-verified customer on the current applied DEV head, applies
- * the pending overlay, then calls the actual create_monitoring_request_v1.
+ * Seeds a portal-verified customer on explicit checkpoint 20270101180000,
+ * applies only overlay 20270101200000, then calls the actual
+ * create_monitoring_request_v1.
  * This does not connect to hosted DEV or Production, apply hosted DDL, enable
  * MONITORING_PERSISTENCE_ENABLED, or rewrite historical records.
  */
@@ -9,6 +10,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { PGlite } from "@electric-sql/pglite"
 import { applyChain, applyUpgrade, preparePlatform } from "../recovery/harness"
 import { appliedMigrationHead, migrationHead } from "../recovery/manifest"
+
+const PRE_OVERLAY_CHECKPOINT = "20270101180000"
 
 const db = new PGlite()
 
@@ -245,10 +248,10 @@ let overlayFilenames: string[] = []
 
 beforeAll(async () => {
   await preparePlatform(db)
-  await applyChain(db, { through: appliedMigrationHead.version })
+  await applyChain(db, { through: PRE_OVERLAY_CHECKPOINT })
   await seedVerifiedCustomer()
   beforeOverlay = await loadIdentity()
-  const upgraded = await applyUpgrade(db, appliedMigrationHead.version)
+  const upgraded = await applyUpgrade(db, PRE_OVERLAY_CHECKPOINT)
   overlayFilenames = upgraded.applied.map(item => item.entry.filename)
   afterOverlay = await loadIdentity()
 }, 180000)
@@ -258,12 +261,13 @@ afterAll(async () => {
 })
 
 describe("monitoring intake identity upgrade harness", () => {
-  it("starts from the applied DEV head and applies only the pending overlay", () => {
-    expect(appliedMigrationHead.version).toBe("20270101180000")
+  it("starts from explicit checkpoint 20270101180000 and applies only the identity overlay", () => {
+    expect(PRE_OVERLAY_CHECKPOINT).toBe("20270101180000")
+    expect(appliedMigrationHead.version).toBe("20270101200000")
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(migrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
-    expect(overlayFilenames).toEqual([migrationHead.filename])
+    expect(migrationHead.appliedToDev).toBe(true)
+    expect(overlayFilenames).toEqual(["20270101200000_monitoring_preserve_customer_identity_v1.sql"])
   })
 
   it("does not rewrite a portal-verified identity or historical request when the overlay is applied", () => {

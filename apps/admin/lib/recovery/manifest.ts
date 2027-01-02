@@ -1,13 +1,13 @@
 /**
  * Repository migration chain, in the order a rebuild applies it.
  *
- * Current verified state (2027-01-01): canonical DEV is
- * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 203 repository
- * migration versions are applied there through 20270101180000.
+ * Current verified state (2027-01-02): canonical DEV is
+ * profilerelaunch-clean-dev (zxrpyhqjlkkyjphctiam). 204 repository
+ * migration versions are applied there through 20270101200000.
  * The repository chain has 204 versions and ends at 20270101200000.
- * pendingMigrations() contains only
- * 20270101200000_monitoring_preserve_customer_identity_v1.sql. Do not apply
- * that overlay without owner approval. Do not apply it to Production.
+ * pendingMigrations() is empty.
+ * 20270101200000_monitoring_preserve_customer_identity_v1.sql is applied
+ * once. Never replay 20270101200000. Do not apply it to Production.
  * 20270101180000_sequence_function_privilege_hardening_v1.sql is applied
  * once. Never replay 20270101180000. Do not apply it to Production.
  * 20261231230000_telloya_customer_email_copy_draft_v1.sql is applied
@@ -19,7 +19,7 @@
  * Never replay 20261228120000. Do not apply it to Production.
  * Never replay 20261227160000. Never replay 20261227140000. Never replay 20261227120000. 20261226220000 and 20261226230000 are
  * recorded as applied. Do not replay them. Do not apply them to Production.
- * Hosted ledger count is 204 because of a
+ * Hosted ledger count is 205 because of a
  * separate DEV-only infrastructure entry, recorded in
  * apps/admin/lib/recovery/canonical-dev.ts, not here.
  * profilerelaunch-dev (rmzozuiamjcclvtgutgd) is a legacy DEV project and is
@@ -3338,19 +3338,19 @@ export const migrationChain: readonly MigrationEntry[] = [
     },
   },
   {
-    // Source-only pending overlay. Do not apply without owner approval. Do
-    // not apply to Production. CREATE OR REPLACE of
-    // public.create_monitoring_request_v1 so a later public monitoring
-    // submission cannot overwrite an existing customer's identity or
-    // contact. Submitted contact stays on the monitoring snapshot. Does
-    // not rewrite historical rows, enable MONITORING_PERSISTENCE_ENABLED,
-    // or change unrelated case or Telloya functions. Never replay
-    // 20270101180000. Never replay 20261227160000.
+    // Applied once to canonical DEV. Never replay. Do not apply to
+    // Production. CREATE OR REPLACE of public.create_monitoring_request_v1
+    // so a later public monitoring submission cannot overwrite an existing
+    // customer's identity or contact. Submitted contact stays on the
+    // monitoring snapshot. Does not rewrite historical rows, enable
+    // MONITORING_PERSISTENCE_ENABLED, or change unrelated case or Telloya
+    // functions. Never replay 20270101200000. Never replay 20270101180000.
+    // Never replay 20261227160000.
     version: "20270101200000",
     filename: "20270101200000_monitoring_preserve_customer_identity_v1.sql",
     step: "Monitoring intake identity preservation",
     kind: "additive",
-    appliedToDev: false,
+    appliedToDev: true,
     containsDataChange: false,
     safeToReplay: false,
     verification: {
@@ -3368,12 +3368,12 @@ export const migrationChain: readonly MigrationEntry[] = [
 export const migrationHead = migrationChain[migrationChain.length - 1]
 
 /**
- * Current verified state (2027-01-01): canonical DEV profilerelaunch-clean-dev
- * (zxrpyhqjlkkyjphctiam) hosted ledger 204 entries, latest applied version
- * `20270101180000`. Repository chain 204 versions ending at `20270101200000`.
- * pendingMigrations() contains only
- * `20270101200000_monitoring_preserve_customer_identity_v1.sql`. Do not apply
- * that overlay without owner approval. Do not apply it to Production.
+ * Current verified state (2027-01-02): canonical DEV profilerelaunch-clean-dev
+ * (zxrpyhqjlkkyjphctiam) hosted ledger 205 entries, latest applied version
+ * `20270101200000`. Repository chain 204 versions ending at `20270101200000`.
+ * pendingMigrations() is empty.
+ * `20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied
+ * once. Never replay 20270101200000. Do not apply it to Production.
  * 20270101180000_sequence_function_privilege_hardening_v1.sql is
  * applied once. Never replay 20270101180000. Do not apply it to Production.
  * 20261231230000_telloya_customer_email_copy_draft_v1.sql is

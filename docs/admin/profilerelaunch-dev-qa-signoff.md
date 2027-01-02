@@ -4,17 +4,19 @@ This is the DEV close-out record against `develop` after the independently verif
 
 ## Ledger
 
-Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independently recorded on 1 January 2027:
+Canonical DEV is `profilerelaunch-clean-dev` (`zxrpyhqjlkkyjphctiam`). Independently recorded on 2 January 2027:
 
 | Fact | Value |
 | --- | --- |
-| Applied head | `20270101180000` |
-| Repository canonical migrations | 203 |
-| Hosted ledger entries | 204 (203 applied canonical + 1 DEV-only `20261223232003`) |
+| Applied head | `20270101200000` |
+| Repository canonical migrations | 204 |
+| Hosted ledger entries | 205 (204 applied canonical + 1 DEV-only `20261223232003`) |
 | `pendingMigrations()` | empty |
-| Flags on `20270101180000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
+| Flags on `20270101200000` | `appliedToDev: true`, `containsDataChange: false`, `safeToReplay: false` |
 
-`20270101180000_sequence_function_privilege_hardening_v1.sql` is applied once to canonical DEV. Connector-generated `20270101174016` was aligned to canonical `20270101180000` without SQL replay. Never replay it. Do not apply it to Production.
+`20270101200000_monitoring_preserve_customer_identity_v1.sql` is applied once to canonical DEV. Connector-generated `20270102000741` was aligned to canonical `20270101200000` without SQL replay. Never replay it. Do not apply it to Production. It does not enable `MONITORING_PERSISTENCE_ENABLED`.
+
+`20270101180000_sequence_function_privilege_hardening_v1.sql` is applied once to canonical DEV. Connector-generated `20270101174016` was aligned to canonical `20270101180000` without SQL replay. That dated overlay checkpoint was hosted 204 (203 applied canonical + DEV-only overlay). Never replay it. Do not apply it to Production.
 
 Never replay `20261231230000`. Do not apply it to Production. Never replay `20261231120000`. Do not apply it to Production. Never replay `20261230120000`. Do not apply it to Production. Independently verified: all 149 application tables retain RLS; effective unnecessary privileges are zero for anon, authenticated and service_role; legitimate service_role DML is unchanged. Never replay `20261228140000`. Do not apply it to Production. Never replay `20261228120000`. Location Monitoring remains disabled.
 

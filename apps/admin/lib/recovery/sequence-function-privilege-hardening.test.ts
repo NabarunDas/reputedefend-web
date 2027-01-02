@@ -37,11 +37,11 @@ describe("G-B-09 sequence and private-function privilege hardening", () => {
       safeToReplay: false,
       kind: "additive",
     })
-    expect(pendingMigrations().map(entry => entry.filename)).toEqual(["20270101200000_monitoring_preserve_customer_identity_v1.sql"])
-    expect(appliedMigrationHead.version).toBe(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.version)
-    expect(appliedMigrationHead.filename).toBe(SEQUENCE_FUNCTION_PRIVILEGE_HARDENING.filename)
+    expect(pendingMigrations().map(entry => entry.filename)).toEqual([])
+    expect(appliedMigrationHead.version).toBe("20270101200000")
+    expect(appliedMigrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
     expect(migrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
-    expect(migrationHead.appliedToDev).toBe(false)
+    expect(migrationHead.appliedToDev).toBe(true)
     expect(migrationChain).toHaveLength(204)
   })
 

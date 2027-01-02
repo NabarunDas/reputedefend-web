@@ -1,7 +1,7 @@
 import { portalDeadlineMs } from "@/lib/portal/idle"
 import { OFFER_REF } from "./offer-types"
 
-export type HeldQuestionnairePhase = "dirty" | "expired" | "unlocked"
+export type HeldQuestionnairePhase = "dirty" | "expired" | "checking" | "unlocked"
 
 export type HeldQuestionnaireDeadlines = {
   authenticatedAt: string
@@ -58,7 +58,7 @@ export function heldQuestionnaireGeneration() {
 }
 
 export function questionnaireHoldsExpiredDraft() {
-  return current?.phase === "expired"
+  return current?.phase === "expired" || current?.phase === "checking"
 }
 
 export function questionnaireHoldsWrites() {
@@ -79,7 +79,7 @@ export function subscribeHeldQuestionnaire(listener: (held: HeldQuestionnaireDra
 
 export function registerDirtyQuestionnaire(reference: string, binding: string) {
   if (!OFFER_REF.test(reference) || !QUESTIONNAIRE_IDENTITY_BINDING.test(binding)) return
-  if (current?.reference === reference && (current.phase === "expired" || current.phase === "unlocked")) {
+  if (current?.reference === reference && current.phase !== "dirty") {
     return
   }
   current = {
@@ -111,7 +111,7 @@ export function markQuestionnaireSessionExpired(message?: string) {
 
 export function markHeldQuestionnaireUnlocked(deadlines: HeldQuestionnaireDeadlines) {
   if (!current) return false
-  if (current.phase !== "expired" && current.phase !== "unlocked") return false
+  if (current.phase !== "expired" && current.phase !== "unlocked" && current.phase !== "checking") return false
   current = {
     ...current,
     phase: "unlocked",
@@ -123,6 +123,24 @@ export function markHeldQuestionnaireUnlocked(deadlines: HeldQuestionnaireDeadli
   return true
 }
 
+export function beginHeldQuestionnaireRecoveryCheck() {
+  if (!current || (current.phase !== "expired" && current.phase !== "unlocked" && current.phase !== "checking")) {
+    return 0
+  }
+  const generation = bumpGeneration()
+  recoveryFlight = generation
+  current = {
+    ...current,
+    phase: "checking",
+    writesHeld: true,
+    generation,
+    deadlines: null,
+    statusMessage: "Checking your sign-in.",
+  }
+  emit()
+  return generation
+}
+
 export function releaseHeldQuestionnaireWrites() {
   if (!current?.writesHeld) return
   current = {
@@ -131,12 +149,6 @@ export function releaseHeldQuestionnaireWrites() {
     phase: current.phase === "unlocked" ? "dirty" : current.phase,
     statusMessage: null,
   }
-  emit()
-}
-
-export function setHeldQuestionnaireStatus(message: string | null) {
-  if (!current) return
-  current = { ...current, statusMessage: message }
   emit()
 }
 
@@ -215,14 +227,8 @@ export async function confirmHeldQuestionnaireRecovery(): Promise<{
   status: HeldQuestionnaireRecovery
   deadlines?: HeldQuestionnaireDeadlines
 }> {
-  const held = current
-  if (!held || (held.phase !== "expired" && held.phase !== "unlocked")) {
-    return { status: "denied" }
-  }
-  const ticket = held.generation
-  if (recoveryFlight === ticket) return { status: "stale" }
-  recoveryFlight = ticket
-  setHeldQuestionnaireStatus("Checking your sign-in.")
+  const ticket = beginHeldQuestionnaireRecoveryCheck()
+  if (!ticket) return { status: "denied" }
   try {
     const response = await fetch(QUESTIONNAIRE_SESSION_PATH, {
       method: "GET",
@@ -237,7 +243,7 @@ export async function confirmHeldQuestionnaireRecovery(): Promise<{
     const deadlines = await readSessionDeadlines(response)
     if (!recoveryMatches(ticket)) return { status: "stale" }
     if (!deadlines || !stillOpen(deadlines)) {
-      setHeldQuestionnaireStatus("We couldn't confirm your sign-in just now. Keep this page open and try again.")
+      markQuestionnaireSessionExpired("We couldn't confirm your sign-in just now. Keep this page open and try again.")
       return { status: "unknown" }
     }
     const authority = await verifyHeldQuestionnaireAuthority()
@@ -251,13 +257,13 @@ export async function confirmHeldQuestionnaireRecovery(): Promise<{
       return { status: "unauthenticated" }
     }
     if (authority === "unknown") {
-      setHeldQuestionnaireStatus("We couldn't confirm your sign-in just now. Keep this page open and try again.")
+      markQuestionnaireSessionExpired("We couldn't confirm your sign-in just now. Keep this page open and try again.")
       return { status: "unknown" }
     }
     return { status: "denied" }
   } catch {
     if (!recoveryMatches(ticket)) return { status: "stale" }
-    setHeldQuestionnaireStatus("We couldn't confirm your sign-in just now. Keep this page open and try again.")
+    markQuestionnaireSessionExpired("We couldn't confirm your sign-in just now. Keep this page open and try again.")
     return { status: "unknown" }
   } finally {
     if (recoveryFlight === ticket) recoveryFlight = null

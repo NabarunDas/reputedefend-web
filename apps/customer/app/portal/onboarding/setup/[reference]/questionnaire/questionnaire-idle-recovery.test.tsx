@@ -18,8 +18,10 @@ vi.mock("next/navigation", () => ({
   usePathname: () => navigation.pathname,
   useRouter: () => ({ push, refresh }),
 }))
+const replaceLogin = vi.hoisted(() => vi.fn())
 vi.mock("@/lib/portal/account/document", () => ({
   replaceExpiredPortalDocument: replaceExpired,
+  replaceAuthenticatedDocument: replaceLogin,
 }))
 vi.mock("@/lib/portal/products/enquiry", async importOriginal => {
   const actual = await importOriginal<typeof import("@/lib/portal/products/enquiry")>()
@@ -31,6 +33,7 @@ vi.mock("@/lib/portal/products/enquiry", async importOriginal => {
 })
 
 import { PortalIdleGuard } from "@/app/portal/idle-guard"
+import { SignOutButton } from "@/app/portal/sign-out-button"
 import { QuestionnaireForm } from "./questionnaire-form"
 
 const fetchMock = vi.fn()
@@ -116,7 +119,7 @@ function renderTogether() {
       <a className="skip-link" href="#main-content">Skip to content</a>
       <header className="customer-header">
         <p className="customer-header-context">Mina Cole</p>
-        <button type="button">Sign out</button>
+        <SignOutButton />
       </header>
       <main className="customer-main" id="main-content">
         <div className="portal-private">
@@ -169,6 +172,7 @@ beforeEach(() => {
   push.mockReset()
   refresh.mockReset()
   replaceExpired.mockReset()
+  replaceLogin.mockReset()
   fetchMock.mockReset()
   openMock.mockReset()
   clearHeldQuestionnaire()
@@ -183,6 +187,7 @@ beforeEach(() => {
     const method = requestMethod(init)
     if (path === "/api/portal/auth/session") return mode.session()
     if (path === "/api/portal/auth/activity") return mode.activity()
+    if (path === "/api/portal/auth/sign-out" && method === "POST") return jsonResponse({ status: "ok" })
     if (path.includes("/questionnaire/authority")) return mode.authority(path)
     if (path.includes("/questionnaire") && method === "POST") return mode.save()
     return jsonResponse({ message: "unhandled" }, 500)
@@ -382,6 +387,201 @@ describe("dirty questionnaire idle-guard recovery", () => {
     await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
+  })
+
+  it("does not send queued work or release the hold when an older save succeeds during recovery", async () => {
+    let releaseSave: ((value: ReturnType<typeof jsonResponse>) => void) | null = null
+    mode.save = () => new Promise(resolve => {
+      releaseSave = resolve
+    })
+    renderTogether()
+    await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: MARKER } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    await waitFor(() => expect(questionnairePosts()).toHaveLength(1))
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: `${MARKER}-newer` } })
+    fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+    mode.session = () => jsonResponse({ message: "ended" }, 401)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+    })
+    await act(async () => {
+      releaseSave?.(okSave(2))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(questionnairePosts()).toHaveLength(1)
+    expect(heldQuestionnaireDraft()?.writesHeld).toBe(true)
+    expect(heldQuestionnaireDraft()?.phase).toBe("expired")
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expectParkedChrome()
+    mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+    mode.save = () => okSave(3)
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => expect(questionnairePosts()).toHaveLength(2))
+    const body = JSON.parse(String(questionnairePosts()[1]?.[1]?.body)) as {
+      answers: { business: { tradingName: string } }
+      expectedVersion: number
+    }
+    expect(body.answers.business.tradingName).toBe(`${MARKER}-newer`)
+    expect(body.expectedVersion).toBe(2)
+    expect(heldQuestionnaireDraft()).toBeNull()
+  })
+
+  it("does not release or reveal when an in-flight save returns 200 or 409 during a hold with no queued snapshot", async () => {
+    for (const outcome of [
+      { response: () => okSave(2), label: "200" },
+      {
+        response: () => jsonResponse({
+          status: "stale",
+          recordVersion: 4,
+          message: "This page is out of date. Refresh it and try again. Your answers have not been overwritten.",
+        }, 409),
+        label: "409",
+      },
+    ] as const) {
+      let releaseSave: ((value: ReturnType<typeof jsonResponse>) => void) | null = null
+      mode.save = () => new Promise(resolve => {
+        releaseSave = resolve
+      })
+      const view = renderTogether()
+      await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+      fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: MARKER } })
+      fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+      await waitFor(() => expect(questionnairePosts()).toHaveLength(1))
+      mode.session = () => jsonResponse({ message: "ended" }, 401)
+      document.dispatchEvent(new Event("visibilitychange"))
+      await waitFor(() => {
+        expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+      })
+      await act(async () => {
+        releaseSave?.(outcome.response())
+        await Promise.resolve()
+        await Promise.resolve()
+      })
+      expect(questionnairePosts()).toHaveLength(1)
+      expect(heldQuestionnaireDraft()?.writesHeld).toBe(true)
+      expect(replaceExpired).not.toHaveBeenCalled()
+      expectParkedChrome()
+      expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+      view.unmount()
+      clearHeldQuestionnaire()
+      fetchMock.mockClear()
+      replaceExpired.mockClear()
+      mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+      mode.save = () => jsonResponse({ status: "unauthenticated" }, 401)
+    }
+  })
+
+  it("keeps private UI concealed during a second session check after reauth and fail-closes on a different identity", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Your sign-in expired" })).not.toBeInTheDocument()
+    })
+    expect(questionnairePosts()).toHaveLength(1)
+    expect(heldQuestionnaireDraft()?.writesHeld).toBe(true)
+    let releaseSession: ((value: ReturnType<typeof jsonResponse>) => void) | null = null
+    let releaseAuthority: ((value: ReturnType<typeof jsonResponse>) => void) | null = null
+    mode.session = () => new Promise(resolve => {
+      releaseSession = resolve
+    })
+    mode.authority = () => new Promise(resolve => {
+      releaseAuthority = resolve
+    })
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+      expect(screen.getByRole("status").textContent).toMatch(/Checking your sign-in/i)
+    })
+    expectParkedChrome()
+    expect(document.querySelector(".setup-questionnaire")?.getAttribute("aria-hidden")).toBe("true")
+    expect(questionnairePosts()).toHaveLength(1)
+    await act(async () => {
+      releaseSession?.(jsonResponse(deadlines(30 * 60 * 1000)))
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(releaseAuthority).not.toBeNull())
+    expectParkedChrome()
+    expect(questionnairePosts()).toHaveLength(1)
+    await act(async () => {
+      releaseAuthority?.(jsonResponse({
+        status: "forbidden",
+        message: "This sign-in does not match the customer who started these answers.",
+      }, 403))
+      await Promise.resolve()
+    })
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+    expect(questionnairePosts()).toHaveLength(1)
+  })
+
+  it("stays concealed for unknown and expired second checks and ignores a late ready after discard", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Your sign-in expired" })).not.toBeInTheDocument()
+    })
+    let releaseSession: ((value: ReturnType<typeof jsonResponse>) => void) | null = null
+    mode.session = () => new Promise(resolve => {
+      releaseSession = resolve
+    })
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toMatch(/Checking your sign-in/i)
+    })
+    expectParkedChrome()
+    await act(async () => {
+      releaseSession?.(jsonResponse({ message: "unavailable" }, 503))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    await waitFor(() => {
+      expect(heldQuestionnaireDraft()?.phase).toBe("expired")
+    })
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(questionnairePosts()).toHaveLength(1)
+    expectParkedChrome()
+
+    mode.session = () => jsonResponse({ message: "ended" }, 401)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(heldQuestionnaireDraft()?.phase).toBe("expired")
+    })
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(questionnairePosts()).toHaveLength(1)
+
+    let releaseAuthority: ((value: ReturnType<typeof jsonResponse>) => void) | null = null
+    mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+    mode.authority = () => new Promise(resolve => {
+      releaseAuthority = resolve
+    })
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => expect(releaseAuthority).not.toBeNull())
+    fireEvent.click(screen.getByRole("button", { name: "Discard unsaved answers" }))
+    expect(replaceExpired).toHaveBeenCalledTimes(1)
+    expect(heldQuestionnaireDraft()).toBeNull()
+    await act(async () => {
+      releaseAuthority?.(jsonResponse({ status: "ready", reference: REFERENCE }))
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(questionnairePosts()).toHaveLength(1)
+  })
+
+  it("purges the held draft through the sign-out path and fail-closes", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    fireEvent.click(screen.getByRole("button", { name: "Sign out", hidden: true }))
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+    expect(replaceLogin).not.toHaveBeenCalled()
+    expect(heldQuestionnaireDraft()).toBeNull()
+    expect(questionnairePosts()).toHaveLength(1)
+    expect(fetchMock.mock.calls.some(call => call[0] === "/api/portal/auth/sign-out")).toBe(true)
   })
 })
 

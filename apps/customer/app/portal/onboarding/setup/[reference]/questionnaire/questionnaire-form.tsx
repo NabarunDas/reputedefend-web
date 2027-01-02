@@ -8,9 +8,11 @@ import {
   clearHeldQuestionnaireIf,
   confirmHeldQuestionnaireRecovery,
   heldQuestionnaireDraft,
+  heldQuestionnaireGeneration,
   markQuestionnaireSessionExpired,
   questionnaireHoldsExpiredDraft,
   questionnaireHoldsWrites,
+  recoveryMatches,
   registerDirtyQuestionnaire,
   releaseHeldQuestionnaireWrites,
   subscribeHeldQuestionnaire,
@@ -545,7 +547,7 @@ export function QuestionnaireForm({
     if (identityBinding) registerDirtyQuestionnaire(reference, identityBinding)
     if (controller.writesBlocked()) {
       setSaveState("stale")
-    } else if (heldPhase === "expired" || questionnaireHoldsWrites()) {
+    } else if (heldPhase === "expired" || heldPhase === "checking" || questionnaireHoldsWrites()) {
       setSaveState("reauth")
     } else {
       setSaveState("idle")
@@ -592,9 +594,20 @@ export function QuestionnaireForm({
     }
   }
 
-  const applyPersistResult = (requestCompleted: boolean, outcome?: PersistSendResult["outcome"] | "idle") => {
+  const applyPersistResult = (
+    requestCompleted: boolean,
+    outcome?: PersistSendResult["outcome"] | "idle",
+    source?: { explicitRetry?: boolean; recoveryGeneration?: number },
+  ) => {
     const state = controller.getState()
-    if (outcome === "ok" || outcome === "stale") {
+    const authorizedRelease = Boolean(
+      source?.explicitRetry
+      && source.recoveryGeneration
+      && recoveryMatches(source.recoveryGeneration)
+      && (outcome === "ok" || outcome === "stale")
+      && heldQuestionnaireDraft()?.phase === "unlocked",
+    )
+    if (authorizedRelease) {
       setPendingLogin(false)
       releaseHeldQuestionnaireWrites()
       if (outcome === "ok" && canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
@@ -602,6 +615,15 @@ export function QuestionnaireForm({
       } else if (outcome === "ok" && identityBinding) {
         registerDirtyQuestionnaire(reference, identityBinding)
       }
+    }
+    if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
+      if (editRevision.current > state.savedRevision) {
+        dirtyRef.current = true
+        setDirty(true)
+      }
+      if (state.conflict) setSaveState("stale")
+      else setSaveState("reauth")
+      return false
     }
     // Always compare against the live edit revision so newer unsaved edits stay dirty.
     if (canSettlePersistSuccess(state, requestCompleted, editRevision.current)) {
@@ -653,10 +675,10 @@ export function QuestionnaireForm({
     nextStep: QuestionnaireStep,
     nextAnswers: QuestionnaireAnswers = answers,
     nextUncertainty: QuestionnaireUncertainty = uncertainty,
-    options?: { explicitRetry?: boolean },
+    options?: { explicitRetry?: boolean; recoveryGeneration?: number },
   ) {
     clearAutosaveTimer()
-    if (!options?.explicitRetry && (heldPhase === "expired" || questionnaireHoldsWrites())) {
+    if (!options?.explicitRetry && (heldPhase === "expired" || heldPhase === "checking" || questionnaireHoldsWrites())) {
       setSaveState("reauth")
       setPendingLogin(true)
       return false
@@ -686,12 +708,13 @@ export function QuestionnaireForm({
       idempotencyKey: crypto.randomUUID(),
     }
     const result = await controller.persist(snapshot, options?.explicitRetry ? { explicit: true } : undefined)
-    return applyPersistResult(result.requestCompleted, result.outcome)
+    return applyPersistResult(result.requestCompleted, result.outcome, options)
   }
 
   async function retrySave() {
     clearAutosaveTimer()
-    if (heldPhase === "expired" || questionnaireHoldsWrites() || questionnaireHoldsExpiredDraft()) {
+    let recoveryGeneration = heldQuestionnaireGeneration()
+    if (heldPhase === "expired" || heldPhase === "checking" || questionnaireHoldsWrites() || questionnaireHoldsExpiredDraft()) {
       const recovered = await confirmHeldQuestionnaireRecovery()
       if (recovered.status === "unauthenticated" || recovered.status === "unknown" || recovered.status === "stale") {
         setSaveState("reauth")
@@ -709,6 +732,7 @@ export function QuestionnaireForm({
         replaceExpiredPortalDocument()
         return false
       }
+      recoveryGeneration = heldQuestionnaireGeneration()
     }
     setPendingLogin(false)
     if (controller.writesBlocked()) {
@@ -716,11 +740,12 @@ export function QuestionnaireForm({
       setMessage("Saving is paused because this questionnaire changed elsewhere. Choose how to continue below.")
       return false
     }
+    const release = { explicitRetry: true as const, recoveryGeneration }
     // Uncertain failures replay the exact original request. Validation failures use a fresh save.
     const parked = controller.getState().retry
     if (parked) {
       const result = await controller.retry()
-      const ok = applyPersistResult(result.requestCompleted, result.outcome)
+      const ok = applyPersistResult(result.requestCompleted, result.outcome, release)
       if (!ok) return false
       if (parked.operation === "submit") {
         setStep("review")
@@ -731,7 +756,7 @@ export function QuestionnaireForm({
       return true
     }
     setMessage("Saving your current answers again. Previous rejected requests are not replayed.")
-    return persist("save", step, answers, uncertainty, { explicitRetry: true })
+    return persist("save", step, answers, uncertainty, release)
   }
 
   const overwriteAfterConflict = async () => {
@@ -759,7 +784,7 @@ export function QuestionnaireForm({
   useEffect(() => {
     if (!dirty) return
     if (locked) return
-    if (heldPhase === "expired" || questionnaireHoldsWrites()) return
+    if (heldPhase === "expired" || heldPhase === "checking" || questionnaireHoldsWrites()) return
     if (controller.writesBlocked()) return
     clearAutosaveTimer()
     timer.current = setTimeout(() => {
@@ -784,7 +809,7 @@ export function QuestionnaireForm({
   useEffect(() => {
     return subscribeHeldQuestionnaire(held => {
       if (held?.reference === reference) {
-        recoveryLockRef.current = held.phase === "expired" || held.phase === "unlocked"
+        recoveryLockRef.current = held.phase === "expired" || held.phase === "checking" || held.phase === "unlocked"
         setHeldPhase(held.phase)
         return
       }
@@ -1029,7 +1054,7 @@ export function QuestionnaireForm({
     return "Not started"
   }
 
-  const parked = heldPhase === "expired" || lockUntilTeardown
+  const parked = heldPhase === "expired" || heldPhase === "checking" || lockUntilTeardown
   const heldStatus = heldQuestionnaireDraft()?.statusMessage ?? message
 
   return (

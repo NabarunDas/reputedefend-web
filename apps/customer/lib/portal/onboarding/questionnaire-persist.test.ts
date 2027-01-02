@@ -384,4 +384,90 @@ describe("questionnaire persist controller integration", () => {
     expect(send).toHaveBeenCalledTimes(2)
     expect(send.mock.calls[1]?.[0].idempotencyKey).toBe("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
   })
+
+  it("does not leave a phantom inFlight when a 200 completes while writes are held", async () => {
+    let resolveFirst!: (result: PersistSendResult) => void
+    const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+      if (snapshot.editRevision === 1 && send.mock.calls.length === 1) {
+        return new Promise(resolve => {
+          resolveFirst = resolve
+        })
+      }
+      return { outcome: "ok", recordVersion: snapshot.version + 1 }
+    })
+    let held = false
+    const controller = createQuestionnairePersistController({
+      send,
+      initialVersion: 1,
+      writesHeld: () => held,
+    })
+    const firstPromise = controller.persist(snap({
+      editRevision: 1,
+      version: 1,
+      idempotencyKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    }))
+    const queuedPromise = controller.persist(snap({
+      editRevision: 2,
+      version: 1,
+      idempotencyKey: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    }))
+    held = true
+    resolveFirst({ outcome: "ok", recordVersion: 2 })
+    await Promise.all([firstPromise, queuedPromise])
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(controller.getState()).toMatchObject({
+      inFlight: null,
+      queued: null,
+      retry: null,
+      acknowledgedVersion: 2,
+    })
+    expect((await controller.persist(snap({
+      editRevision: 3,
+      version: 2,
+      idempotencyKey: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    }), { explicit: true })).requestCompleted).toBe(true)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]?.[0].editRevision).toBe(3)
+    expect(send.mock.calls[1]?.[0].version).toBe(2)
+  })
+
+  it("does not leave a phantom inFlight when invalid completes while writes are held", async () => {
+    let resolveFirst!: (result: PersistSendResult) => void
+    const send = vi.fn(async (snapshot: PersistSnapshot): Promise<PersistSendResult> => {
+      if (snapshot.editRevision === 1 && send.mock.calls.length === 1) {
+        return new Promise(resolve => {
+          resolveFirst = resolve
+        })
+      }
+      return { outcome: "ok", recordVersion: snapshot.version + 1 }
+    })
+    let held = false
+    const controller = createQuestionnairePersistController({
+      send,
+      initialVersion: 1,
+      writesHeld: () => held,
+    })
+    const firstPromise = controller.persist(snap({
+      editRevision: 1,
+      version: 1,
+      idempotencyKey: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    }))
+    const queuedPromise = controller.persist(snap({
+      editRevision: 2,
+      version: 1,
+      idempotencyKey: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    }))
+    held = true
+    resolveFirst({ outcome: "invalid" })
+    await Promise.all([firstPromise, queuedPromise])
+    expect(send).toHaveBeenCalledTimes(1)
+    expect(controller.getState().inFlight).toBeNull()
+    expect(controller.getState().queued).toBeNull()
+    expect((await controller.persist(snap({
+      editRevision: 3,
+      idempotencyKey: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    }), { explicit: true })).requestCompleted).toBe(true)
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(send.mock.calls[1]?.[0].editRevision).toBe(3)
+  })
 })

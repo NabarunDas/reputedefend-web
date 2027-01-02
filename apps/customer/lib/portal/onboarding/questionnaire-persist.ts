@@ -432,15 +432,28 @@ export function createQuestionnairePersistController(options: {
         notify(finished.wait)
         return finished.wait
       }
+      if (options.writesHeld?.()) {
+        // A 200/invalid that overlaps the hold must not leave a phantom inFlight
+        // or drain the queued snapshot. Newest dirty answers stay in the form
+        // until an authorized explicit retry.
+        state = {
+          ...finished.state,
+          inFlight: null,
+          queued: null,
+        }
+        current = null
+        notify(finished.wait)
+        return finished.wait
+      }
       if (result.outcome === "invalid") {
-        current = options.writesHeld?.() ? null : finished.next
+        current = finished.next
         if (!current) {
           notify(finished.wait)
           return finished.wait
         }
         continue
       }
-      current = options.writesHeld?.() ? null : finished.next
+      current = finished.next
       if (!current) {
         const done: PersistWaitResult = {
           ok: true,

@@ -1,6 +1,11 @@
 "use client"
 import { useState } from "react"
-import { replaceAuthenticatedDocument } from "@/lib/portal/account/document"
+import { replaceAuthenticatedDocument, replaceExpiredPortalDocument } from "@/lib/portal/account/document"
+import {
+  clearHeldQuestionnaire,
+  questionnaireHoldsExpiredDraft,
+  questionnaireHoldsWrites,
+} from "@/lib/portal/onboarding/questionnaire-held-draft"
 
 export function SignOutButton({ menuItem = false }: { menuItem?: boolean } = {}) {
   const [busy, setBusy] = useState(false)
@@ -20,7 +25,10 @@ export function SignOutButton({ menuItem = false }: { menuItem?: boolean } = {})
         setError("We couldn't sign you out. Try again.")
         return
       }
-      replaceAuthenticatedDocument("login")
+      const failClosed = questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()
+      clearHeldQuestionnaire()
+      if (failClosed) replaceExpiredPortalDocument()
+      else replaceAuthenticatedDocument("login")
     } catch {
       setError("We couldn't sign you out. Try again.")
     } finally {

@@ -103,4 +103,37 @@ describe("held questionnaire draft registry", () => {
     expect(questionnaireHoldsWrites()).toBe(false)
     expect(heldQuestionnaireDraft()?.phase).toBe("dirty")
   })
+
+  it("checks recovery in a concealed generation and ignores a superseded in-flight result", async () => {
+    registerDirtyQuestionnaire(REFERENCE, BINDING)
+    markQuestionnaireSessionExpired()
+    const firstGate = Promise.withResolvers<ReturnType<typeof sessionOk>>()
+    fetchMock.mockImplementation((url: unknown) => {
+      if (String(url) === "/api/portal/auth/session") return firstGate.promise
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ready", reference: REFERENCE }),
+      })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+    const first = confirmHeldQuestionnaireRecovery()
+    expect(heldQuestionnaireDraft()?.phase).toBe("checking")
+    expect(heldQuestionnaireDraft()?.deadlines).toBeNull()
+    expect(questionnaireHoldsExpiredDraft()).toBe(true)
+    fetchMock.mockImplementation(async (url: unknown) => {
+      if (String(url) === "/api/portal/auth/session") return sessionOk()
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ready", reference: REFERENCE }),
+      }
+    })
+    await expect(confirmHeldQuestionnaireRecovery()).resolves.toMatchObject({ status: "ready" })
+    expect(heldQuestionnaireDraft()?.phase).toBe("unlocked")
+    firstGate.resolve(sessionOk())
+    await expect(first).resolves.toEqual({ status: "stale" })
+    expect(heldQuestionnaireDraft()?.phase).toBe("unlocked")
+    expect(questionnaireHoldsWrites()).toBe(true)
+  })
 })

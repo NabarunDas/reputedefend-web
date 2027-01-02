@@ -8,7 +8,6 @@ import {
   clearHeldQuestionnaire,
   confirmHeldQuestionnaireRecovery,
   heldQuestionnaireDraft,
-  heldQuestionnaireGeneration,
   markQuestionnaireSessionExpired,
   questionnaireHoldsExpiredDraft,
   questionnaireHoldsWrites,
@@ -172,18 +171,18 @@ export function PortalIdleGuard() {
   }
 
   async function recoverParkedQuestionnaire() {
-    const ticket = heldQuestionnaireGeneration()
     const result = await confirmHeldQuestionnaireRecovery()
     if (redirected.current) return
     if (result.status === "stale") {
-      if (questionnaireHoldsExpiredDraft()) {
+      if (questionnaireHoldsExpiredDraft() || questionnaireHoldsWrites()) {
         holdParkedQuestionnaire()
         setPhase("parked")
       }
       return
     }
-    if (result.status === "ready" && result.deadlines && recoveryMatches(ticket)) {
-      remember(result.deadlines)
+    const live = heldQuestionnaireDraft()
+    if (result.status === "ready" && live?.phase === "unlocked" && live.deadlines && recoveryMatches(live.generation)) {
+      remember(live.deadlines)
       setPhase("open")
       revealPortal()
       return
@@ -351,20 +350,25 @@ export function PortalIdleGuard() {
     return subscribeHeldQuestionnaire(held => {
       if (redirected.current) return
       const ticket = held?.generation ?? 0
-      if (held?.phase === "expired") {
+      if (held?.phase === "expired" || held?.phase === "checking") {
         holdParkedQuestionnaire()
         window.setTimeout(() => {
           if (redirected.current || !recoveryMatches(ticket)) return
+          const phase = heldQuestionnaireDraft()?.phase
+          if (phase !== "expired" && phase !== "checking") return
           setPhase("parked")
         }, 0)
         return
       }
       if (held?.phase === "unlocked" && held.deadlines) {
+        const unlockTicket = held.generation
         const deadlines = held.deadlines
         revealPortal()
         window.setTimeout(() => {
           if (redirected.current) return
-          remember(deadlines)
+          const live = heldQuestionnaireDraft()
+          if (live && live.generation !== unlockTicket) return
+          remember(live?.deadlines ?? deadlines)
           setPhase(current => current === "parked" || current === "checking" || current === "open" ? "open" : current)
         }, 0)
       }

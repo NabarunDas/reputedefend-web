@@ -1,0 +1,338 @@
+// @vitest-environment jsdom
+import React from "react"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import "@testing-library/jest-dom/vitest"
+import { suggestedQuestionnaireAnswers } from "@/lib/portal/onboarding/questionnaire-types"
+import { clearHeldQuestionnaire } from "@/lib/portal/onboarding/questionnaire-held-draft"
+
+const push = vi.fn()
+const refresh = vi.fn()
+const replaceExpired = vi.hoisted(() => vi.fn())
+const navigation = vi.hoisted(() => ({
+  pathname: "/portal/onboarding/setup/VC-26-W6WUPJ/questionnaire",
+}))
+const enquiry = vi.hoisted(() => ({ contactHref: "mailto:contact@profilerelaunch.com" as string | null }))
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigation.pathname,
+  useRouter: () => ({ push, refresh }),
+}))
+vi.mock("@/lib/portal/account/document", () => ({
+  replaceExpiredPortalDocument: replaceExpired,
+}))
+vi.mock("@/lib/portal/products/enquiry", async importOriginal => {
+  const actual = await importOriginal<typeof import("@/lib/portal/products/enquiry")>()
+  return Object.defineProperty({ ...actual }, "telloyaContactHref", {
+    enumerable: true,
+    configurable: true,
+    get: () => enquiry.contactHref,
+  })
+})
+
+import { PortalIdleGuard } from "@/app/portal/idle-guard"
+import { QuestionnaireForm } from "./questionnaire-form"
+
+const fetchMock = vi.fn()
+const openMock = vi.fn()
+const REFERENCE = "VC-26-W6WUPJ"
+const MARKER = "QA-unsaved-marker-J6X4VW"
+
+const prepopulate = {
+  tradingName: "Harbour Bakery",
+  contactName: "Alex Baker",
+  contactEmail: "alex@example.com",
+  contactPhone: null,
+  locations: [{ locationId: "a033a100-0000-4000-8000-000000000021", locationName: "High Street" }],
+  timezoneHint: "Europe/London",
+}
+
+function deadlines(idleInMs: number, expiresInMs = 7 * 60 * 60 * 1000) {
+  const now = Date.now()
+  return {
+    status: "ok",
+    authenticatedAt: new Date(now - 60 * 60 * 1000).toISOString(),
+    expiresAt: new Date(now + expiresInMs).toISOString(),
+    lastActivityAt: new Date(now - 20 * 60 * 1000).toISOString(),
+    idleExpiresAt: new Date(now + idleInMs).toISOString(),
+  }
+}
+
+function jsonResponse(body: unknown, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body }
+}
+
+function okSave(recordVersion: number) {
+  return jsonResponse({
+    status: "ok",
+    recordVersion,
+    draftStatus: "draft",
+    message: "Saved.",
+  })
+}
+
+type FetchMode = {
+  session: () => ReturnType<typeof jsonResponse> | Promise<ReturnType<typeof jsonResponse>>
+  activity: () => ReturnType<typeof jsonResponse> | Promise<ReturnType<typeof jsonResponse>>
+  authority: () => ReturnType<typeof jsonResponse> | Promise<ReturnType<typeof jsonResponse>>
+  save: () => ReturnType<typeof jsonResponse> | Promise<ReturnType<typeof jsonResponse>>
+}
+
+function requestPath(url: unknown) {
+  return String(url)
+}
+
+function requestMethod(init?: RequestInit) {
+  return init?.method ?? "GET"
+}
+
+const mode: FetchMode = {
+  session: () => jsonResponse(deadlines(30 * 60 * 1000)),
+  activity: () => jsonResponse({ message: "ended" }, 401),
+  authority: () => jsonResponse({ status: "ready", reference: REFERENCE }),
+  save: () => jsonResponse({ status: "unauthenticated" }, 401),
+}
+
+function renderTogether() {
+  const baseline = suggestedQuestionnaireAnswers(prepopulate)
+  const answers = {
+    ...baseline,
+    business: {
+      ...baseline.business,
+      description: "Local bakery for the neighbourhood.",
+    },
+  }
+  return render(
+    <>
+      <p className="customer-header-context">Mina Cole</p>
+      <div className="portal-private">
+        <QuestionnaireForm
+          reference={REFERENCE}
+          businessName="Harbour Bakery"
+          product="Telloya"
+          prepopulate={prepopulate}
+          initialAnswers={answers}
+          baselineAnswers={baseline}
+          initialUncertainty={{}}
+          initialStep="business"
+          recordVersion={1}
+          draftStatus="draft"
+          submittedAt={null}
+        />
+      </div>
+      <PortalIdleGuard />
+    </>,
+  )
+}
+
+async function dirtyThenExpire() {
+  await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+  fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: MARKER } })
+  expect(screen.getByLabelText("Trading name")).toHaveValue(MARKER)
+  expect(screen.getByText(/Unsaved changes/i)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "Save and continue" }))
+  await waitFor(() => {
+    expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+  })
+  const locked = document.querySelector(".setup-questionnaire")
+  expect(locked?.getAttribute("aria-hidden")).toBe("true")
+  expect(locked?.hasAttribute("inert")).toBe(true)
+  expect(screen.getByRole("dialog", { name: "Your sign-in expired" }).textContent).not.toContain(MARKER)
+}
+
+beforeEach(() => {
+  push.mockReset()
+  refresh.mockReset()
+  replaceExpired.mockReset()
+  fetchMock.mockReset()
+  openMock.mockReset()
+  clearHeldQuestionnaire()
+  navigation.pathname = `/portal/onboarding/setup/${REFERENCE}/questionnaire`
+  enquiry.contactHref = "mailto:contact@profilerelaunch.com"
+  mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+  mode.activity = () => jsonResponse({ message: "ended" }, 401)
+  mode.authority = () => jsonResponse({ status: "ready", reference: REFERENCE })
+  mode.save = () => jsonResponse({ status: "unauthenticated" }, 401)
+  fetchMock.mockImplementation(async (url: unknown, init?: RequestInit) => {
+    const path = requestPath(url)
+    const method = requestMethod(init)
+    if (path === "/api/portal/auth/session") return mode.session()
+    if (path === "/api/portal/auth/activity") return mode.activity()
+    if (path.includes("/questionnaire/authority")) return mode.authority()
+    if (path.includes("/questionnaire") && method === "POST") return mode.save()
+    return jsonResponse({ message: "unhandled" }, 500)
+  })
+  vi.stubGlobal("fetch", fetchMock)
+  vi.stubGlobal("open", openMock)
+  delete document.documentElement.dataset.portalSession
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" })
+  let uuid = 0
+  vi.stubGlobal("crypto", {
+    randomUUID: vi.fn(() => {
+      uuid += 1
+      return `${uuid.toString().padStart(8, "0")}-1111-4111-8111-111111111111`
+    }),
+  })
+})
+
+afterEach(() => {
+  cleanup()
+  clearHeldQuestionnaire()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  delete document.documentElement.dataset.portalSession
+})
+
+describe("dirty questionnaire idle-guard recovery", () => {
+  it("keeps a parked dirty questionnaire through autosave 401 then visibility 401 while reauth is open", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(document.querySelector(".portal-private")?.getAttribute("aria-hidden")).toBe("true")
+    expect(document.querySelector(".customer-header-context")?.getAttribute("aria-hidden")).toBe("true")
+
+    fireEvent.click(screen.getByRole("button", { name: "Sign in without leaving this page" }))
+    expect(openMock).toHaveBeenCalledWith("/login", "telloya-setup-reauth", expect.stringContaining("noopener"))
+
+    mode.session = () => jsonResponse({ message: "ended" }, 401)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.filter(call => call[0] === "/api/portal/auth/session").length).toBeGreaterThan(1)
+    })
+    expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(fetchMock.mock.calls.filter(call => call[0] === "/api/portal/auth/activity")).toHaveLength(0)
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+    expect(window.location.search).not.toContain(MARKER)
+  })
+
+  it("unlocks only after the same-identity scoped authority read, then retries with the parked request", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    const moved = {
+      ...deadlines(30 * 60 * 1000),
+      expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString(),
+    }
+    mode.session = () => jsonResponse(moved)
+    mode.save = () => okSave(2)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Your sign-in expired" })).not.toBeInTheDocument()
+    })
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Trading name")).toHaveValue(MARKER)
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Your working hours" })).toBeInTheDocument()
+    })
+    expect(document.querySelector(".setup-questionnaire-save--panel")).toHaveTextContent(/^Saved$/)
+    const authorityCalls = fetchMock.mock.calls.filter(call => String(call[0]).includes("/questionnaire/authority"))
+    expect(authorityCalls.length).toBeGreaterThan(0)
+    expect(JSON.stringify(authorityCalls)).not.toMatch(/QA-unsaved-marker|tradingName/)
+    const posts = fetchMock.mock.calls.filter(call => requestMethod(call[1] as RequestInit) === "POST" && String(call[0]).includes("/questionnaire"))
+    expect(posts.length).toBeGreaterThanOrEqual(2)
+    expect(posts[0]?.[1]?.headers?.["idempotency-key"]).toBe(posts[1]?.[1]?.headers?.["idempotency-key"])
+  })
+
+  it("fail-closes on a different identity and does not send the parked draft", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+    mode.authority = () => jsonResponse({ status: "unavailable" }, 403)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+    const posts = fetchMock.mock.calls.filter(call => requestMethod(call[1] as RequestInit) === "POST" && String(call[0]).includes("/questionnaire"))
+    expect(posts).toHaveLength(1)
+    expect(screen.queryByRole("dialog", { name: "Your sign-in expired" })).not.toBeInTheDocument()
+  })
+
+  it("fail-closes on explicit abandon", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    fireEvent.click(screen.getByRole("button", { name: "Discard unsaved answers" }))
+    expect(replaceExpired).toHaveBeenCalledTimes(1)
+  })
+
+  it("fail-closes when navigating away from a parked questionnaire", async () => {
+    const view = renderTogether()
+    await dirtyThenExpire()
+    navigation.pathname = "/portal"
+    view.rerender(
+      <>
+        <p className="customer-header-context">Mina Cole</p>
+        <div className="portal-private">Private case note</div>
+        <PortalIdleGuard />
+      </>,
+    )
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+  })
+
+  it("keeps a stale 409 after reauth for explicit resolution and does not overwrite", async () => {
+    renderTogether()
+    await dirtyThenExpire()
+    mode.session = () => jsonResponse(deadlines(30 * 60 * 1000))
+    mode.save = () => jsonResponse({
+      status: "stale",
+      recordVersion: 4,
+      message: "This page is out of date. Refresh it and try again. Your answers have not been overwritten.",
+    }, 409)
+    fireEvent.click(screen.getByRole("button", { name: "Retry save" }))
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: "Save my answers over the other changes" })).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText("Trading name")).toHaveValue(MARKER)
+    expect(replaceExpired).not.toHaveBeenCalled()
+  })
+
+  it("still hard-redirects a clean portal route on session 401", async () => {
+    navigation.pathname = "/portal"
+    render(
+      <>
+        <p className="customer-header-context">Mina Cole</p>
+        <div className="portal-private">Private case note</div>
+        <PortalIdleGuard />
+      </>,
+    )
+    await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+    mode.session = () => jsonResponse({ message: "ended" }, 401)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+  })
+
+  it("does not park a clean questionnaire or leak into storage", async () => {
+    renderTogether()
+    await waitFor(() => expect(document.documentElement.dataset.portalSession).toBeUndefined())
+    mode.session = () => jsonResponse({ message: "ended" }, 401)
+    document.dispatchEvent(new Event("visibilitychange"))
+    await waitFor(() => expect(replaceExpired).toHaveBeenCalledTimes(1))
+    expect(window.localStorage.length).toBe(0)
+    expect(window.sessionStorage.length).toBe(0)
+  })
+})
+
+describe("idle expiry during a dirty edit", () => {
+  it("parks instead of tearing down when the idle deadline passes on a dirty questionnaire", async () => {
+    vi.useFakeTimers()
+    const body = deadlines(5_000)
+    mode.session = () => jsonResponse(body)
+    renderTogether()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0)
+    })
+    expect(document.documentElement.dataset.portalSession).toBeUndefined()
+    fireEvent.change(screen.getByLabelText("Trading name"), { target: { value: MARKER } })
+    mode.session = () => jsonResponse({ message: "ended" }, 401)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000)
+      await Promise.resolve()
+      await Promise.resolve()
+      await Promise.resolve()
+    })
+    expect(screen.getByRole("dialog", { name: "Your sign-in expired" })).toBeInTheDocument()
+    expect(replaceExpired).not.toHaveBeenCalled()
+    expect(document.querySelector(".setup-questionnaire")?.getAttribute("aria-hidden")).toBe("true")
+    expect(document.querySelector(".setup-questionnaire")?.hasAttribute("inert")).toBe(true)
+    expect(fetchMock.mock.calls.filter(call => call[0] === "/api/portal/auth/activity")).toHaveLength(0)
+  })
+})

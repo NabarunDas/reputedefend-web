@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import "@testing-library/jest-dom/vitest"
 import { PortalIdleGuard, PORTAL_SESSION_CONFIRM_TIMEOUT_MS } from "@/app/portal/idle-guard"
+import { clearHeldQuestionnaire } from "@/lib/portal/onboarding/questionnaire-held-draft"
 
 const replaceExpired = vi.hoisted(() => vi.fn())
 vi.mock("next/navigation", () => ({ usePathname: () => "/portal" }))
@@ -38,6 +39,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  clearHeldQuestionnaire()
   vi.unstubAllGlobals()
   delete document.documentElement.dataset.portalSession
 })

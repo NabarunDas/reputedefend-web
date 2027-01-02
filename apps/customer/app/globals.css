@@ -1022,6 +1022,37 @@ html[data-portal-session="held"] .connectivity-notice {
   color: var(--ink);
 }
 
+.portal-questionnaire-recovery {
+  position: fixed;
+  z-index: 90;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 1.5rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.portal-questionnaire-recovery-card {
+  max-width: 32rem;
+}
+
+.portal-questionnaire-recovery-card h2 {
+  margin: 0 0 0.75rem;
+}
+
+.portal-questionnaire-recovery-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.setup-questionnaire[aria-hidden="true"] {
+  visibility: hidden;
+}
+
 .portal-sign-out button.secondary {
   min-height: 44px;
   padding: 0.35rem 0.7rem;

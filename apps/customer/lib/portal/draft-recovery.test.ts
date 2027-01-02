@@ -16,11 +16,13 @@ describe("existing long-form draft recovery (no new storage)", () => {
     expect(questionnaireForm).toContain('draftStatus: "none" | "draft" | "submitted"')
     expect(questionnaireForm).toContain("Sign in without leaving this page")
     expect(questionnaireForm).toContain('window.open("/login", "telloya-setup-reauth"')
-    expect(questionnaireForm).not.toContain("replaceExpiredPortalDocument")
+    expect(questionnaireForm).toContain("Discard unsaved answers")
+    expect(questionnaireForm).toContain("replaceExpiredPortalDocument")
     expect(questionnaireForm).not.toContain("localStorage")
     expect(questionnaireForm).not.toContain("sessionStorage")
     expect(questionnaireFormTest).toContain("keeps answers available after session expiry")
     expect(questionnaireFormTest).toContain("pauses saving on a version conflict")
+    expect(questionnaireFormTest).toContain("does not autosave a dirty questionnaire while the session is expired")
     expect(questionnaireDatabase).toContain("rejects cross-customer access")
     expect(questionnaireDatabase).toContain('status: "stale"')
     expect(questionnaireDatabase).toContain("concurrent duplicate idempotency keys")
@@ -40,6 +42,8 @@ describe("existing long-form draft recovery (no new storage)", () => {
 
   it("keeps global idle expiry on the security login path and does not store offer drafts in the browser", () => {
     expect(idleGuard).toContain("replaceExpiredPortalDocument()")
+    expect(idleGuard).toContain("verifyHeldQuestionnaireAuthority")
+    expect(idleGuard).toContain("questionnaireHoldsExpiredDraft")
     expect(idleGuard).not.toContain("window.open")
     expect(loginClient).toContain("Unsaved answers on an open page are not kept")
     expect(loginClient).toContain("last saved draft for that account")

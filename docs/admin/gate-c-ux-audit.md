@@ -239,6 +239,14 @@ VoiceOver/NVDA **not executed**. Device/true browser zoom beyond CSS viewports *
 
 G-C-02 stays `ACTION_REQUIRED` / PARTIAL. G-C-03 stays `ACTION_REQUIRED` / PARTIAL (AT unrun; signed-in device pass outstanding). Gate counts stay 12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED. Production withheld.
 
+## 2 January 2027 — questionnaire idle-guard recovery (source-only)
+
+Owner hosted walk on Hawthorn Electrical `VC-27-J6X4VW` after #723 (`64ef6dac`) confirmed a genuine dirty autosave 401, then `PortalIdleGuard` hard-navigated to `/login?ended=security` on activity/visibility while the reauth popup was open. Unsaved marker lost from the document. Saved draft fingerprints unchanged. This is a UX recovery failure, not a security failure.
+
+Source-only correction parks that dirty questionnaire in current document memory, conceals private content and header, keeps recovery UI outside the concealed subtree, and unlocks only after `customer_portal_setup_questionnaire_v1` confirms the same session identity and exact selector. Clean/other routes still hard-redirect. Different identity, abandon, and navigation fail closed. No hosted re-test in this change.
+
+G-C-02 stays `ACTION_REQUIRED` pending hosted re-test of this fixture plus remaining active/overage/device/network/AT evidence. G-C-03 stays `ACTION_REQUIRED`. Gate counts stay 12 PASS / 12 ACTION_REQUIRED / 4 BLOCKED.
+
 ## Isolated DEV Managed Review simulation
 
 A designated-fixture remaining-journey catalogue (`apps/admin/lib/dev-qa/managed-review-simulation.ts`) covers manager-access prerequisite, case preparation, simulated submission, successful `REMOVED` and unsuccessful `NOT_REMOVED` outcomes, success-fee eligibility, Stripe sandbox `invoice.paid` (`livemode: false`), customer receipt and case closure. It writes INTERNAL rehearsal notes only. It does not submit to Google, write a `VERIFIED` `location_manager_access` row, or collect a live charge. Meadow stays preserved. Command-level Managed Review success already lives in `managed-acceptance-walk.database.test.ts` on PGlite.

@@ -34,6 +34,7 @@ DECLARE
   consent public.guard_recurring_consents;
   offer public.guard_price_change_offers;
   map public.guard_provider_price_maps;
+  old_map public.guard_provider_price_maps;
   op public.provider_operations;
   cus public.stripe_customer_maps;
   cont public.guard_continuations;
@@ -203,14 +204,9 @@ BEGIN
     IF sub.lifecycle_state IN ('CANCELED', 'ENDED') THEN
       RETURN jsonb_build_object('status', 'unavailable');
     END IF;
-    SELECT * INTO op FROM public.provider_operations WHERE id = offer.provider_operation_id FOR UPDATE;
-    -- Genuine non-provider acceptance: acknowledge without minting or exposing
-    -- a schedule operation.
-    IF offer.provider_operation_id IS NULL OR op.id IS NULL
-      OR op.guard_subscription_id IS DISTINCT FROM sub.id
-      OR op.customer_id IS DISTINCT FROM a.customer_id
-      OR op.kind NOT IN ('CREATE_SUBSCRIPTION_SCHEDULE', 'UPDATE_SUBSCRIPTION_SCHEDULE')
-    THEN
+    SELECT * INTO map FROM public.guard_provider_price_maps WHERE price_version_id = offer.new_price_version_id;
+    SELECT * INTO old_map FROM public.guard_provider_price_maps WHERE price_version_id = offer.old_price_version_id;
+    IF offer.provider_operation_id IS NULL THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status', 'success',
         'actionStatus', a.status,
@@ -226,8 +222,16 @@ BEGIN
         'cancelAtPeriodEnd', sub.cancel_at_period_end
       ));
     END IF;
-    SELECT * INTO map FROM public.guard_provider_price_maps WHERE price_version_id = offer.new_price_version_id;
-    IF op.status = 'SUCCEEDED' THEN
+    SELECT * INTO op FROM public.provider_operations WHERE id = offer.provider_operation_id FOR UPDATE;
+    IF op.id IS NULL
+      OR op.guard_subscription_id IS DISTINCT FROM sub.id
+      OR op.customer_id IS DISTINCT FROM a.customer_id
+      OR op.service_order_id IS DISTINCT FROM sub.service_order_id
+      OR op.kind NOT IN ('CREATE_SUBSCRIPTION_SCHEDULE', 'UPDATE_SUBSCRIPTION_SCHEDULE')
+    THEN
+      RETURN jsonb_build_object('status', 'unavailable');
+    END IF;
+    IF op.status = 'SUCCEEDED' OR offer.status = 'APPLIED' THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status', 'success',
         'actionStatus', a.status,
@@ -238,11 +242,11 @@ BEGIN
         'providerOperationStatus', op.status,
         'subscriptionItemId', sub.stripe_subscription_item_id,
         'newStripePriceId', map.stripe_price_id,
-        'oldStripePriceId', sub.stripe_price_id,
+        'oldStripePriceId', coalesce(old_map.stripe_price_id, sub.stripe_price_id),
         'cancelAtPeriodEnd', sub.cancel_at_period_end,
         'scheduleId', op.provider_object_id,
         'stripeSubscriptionId', sub.stripe_subscription_id,
-        'periodEnd', sub.current_period_end,
+        'periodEnd', coalesce(offer.effective_renewal_at, sub.current_period_end),
         'stripeCustomerId', sub.stripe_customer_id,
         'customerId', sub.customer_id,
         'serviceOrderId', sub.service_order_id,
@@ -266,10 +270,13 @@ BEGIN
       ));
     END IF;
     IF op.status NOT IN ('PENDING', 'SUBMITTED')
+      OR sub.price_version_id IS DISTINCT FROM offer.old_price_version_id
+      OR offer.effective_renewal_at IS NULL
+      OR offer.effective_renewal_at <= now()
+      OR sub.current_period_end IS DISTINCT FROM offer.effective_renewal_at
+      OR old_map.stripe_price_id IS DISTINCT FROM sub.stripe_price_id
       OR sub.stripe_subscription_item_id IS NULL
-      OR sub.stripe_price_id IS NULL
       OR map.stripe_price_id IS NULL
-      OR sub.current_period_end IS NULL
     THEN
       RETURN jsonb_build_object('status', 'unavailable');
     END IF;
@@ -283,11 +290,11 @@ BEGIN
       'providerOperationStatus', op.status,
       'subscriptionItemId', sub.stripe_subscription_item_id,
       'newStripePriceId', map.stripe_price_id,
-      'oldStripePriceId', sub.stripe_price_id,
+      'oldStripePriceId', old_map.stripe_price_id,
       'cancelAtPeriodEnd', sub.cancel_at_period_end,
       'scheduleId', op.provider_object_id,
       'stripeSubscriptionId', sub.stripe_subscription_id,
-      'periodEnd', sub.current_period_end,
+      'periodEnd', offer.effective_renewal_at,
       'stripeCustomerId', sub.stripe_customer_id,
       'customerId', sub.customer_id,
       'serviceOrderId', sub.service_order_id,
@@ -496,6 +503,7 @@ CREATE OR REPLACE FUNCTION admin_private.accept_guard_price_change_v1(
 ) RETURNS jsonb LANGUAGE plpgsql SET search_path='' AS $$
 DECLARE
   offer public.guard_price_change_offers; sub public.guard_subscriptions; map public.guard_provider_price_maps;
+  old_map public.guard_provider_price_maps;
   a public.customer_actions; op public.provider_operations;
   v_expired boolean;
   v_cancel boolean;
@@ -533,6 +541,9 @@ BEGIN
   IF NOT admin_private.guard_location_authorized_v1(p_action.customer_id, p_action.business_id, p_action.location_id) THEN
     RETURN jsonb_build_object('status','unavailable');
   END IF;
+  IF offer.status IN ('EXPIRED','DECLINED','CANCELLED') THEN
+    RETURN jsonb_build_object('status','unavailable');
+  END IF;
   IF NOT p_accepted THEN
     UPDATE public.guard_price_change_offers SET status = 'DECLINED', declined_at = now() WHERE id = offer.id AND status = 'OFFERED';
     UPDATE public.customer_actions SET status = 'DECLINED', completed_at = now() WHERE id = p_action.id RETURNING * INTO a;
@@ -546,16 +557,12 @@ BEGIN
   IF sub.lifecycle_state IN ('CANCELED', 'ENDED') THEN
     RETURN jsonb_build_object('status','unavailable');
   END IF;
+  SELECT * INTO map FROM public.guard_provider_price_maps WHERE price_version_id = offer.new_price_version_id;
+  SELECT * INTO old_map FROM public.guard_provider_price_maps WHERE price_version_id = offer.old_price_version_id;
   IF offer.status IN ('ACCEPTED','SCHEDULE_PENDING','SCHEDULED','APPLIED') THEN
     UPDATE public.customer_actions SET status = 'COMPLETED', completed_at = coalesce(completed_at, now())
       WHERE id = p_action.id AND status = 'OPEN';
-    SELECT * INTO map FROM public.guard_provider_price_maps WHERE price_version_id = offer.new_price_version_id;
-    SELECT * INTO op FROM public.provider_operations WHERE id = offer.provider_operation_id;
-    IF offer.provider_operation_id IS NULL OR op.id IS NULL
-      OR op.guard_subscription_id IS DISTINCT FROM sub.id
-      OR op.customer_id IS DISTINCT FROM p_action.customer_id
-      OR op.kind NOT IN ('CREATE_SUBSCRIPTION_SCHEDULE','UPDATE_SUBSCRIPTION_SCHEDULE')
-    THEN
+    IF offer.provider_operation_id IS NULL THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status','success','offerId', offer.id, 'replay', true,
         'unapplied', true,
@@ -563,14 +570,24 @@ BEGIN
         'cancelAtPeriodEnd', sub.cancel_at_period_end
       ));
     END IF;
-    IF op.status = 'SUCCEEDED' THEN
+    SELECT * INTO op FROM public.provider_operations WHERE id = offer.provider_operation_id;
+    IF op.id IS NULL
+      OR op.guard_subscription_id IS DISTINCT FROM sub.id
+      OR op.customer_id IS DISTINCT FROM p_action.customer_id
+      OR op.service_order_id IS DISTINCT FROM sub.service_order_id
+      OR op.kind NOT IN ('CREATE_SUBSCRIPTION_SCHEDULE','UPDATE_SUBSCRIPTION_SCHEDULE')
+    THEN
+      RETURN jsonb_build_object('status','unavailable');
+    END IF;
+    IF op.status = 'SUCCEEDED' OR offer.status = 'APPLIED' THEN
       RETURN jsonb_strip_nulls(jsonb_build_object(
         'status','success','offerId', offer.id, 'replay', true,
         'providerOperationId', op.id, 'idempotencyKey', op.idempotency_key,
         'providerOperationStatus', op.status, 'subscriptionItemId', sub.stripe_subscription_item_id,
-        'newStripePriceId', map.stripe_price_id, 'oldStripePriceId', sub.stripe_price_id,
+        'newStripePriceId', map.stripe_price_id, 'oldStripePriceId', coalesce(old_map.stripe_price_id, sub.stripe_price_id),
         'cancelAtPeriodEnd', sub.cancel_at_period_end, 'scheduleId', op.provider_object_id,
-        'stripeSubscriptionId', sub.stripe_subscription_id, 'periodEnd', sub.current_period_end,
+        'stripeSubscriptionId', sub.stripe_subscription_id,
+        'periodEnd', coalesce(offer.effective_renewal_at, sub.current_period_end),
         'stripeCustomerId', sub.stripe_customer_id,
         'customerId', sub.customer_id, 'serviceOrderId', sub.service_order_id,
         'guardSubscriptionId', sub.id
@@ -587,10 +604,13 @@ BEGIN
       ));
     END IF;
     IF op.status NOT IN ('PENDING','SUBMITTED')
+      OR sub.price_version_id IS DISTINCT FROM offer.old_price_version_id
+      OR offer.effective_renewal_at IS NULL
+      OR offer.effective_renewal_at <= now()
+      OR sub.current_period_end IS DISTINCT FROM offer.effective_renewal_at
+      OR old_map.stripe_price_id IS DISTINCT FROM sub.stripe_price_id
       OR sub.stripe_subscription_item_id IS NULL
-      OR sub.stripe_price_id IS NULL
       OR map.stripe_price_id IS NULL
-      OR sub.current_period_end IS NULL
     THEN
       RETURN jsonb_build_object('status','unavailable');
     END IF;
@@ -598,21 +618,30 @@ BEGIN
       'status','success','offerId', offer.id, 'replay', true,
       'providerOperationId', op.id, 'idempotencyKey', op.idempotency_key,
       'providerOperationStatus', op.status, 'subscriptionItemId', sub.stripe_subscription_item_id,
-      'newStripePriceId', map.stripe_price_id, 'oldStripePriceId', sub.stripe_price_id,
+      'newStripePriceId', map.stripe_price_id, 'oldStripePriceId', old_map.stripe_price_id,
       'cancelAtPeriodEnd', sub.cancel_at_period_end, 'scheduleId', op.provider_object_id,
-      'stripeSubscriptionId', sub.stripe_subscription_id, 'periodEnd', sub.current_period_end,
+      'stripeSubscriptionId', sub.stripe_subscription_id, 'periodEnd', offer.effective_renewal_at,
       'stripeCustomerId', sub.stripe_customer_id,
       'customerId', sub.customer_id, 'serviceOrderId', sub.service_order_id,
       'guardSubscriptionId', sub.id
     ));
   END IF;
-  IF v_expired THEN
+  IF offer.status IS DISTINCT FROM 'OFFERED' OR p_action.status IS DISTINCT FROM 'OPEN' THEN
     RETURN jsonb_build_object('status','unavailable');
   END IF;
-  IF p_action.status = 'OPEN' AND NOT admin_private.customer_action_eligible_v1(p_action) THEN
+  IF v_expired OR NOT admin_private.customer_action_eligible_v1(p_action) THEN
     RETURN jsonb_build_object('status','unavailable');
   END IF;
-  SELECT * INTO map FROM public.guard_provider_price_maps WHERE price_version_id = offer.new_price_version_id;
+  IF NOT v_cancel THEN
+    IF sub.price_version_id IS DISTINCT FROM offer.old_price_version_id
+      OR offer.effective_renewal_at IS NULL
+      OR offer.effective_renewal_at <= now()
+      OR sub.current_period_end IS DISTINCT FROM offer.effective_renewal_at
+      OR old_map.stripe_price_id IS DISTINCT FROM sub.stripe_price_id
+    THEN
+      RETURN jsonb_build_object('status','unavailable');
+    END IF;
+  END IF;
   UPDATE public.guard_price_change_offers SET status = 'ACCEPTED', accepted_at = now() WHERE id = offer.id RETURNING * INTO offer;
   UPDATE public.customer_actions SET status = 'COMPLETED', completed_at = now() WHERE id = p_action.id RETURNING * INTO a;
   PERFORM admin_private.guard_subscription_append_v1(sub.id, 'CUSTOMER', p_actor, 'PRICE_CHANGE_ACCEPTED', sub.lifecycle_state, sub.lifecycle_state,
@@ -637,10 +666,10 @@ BEGIN
   END IF;
   RETURN jsonb_strip_nulls(jsonb_build_object(
     'status','success','offerId', offer.id, 'subscriptionItemId', sub.stripe_subscription_item_id,
-    'newStripePriceId', map.stripe_price_id, 'oldStripePriceId', sub.stripe_price_id,
+    'newStripePriceId', map.stripe_price_id, 'oldStripePriceId', old_map.stripe_price_id,
     'cancelAtPeriodEnd', sub.cancel_at_period_end, 'scheduleId', op.provider_object_id,
     'providerOperationId', op.id, 'idempotencyKey', op.idempotency_key,
-    'stripeSubscriptionId', sub.stripe_subscription_id, 'periodEnd', sub.current_period_end,
+    'stripeSubscriptionId', sub.stripe_subscription_id, 'periodEnd', offer.effective_renewal_at,
     'providerOperationStatus', op.status, 'stripeCustomerId', sub.stripe_customer_id,
     'customerId', sub.customer_id, 'serviceOrderId', sub.service_order_id,
     'guardSubscriptionId', sub.id
@@ -888,7 +917,12 @@ BEGIN
   IF p_operation IN ('start_checkout', 'start_recovery', 'request_period_end_cancellation', 'undo_period_end_cancellation')
     AND NOT admin_private.payment_external_lane_allowed_v1(p_data->>'declaredLivemode')
   THEN RETURN jsonb_build_object('status','denied','reason','lane_mismatch'); END IF;
-  fp := md5(jsonb_build_array(p_selector, p_action_selector, p_operation, p_data)::text);
+  fp := md5(jsonb_build_array(
+    p_selector,
+    p_action_selector,
+    p_operation,
+    CASE WHEN p_operation = 'accept_price' THEN jsonb_build_object('accepted', true) ELSE p_data END
+  )::text);
   cached := admin_private.customer_action_receipt_v1(v_auth, p_request, fp);
   IF cached IS NOT NULL THEN
     RETURN admin_private.customer_guard_cached_current_v1(
@@ -1090,6 +1124,7 @@ CREATE OR REPLACE FUNCTION public.customer_action_command_v1(p_token_hash text, 
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
 DECLARE
   sess admin_private.customer_action_sessions; a public.customer_actions; fp text; cached jsonb; result jsonb; data jsonb;
+  v_email text;
 BEGIN
   IF p_token_hash IS NULL OR p_token_hash !~ '^[a-f0-9]{64}$' OR p_request IS NULL THEN
     RETURN jsonb_build_object('status', 'unavailable');
@@ -1104,7 +1139,14 @@ BEGIN
     OR p_data IS NULL OR jsonb_typeof(p_data) <> 'object'
   THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
   data := coalesce(p_data, '{}'::jsonb);
-  fp := md5(jsonb_build_array(sess.action_id, p_operation, data)::text);
+  fp := md5(jsonb_build_array(
+    sess.action_id,
+    p_operation,
+    CASE WHEN a.kind = 'GUARD_PRICE_CHANGE_ACCEPTANCE' AND p_operation = 'accept'
+      THEN jsonb_build_object('accepted', true)
+      ELSE data
+    END
+  )::text);
   cached := admin_private.customer_action_receipt_v1(sess.auth_user_id, p_request, fp);
   IF cached IS NOT NULL THEN
     RETURN admin_private.customer_guard_cached_current_v1(
@@ -1135,6 +1177,10 @@ BEGIN
     END IF;
     IF p_operation = 'accept' AND NOT admin_private.payment_external_lane_allowed_v1(data->>'declaredLivemode') THEN
       RETURN jsonb_build_object('status','denied','reason','lane_mismatch');
+    END IF;
+    SELECT email INTO v_email FROM public.customers WHERE id = a.customer_id;
+    IF v_email IS NULL OR lower(a.expected_email_snapshot) IS DISTINCT FROM lower(v_email) THEN
+      RETURN jsonb_build_object('status', 'unavailable');
     END IF;
     result := admin_private.accept_guard_price_change_v1(a, sess.auth_user_id, p_request, p_operation = 'accept');
   END IF;

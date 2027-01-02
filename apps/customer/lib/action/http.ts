@@ -7,6 +7,7 @@ import { stripUntrustedHostedInvoice } from "../../../../lib/payments/stripe-url
 import { CUSTOMER_ADMIN_EMAIL, ensureCustomerAuthIdentity } from "./identity"
 import { queueAcceptedGuidedPayment } from "../payments/queue-accepted-guided-payment"
 import { isUuid } from "../uuid"
+import { declaredLivemodeField } from "../../../../lib/payments/lane-agreement"
 import { recheckGuardProviderAuthority, type GuardProviderAuthority } from "./guard-subscription"
 
 const reply = (extra: Record<string, unknown> = {}, http = 401) =>
@@ -161,6 +162,7 @@ export async function command(request: NextRequest) {
       ...(plainObject(body.businessPurpose) ? { businessPurpose: body.businessPurpose } : {}),
       ...(plainObject(body.terms) ? { terms: body.terms } : {}),
       ...(Object.hasOwn(body, "feeBasis") ? { feeBasis: body.feeBasis } : {}),
+      ...(exactKeys(body, ["operation", "accepted"]) ? declaredLivemodeField() : {}),
     }
     : operation === "revoke" ? { confirmed: true } : {}
   try {

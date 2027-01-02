@@ -847,6 +847,223 @@ describe("customer Guard subscription current authority", () => {
     }
   })
 
+  it("closes the price-authority matrix for terminal revival, exact terms, live lane and OTP email", async () => {
+    const priceActionSelector = await actionSelector(priceActionB)
+    const portal = (requestId: string, data: Record<string, unknown> = { accepted: true }) => rpc<Json>(
+      "customer_portal_guard_command_v1",
+      [alexSession, requestId, priceSelector, priceActionSelector, "accept_price", data],
+    )
+    const otp = (requestId: string, data: Record<string, unknown> = { accepted: true }) => rpc<Json>(
+      "customer_action_command_v1",
+      [priceOtpSession, requestId, "accept", data],
+    )
+    const opsFor = async (subscriptionId: string) => (await rows<{ n: number }>(
+      "select count(*)::int as n from public.provider_operations where guard_subscription_id = $1",
+      [subscriptionId],
+    ))[0].n
+    const ledgerFor = async (offerId: string) => (await rows<{ n: number }>(
+      "select count(*)::int as n from public.payment_ledger where event = 'GUARD_PRICE_CHANGE' and provider_reference = $1",
+      [offerId],
+    ))[0].n
+
+    const coverageId = await createCoverage()
+    await seedCoverageReady(coverageId)
+    const start = await issueStart(coverageId)
+    await acceptConsent(start.actionId, start.secretHash)
+    await db.query(
+      `update public.guard_subscriptions
+          set lifecycle_state = 'ACTIVE', stripe_subscription_id = $2, stripe_subscription_item_id = $3,
+              stripe_price_id = 'price_testguard1', stripe_customer_id = 'cus_testguard1', current_period_end = $4
+        where id = $1`,
+      [start.subscriptionId, `sub_offered${start.subscriptionId.replaceAll("-", "").slice(0, 8)}`, `si_offered${start.subscriptionId.replaceAll("-", "").slice(0, 8)}`, periodEnd()],
+    )
+    const offeredHash = hash(token())
+    const priceVersion = (await rows<{ id: string }>("select id from public.price_versions where seed_key = 'TEST_GUARD_PRICE_B'"))[0].id
+    const offered = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "issue_price_change_action", {
+      subscriptionId: start.subscriptionId, priceVersionId: priceVersion, expiresAt: actionExpiry(), secretHash: offeredHash,
+    }, await subVersion(start.subscriptionId)])
+    expect(offered.status).toBe("success")
+    const offeredAction = String(offered.id)
+    const offeredOtp = await completeOtp(offeredAction, offeredHash)
+    const offeredSelector = await guardSelector(coverageId)
+    const offeredActionSel = await actionSelector(offeredAction)
+    const offeredOffer = (await rows<{ id: string; status: string }>(
+      "select guard_price_change_offer_id as id, (select status from public.guard_price_change_offers where id = guard_price_change_offer_id) as status from public.customer_actions where id = $1",
+      [offeredAction],
+    ))[0]
+    expect(offeredOffer.status).toBe("OFFERED")
+    const offeredBeforeOps = await opsFor(start.subscriptionId)
+    const offeredBeforeLedger = await ledgerFor(offeredOffer.id)
+
+    for (const status of ["EXPIRED", "DECLINED", "CANCELLED"] as const) {
+      await db.query("update public.guard_price_change_offers set status = $2 where id = $1", [offeredOffer.id, status])
+      for (const [name, call] of [
+        ["portal", (requestId: string) => rpc<Json>("customer_portal_guard_command_v1", [
+          alexSession, requestId, offeredSelector, offeredActionSel, "accept_price", { accepted: true },
+        ])],
+        ["otp", (requestId: string) => rpc<Json>("customer_action_command_v1", [
+          offeredOtp, requestId, "accept", { accepted: true },
+        ])],
+      ] as const) {
+        for (const requestId of [key(), key()]) {
+          const refused = await call(requestId)
+          expect(refused, `${name} ${status}`).toEqual({ status: "unavailable" })
+          leak(refused)
+        }
+      }
+      expect((await rows<{ status: string }>("select status from public.guard_price_change_offers where id = $1", [offeredOffer.id]))[0].status).toBe(status)
+      expect((await rows<{ status: string }>("select status from public.customer_actions where id = $1", [offeredAction]))[0].status).toBe("OPEN")
+      expect(await opsFor(start.subscriptionId)).toBe(offeredBeforeOps)
+      expect(await ledgerFor(offeredOffer.id)).toBe(offeredBeforeLedger)
+      await db.query("update public.guard_price_change_offers set status = 'OFFERED' where id = $1", [offeredOffer.id])
+    }
+
+    const matching = await portal(priceRequestB)
+    expect(matching.status).toBe("success")
+    expect(matching.providerOperationId).toBe(priceFirstB.providerOperationId)
+    expect(matching.periodEnd).toBeTruthy()
+
+    const offerRow = (await rows<{
+      id: string
+      status: string
+      old_price_version_id: string
+      effective_renewal_at: string
+      provider_operation_id: string
+    }>(
+      "select id, status, old_price_version_id, effective_renewal_at::text as effective_renewal_at, provider_operation_id from public.guard_price_change_offers where provider_operation_id = $1",
+      [priceFirstB.providerOperationId],
+    ))[0]
+    const actionRow = (await rows<{ guard_subscription_id: string }>(
+      "select guard_subscription_id from public.customer_actions where id = $1",
+      [priceActionB],
+    ))[0]
+    const originalOp = (await rows<{ service_order_id: string; status: string }>(
+      "select service_order_id, status from public.provider_operations where id = $1",
+      [offerRow.provider_operation_id],
+    ))[0]
+    const beforeOps = await opsFor(actionRow.guard_subscription_id)
+    const beforeLedger = await ledgerFor(offerRow.id)
+    const otherOrder = (await rows<{ service_order_id: string }>(
+      "select service_order_id from public.guard_subscriptions where id = (select guard_subscription_id from public.customer_actions where admin_private.customer_portal_action_selector_v1(id) = $1)",
+      [checkoutAction],
+    ))[0].service_order_id
+    const otherPrice = (await rows<{ id: string }>("select id from public.price_versions where seed_key = 'TEST_GUARD_PRICE_A'"))[0].id
+    const laterRenewal = new Date(Date.now() + 60 * 24 * 3600 * 1000).toISOString()
+
+    const expectUnchangedRefusal = async (label: string, expectedStatus = offerRow.status) => {
+      for (const [name, requestId, call] of [
+        ["portal-old", priceRequestB, portal],
+        ["portal-new", key(), portal],
+        ["otp-old", priceOtpRequest, otp],
+        ["otp-new", key(), otp],
+      ] as const) {
+        const refused = await call(requestId)
+        expect(refused, `${label} ${name}`).toEqual({ status: "unavailable" })
+        leak(refused)
+      }
+      expect(await opsFor(actionRow.guard_subscription_id)).toBe(beforeOps)
+      expect(await ledgerFor(offerRow.id)).toBe(beforeLedger)
+      expect((await rows<{ status: string }>("select status from public.guard_price_change_offers where id = $1", [offerRow.id]))[0].status).toBe(expectedStatus)
+    }
+
+    for (const status of ["EXPIRED", "DECLINED", "CANCELLED"] as const) {
+      await db.query("update public.guard_price_change_offers set status = $2 where id = $1", [offerRow.id, status])
+      await expectUnchangedRefusal(`accepted-${status}`, status)
+      await db.query("update public.guard_price_change_offers set status = $2 where id = $1", [offerRow.id, offerRow.status])
+    }
+
+    await db.query("update public.guard_price_change_offers set old_price_version_id = $2 where id = $1", [offerRow.id, otherPrice])
+    await expectUnchangedRefusal("changed-old-price")
+    await db.query("update public.guard_price_change_offers set old_price_version_id = $2 where id = $1", [offerRow.id, offerRow.old_price_version_id])
+
+    await db.query("update public.guard_price_change_offers set effective_renewal_at = $2 where id = $1", [offerRow.id, laterRenewal])
+    await expectUnchangedRefusal("changed-renewal")
+    await db.query("update public.guard_price_change_offers set effective_renewal_at = $2 where id = $1", [offerRow.id, offerRow.effective_renewal_at])
+
+    await db.query("update public.provider_operations set service_order_id = $2 where id = $1", [offerRow.provider_operation_id, otherOrder])
+    await expectUnchangedRefusal("changed-order")
+    await db.query("update public.provider_operations set service_order_id = $2 where id = $1", [offerRow.provider_operation_id, originalOp.service_order_id])
+
+    expect((await portal(key())).providerOperationId).toBe(priceFirstB.providerOperationId)
+    expect((await otp(key())).providerOperationId).toBe(priceFirstB.providerOperationId)
+
+    await db.query("update public.provider_operations set status = 'SUCCEEDED' where id = $1", [offerRow.provider_operation_id])
+    try {
+      await db.query("update public.guard_price_change_offers set old_price_version_id = $2, effective_renewal_at = $3 where id = $1", [
+        offerRow.id, otherPrice, laterRenewal,
+      ])
+      for (const call of [
+        () => portal(priceRequestB),
+        () => portal(key()),
+        () => otp(priceOtpRequest),
+        () => otp(key()),
+      ]) {
+        const acknowledged = await call()
+        expect(acknowledged.status).toBe("success")
+        expect(acknowledged.providerOperationStatus).toBe("SUCCEEDED")
+        expect(acknowledged.providerOperationId).toBe(priceFirstB.providerOperationId)
+      }
+    } finally {
+      await db.query("update public.guard_price_change_offers set old_price_version_id = $2, effective_renewal_at = $3 where id = $1", [
+        offerRow.id, offerRow.old_price_version_id, offerRow.effective_renewal_at,
+      ])
+      await db.query("update public.provider_operations set status = $2 where id = $1", [offerRow.provider_operation_id, originalOp.status])
+    }
+
+    await db.exec(`
+      insert into admin_private.payment_provider_lane(singleton, mode, expected_livemode)
+      values (true, 'stripe_live', true)
+      on conflict (singleton) do update
+        set mode = excluded.mode, expected_livemode = excluded.expected_livemode, updated_at = now()
+    `)
+    try {
+      const absentPortal = await portal(priceRequestB)
+      expect(absentPortal).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(absentPortal)
+      const absentOtp = await otp(priceOtpRequest)
+      expect(absentOtp).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(absentOtp)
+      const falsePortal = await portal(key(), { accepted: true, declaredLivemode: "false" })
+      expect(falsePortal).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(falsePortal)
+      const falseOtp = await otp(key(), { accepted: true, declaredLivemode: "false" })
+      expect(falseOtp).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(falseOtp)
+      const livePortalOld = await portal(priceRequestB, { accepted: true, declaredLivemode: "true" })
+      expect(livePortalOld.status).toBe("success")
+      expect(livePortalOld.providerOperationId).toBe(priceFirstB.providerOperationId)
+      const livePortalNew = await portal(key(), { accepted: true, declaredLivemode: "true" })
+      expect(livePortalNew.status).toBe("success")
+      expect(livePortalNew.providerOperationId).toBe(priceFirstB.providerOperationId)
+      const liveOtpOld = await otp(priceOtpRequest, { accepted: true, declaredLivemode: "true" })
+      expect(liveOtpOld.status).toBe("success")
+      expect(liveOtpOld.providerOperationId).toBe(priceFirstB.providerOperationId)
+      const liveOtpNew = await otp(key(), { accepted: true, declaredLivemode: "true" })
+      expect(liveOtpNew.status).toBe("success")
+      expect(liveOtpNew.providerOperationId).toBe(priceFirstB.providerOperationId)
+      expect(await opsFor(actionRow.guard_subscription_id)).toBe(beforeOps)
+    } finally {
+      await db.exec("delete from admin_private.payment_provider_lane")
+    }
+
+    const originalSnapshot = (await rows<{ expected_email_snapshot: string }>(
+      "select expected_email_snapshot from public.customer_actions where id = $1",
+      [priceActionB],
+    ))[0].expected_email_snapshot
+    await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+    try {
+      await db.query("update public.customer_actions set expected_email_snapshot = 'other@example.com' where id = $1", [priceActionB])
+      const mismatched = await otp(key())
+      expect(mismatched).toEqual({ status: "unavailable" })
+      leak(mismatched)
+      expect(await opsFor(actionRow.guard_subscription_id)).toBe(beforeOps)
+    } finally {
+      await db.query("update public.customer_actions set expected_email_snapshot = $2 where id = $1", [priceActionB, originalSnapshot])
+      await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+    }
+    expect((await otp(key())).providerOperationId).toBe(priceFirstB.providerOperationId)
+  })
+
   it("refuses OTP checkout on the wrong action and an expired price offer", async () => {
     const wrongKind = await rpc<Json>("customer_guard_subscription_command_v1", [
       priceOtpSession, key(), "start_checkout", { idempotencyKey: key() },
@@ -854,11 +1071,31 @@ describe("customer Guard subscription current authority", () => {
     expect(wrongKind).toEqual({ status: "unavailable" })
     leak(wrongKind)
 
+    const portalRequestA = key()
+    const portalAckA = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, portalRequestA, priceSelector, await actionSelector(priceActionA), "accept_price", { accepted: true },
+    ])
+    expect(portalAckA.status).toBe("success")
+    expect(portalAckA.providerOperationId).toBe(priceFirstA.providerOperationId)
+
     await db.query("update public.guard_price_change_offers set status = 'EXPIRED' where provider_operation_id = $1", [priceFirstA.providerOperationId])
     const sessionA = (await rows<{ token_hash: string }>("select token_hash from admin_private.customer_action_sessions where action_id = $1 and expires_at > now()", [priceActionA]))[0]
     const expiredOffer = await rpc<Json>("customer_action_command_v1", [sessionA.token_hash, priceRequestA, "accept", { accepted: true }])
     expect(expiredOffer).toEqual({ status: "unavailable" })
     leak(expiredOffer)
+    const expiredFreshOtp = await rpc<Json>("customer_action_command_v1", [sessionA.token_hash, key(), "accept", { accepted: true }])
+    expect(expiredFreshOtp).toEqual({ status: "unavailable" })
+    leak(expiredFreshOtp)
+    const expiredPortalOld = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, portalRequestA, priceSelector, await actionSelector(priceActionA), "accept_price", { accepted: true },
+    ])
+    expect(expiredPortalOld).toEqual({ status: "unavailable" })
+    leak(expiredPortalOld)
+    const expiredPortalNew = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, key(), priceSelector, await actionSelector(priceActionA), "accept_price", { accepted: true },
+    ])
+    expect(expiredPortalNew).toEqual({ status: "unavailable" })
+    leak(expiredPortalNew)
   })
 
   it("keeps grants, empty search_path and a signed-out portal session fail-closed", async () => {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(), createUser: vi.fn(), listUsers: vi.fn(), updateUserById: vi.fn(), signInWithOtp: vi.fn(), verifyOtp: vi.fn(), signOut: vi.fn(),
+  declaredLivemodeField: vi.fn(() => ({})),
   provider: {
     retrieveSubscription: vi.fn(),
     createSubscriptionSchedule: vi.fn(),
@@ -21,6 +22,10 @@ vi.mock("@/lib/backend", async original => ({
 vi.mock("../../../../lib/payments", () => ({
   paymentProvider: () => mocks.provider,
   paymentProviderWithLane: () => mocks.provider,
+}))
+vi.mock("../../../../lib/payments/lane-agreement", async original => ({
+  ...await original<typeof import("../../../../lib/payments/lane-agreement")>(),
+  declaredLivemodeField: mocks.declaredLivemodeField,
 }))
 import { POST as exchangePost } from "@/app/api/action/exchange/route"
 import { POST as otpPost } from "@/app/api/action/otp/route"
@@ -46,6 +51,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_SECRET_KEY", "test")
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   mocks.rpc.mockReset()
+  mocks.declaredLivemodeField.mockReset().mockReturnValue({})
   mocks.createUser.mockReset().mockResolvedValue({
     data: { user: { id: "66666666-6666-4666-8666-666666666666", email: "alex@example.com", email_confirmed_at: "2026-09-28T12:00:00.000Z" } },
     error: null,
@@ -604,5 +610,43 @@ describe("customer action HTTP", () => {
     expect(response.status).toBe(200)
     expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
     expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("declares the trusted live lane only on exact Guard price accept", async () => {
+    mocks.declaredLivemodeField.mockReturnValue({ declaredLivemode: "true" })
+    mocks.rpc.mockResolvedValue({ status: "success", actionStatus: "COMPLETED" })
+    const price = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(price.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("customer_action_command_v1", expect.objectContaining({
+      p_data: { accepted: true, declaredLivemode: "true" },
+    }))
+
+    mocks.rpc.mockClear()
+    mocks.rpc.mockResolvedValue({ status: "success", actionStatus: "COMPLETED" })
+    const consent = await commandPost(req("/api/action/command", {
+      operation: "accept", accepted: true, consentVersion: "GUARD_RECURRING_CONSENT_V1",
+    }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "44444444-4444-4444-8444-444444444444",
+    }))
+    expect(consent.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("customer_action_command_v1", expect.objectContaining({
+      p_data: { accepted: true, consentVersion: "GUARD_RECURRING_CONSENT_V1" },
+    }))
+  })
+
+  it("does not invent a live declaration when the trusted lane is unset", async () => {
+    mocks.declaredLivemodeField.mockReturnValue({})
+    mocks.rpc.mockResolvedValue({ status: "success", actionStatus: "COMPLETED" })
+    await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(mocks.rpc).toHaveBeenCalledWith("customer_action_command_v1", expect.objectContaining({
+      p_data: { accepted: true },
+    }))
   })
 })

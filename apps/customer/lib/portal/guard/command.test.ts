@@ -3,6 +3,7 @@ import { NextRequest } from "next/server"
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  declaredLivemodeField: vi.fn(() => ({})),
   provider: {
     retrieveSubscription: vi.fn(),
     createSubscriptionSchedule: vi.fn(),
@@ -20,6 +21,10 @@ vi.mock("@/lib/backend", async original => ({
 vi.mock("../../../../../lib/payments", () => ({
   paymentProvider: () => mocks.provider,
   paymentProviderWithLane: () => mocks.provider,
+}))
+vi.mock("../../../../../lib/payments/lane-agreement", async original => ({
+  ...await original<typeof import("../../../../../lib/payments/lane-agreement")>(),
+  declaredLivemodeField: mocks.declaredLivemodeField,
 }))
 
 import { portalGuardCommand } from "./command"
@@ -60,6 +65,7 @@ beforeEach(() => {
   vi.stubEnv("SUPABASE_PUBLISHABLE_KEY", "test")
   vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "")
   mocks.rpc.mockReset()
+  mocks.declaredLivemodeField.mockReset().mockReturnValue({})
   mocks.provider.retrieveSubscription.mockReset()
   mocks.provider.createSubscriptionSchedule.mockReset()
   mocks.provider.createSubscriptionCheckout.mockReset()
@@ -470,5 +476,23 @@ describe("portal guard command", () => {
     expect(response.status).toBe(200)
     expect(await response.json()).toMatchObject({ confirming: true })
     expect(mocks.provider.createSubscriptionCheckout).not.toHaveBeenCalled()
+  })
+
+  it("declares the trusted live lane on Guard price accept only", async () => {
+    mocks.declaredLivemodeField.mockReturnValue({ declaredLivemode: "true" })
+    mocks.rpc.mockResolvedValue({ status: "success", actionStatus: "COMPLETED" })
+    const price = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
+    expect(price.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("customer_portal_guard_command_v1", expect.objectContaining({
+      p_data: { accepted: true, declaredLivemode: "true" },
+    }))
+
+    mocks.rpc.mockClear()
+    mocks.rpc.mockResolvedValue({ status: "success", actionStatus: "COMPLETED", permissionId: key })
+    const recorded = await portalGuardCommand(req(permission))
+    expect(recorded.status).toBe(200)
+    expect(mocks.rpc).toHaveBeenCalledWith("customer_portal_guard_command_v1", expect.objectContaining({
+      p_data: { accepted: true, permissionVersion: "GUARD_PERMISSION_V1" },
+    }))
   })
 })

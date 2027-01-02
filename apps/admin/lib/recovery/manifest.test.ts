@@ -797,9 +797,9 @@ describe("the migration chain manifest", () => {
       kind: "additive",
     })
     const guardAuthoritySql = readFileSync(new URL("20270102160000_customer_guard_subscription_authority_current_v1.sql", directory), "utf8")
-    expect(Buffer.byteLength(guardAuthoritySql)).toBe(57536)
-    expect(createHash("md5").update(guardAuthoritySql).digest("hex")).toBe("91805aa9224912339065674f1f17e3ca")
-    expect(createHash("sha256").update(guardAuthoritySql).digest("hex")).toBe("fa0b293b00f126e76d8d47688528cbad01a4c8e6a119fdc27d354ed14c3394fa")
+    expect(Buffer.byteLength(guardAuthoritySql)).toBe(59755)
+    expect(createHash("md5").update(guardAuthoritySql).digest("hex")).toBe("2d3c43de42c4e28331033bbd75da3f49")
+    expect(createHash("sha256").update(guardAuthoritySql).digest("hex")).toBe("e7c1ef251a7ba6fc9334eef648c30df0cd43d9c19e837e66530e1ff75fa1a6cc")
     expect(guardAuthoritySql).toContain("admin_private.customer_guard_cached_current_v1")
     expect(guardAuthoritySql).toContain("CREATE OR REPLACE FUNCTION public.customer_portal_guard_command_v1(")
     expect(guardAuthoritySql).toContain("CREATE OR REPLACE FUNCTION public.customer_guard_subscription_command_v1(")

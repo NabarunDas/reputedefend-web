@@ -24,9 +24,9 @@ describe("the migration chain manifest", () => {
     expect(appliedMigrationHead.appliedToDev).toBe(true)
     expect(appliedMigrationHead.containsDataChange).toBe(false)
     expect(appliedMigrationHead.safeToReplay).toBe(false)
-    expect(migrationHead.filename).toBe("20270101180000_sequence_function_privilege_hardening_v1.sql")
-    expect(migrationHead.version).toBe("20270101180000")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.filename).toBe("20270101200000_monitoring_preserve_customer_identity_v1.sql")
+    expect(migrationHead.version).toBe("20270101200000")
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(findMigration("20261231230000_telloya_customer_email_copy_draft_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: true,
@@ -98,7 +98,7 @@ describe("the migration chain manifest", () => {
     expect(Buffer.byteLength(handoverSql)).toBe(82240)
     expect(createHash("md5").update(handoverSql).digest("hex")).toBe("2235ba113bdfd0c5f81c7d10fd755a43")
     expect(createHash("sha256").update(handoverSql).digest("hex")).toBe("eaf4dd38a3b31544f1b6bd74f818ecc0327b036a6307a4d9a3a902bf434ea47e")
-    expect(migrationHead.appliedToDev).toBe(true)
+    expect(migrationHead.appliedToDev).toBe(false)
     expect(migrationHead.containsDataChange).toBe(false)
     expect(migrationHead.safeToReplay).toBe(false)
     const connectionAgreementSql = readFileSync(new URL("20261220210000_telloya_connection_agreement_v1.sql", directory), "utf8")
@@ -396,7 +396,7 @@ describe("the migration chain manifest", () => {
   })
 
   it("records COM-13, COM-14A and PAY-ENV-01 as DEV-applied without authorising Production", () => {
-    expect(pendingMigrations().map(entry => entry.version)).toEqual([])
+    expect(pendingMigrations().map(entry => entry.version)).toEqual(["20270101200000"])
     expect(findMigration("20261130140000_telloya_r9_15_offer_after_demo_v1.sql")).toMatchObject({
       appliedToDev: true,
       containsDataChange: false,
@@ -575,7 +575,7 @@ describe("the migration chain manifest", () => {
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.containsDataChange).toBe(true)
     expect(findMigration("20261220210000_telloya_connection_agreement_v1.sql")?.safeToReplay).toBe(false)
     expect(findMigration(appliedMigrationHead.filename)?.appliedToDev).toBe(true)
-    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(true)
+    expect(findMigration(migrationHead.filename)?.appliedToDev).toBe(false)
     expect(findMigration(migrationHead.filename)?.containsDataChange).toBe(false)
     expect(findMigration(migrationHead.filename)?.safeToReplay).toBe(false)
     expect(findMigration("20261209160000_telloya_voice_operations_v1.sql")?.verification).toEqual({
@@ -735,9 +735,21 @@ describe("the migration chain manifest", () => {
       probe: "public.generate_case_public_ref",
     })
     expect(findMigration(migrationHead.filename)?.verification).toEqual({
-      category: "sequence and private-function privilege hardening",
-      probe: "public.generate_case_public_ref",
+      category: "monitoring intake identity preservation",
+      probe: "public.create_monitoring_request_v1",
     })
+    expect(findMigration("20270101200000_monitoring_preserve_customer_identity_v1.sql")).toMatchObject({
+      appliedToDev: false,
+      containsDataChange: false,
+      safeToReplay: false,
+      kind: "additive",
+    })
+    const monitoringIdentitySql = readFileSync(new URL("20270101200000_monitoring_preserve_customer_identity_v1.sql", directory), "utf8")
+    expect(Buffer.byteLength(monitoringIdentitySql)).toBe(15669)
+    expect(createHash("md5").update(monitoringIdentitySql).digest("hex")).toBe("6d1adf8bc9a08d969de8e75a0135a959")
+    expect(createHash("sha256").update(monitoringIdentitySql).digest("hex")).toBe("9526d72c9e8483ecfbc2d695588943b7b8e602a470fa7c9270d5b73e50e617e8")
+    expect(monitoringIdentitySql).toContain("CREATE OR REPLACE FUNCTION public.create_monitoring_request_v1(")
+    expect(monitoringIdentitySql).not.toMatch(/UPDATE public\.customers[\s\S]*full_name/)
     expect(findMigration("20261228120000_customer_portal_message_action_status_v1.sql")?.verification).toEqual({
       category: "portal message action status",
       probe: "admin_private.customer_portal_linked_action_status_v1",

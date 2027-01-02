@@ -51,6 +51,18 @@ describe("parseMonitoringIntakeSnapshot", () => {
     expect(parsed?.source).toBe("start-monitoring")
   })
 
+  it("keeps parsing when identity-preservation fields are stored on the snapshot", () => {
+    const parsed = parseMonitoringIntakeSnapshot({
+      ...buildMonitoringIntakeSnapshot(validInput),
+      submittedContactName: "Harbour QA Two Contact",
+      submittedContactPhone: "+44 7700 900222",
+    })
+    expect(parsed?.fullName).toBe("Alex Morgan")
+    expect(parsed?.phone).toBe("+44 7700 900123")
+    expect(parsed?.email).toBe("alex@example.com")
+    expect(parsed).not.toHaveProperty("submittedContactName")
+  })
+
   it("rejects incomplete snapshots", () => {
     expect(parseMonitoringIntakeSnapshot(null)).toBeNull()
     expect(parseMonitoringIntakeSnapshot({ corrupted: true })).toBeNull()

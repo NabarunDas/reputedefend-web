@@ -77,8 +77,22 @@ export async function refreshPortalCheckout(input: {
   if (loaded.status === "denied" || loaded.status === "unavailable" || loaded.status === "invalid") {
     return json(UNAVAILABLE, 401)
   }
+  const recheckAttempt = async () => {
+    const again = row(await rpc("customer_portal_checkout_attempt_v1", {
+      p_token_hash: input.tokenHash,
+      p_reference: input.reference,
+      p_selector: input.selector,
+      p_request: input.requestId,
+    }))
+    if (again == null) return null
+    if (again.status === "confirming") return { status: "confirming" }
+    if (again.status === "success" || again.status === "resume" || again.status === "recorded") {
+      return checkoutResult(again)
+    }
+    return { status: again.status || "unavailable" }
+  }
   if (loaded.status === "success" || loaded.status === "resume") {
-    return openCustomerCheckout(input.origin, checkoutResult(loaded))
+    return openCustomerCheckout(input.origin, checkoutResult(loaded), recheckAttempt)
   }
   if (loaded.status !== "recorded" || !loaded.checkoutSessionId || !loaded.providerOperationId) {
     return json(loaded.status === "not_found" ? "We couldn't find that case." : NONE, loaded.status === "not_found" ? 404 : 409)
@@ -122,12 +136,22 @@ export async function refreshPortalCheckout(input: {
     }
   }
 
+  const current = await recheckAttempt()
+  if (current == null) return json("Sign in again to continue.", 401)
+  if (current.status === "confirming") {
+    return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
+  }
+  if (current.status === "denied" || current.status === "unavailable" || current.status === "invalid") {
+    return json(UNAVAILABLE, 401)
+  }
+  if (current.status !== "success") return json(RETRY, 409)
+
   const replaced = row(await rpc("customer_portal_checkout_refresh_v1", {
     p_token_hash: input.tokenHash,
     p_request: input.requestId,
     p_reference: input.reference,
     p_selector: input.selector,
-    p_operation: loaded.providerOperationId,
+    p_operation: current.providerOperationId || loaded.providerOperationId,
     ...declaredLivemodeArgument(),
   }))
   if (replaced == null) return json("Sign in again to continue.", 401)
@@ -138,5 +162,22 @@ export async function refreshPortalCheckout(input: {
   if (replaced.status !== "success" || !replaced.providerOperationId || !replaced.idempotencyKey) {
     return json(RETRY, 409)
   }
-  return openCustomerCheckout(input.origin, checkoutResult({ ...replaced, checkoutSessionId: replaced.checkoutSessionId }))
+  return openCustomerCheckout(
+    input.origin,
+    checkoutResult({ ...replaced, checkoutSessionId: replaced.checkoutSessionId }),
+    async () => {
+      const again = row(await rpc("customer_portal_checkout_refresh_v1", {
+        p_token_hash: input.tokenHash,
+        p_request: input.requestId,
+        p_reference: input.reference,
+        p_selector: input.selector,
+        p_operation: replaced.providerOperationId,
+        ...declaredLivemodeArgument(),
+      }))
+      if (again == null) return null
+      if (again.status === "confirming") return { status: "confirming" }
+      if (again.status !== "success") return { status: again.status || "unavailable" }
+      return checkoutResult(again)
+    },
+  )
 }

@@ -64,7 +64,12 @@ async function verify(id = alex, email = "alex@example.com") {
   )
   await db.query(
     `insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
-     values ($1,$2,'verified',now(),$3,$4) on conflict (customer_id, business_id) do update set status = 'verified'`,
+     values ($1,$2,'verified',now(),$3,$4)
+     on conflict (customer_id, business_id) do update
+       set status = 'verified',
+           verified_at = excluded.verified_at,
+           verified_by = excluded.verified_by,
+           evidence = excluded.evidence`,
     [id, business, admin, "Companies House match discussed on a live call."],
   )
 }
@@ -128,10 +133,14 @@ async function guidedToPaymentRequired(caseId: string) {
   }
 }
 
-async function issueAndOpen(kind: "issue_guided_payment_action" | "issue_managed_setup_action", orderId: string) {
+async function issueAndOpen(
+  kind: "issue_guided_payment_action" | "issue_managed_setup_action" | "issue_recovery_action",
+  orderId: string,
+  extra: Record<string, unknown> = {},
+) {
   const secretHash = hash(token())
   const issued = await rpc<Json>("admin_payment_command_v1", [adminToken, key(), kind, {
-    serviceOrderId: orderId, expiresAt: actionExpiry(), secretHash,
+    serviceOrderId: orderId, expiresAt: actionExpiry(), secretHash, ...extra,
   }, 1])
   const pending = hash(token())
   const session = hash(token())
@@ -164,6 +173,33 @@ let refreshRequest = ""
 const refreshReference = "PR-26-PAYREF"
 let refreshSelector = ""
 let refreshFirst: Json
+let refreshStartRequest = ""
+let refreshStartData: { idempotencyKey: string }
+let refreshStartFirst: Json
+let refreshOriginalOp = ""
+let otpRequest = ""
+let otpData: { idempotencyKey: string }
+let otpSession = ""
+let otpFirst: Json
+const otpReference = "PR-26-PAYTP6"
+let paidRequest = ""
+let paidData: { idempotencyKey: string }
+let paidSelector = ""
+const paidReference = "PR-26-PAYSET"
+let paidCase = ""
+let paidFirst: Json
+let gateRequest = ""
+let gateData: { idempotencyKey: string }
+let gateSelector = ""
+const gateReference = "PR-26-PAYGAT"
+let gateCase = ""
+let gateActionId = ""
+let gateFirst: Json
+let cancelRequest = ""
+let cancelData: { idempotencyKey: string }
+let cancelSelector = ""
+const cancelReference = "PR-26-PAYCAN"
+let cancelFirst: Json
 
 beforeAll(async () => {
   await preparePlatform(db)
@@ -221,21 +257,97 @@ beforeAll(async () => {
   const refreshOrder = (await rows<{ id: string }>("select id from public.service_orders where case_id = $1", [refreshCase]))[0]
   const refreshOpened = await issueAndOpen("issue_guided_payment_action", refreshOrder.id)
   refreshSelector = await selector(refreshOpened.actionId)
-  const start = await rpc<Json>("customer_portal_payment_command_v1", [
-    alexSession, key(), refreshReference, refreshSelector, "start_checkout", { idempotencyKey: key() },
+  refreshStartRequest = key()
+  refreshStartData = { idempotencyKey: refreshStartRequest }
+  refreshStartFirst = await rpc<Json>("customer_portal_payment_command_v1", [
+    alexSession, refreshStartRequest, refreshReference, refreshSelector, "start_checkout", refreshStartData,
   ])
-  expect(start.status).toBe("success")
+  expect(refreshStartFirst.status).toBe("success")
+  refreshOriginalOp = String(refreshStartFirst.providerOperationId)
+  expect(await rpc<Json>("payment_record_provider_refs_v1", [
+    refreshStartFirst.providerOperationId, "cs_payref_old", "checkout.session",
+  ])).toMatchObject({ status: "success" })
   refreshRequest = key()
   refreshFirst = await rpc<Json>("customer_portal_checkout_refresh_v1", [
-    alexSession, refreshRequest, refreshReference, refreshSelector, start.providerOperationId, false,
+    alexSession, refreshRequest, refreshReference, refreshSelector, refreshStartFirst.providerOperationId, false,
   ])
   expect(refreshFirst.status).toBe("success")
+  expect(refreshFirst.providerOperationId).toBeTruthy()
+  expect(refreshFirst.providerOperationId).not.toBe(refreshOriginalOp)
+
+  const otpCase = await insertCase(otpReference)
+  await acceptQuote(otpCase)
+  await guidedToPaymentRequired(otpCase)
+  const otpOrder = (await rows<{ id: string }>("select id from public.service_orders where case_id = $1", [otpCase]))[0]
+  const otpOpened = await issueAndOpen("issue_guided_payment_action", otpOrder.id)
+  otpSession = otpOpened.session
+  otpRequest = key()
+  otpData = { idempotencyKey: otpRequest }
+  otpFirst = await rpc<Json>("customer_payment_command_v1", [otpSession, otpRequest, "start_checkout", otpData])
+  expect(otpFirst.status).toBe("success")
+
+  paidCase = await insertCase(paidReference)
+  await acceptQuote(paidCase)
+  await guidedToPaymentRequired(paidCase)
+  const paidOrder = (await rows<{ id: string }>("select id from public.service_orders where case_id = $1", [paidCase]))[0]
+  const paidOpened = await issueAndOpen("issue_guided_payment_action", paidOrder.id)
+  paidSelector = await selector(paidOpened.actionId)
+  paidRequest = key()
+  paidData = { idempotencyKey: paidRequest }
+  paidFirst = await rpc<Json>("customer_portal_payment_command_v1", [
+    alexSession, paidRequest, paidReference, paidSelector, "start_checkout", paidData,
+  ])
+  expect(paidFirst.status).toBe("success")
+
+  gateCase = await insertCase(gateReference)
+  await acceptQuote(gateCase)
+  await guidedToPaymentRequired(gateCase)
+  const gateOrder = (await rows<{ id: string }>("select id from public.service_orders where case_id = $1", [gateCase]))[0]
+  const gateOpened = await issueAndOpen("issue_guided_payment_action", gateOrder.id)
+  gateActionId = gateOpened.actionId
+  gateSelector = await selector(gateOpened.actionId)
+  gateRequest = key()
+  gateData = { idempotencyKey: gateRequest }
+  gateFirst = await rpc<Json>("customer_portal_payment_command_v1", [
+    alexSession, gateRequest, gateReference, gateSelector, "start_checkout", gateData,
+  ])
+  expect(gateFirst.status).toBe("success")
+
+  const cancelCase = await insertCase(cancelReference)
+  await acceptQuote(cancelCase)
+  await guidedToPaymentRequired(cancelCase)
+  const cancelOrder = (await rows<{ id: string; }>("select id from public.service_orders where case_id = $1", [cancelCase]))[0]
+  const cancelGuided = await issueAndOpen("issue_guided_payment_action", cancelOrder.id)
+  const cancelStart = await rpc<Json>("customer_portal_payment_command_v1", [
+    alexSession, key(), cancelReference, await selector(cancelGuided.actionId), "start_checkout", { idempotencyKey: key() },
+  ])
+  expect(cancelStart.status).toBe("success")
+  await db.query(
+    `update public.payment_attempts
+        set stripe_payment_intent_id = 'pi_paycan_seed', status = 'REQUIRES_ACTION', attempted_at = now()
+      where provider_operation_id = $1`,
+    [cancelStart.providerOperationId],
+  )
+  const cancelObligation = (await rows<{ id: string }>(
+    "select id from public.payment_obligations where service_order_id = $1",
+    [cancelOrder.id],
+  ))[0]
+  await db.query("update public.payment_obligations set state = 'AUTHENTICATION_REQUIRED' where id = $1", [cancelObligation.id])
+  const cancelOpened = await issueAndOpen("issue_recovery_action", cancelOrder.id, { obligationId: cancelObligation.id })
+  cancelSelector = await selector(cancelOpened.actionId)
+  cancelRequest = key()
+  cancelData = { idempotencyKey: cancelRequest }
+  cancelFirst = await rpc<Json>("customer_portal_payment_command_v1", [
+    alexSession, cancelRequest, cancelReference, cancelSelector, "start_checkout", cancelData,
+  ])
+  expect(cancelFirst.status).toBe("needs_cancel")
+  expect(cancelFirst.paymentIntentId).toBe("pi_paycan_seed")
 
   preOverlayReceipts = (await rows("select request_id, actor_id, fingerprint, response from admin_private.customer_action_command_receipts order by created_at, request_id")).map(row => row)
   const upgraded = await applyUpgrade(db, "20270102120000")
   expect(upgraded.applied.map(item => item.entry.filename)).toEqual([overlay])
   postOverlayReceipts = (await rows("select request_id, actor_id, fingerprint, response from admin_private.customer_action_command_receipts order by created_at, request_id")).map(row => row)
-}, 180000)
+}, 240000)
 
 afterAll(async () => { await db.close() })
 
@@ -275,11 +387,11 @@ describe("customer payment retry current authority", () => {
     leak(closedAttempt)
 
     await db.query("update public.payment_obligations set state = 'PAID' where service_order_id = (select id from public.service_orders where case_id = $1)", [checkoutCase])
-    const paid = await rpc<Json>("customer_portal_payment_command_v1", [
+    const paidClosed = await rpc<Json>("customer_portal_payment_command_v1", [
       alexSession, checkoutRequest, checkoutReference, checkoutSelector, "start_checkout", checkoutData,
     ])
-    expect(paid).toEqual({ status: "confirming" })
-    leak(paid)
+    expect(paidClosed).toEqual({ status: "unavailable" })
+    leak(paidClosed)
   })
 
   it("preserves consent acknowledgement while authorised and refuses it after the case closes", async () => {
@@ -293,6 +405,81 @@ describe("customer payment retry current authority", () => {
     ])
     expect(closed).toEqual({ status: "unavailable" })
     leak(closed)
+  })
+
+  it("returns the current replacement on honest retry and refuses an unrelated same-key refresh operation", async () => {
+    const startReplay = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, refreshStartRequest, refreshReference, refreshSelector, "start_checkout", refreshStartData,
+    ])
+    expect(startReplay.status).toBe("success")
+    expect(startReplay.providerOperationId).toBe(refreshFirst.providerOperationId)
+    expect(startReplay.idempotencyKey).toBe(refreshFirst.idempotencyKey)
+
+    const successor = await rpc<Json>("customer_portal_checkout_refresh_v1", [
+      alexSession, refreshRequest, refreshReference, refreshSelector, refreshFirst.providerOperationId, false,
+    ])
+    expect(successor.status).toBe("success")
+    expect(successor.providerOperationId).toBe(refreshFirst.providerOperationId)
+
+    const original = await rpc<Json>("customer_portal_checkout_refresh_v1", [
+      alexSession, refreshRequest, refreshReference, refreshSelector, refreshOriginalOp, false,
+    ])
+    expect(original.status).toBe("success")
+    expect(original.providerOperationId).toBe(refreshFirst.providerOperationId)
+
+    const unrelated = await rpc<Json>("customer_portal_checkout_refresh_v1", [
+      alexSession, refreshRequest, refreshReference, refreshSelector, key(), false,
+    ])
+    expect(unrelated).toEqual({ status: "unavailable" })
+    leak(unrelated)
+
+    const mismatched = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, checkoutRequest, checkoutReference, `ca-${"00".repeat(32)}`, "start_checkout", checkoutData,
+    ])
+    expect(mismatched.status).toBe("conflict")
+    leak(mismatched)
+
+    const changedPayload = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, checkoutRequest, checkoutReference, checkoutSelector, "start_checkout", { idempotencyKey: key() },
+    ])
+    expect(changedPayload.status).toBe("conflict")
+    leak(changedPayload)
+  })
+
+  it("binds a cached checkout-attempt refresh lookup to the environment lane", async () => {
+    const testLane = await rpc<Json>("customer_portal_checkout_attempt_v1", [
+      alexSession, refreshReference, refreshSelector, refreshRequest,
+    ])
+    expect(testLane.status).toBe("success")
+    expect(testLane.providerOperationId).toBe(refreshFirst.providerOperationId)
+
+    await db.exec(`
+      insert into admin_private.payment_provider_lane(singleton, mode, expected_livemode)
+      values (true, 'stripe_live', true)
+      on conflict (singleton) do update
+        set mode = excluded.mode, expected_livemode = excluded.expected_livemode, updated_at = now()
+    `)
+    try {
+      const liveAttempt = await rpc<Json>("customer_portal_checkout_attempt_v1", [
+        alexSession, refreshReference, refreshSelector, refreshRequest,
+      ])
+      expect(liveAttempt.status).toBe("success")
+      expect(liveAttempt.providerOperationId).toBe(refreshFirst.providerOperationId)
+
+      const liveMutate = await rpc<Json>("customer_portal_checkout_refresh_v1", [
+        alexSession, refreshRequest, refreshReference, refreshSelector, refreshFirst.providerOperationId, false,
+      ])
+      expect(liveMutate).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(liveMutate)
+
+      const liveDeclared = await rpc<Json>("customer_portal_checkout_refresh_v1", [
+        alexSession, refreshRequest, refreshReference, refreshSelector, refreshFirst.providerOperationId, true,
+      ])
+      expect(liveDeclared.status).toBe("success")
+      expect(liveDeclared.providerOperationId).toBe(refreshFirst.providerOperationId)
+    } finally {
+      await db.exec("delete from admin_private.payment_provider_lane")
+    }
   })
 
   it("refuses a cached checkout refresh after the case closes and keeps grants and search_path", async () => {
@@ -342,5 +529,128 @@ describe("customer payment retry current authority", () => {
        )`,
     )
     for (const row of searchPaths.rows) expect(row.config).toEqual(['search_path=""'])
+  })
+
+  it("returns confirming only for an eligible owner of a settled obligation", async () => {
+    await db.query(
+      "update public.payment_obligations set state = 'PAID' where service_order_id = (select id from public.service_orders where case_id = $1)",
+      [paidCase],
+    )
+    const paid = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, paidRequest, paidReference, paidSelector, "start_checkout", paidData,
+    ])
+    expect(paid).toEqual({ status: "confirming" })
+    leak(paid)
+    await db.query("update public.cases set status = 'CLOSED', closed_at = now() where id = $1", [paidCase])
+    const closed = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, paidRequest, paidReference, paidSelector, "start_checkout", paidData,
+    ])
+    expect(closed).toEqual({ status: "unavailable" })
+    leak(closed)
+  })
+
+  it("refuses revoked, expired, unverified, unsigned and voided current authority", async () => {
+    const replay = () => rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, gateRequest, gateReference, gateSelector, "start_checkout", gateData,
+    ])
+    const originalExpiry = (await rows<{ expires_at: string }>(
+      "select expires_at from public.customer_actions where id = $1",
+      [gateActionId],
+    ))[0].expires_at
+    const restoreIdentity = async () => {
+      await db.query("update public.customers set email = 'alex@example.com' where id = $1", [alex])
+      await verify()
+      await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+      await db.query("update public.customer_actions set expires_at = $2 where id = $1", [gateActionId, originalExpiry]).catch(() => undefined)
+    }
+
+    try {
+      await db.query(
+        "delete from public.business_memberships where customer_id = $1 and business_id = $2",
+        [alex, business],
+      )
+      const membership = await replay()
+      expect(membership).toEqual({ status: "unavailable" })
+      leak(membership)
+      await verify()
+      expect(await replay()).toEqual(gateFirst)
+
+      await db.query("delete from public.customer_contact_verifications where customer_id = $1 and channel = 'email'", [alex])
+      const unverified = await replay()
+      expect(unverified == null || unverified.status === "unavailable").toBe(true)
+      if (unverified) leak(unverified)
+      await verify()
+      expect(await replay()).toEqual(gateFirst)
+
+      await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+      await db.query("update public.customer_actions set expires_at = now() - interval '1 hour' where id = $1", [gateActionId])
+      const expired = await replay()
+      expect(expired).toEqual({ status: "unavailable" })
+      leak(expired)
+      await db.query("update public.customer_actions set expires_at = $2 where id = $1", [gateActionId, originalExpiry])
+      await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+      expect(await replay()).toEqual(gateFirst)
+
+      await db.query(
+        "update public.payment_obligations set state = 'VOID' where service_order_id = (select id from public.service_orders where case_id = $1)",
+        [gateCase],
+      )
+      const voided = await replay()
+      expect(voided).toEqual({ status: "unavailable" })
+      leak(voided)
+
+      await db.query(
+        "update public.customer_actions set status = 'REVOKED', revoked_at = now() where id = $1",
+        [gateActionId],
+      )
+      const revoked = await replay()
+      expect(revoked).toEqual({ status: "unavailable" })
+      leak(revoked)
+    } finally {
+      await restoreIdentity()
+    }
+  })
+
+  it("refuses a cached recovery cancellation after the attempt is no longer cancellable", async () => {
+    const live = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, cancelRequest, cancelReference, cancelSelector, "start_checkout", cancelData,
+    ])
+    expect(live.status).toBe("needs_cancel")
+    expect(live.paymentIntentId).toBe("pi_paycan_seed")
+    expect(live.providerOperationId).toBe(cancelFirst.providerOperationId)
+
+    await db.query(
+      "update public.payment_attempts set status = 'CANCELLED', failed_at = now() where id = $1",
+      [cancelFirst.attemptId],
+    )
+    const cancelled = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, cancelRequest, cancelReference, cancelSelector, "start_checkout", cancelData,
+    ])
+    expect(cancelled).toEqual({ status: "unavailable" })
+    leak(cancelled)
+  })
+
+  it("keeps an honest OTP same-key replay and refuses it after the action session expires", async () => {
+    expect(await rpc<Json>("customer_payment_command_v1", [otpSession, otpRequest, "start_checkout", otpData])).toEqual(otpFirst)
+    const changed = await rpc<Json>("customer_payment_command_v1", [
+      otpSession, otpRequest, "start_checkout", { idempotencyKey: key() },
+    ])
+    expect(changed.status).toBe("conflict")
+    leak(changed)
+    await db.query("update admin_private.customer_action_sessions set expires_at = now() - interval '1 minute' where token_hash = $1", [otpSession])
+    const signedOut = await rpc<Json>("customer_payment_command_v1", [otpSession, otpRequest, "start_checkout", otpData])
+    expect(signedOut == null || signedOut.status === "unavailable" || signedOut.status === "unauthenticated").toBe(true)
+    if (signedOut) leak(signedOut)
+  })
+
+  it("does not replay a portal checkout receipt after the portal session ends", async () => {
+    await db.query(
+      "update admin_private.customer_portal_sessions set revoked_at = now(), revocation_reason = 'test-session-end' where token_hash = $1",
+      [alexSession],
+    )
+    const signedOut = await rpc<Json>("customer_portal_payment_command_v1", [
+      alexSession, paidRequest, paidReference, paidSelector, "start_checkout", paidData,
+    ])
+    expect(signedOut).toBeNull()
   })
 })

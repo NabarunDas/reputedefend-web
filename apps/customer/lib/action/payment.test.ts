@@ -148,6 +148,63 @@ describe("customer payment command", () => {
     expect(mocks.rpc).not.toHaveBeenCalledWith("payment_checkout_presentation_v1", expect.anything())
   })
 
+  it("does not replace or create after a scoped recheck invalidates an expired session", async () => {
+    mocks.provider.mode = "fake"
+    mocks.provider.retrieveCheckout.mockResolvedValue({
+      id: "cs_old",
+      mode: "payment",
+      status: "expired",
+      paymentStatus: "unpaid",
+      paymentIntentId: "pi_old",
+      setupIntentId: null,
+      customerId: "cus_test",
+      url: null,
+      metadata: {},
+      livemode: false,
+    })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_payment_command_v1") {
+        commands += 1
+        if (commands === 1) {
+          return {
+            status: "success", mode: "payment", amountMinor: 9900, customerId: key, serviceOrderId: key,
+            obligationId: key, idempotencyKey: key, providerOperationId: key, checkoutSessionId: "cs_old",
+          }
+        }
+        return { status: "unavailable", checkoutSessionId: "cs_old", providerOperationId: key }
+      }
+      if (name === "payment_checkout_presentation_v1") {
+        return { status: "success", serviceCode: "GUIDED_RELAUNCH", amountMinor: 9900, currency: "GBP", verifiedEmail: "buyer@example.com" }
+      }
+      return { status: "success" }
+    })
+    const response = await paymentCommand(req({ operation: "start_checkout" }))
+    expect(response.status).toBe(401)
+    expect(commands).toBeGreaterThan(1)
+    expect(mocks.rpc).not.toHaveBeenCalledWith("payment_replace_expired_checkout_v1", expect.anything())
+    expect(mocks.provider.createPaymentCheckout).not.toHaveBeenCalled()
+  })
+
+  it("does not cancel a provider intent after a scoped recheck invalidates needs_cancel", async () => {
+    mocks.provider.mode = "fake"
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_payment_command_v1") {
+        commands += 1
+        if (commands === 1) {
+          return { status: "needs_cancel", paymentIntentId: "pi_old", providerOperationId: key, idempotencyKey: key }
+        }
+        return { status: "unavailable" }
+      }
+      return { status: "success" }
+    })
+    const response = await paymentCommand(req({ operation: "start_checkout" }))
+    expect(response.status).toBe(409)
+    expect(commands).toBeGreaterThan(1)
+    expect(mocks.rpc).not.toHaveBeenCalledWith("payment_record_cancel_v1", expect.anything())
+  })
+
   it("reuses the successor session from an idempotent replacement instead of creating another", async () => {
     mocks.provider.mode = "fake"
     mocks.provider.retrieveCheckout.mockImplementation(async (id?: string) => {

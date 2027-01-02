@@ -101,6 +101,9 @@ async function presentCheckout(response: NextResponse) {
       { headers: privateResponseHeaders },
     )
   }
+  if (response.status !== 200) {
+    return NextResponse.json(payload ?? { message: RETRY }, { status: response.status, headers: privateResponseHeaders })
+  }
   return reply(RETRY, 503)
 }
 
@@ -163,20 +166,21 @@ export async function portalPaymentCommand(request: NextRequest) {
       return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
     }
     if (result.status === "needs_cancel") {
-      const cancelled = await settleRecoveryCancel(result)
+      const cancelled = await settleRecoveryCancel(result, () => call(key))
       if (cancelled === "paid") {
         return NextResponse.json({ status: "ok", confirming: true, message: CONFIRMING }, { headers: privateResponseHeaders })
       }
       if (!cancelled) return reply(CANNOT_CLOSE, 409)
-      const retry = await call(crypto.randomUUID())
+      const retryRequest = crypto.randomUUID()
+      const retry = await call(retryRequest)
       if (retry == null) return reply(SIGN_IN)
       if (!isRecord(retry) || retry.status !== "success") return mapStatus(String(retry?.status ?? ""), 503)
-      return presentCheckout(await openCustomerCheckout(config.origin, retry))
+      return presentCheckout(await openCustomerCheckout(config.origin, retry, () => call(retryRequest)))
     }
     if (result.status === "success" && operation === "confirm_consent") {
       return NextResponse.json({ status: "ok", message: CONSENT }, { headers: privateResponseHeaders })
     }
-    if (result.status === "success") return presentCheckout(await openCustomerCheckout(config.origin, result))
+    if (result.status === "success") return presentCheckout(await openCustomerCheckout(config.origin, result, () => call(key)))
     return mapStatus(result.status, 503)
   } catch (error) {
     if (error instanceof CheckoutEmailUnverifiedError || (error instanceof PaymentsDisabledError && error.message === CHECKOUT_EMAIL_UNVERIFIED_MESSAGE)) {

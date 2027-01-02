@@ -52,24 +52,10 @@ export async function paymentCommand(request: NextRequest) {
     if (operation === "start_checkout") {
       await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
     }
-    const result = await backend().rpc<{
-      status?: string
-      consentId?: string
-      providerOperationId?: string
-      idempotencyKey?: string
-      attemptId?: string
-      amountMinor?: number
-      currency?: string
-      mode?: string
-      customerId?: string
-      serviceOrderId?: string
-      obligationId?: string
-      orderRef?: string
-      checkoutSessionId?: string
-      paymentIntentId?: string
-    }>("customer_payment_command_v1", {
+    const command = () => backend().rpc<CustomerCheckoutAuthority>("customer_payment_command_v1", {
       p_token_hash: tokenHash(token), p_request: key, p_operation: operation, p_data: data,
     })
+    const result = await command()
     if (result.status === "eligibility_blocked") {
       return NextResponse.json({ status: "denied", message: eligibilityEnquiryMessage }, { status: 403, headers: privateResponseHeaders })
     }
@@ -78,21 +64,22 @@ export async function paymentCommand(request: NextRequest) {
       return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
     }
     if (result.status === "needs_cancel") {
-      const cancelled = await settleRecoveryCancel(result)
+      const cancelled = await settleRecoveryCancel(result, command)
       if (cancelled === "paid") {
         return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
       }
       if (!cancelled) return NextResponse.json({ status: "denied", message: "The previous payment attempt cannot be closed yet." }, { status: 409, headers: privateResponseHeaders })
-      const retry = await backend().rpc<typeof result>("customer_payment_command_v1", {
-        p_token_hash: tokenHash(token), p_request: crypto.randomUUID(), p_operation: operation, p_data: data,
+      const retryRequest = crypto.randomUUID()
+      const retryCall = () => backend().rpc<CustomerCheckoutAuthority>("customer_payment_command_v1", {
+        p_token_hash: tokenHash(token), p_request: retryRequest, p_operation: operation, p_data: data,
       })
-      return await openCustomerCheckout(config.origin, retry)
+      return await openCustomerCheckout(config.origin, await retryCall(), retryCall)
     }
     if (result.status !== "success") return reply()
     if (operation === "confirm_consent") {
       return NextResponse.json({ status: "ok", consentId: result.consentId, message: "Consent recorded. No fee is due today." }, { headers: privateResponseHeaders })
     }
-    return await openCustomerCheckout(config.origin, result)
+    return await openCustomerCheckout(config.origin, result, command)
   } catch (error) {
     if (error instanceof CheckoutEmailUnverifiedError) {
       return NextResponse.json({ status: "disabled", message: CHECKOUT_EMAIL_UNVERIFIED_MESSAGE }, { status: 503, headers: privateResponseHeaders })
@@ -104,19 +91,28 @@ export async function paymentCommand(request: NextRequest) {
   }
 }
 
-export async function openCustomerCheckout(origin: string, result: {
+export type CustomerCheckoutAuthority = {
   status?: string
+  consentId?: string
   providerOperationId?: string
   idempotencyKey?: string
   attemptId?: string
   amountMinor?: number
+  currency?: string
   mode?: string
   customerId?: string
   serviceOrderId?: string
   obligationId?: string
   orderRef?: string
   checkoutSessionId?: string
-}) {
+  paymentIntentId?: string
+}
+
+export async function openCustomerCheckout(
+  origin: string,
+  result: CustomerCheckoutAuthority,
+  recheckCurrent?: () => Promise<CustomerCheckoutAuthority | null | undefined>,
+) {
   if (result.status === "confirming") {
     return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
   }
@@ -137,11 +133,29 @@ export async function openCustomerCheckout(origin: string, result: {
     if (!trusted) throw new PaymentsDisabledError("Stripe Checkout URL was rejected.")
     return NextResponse.json({ status: "ok", checkoutUrl: trusted, mode: session.mode, confirming: true }, { headers: privateResponseHeaders })
   }
+  const scopedCurrent = async () => {
+    if (!recheckCurrent) return null
+    const current = await recheckCurrent()
+    if (current == null || typeof current !== "object") return null
+    if (current.status === "confirming") return current
+    if (current.status !== "success" || !current.providerOperationId) return null
+    return current
+  }
   if (result.checkoutSessionId) {
     const existing = await provider.retrieveCheckout(result.checkoutSessionId)
     const reused = reuseOpen(existing)
     if (reused) return reused
     if (existing && existing.status !== "open") {
+      const current = await scopedCurrent()
+      if (current == null) return reply()
+      if (current.status === "confirming") {
+        return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
+      }
+      result = { ...result, ...current }
+      if (result.checkoutSessionId && result.checkoutSessionId !== existing.id) {
+        const successorOpen = reuseOpen(await provider.retrieveCheckout(result.checkoutSessionId))
+        if (successorOpen) return successorOpen
+      }
       const replaced = await rpc("payment_replace_expired_checkout_v1", { p_operation: result.providerOperationId, ...declaredLivemodeArgument() }) as {
         status?: string
         providerOperationId?: string
@@ -204,11 +218,21 @@ export async function openCustomerCheckout(origin: string, result: {
   return NextResponse.json({ status: "ok", checkoutUrl: trusted, mode: checkout.mode, confirming: true }, { headers: privateResponseHeaders })
 }
 
-export async function settleRecoveryCancel(result: {
-  paymentIntentId?: string
-  providerOperationId?: string
-  idempotencyKey?: string
-}): Promise<boolean | "paid"> {
+export async function settleRecoveryCancel(
+  result: {
+    status?: string
+    paymentIntentId?: string
+    providerOperationId?: string
+    idempotencyKey?: string
+  },
+  recheckCurrent?: () => Promise<CustomerCheckoutAuthority | null | undefined>,
+): Promise<boolean | "paid"> {
+  if (recheckCurrent) {
+    const current = await recheckCurrent()
+    if (current?.status === "confirming") return "paid"
+    if (current?.status !== "needs_cancel") return false
+    result = { ...result, ...current }
+  }
   if (!result.paymentIntentId || !result.providerOperationId || !result.idempotencyKey) return false
   const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
   const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()

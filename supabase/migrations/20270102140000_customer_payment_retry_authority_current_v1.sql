@@ -46,10 +46,15 @@ DECLARE
   named_order uuid;
   named_obligation uuid;
   named_customer uuid;
+  named_refresh uuid;
   walk uuid;
+  walk_kind text;
   digest text;
   replacement_key uuid;
   n integer;
+  current jsonb;
+  elig jsonb;
+  found boolean;
 BEGIN
   IF p_cached IS NULL OR p_actor IS NULL THEN
     RETURN jsonb_build_object('status', 'unavailable');
@@ -156,6 +161,7 @@ BEGIN
     IF named_obligation IS NOT NULL AND named_obligation IS DISTINCT FROM ob.id THEN
       RETURN jsonb_build_object('status', 'unavailable');
     END IF;
+    IF NOT v_eligible THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
     IF ob.state = 'PAID' THEN RETURN jsonb_build_object('status', 'confirming'); END IF;
     IF ob.state = 'VOID' THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
     IF admin_private.obligation_has_blocking_invoice_v1(ob.id) THEN
@@ -170,6 +176,18 @@ BEGIN
   END IF;
   IF NOT v_eligible THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
   IF named_op IS NULL THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
+  IF p_operation IN ('start_checkout', 'refresh_checkout') THEN
+    elig := admin_private.evaluate_commercial_eligibility_v1(
+      ord.business_id, ord.service_code, ord.tax_behaviour, ord.currency, ord.amount_minor, ord.location_id, false
+    );
+    IF coalesce(elig->>'ok', 'false') IS DISTINCT FROM 'true' THEN
+      RETURN jsonb_build_object(
+        'status', 'eligibility_blocked',
+        'reason', coalesce(elig->>'reason', 'pending_review'),
+        'message', admin_private.commercial_eligibility_message_v1()
+      );
+    END IF;
+  END IF;
 
   SELECT * INTO op FROM public.provider_operations WHERE id = named_op;
   IF op.id IS NULL OR op.customer_id IS DISTINCT FROM v_customer
@@ -191,16 +209,36 @@ BEGIN
   IF v_status = 'needs_cancel' THEN
     SELECT * INTO att FROM public.payment_attempts WHERE id = named_attempt FOR UPDATE;
     IF att.id IS NULL OR att.obligation_id IS DISTINCT FROM ob.id
+      OR att.service_order_id IS DISTINCT FROM ord.id
       OR att.stripe_payment_intent_id IS DISTINCT FROM p_cached->>'paymentIntentId'
       OR att.stripe_payment_intent_id IS NULL
+      OR att.purpose NOT IN ('CHECKOUT', 'OFF_SESSION')
     THEN
       RETURN jsonb_build_object('status', 'unavailable');
     END IF;
     IF att.status = 'SUCCEEDED' THEN RETURN jsonb_build_object('status', 'confirming'); END IF;
-    IF op.kind IS DISTINCT FROM 'CANCEL_PAYMENT_INTENT' OR op.status NOT IN ('PENDING', 'SUBMITTED') THEN
+    IF att.status NOT IN ('CREATED', 'SUBMITTED', 'REQUIRES_ACTION') THEN
       RETURN jsonb_build_object('status', 'unavailable');
     END IF;
-    RETURN p_cached;
+    IF op.kind IS DISTINCT FROM 'CANCEL_PAYMENT_INTENT'
+      OR op.status NOT IN ('PENDING', 'SUBMITTED')
+      OR op.idempotency_key IS DISTINCT FROM NULLIF(p_cached->>'idempotencyKey', '')::uuid
+      OR op.obligation_id IS DISTINCT FROM ob.id
+      OR op.service_order_id IS DISTINCT FROM ord.id
+      OR op.customer_id IS DISTINCT FROM v_customer
+    THEN
+      RETURN jsonb_build_object('status', 'unavailable');
+    END IF;
+    RETURN jsonb_build_object(
+      'status', 'needs_cancel',
+      'paymentIntentId', att.stripe_payment_intent_id,
+      'attemptId', att.id,
+      'providerOperationId', op.id,
+      'idempotencyKey', op.idempotency_key,
+      'serviceOrderId', ord.id,
+      'obligationId', ob.id,
+      'customerId', ord.customer_id
+    );
   END IF;
 
   SELECT * INTO att FROM public.payment_attempts
@@ -212,8 +250,22 @@ BEGIN
       WHERE service_order_id = ord.id AND kind = 'CREATE_SETUP_SESSION' AND status IN ('PENDING', 'SUBMITTED')
       ORDER BY created_at ASC LIMIT 1;
     IF nxt.id IS NULL THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
-    IF nxt.id = op.id THEN RETURN p_cached; END IF;
-    RETURN jsonb_build_object('status', 'unavailable');
+    IF nxt.id IS DISTINCT FROM op.id THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
+    RETURN jsonb_build_object(
+      'status', 'success',
+      'providerOperationId', nxt.id,
+      'idempotencyKey', nxt.idempotency_key,
+      'attemptId', NULL,
+      'amountMinor', 0,
+      'currency', ord.currency,
+      'mode', 'setup',
+      'checkoutSessionId', nxt.provider_object_id,
+      'offSession', true,
+      'serviceOrderId', ord.id,
+      'obligationId', NULL,
+      'customerId', ord.customer_id,
+      'orderRef', ord.public_ref
+    );
   END IF;
   IF att.id IS NULL THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
   SELECT * INTO nxt FROM public.provider_operations WHERE id = att.provider_operation_id;
@@ -221,48 +273,88 @@ BEGIN
     OR nxt.service_order_id IS DISTINCT FROM ord.id
     OR nxt.obligation_id IS DISTINCT FROM ob.id
     OR nxt.status NOT IN ('PENDING', 'SUBMITTED')
+    OR nxt.kind IS DISTINCT FROM op.kind
   THEN
     RETURN jsonb_build_object('status', 'unavailable');
   END IF;
-
-  IF nxt.id = op.id THEN
-    IF named_attempt IS NOT NULL AND named_attempt IS DISTINCT FROM att.id THEN
-      RETURN jsonb_build_object('status', 'unavailable');
-    END IF;
-    RETURN p_cached;
-  END IF;
-
-  walk := op.id;
-  n := 0;
-  WHILE n < 8 AND walk IS NOT NULL AND walk IS DISTINCT FROM nxt.id LOOP
-    digest := md5('checkout-refresh:' || walk::text);
-    replacement_key := (
-      substr(digest, 1, 8) || '-' || substr(digest, 9, 4) || '-' ||
-      '4' || substr(digest, 14, 3) || '-' || '8' || substr(digest, 18, 3) || '-' ||
-      substr(digest, 21, 12)
-    )::uuid;
-    SELECT id INTO walk FROM public.provider_operations WHERE idempotency_key = replacement_key;
-    n := n + 1;
-  END LOOP;
-  IF walk IS DISTINCT FROM nxt.id THEN
+  IF att.status NOT IN ('CREATED', 'SUBMITTED', 'REQUIRES_ACTION') THEN
     RETURN jsonb_build_object('status', 'unavailable');
   END IF;
+
+  IF nxt.id IS DISTINCT FROM op.id THEN
+    walk := op.id;
+    n := 0;
+    WHILE n < 8 AND walk IS NOT NULL AND walk IS DISTINCT FROM nxt.id LOOP
+      digest := md5('checkout-refresh:' || walk::text);
+      replacement_key := (
+        substr(digest, 1, 8) || '-' || substr(digest, 9, 4) || '-' ||
+        '4' || substr(digest, 14, 3) || '-' || '8' || substr(digest, 18, 3) || '-' ||
+        substr(digest, 21, 12)
+      )::uuid;
+      SELECT id, kind INTO walk, walk_kind FROM public.provider_operations WHERE idempotency_key = replacement_key;
+      IF walk IS NOT NULL AND walk_kind IS DISTINCT FROM op.kind THEN
+        RETURN jsonb_build_object('status', 'unavailable');
+      END IF;
+      n := n + 1;
+    END LOOP;
+    IF walk IS DISTINCT FROM nxt.id THEN
+      RETURN jsonb_build_object('status', 'unavailable');
+    END IF;
+  ELSIF named_attempt IS NOT NULL AND named_attempt IS DISTINCT FROM att.id THEN
+    RETURN jsonb_build_object('status', 'unavailable');
+  END IF;
+
+  IF p_operation = 'refresh_checkout' THEN
+    BEGIN
+      named_refresh := NULLIF(p_data->>'namedProviderOperation', '')::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      RETURN jsonb_build_object('status', 'unavailable');
+    END;
+    IF named_refresh IS NOT NULL
+      AND named_refresh IS DISTINCT FROM nxt.id
+      AND named_refresh IS DISTINCT FROM named_op
+    THEN
+      walk := named_refresh;
+      found := false;
+      n := 0;
+      WHILE n < 8 AND walk IS NOT NULL LOOP
+        digest := md5('checkout-refresh:' || walk::text);
+        replacement_key := (
+          substr(digest, 1, 8) || '-' || substr(digest, 9, 4) || '-' ||
+          '4' || substr(digest, 14, 3) || '-' || '8' || substr(digest, 18, 3) || '-' ||
+          substr(digest, 21, 12)
+        )::uuid;
+        SELECT id INTO walk FROM public.provider_operations WHERE idempotency_key = replacement_key;
+        IF walk IS NOT DISTINCT FROM nxt.id THEN
+          found := true;
+          EXIT;
+        END IF;
+        n := n + 1;
+      END LOOP;
+      IF NOT found THEN RETURN jsonb_build_object('status', 'unavailable'); END IF;
+    END IF;
+  END IF;
+
   SELECT * INTO next_att FROM public.payment_attempts WHERE provider_operation_id = nxt.id;
-  RETURN jsonb_strip_nulls(jsonb_build_object(
+  current := jsonb_build_object(
     'status', 'success',
     'providerOperationId', nxt.id,
     'idempotencyKey', nxt.idempotency_key,
     'attemptId', coalesce(next_att.id, att.id),
-    'amountMinor', ob.amount_minor,
+    'amountMinor', coalesce(ob.amount_minor, 0),
     'currency', ord.currency,
     'mode', 'payment',
+    'offSession', false,
     'customerId', ord.customer_id,
     'serviceOrderId', ord.id,
     'obligationId', ob.id,
     'orderRef', ord.public_ref,
-    'checkoutSessionId', coalesce(next_att.stripe_checkout_session_id, att.stripe_checkout_session_id),
-    'replay', true
-  ));
+    'checkoutSessionId', coalesce(next_att.stripe_checkout_session_id, att.stripe_checkout_session_id)
+  );
+  IF nxt.id IS DISTINCT FROM op.id THEN
+    current := current || jsonb_build_object('replay', true);
+  END IF;
+  RETURN current;
 END;
 $$;
 REVOKE ALL ON FUNCTION admin_private.customer_payment_cached_current_v1(
@@ -374,7 +466,12 @@ BEGIN
     cached := admin_private.customer_action_receipt_v1(v_auth, p_request, fp);
     IF cached IS NOT NULL THEN
       RETURN admin_private.customer_payment_cached_current_v1(
-        cached, v_auth, v_customer, p_reference, p_selector, 'refresh_checkout', NULL, NULL, true
+        cached, v_auth, v_customer, p_reference, p_selector, 'refresh_checkout', NULL,
+        jsonb_build_object(
+          'declaredLivemode',
+          CASE WHEN admin_private.payment_expected_livemode_v1() THEN 'true' ELSE 'false' END
+        ),
+        true
       );
     END IF;
   END IF;
@@ -445,9 +542,14 @@ BEGIN
   IF cached IS NOT NULL THEN
     RETURN admin_private.customer_payment_cached_current_v1(
       cached, v_auth, v_customer, p_reference, p_selector, 'refresh_checkout', NULL,
-      CASE WHEN p_livemode IS TRUE THEN jsonb_build_object('declaredLivemode','true')
-           WHEN p_livemode IS FALSE THEN jsonb_build_object('declaredLivemode','false')
-           ELSE '{}'::jsonb END,
+      jsonb_strip_nulls(jsonb_build_object(
+        'declaredLivemode', CASE
+          WHEN p_livemode IS TRUE THEN 'true'
+          WHEN p_livemode IS FALSE THEN 'false'
+          ELSE NULL
+        END,
+        'namedProviderOperation', p_operation::text
+      )),
       true
     );
   END IF;

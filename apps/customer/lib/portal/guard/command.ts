@@ -199,6 +199,11 @@ export async function portalGuardCommand(request: NextRequest) {
   }
 }
 
+function unixPeriodEnd(value?: string) {
+  if (!value) return NaN
+  return Math.floor(Date.parse(value) / 1000)
+}
+
 async function presentPrice(
   result: GuardResult,
   recheckCurrent: () => Promise<GuardProviderAuthority | null | undefined>,
@@ -213,45 +218,52 @@ async function presentPrice(
   }
   const recorded = () => NextResponse.json({ status: "ok", message: PRICE_RECORDED }, { headers: privateResponseHeaders })
   try {
-    const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
-    const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
-    const periodEnd = Math.floor(Date.parse(result.periodEnd) / 1000)
-    if (!Number.isFinite(periodEnd)) return recorded()
-    const observed = await provider.retrieveSubscription(result.stripeSubscriptionId)
     const current = await recheckGuardProviderAuthority(result, recheckCurrent)
     if (current == null) return reply(UNAVAILABLE, 403)
-    if (current.providerOperationStatus === "SUCCEEDED") return recorded()
-    if (!current.providerOperationId || !current.subscriptionItemId || !current.oldStripePriceId || !current.newStripePriceId) {
+    if (current.unapplied || current.providerOperationStatus === "SUCCEEDED") return recorded()
+    if (!current.providerOperationId || !current.subscriptionItemId || !current.oldStripePriceId || !current.newStripePriceId
+      || !current.stripeSubscriptionId || !current.periodEnd) {
+      return recorded()
+    }
+    const periodEnd = unixPeriodEnd(current.periodEnd)
+    if (!Number.isFinite(periodEnd)) return recorded()
+    const lane = await guardExternalPayment((name, args) => backend().rpc(name, args ?? {}))
+    const provider = lane ? paymentProviderWithLane(lane) : paymentProvider()
+    const observed = await provider.retrieveSubscription(current.stripeSubscriptionId)
+    const later = await recheckGuardProviderAuthority(result, recheckCurrent)
+    if (later == null) return reply(UNAVAILABLE, 403)
+    if (later.unapplied) return recorded()
+    if (later.providerOperationId !== current.providerOperationId) return reply(UNAVAILABLE, 403)
+    if (later.providerOperationStatus === "SUCCEEDED") return recorded()
+    const laterPeriodEnd = unixPeriodEnd(later.periodEnd)
+    if (!later.subscriptionItemId || !later.oldStripePriceId || !later.newStripePriceId
+      || !later.stripeSubscriptionId || !Number.isFinite(laterPeriodEnd)) {
       return recorded()
     }
     if (observed?.scheduleId) {
-      if (current.scheduleId && current.scheduleId === observed.scheduleId) {
+      if (later.scheduleId && later.scheduleId === observed.scheduleId) {
         await backend().rpc("guard_record_price_schedule_v1", {
-          p_operation: current.providerOperationId,
+          p_operation: later.providerOperationId,
           p_schedule_id: observed.scheduleId,
-          p_subscription_item_id: current.subscriptionItemId,
+          p_subscription_item_id: later.subscriptionItemId,
         })
       }
       return recorded()
     }
-    const later = await recheckGuardProviderAuthority(result, recheckCurrent)
-    if (later == null || later.providerOperationId !== current.providerOperationId) return reply(UNAVAILABLE, 403)
-    if (later.providerOperationStatus === "SUCCEEDED") return recorded()
-    const subscriptionId = later.stripeSubscriptionId || result.stripeSubscriptionId
-    if (!later.subscriptionItemId || !later.oldStripePriceId || !later.newStripePriceId || !subscriptionId) {
-      return recorded()
-    }
     const schedule = await provider.createSubscriptionSchedule({
       idempotencyKey: later.idempotencyKey || later.providerOperationId,
-      subscriptionId,
+      subscriptionId: later.stripeSubscriptionId,
       subscriptionItemId: later.subscriptionItemId,
       currentPriceId: later.oldStripePriceId,
       nextPriceId: later.newStripePriceId,
-      periodEnd,
+      periodEnd: laterPeriodEnd,
       customerId: later.stripeCustomerId,
     })
     const afterCreate = await recheckGuardProviderAuthority(result, recheckCurrent)
-    if (afterCreate == null || afterCreate.providerOperationId !== later.providerOperationId) return reply(UNAVAILABLE, 403)
+    if (afterCreate == null) return reply(UNAVAILABLE, 403)
+    if (afterCreate.unapplied) return recorded()
+    if (afterCreate.providerOperationId !== later.providerOperationId) return reply(UNAVAILABLE, 403)
+    if (afterCreate.providerOperationStatus === "SUCCEEDED") return recorded()
     await backend().rpc("guard_record_price_schedule_v1", {
       p_operation: afterCreate.providerOperationId,
       p_schedule_id: schedule.id,

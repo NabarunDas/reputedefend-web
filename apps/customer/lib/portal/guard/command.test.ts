@@ -225,14 +225,8 @@ describe("portal guard command", () => {
     expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
   })
 
-  it("does not create a schedule after retrieve when current authority is gone", async () => {
+  it("does not retrieve or create when current authority is gone before the first provider call", async () => {
     vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
-    mocks.provider.retrieveSubscription.mockResolvedValue({
-      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
-      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
-      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
-      defaultPaymentMethodId: null, metadata: {}, livemode: false,
-    })
     let commands = 0
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "customer_portal_guard_command_v1") {
@@ -245,6 +239,116 @@ describe("portal guard command", () => {
     const response = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
     expect(response.status).toBe(403)
     expect(commands).toBeGreaterThan(1)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
+  })
+
+  it("does not retrieve when the current binding no longer matches the original operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_guard_command_v1") {
+        commands += 1
+        if (commands === 1) return priceSuccess
+        return { ...priceSuccess, providerOperationId: "44444444-4444-4444-8444-444444444444" }
+      }
+      return { status: "success" }
+    })
+    const response = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
+    expect(response.status).toBe(403)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not treat a mismatched SUCCEEDED response as the original price operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_guard_command_v1") {
+        commands += 1
+        if (commands === 1) return priceSuccess
+        return {
+          ...priceSuccess,
+          providerOperationId: "44444444-4444-4444-8444-444444444444",
+          providerOperationStatus: "SUCCEEDED",
+        }
+      }
+      return { status: "success" }
+    })
+    const response = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
+    expect(response.status).toBe(403)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not create a schedule after retrieve when current authority is gone", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_guard_command_v1") {
+        commands += 1
+        if (commands <= 2) return priceSuccess
+        return { status: "unavailable" }
+      }
+      return { status: "success" }
+    })
+    const response = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
+    expect(response.status).toBe(403)
+    expect(mocks.provider.retrieveSubscription).toHaveBeenCalledWith("sub_ok")
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
+  })
+
+  it("does not create a schedule after retrieve when period, item or key has changed", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    const changed = [
+      { periodEnd: new Date(Date.now() + 60 * 24 * 3600 * 1000).toISOString() },
+      { subscriptionItemId: "si_other" },
+      { idempotencyKey: "55555555-5555-4555-8555-555555555555" },
+    ]
+    for (const delta of changed) {
+      mocks.provider.createSubscriptionSchedule.mockReset()
+      mocks.rpc.mockReset()
+      let commands = 0
+      mocks.rpc.mockImplementation(async (name: string) => {
+        if (name === "customer_portal_guard_command_v1") {
+          commands += 1
+          if (commands <= 2) return priceSuccess
+          return { ...priceSuccess, ...delta }
+        }
+        return { status: "success" }
+      })
+      const response = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
+      expect(response.status).toBe(403)
+      expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+      expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
+    }
+    mocks.provider.createSubscriptionSchedule.mockReset()
+    mocks.rpc.mockReset()
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_portal_guard_command_v1") {
+        commands += 1
+        if (commands <= 2) return priceSuccess
+        return { status: "success", unapplied: true, reason: "cancel_at_period_end" }
+      }
+      return { status: "success" }
+    })
+    const cancelled = await portalGuardCommand(req({ ...permission, operation: "accept_price", confirmation: { accepted: true } }))
+    expect(cancelled.status).toBe(200)
     expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
     expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
   })

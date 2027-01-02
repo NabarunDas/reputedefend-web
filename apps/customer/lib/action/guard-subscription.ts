@@ -43,6 +43,11 @@ export type GuardProviderAuthority = {
   scheduleId?: string
 }
 
+function samePresentField(original?: string, current?: string) {
+  if (!original) return true
+  return current === original
+}
+
 export function sameGuardProviderBinding(
   original: GuardProviderAuthority,
   current: GuardProviderAuthority,
@@ -50,12 +55,16 @@ export function sameGuardProviderBinding(
   if (current.status !== "success") return false
   if (!current.providerOperationId) return false
   if (current.providerOperationId !== original.providerOperationId) return false
-  if (current.idempotencyKey && original.idempotencyKey && current.idempotencyKey !== original.idempotencyKey) return false
-  if (current.guardSubscriptionId && original.guardSubscriptionId && current.guardSubscriptionId !== original.guardSubscriptionId) return false
-  if (current.stripeSubscriptionId && original.stripeSubscriptionId && current.stripeSubscriptionId !== original.stripeSubscriptionId) return false
-  if (current.subscriptionItemId && original.subscriptionItemId && current.subscriptionItemId !== original.subscriptionItemId) return false
-  if (current.newStripePriceId && original.newStripePriceId && current.newStripePriceId !== original.newStripePriceId) return false
-  if (current.oldStripePriceId && original.oldStripePriceId && current.oldStripePriceId !== original.oldStripePriceId) return false
+  if (!samePresentField(original.idempotencyKey, current.idempotencyKey)) return false
+  if (!samePresentField(original.guardSubscriptionId, current.guardSubscriptionId)) return false
+  if (!samePresentField(original.stripeSubscriptionId, current.stripeSubscriptionId)) return false
+  if (!samePresentField(original.subscriptionItemId, current.subscriptionItemId)) return false
+  if (!samePresentField(original.newStripePriceId, current.newStripePriceId)) return false
+  if (!samePresentField(original.oldStripePriceId, current.oldStripePriceId)) return false
+  if (!samePresentField(original.customerId, current.customerId)) return false
+  if (!samePresentField(original.serviceOrderId, current.serviceOrderId)) return false
+  if (!samePresentField(original.periodEnd, current.periodEnd)) return false
+  if (!samePresentField(original.stripeCustomerId, current.stripeCustomerId)) return false
   return true
 }
 
@@ -66,7 +75,7 @@ export async function recheckGuardProviderAuthority(
   const current = await loadCurrent()
   if (current == null || typeof current !== "object") return null
   if (current.status !== "success") return null
-  if (current.providerOperationStatus === "SUCCEEDED") return current
+  if (current.unapplied) return current
   if (!sameGuardProviderBinding(original, current)) return null
   return current
 }

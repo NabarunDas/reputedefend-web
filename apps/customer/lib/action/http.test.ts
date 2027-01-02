@@ -426,14 +426,8 @@ describe("customer action HTTP", () => {
     expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
   })
 
-  it("does not create a schedule after retrieve when OTP current authority is gone", async () => {
+  it("does not retrieve or create when OTP current authority is gone before the first provider call", async () => {
     vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
-    mocks.provider.retrieveSubscription.mockResolvedValue({
-      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
-      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
-      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
-      defaultPaymentMethodId: null, metadata: {}, livemode: false,
-    })
     let commands = 0
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === "customer_action_command_v1") {
@@ -449,7 +443,131 @@ describe("customer action HTTP", () => {
     }))
     expect(response.status).toBe(401)
     expect(commands).toBeGreaterThan(1)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
     expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not retrieve when the OTP current binding no longer matches the original operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_action_command_v1") {
+        commands += 1
+        if (commands === 1) return priceSuccess
+        return { ...priceSuccess, providerOperationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }
+      }
+      return { status: "success" }
+    })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(401)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not treat a mismatched SUCCEEDED OTP response as the original price operation", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_action_command_v1") {
+        commands += 1
+        if (commands === 1) return priceSuccess
+        return {
+          ...priceSuccess,
+          providerOperationId: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+          providerOperationStatus: "SUCCEEDED",
+        }
+      }
+      return { status: "success" }
+    })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(401)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not create a schedule after retrieve when OTP current authority is gone", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_action_command_v1") {
+        commands += 1
+        if (commands <= 2) return priceSuccess
+        return { status: "unavailable" }
+      }
+      return { status: "success" }
+    })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(401)
+    expect(mocks.provider.retrieveSubscription).toHaveBeenCalledWith("sub_ok")
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+  })
+
+  it("does not create an OTP schedule after retrieve when period, item or key has changed", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.provider.retrieveSubscription.mockResolvedValue({
+      id: "sub_ok", status: "active", customerId: "cus_ok", priceId: "price_old",
+      subscriptionItemId: "si_ok", quantity: 1, cancelAtPeriodEnd: false,
+      currentPeriodStart: null, currentPeriodEnd: null, scheduleId: null,
+      defaultPaymentMethodId: null, metadata: {}, livemode: false,
+    })
+    const changed = [
+      { periodEnd: new Date(Date.now() + 60 * 24 * 3600 * 1000).toISOString() },
+      { subscriptionItemId: "si_other" },
+      { idempotencyKey: "55555555-5555-4555-8555-555555555555" },
+    ]
+    for (const delta of changed) {
+      mocks.provider.createSubscriptionSchedule.mockReset()
+      mocks.rpc.mockReset()
+      let commands = 0
+      mocks.rpc.mockImplementation(async (name: string) => {
+        if (name === "customer_action_command_v1") {
+          commands += 1
+          if (commands <= 2) return priceSuccess
+          return { ...priceSuccess, ...delta }
+        }
+        return { status: "success" }
+      })
+      const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+        cookie: `${sessionCookie}=${"c".repeat(64)}`,
+        "idempotency-key": "33333333-3333-4333-8333-333333333333",
+      }))
+      expect(response.status).toBe(401)
+      expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+      expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
+    }
+    mocks.provider.createSubscriptionSchedule.mockReset()
+    mocks.rpc.mockReset()
+    let commands = 0
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === "customer_action_command_v1") {
+        commands += 1
+        if (commands <= 2) return priceSuccess
+        return { status: "success", unapplied: true, reason: "cancel_at_period_end" }
+      }
+      return { status: "success" }
+    })
+    const cancelled = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(cancelled.status).toBe(200)
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
+    expect(mocks.rpc.mock.calls.every(call => call[0] !== "guard_record_price_schedule_v1")).toBe(true)
   })
 
   it("creates an OTP price schedule only after the scoped recheck authorizes the exact operation", async () => {
@@ -474,5 +592,17 @@ describe("customer action HTTP", () => {
       p_operation: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
       p_schedule_id: "sub_sched_created",
     }))
+  })
+
+  it("acknowledges an already-succeeded OTP price schedule without a provider call", async () => {
+    vi.stubEnv("GUARD_SUBSCRIPTIONS_ENABLED", "true")
+    mocks.rpc.mockResolvedValue({ ...priceSuccess, providerOperationStatus: "SUCCEEDED" })
+    const response = await commandPost(req("/api/action/command", { operation: "accept", accepted: true }, {
+      cookie: `${sessionCookie}=${"c".repeat(64)}`,
+      "idempotency-key": "33333333-3333-4333-8333-333333333333",
+    }))
+    expect(response.status).toBe(200)
+    expect(mocks.provider.retrieveSubscription).not.toHaveBeenCalled()
+    expect(mocks.provider.createSubscriptionSchedule).not.toHaveBeenCalled()
   })
 })

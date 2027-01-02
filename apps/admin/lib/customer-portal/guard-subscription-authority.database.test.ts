@@ -627,6 +627,226 @@ describe("customer Guard subscription current authority", () => {
     }
   })
 
+  it("rebuilds still-current COMPLETED price acceptance and refuses stale expiry, cancellation, ended, membership, binding and lane", async () => {
+    const priceActionSelector = await actionSelector(priceActionB)
+    const portalReplay = (requestId = priceRequestB) => rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, requestId, priceSelector, priceActionSelector, "accept_price", { accepted: true },
+    ])
+    const otpReplay = (requestId = priceOtpRequest) => rpc<Json>("customer_action_command_v1", [
+      priceOtpSession, requestId, "accept", { accepted: true },
+    ])
+    const live = await portalReplay()
+    expect(live.status).toBe("success")
+    expect(live.providerOperationId).toBe(priceFirstB.providerOperationId)
+    expect(live.providerOperationStatus).toBe("PENDING")
+    expect(live.newStripePriceId).toBe("price_testguardB")
+    const otpLive = await otpReplay()
+    expect(otpLive.status).toBe("success")
+    expect(otpLive.providerOperationId).toBe(priceFirstB.providerOperationId)
+    const stillCurrent = await portalReplay(key())
+    expect(stillCurrent.status).toBe("success")
+    expect(stillCurrent.providerOperationId).toBe(priceFirstB.providerOperationId)
+    expect(stillCurrent.providerOperationStatus).toBe("PENDING")
+
+    const actionRow = (await rows<{ expires_at: string; guard_subscription_id: string }>(
+      "select expires_at, guard_subscription_id from public.customer_actions where id = $1",
+      [priceActionB],
+    ))[0]
+    const opsForSub = async () => (await rows<{ n: number }>(
+      "select count(*)::int as n from public.provider_operations where guard_subscription_id = $1",
+      [actionRow.guard_subscription_id],
+    ))[0].n
+    const beforeOps = await opsForSub()
+
+    await db.exec("alter table public.customer_actions disable trigger customer_actions_protect")
+    await db.query("update public.customer_actions set expires_at = now() - interval '1 hour' where id = $1", [priceActionB])
+    const expired = await portalReplay()
+    expect(expired).toEqual({ status: "unavailable" })
+    leak(expired)
+    const expiredFresh = await portalReplay(key())
+    expect(expiredFresh).toEqual({ status: "unavailable" })
+    leak(expiredFresh)
+    const expiredOtp = await otpReplay()
+    expect(expiredOtp).toEqual({ status: "unavailable" })
+    leak(expiredOtp)
+    await db.query("update public.customer_actions set expires_at = $2 where id = $1", [priceActionB, actionRow.expires_at])
+    await db.exec("alter table public.customer_actions enable trigger customer_actions_protect")
+    expect((await portalReplay()).providerOperationId).toBe(priceFirstB.providerOperationId)
+
+    const originalLifecycle = (await rows<{ lifecycle_state: string; cancel_at_period_end: boolean; cancellation_intent: string | null; service_order_id: string }>(
+      "select lifecycle_state, cancel_at_period_end, cancellation_intent, service_order_id from public.guard_subscriptions where id = $1",
+      [actionRow.guard_subscription_id],
+    ))[0]
+    await db.query(
+      `update public.guard_subscriptions
+          set cancel_at_period_end = true, cancellation_intent = 'CANCEL_AT_PERIOD_END'
+        where id = $1`,
+      [actionRow.guard_subscription_id],
+    )
+    const cancelled = await portalReplay()
+    expect(cancelled).toMatchObject({ status: "success", unapplied: true, reason: "cancel_at_period_end" })
+    expect(cancelled.providerOperationId).toBeUndefined()
+    const cancelledFresh = await portalReplay(key())
+    expect(cancelledFresh).toMatchObject({ status: "success", unapplied: true })
+    expect(cancelledFresh.providerOperationId).toBeUndefined()
+    await db.query(
+      `update public.guard_subscriptions
+          set cancel_at_period_end = $2, cancellation_intent = $3
+        where id = $1`,
+      [actionRow.guard_subscription_id, originalLifecycle.cancel_at_period_end, originalLifecycle.cancellation_intent],
+    )
+
+    await db.exec("alter table public.guard_subscriptions disable trigger guard_subscriptions_protect")
+    await db.query("update public.guard_subscriptions set lifecycle_state = 'ENDED' where id = $1", [actionRow.guard_subscription_id])
+    const ended = await portalReplay()
+    expect(ended).toEqual({ status: "unavailable" })
+    leak(ended)
+    const endedFresh = await otpReplay(key())
+    expect(endedFresh).toEqual({ status: "unavailable" })
+    leak(endedFresh)
+    await db.query("update public.guard_subscriptions set lifecycle_state = $2 where id = $1", [actionRow.guard_subscription_id, originalLifecycle.lifecycle_state])
+    await db.exec("alter table public.guard_subscriptions enable trigger guard_subscriptions_protect")
+
+    const originalOfferSub = (await rows<{ subscription_id: string }>(
+      "select subscription_id from public.guard_price_change_offers where id = (select guard_price_change_offer_id from public.customer_actions where id = $1)",
+      [priceActionB],
+    ))[0].subscription_id
+    const otherSub = (await rows<{ guard_subscription_id: string }>(
+      "select guard_subscription_id from public.customer_actions where admin_private.customer_portal_action_selector_v1(id) = $1",
+      [checkoutAction],
+    ))[0].guard_subscription_id
+    await db.query(
+      "update public.guard_price_change_offers set subscription_id = $2 where id = (select guard_price_change_offer_id from public.customer_actions where id = $1)",
+      [priceActionB, otherSub],
+    )
+    const wrongSub = await portalReplay()
+    expect(wrongSub).toEqual({ status: "unavailable" })
+    leak(wrongSub)
+    await db.query(
+      "update public.guard_price_change_offers set subscription_id = $2 where id = (select guard_price_change_offer_id from public.customer_actions where id = $1)",
+      [priceActionB, originalOfferSub],
+    )
+
+    const orderReplayId = key()
+    const orderReceipt = await portalReplay(orderReplayId)
+    expect(orderReceipt.status).toBe("success")
+    expect(orderReceipt.providerOperationId).toBe(priceFirstB.providerOperationId)
+    const spareBusiness = randomUUID()
+    const spareLocation = randomUUID()
+    await db.query("insert into public.businesses(id, display_name) values ($1,$2)", [spareBusiness, `Spare ${spareBusiness.slice(0, 8)}`])
+    await db.query("insert into public.locations(id, business_id, country, location_name) values ($1,$2,'UK',$3)", [spareLocation, spareBusiness, `Spare ${spareLocation.slice(0, 8)}`])
+    await db.query(
+      `insert into public.business_memberships(customer_id, business_id, status, verified_at, verified_by, evidence)
+       values ($1,$2,'verified',now(),$3,$4)`,
+      [alex, spareBusiness, admin, "Companies House match discussed on a live call."],
+    )
+    await db.exec(syntheticPurchasingEstablishmentSql(spareBusiness, admin))
+    const spareOrder = await acceptGuardOrder(spareLocation, spareBusiness)
+    await db.exec("alter table public.guard_subscriptions disable trigger guard_subscriptions_protect")
+    await db.query("update public.guard_subscriptions set service_order_id = $2 where id = $1", [actionRow.guard_subscription_id, spareOrder])
+    const wrongOrder = await portalReplay(orderReplayId)
+    expect(wrongOrder).toEqual({ status: "unavailable" })
+    leak(wrongOrder)
+    await db.query("update public.guard_subscriptions set service_order_id = $2 where id = $1", [actionRow.guard_subscription_id, originalLifecycle.service_order_id])
+    await db.exec("alter table public.guard_subscriptions enable trigger guard_subscriptions_protect")
+
+    const priceBusiness = (await rows<{ business_id: string }>("select business_id from public.guard_coverages where id = $1", [priceCoverage]))[0].business_id
+    await db.query("delete from public.business_memberships where customer_id = $1 and business_id = $2", [alex, priceBusiness])
+    try {
+      const lost = await portalReplay(key())
+      expect(lost).toEqual({ status: "unavailable" })
+      leak(lost)
+      const lostOtp = await otpReplay(key())
+      expect(lostOtp).toEqual({ status: "unavailable" })
+      leak(lostOtp)
+    } finally {
+      await verify(alex, "alex@example.com", priceBusiness)
+    }
+    expect(await opsForSub()).toBe(beforeOps)
+
+    await db.exec(`
+      insert into admin_private.payment_provider_lane(singleton, mode, expected_livemode)
+      values (true, 'stripe_live', true)
+      on conflict (singleton) do update
+        set mode = excluded.mode, expected_livemode = excluded.expected_livemode, updated_at = now()
+    `)
+    try {
+      const liveLane = await portalReplay()
+      expect(liveLane).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(liveLane)
+      const otpLane = await otpReplay()
+      expect(otpLane).toEqual({ status: "denied", reason: "lane_mismatch" })
+      leak(otpLane)
+    } finally {
+      await db.exec("delete from admin_private.payment_provider_lane")
+    }
+    expect((await portalReplay()).providerOperationId).toBe(priceFirstB.providerOperationId)
+  })
+
+  it("acknowledges genuine no-provider price acceptance without minting a schedule operation", async () => {
+    const coverageId = await createCoverage()
+    await seedCoverageReady(coverageId)
+    const start = await issueStart(coverageId)
+    await acceptConsent(start.actionId, start.secretHash)
+    await db.query(
+      `update public.guard_subscriptions
+          set lifecycle_state = 'ACTIVE', stripe_subscription_id = 'sub_noprice', stripe_subscription_item_id = 'si_noprice',
+              stripe_price_id = 'price_testguard1', stripe_customer_id = 'cus_testguard1', current_period_end = $2,
+              cancel_at_period_end = true, cancellation_intent = 'CANCEL_AT_PERIOD_END'
+        where id = $1`,
+      [start.subscriptionId, periodEnd()],
+    )
+    const priceVersion = (await rows<{ id: string }>("select id from public.price_versions where seed_key = 'TEST_GUARD_PRICE_B'"))[0].id
+    const secretHash = hash(token())
+    const issued = await rpc<Json>("admin_guard_command_v1", [adminToken, key(), "issue_price_change_action", {
+      subscriptionId: start.subscriptionId, priceVersionId: priceVersion, expiresAt: actionExpiry(), secretHash,
+    }, await subVersion(start.subscriptionId)])
+    expect(issued.status).toBe("success")
+    const selector = await guardSelector(coverageId)
+    const actionSel = await actionSelector(String(issued.id))
+    const before = (await rows<{ n: number }>(
+      "select count(*)::int as n from public.provider_operations where guard_subscription_id = $1",
+      [start.subscriptionId],
+    ))[0].n
+    const otpSession = await completeOtp(String(issued.id), secretHash)
+    const requestId = key()
+    const first = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, requestId, selector, actionSel, "accept_price", { accepted: true },
+    ])
+    expect(first).toMatchObject({ status: "success", unapplied: true, reason: "cancel_at_period_end" })
+    expect(first.providerOperationId).toBeUndefined()
+    const replay = await rpc<Json>("customer_portal_guard_command_v1", [
+      alexSession, requestId, selector, actionSel, "accept_price", { accepted: true },
+    ])
+    expect(replay).toMatchObject({ status: "success", unapplied: true })
+    expect(replay.providerOperationId).toBeUndefined()
+    const otpReplay = await rpc<Json>("customer_action_command_v1", [otpSession, key(), "accept", { accepted: true }])
+    expect(otpReplay).toMatchObject({ status: "success", unapplied: true })
+    expect(otpReplay.providerOperationId).toBeUndefined()
+    expect((await rows<{ n: number }>(
+      "select count(*)::int as n from public.provider_operations where guard_subscription_id = $1",
+      [start.subscriptionId],
+    ))[0].n).toBe(before)
+  })
+
+  it("acknowledges a SUCCEEDED price schedule without exposing a retryable pending operation", async () => {
+    await db.query("update public.provider_operations set status = 'SUCCEEDED' where id = $1", [priceFirstB.providerOperationId])
+    try {
+      const replay = await rpc<Json>("customer_portal_guard_command_v1", [
+        alexSession, priceRequestB, priceSelector, await actionSelector(priceActionB), "accept_price", { accepted: true },
+      ])
+      expect(replay.status).toBe("success")
+      expect(replay.providerOperationStatus).toBe("SUCCEEDED")
+      expect(replay.providerOperationId).toBe(priceFirstB.providerOperationId)
+      const otpReplay = await rpc<Json>("customer_action_command_v1", [priceOtpSession, priceOtpRequest, "accept", { accepted: true }])
+      expect(otpReplay.status).toBe("success")
+      expect(otpReplay.providerOperationStatus).toBe("SUCCEEDED")
+      expect(otpReplay.providerOperationId).toBe(priceFirstB.providerOperationId)
+    } finally {
+      await db.query("update public.provider_operations set status = 'PENDING' where id = $1", [priceFirstB.providerOperationId])
+    }
+  })
+
   it("refuses OTP checkout on the wrong action and an expired price offer", async () => {
     const wrongKind = await rpc<Json>("customer_guard_subscription_command_v1", [
       priceOtpSession, key(), "start_checkout", { idempotencyKey: key() },

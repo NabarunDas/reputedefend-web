@@ -89,7 +89,12 @@ function confirmationFor(operation: Operation, value: unknown, key: string): Rec
 }
 
 async function presentCheckout(response: NextResponse) {
-  const payload = await response.json().catch(() => null) as { status?: string; checkoutUrl?: string; message?: string } | null
+  const payload = await response.json().catch(() => null) as {
+    status?: string
+    checkoutUrl?: string
+    message?: string
+    confirming?: boolean
+  } | null
   if (response.status === 503 && payload?.status === "disabled") {
     const message = payload.message === CHECKOUT_EMAIL_UNVERIFIED_MESSAGE ? CHECKOUT_EMAIL_UNVERIFIED_MESSAGE : DISABLED
     return NextResponse.json({ status: "disabled", message }, { status: 503, headers: privateResponseHeaders })
@@ -98,6 +103,12 @@ async function presentCheckout(response: NextResponse) {
   if (trusted) {
     return NextResponse.json(
       { status: "ok", checkoutUrl: trusted, confirming: true },
+      { headers: privateResponseHeaders },
+    )
+  }
+  if (response.status === 200 && payload?.status === "ok" && payload.confirming === true && !payload.checkoutUrl) {
+    return NextResponse.json(
+      { status: "ok", confirming: true, message: typeof payload.message === "string" ? payload.message : CONFIRMING },
       { headers: privateResponseHeaders },
     )
   }

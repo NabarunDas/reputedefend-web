@@ -115,6 +115,43 @@ function sameBinding(left: CustomerCheckoutAuthority, right: CustomerCheckoutAut
     && left.obligationId === right.obligationId
 }
 
+function agreesWithReplacement(current: CustomerCheckoutAuthority, replaced: {
+  providerOperationId?: string
+  idempotencyKey?: string
+  attemptId?: string
+  checkoutSessionId?: string
+}) {
+  return current.providerOperationId === replaced.providerOperationId
+    && current.idempotencyKey === replaced.idempotencyKey
+    && (replaced.attemptId == null || current.attemptId === replaced.attemptId)
+    && (replaced.checkoutSessionId == null || current.checkoutSessionId === replaced.checkoutSessionId)
+}
+
+function providerConfirming(session: { status: string; paymentStatus: string | null } | null | undefined) {
+  return !!session && (
+    session.status === "complete"
+    || session.paymentStatus === "paid"
+    || session.paymentStatus === "processing"
+  )
+}
+
+function providerExpiredUnpaid(session: { status: string; paymentStatus: string | null } | null | undefined) {
+  return !!session && session.status === "expired" && session.paymentStatus === "unpaid"
+}
+
+function sessionMatchesAuthority(
+  session: { id: string; metadata?: Record<string, string> } | null | undefined,
+  authority: CustomerCheckoutAuthority,
+) {
+  if (!session || session.id !== authority.checkoutSessionId) return false
+  const meta = session.metadata || {}
+  if (meta.customerId && meta.customerId !== authority.customerId) return false
+  if (meta.serviceOrderId && meta.serviceOrderId !== authority.serviceOrderId) return false
+  if (meta.obligationId && authority.obligationId && meta.obligationId !== authority.obligationId) return false
+  if (meta.providerOperationId && meta.providerOperationId !== authority.providerOperationId) return false
+  return true
+}
+
 export async function openCustomerCheckout(
   origin: string,
   result: CustomerCheckoutAuthority,
@@ -148,63 +185,102 @@ export async function openCustomerCheckout(
     if (current.status !== "success" || !current.providerOperationId) return null
     return current
   }
+  const confirmingResponse = () => NextResponse.json(
+    { status: "ok", confirming: true, message: "We’re confirming your payment." },
+    { headers: privateResponseHeaders },
+  )
+  const reuseAuthorized = async (
+    session: { id: string; url: string | null; status: string; mode: string; metadata?: Record<string, string> } | null | undefined,
+    authority: CustomerCheckoutAuthority,
+  ) => {
+    const reused = reuseOpen(session)
+    if (!reused || !session || !sessionMatchesAuthority(session, authority)) return null
+    return reused
+  }
   if (result.checkoutSessionId) {
-    const existing = await provider.retrieveCheckout(result.checkoutSessionId)
+    const original = result
+    const observedId = result.checkoutSessionId
+    const existing = await provider.retrieveCheckout(observedId)
+    if (providerConfirming(existing)) return confirmingResponse()
     const reused = reuseOpen(existing)
     if (reused && existing) {
       const current = await scopedCurrent()
       if (current == null) return reply()
-      if (current.status === "confirming") {
-        return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
-      }
-      if (!sameBinding(result, current)) return reply()
-      if (current.checkoutSessionId && current.checkoutSessionId !== existing.id) {
-        const successorOpen = reuseOpen(await provider.retrieveCheckout(current.checkoutSessionId))
-        if (successorOpen) return successorOpen
+      if (current.status === "confirming") return confirmingResponse()
+      if (!sameBinding(original, current)) return reply()
+      if (current.checkoutSessionId === existing.id) {
+        const authorized = await reuseAuthorized(existing, current)
+        if (authorized) return authorized
         return reply()
       }
-      if (current.checkoutSessionId === existing.id) return reused
-      return reply()
-    }
-    if (existing && existing.status !== "open") {
-      const current = await scopedCurrent()
-      if (current == null) return reply()
-      if (current.status === "confirming") {
-        return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
-      }
-      if (!sameBinding(result, current)) return reply()
-      result = { ...result, ...current }
-      if (result.checkoutSessionId && result.checkoutSessionId !== existing.id) {
-        const successorOpen = reuseOpen(await provider.retrieveCheckout(result.checkoutSessionId))
+      if (current.checkoutSessionId) {
+        const successor = await provider.retrieveCheckout(current.checkoutSessionId)
+        if (providerConfirming(successor)) return confirmingResponse()
+        const successorOpen = await reuseAuthorized(successor, current)
         if (successorOpen) return successorOpen
       }
-      const originalOperation = result.providerOperationId
-      const replaced = await rpc("payment_replace_expired_checkout_v1", { p_operation: originalOperation, ...declaredLivemodeArgument() }) as {
-        status?: string
-        providerOperationId?: string
-        idempotencyKey?: string
-        attemptId?: string
-        checkoutSessionId?: string
+      return reply()
+    }
+    if (providerExpiredUnpaid(existing) && existing && existing.id === observedId) {
+      const current = await scopedCurrent()
+      if (current == null) return reply()
+      if (current.status === "confirming") return confirmingResponse()
+      if (!sameBinding(original, current)) return reply()
+      const stillOriginal = current.providerOperationId === original.providerOperationId
+        && current.checkoutSessionId === observedId
+        && (original.attemptId == null || current.attemptId === original.attemptId)
+      if (!stillOriginal) {
+        if (!current.checkoutSessionId) {
+          result = current
+        } else {
+          const successor = await provider.retrieveCheckout(current.checkoutSessionId)
+          if (providerConfirming(successor)) return confirmingResponse()
+          const successorOpen = await reuseAuthorized(successor, current)
+          if (successorOpen) return successorOpen
+          return reply()
+        }
+      } else {
+        if (!sessionMatchesAuthority(existing, original)) return reply()
+        const replaced = await rpc("payment_replace_expired_checkout_v1", {
+          p_operation: original.providerOperationId,
+          ...declaredLivemodeArgument(),
+        }) as {
+          status?: string
+          providerOperationId?: string
+          idempotencyKey?: string
+          attemptId?: string
+          checkoutSessionId?: string
+        }
+        if (replaced.status !== "success" || !replaced.providerOperationId || !replaced.idempotencyKey) return reply()
+        const after = await scopedCurrent()
+        if (after == null) return reply()
+        if (after.status === "confirming") return confirmingResponse()
+        if (!sameBinding(original, after)) return reply()
+        if (agreesWithReplacement(after, replaced)) {
+          result = after
+          if (result.checkoutSessionId) {
+            const mapped = await provider.retrieveCheckout(result.checkoutSessionId)
+            if (providerConfirming(mapped)) return confirmingResponse()
+            const mappedOpen = await reuseAuthorized(mapped, result)
+            if (mappedOpen) return mappedOpen
+            return reply()
+          }
+        } else if (
+          after.providerOperationId !== replaced.providerOperationId
+          && after.providerOperationId !== original.providerOperationId
+        ) {
+          if (!after.checkoutSessionId) return reply()
+          const later = await provider.retrieveCheckout(after.checkoutSessionId)
+          if (providerConfirming(later)) return confirmingResponse()
+          const laterOpen = await reuseAuthorized(later, after)
+          if (laterOpen) return laterOpen
+          return reply()
+        } else {
+          return reply()
+        }
       }
-      if (replaced.status !== "success" || !replaced.providerOperationId || !replaced.idempotencyKey) return reply()
-      const after = await scopedCurrent()
-      if (after == null) return reply()
-      if (after.status === "confirming") {
-        return NextResponse.json({ status: "ok", confirming: true, message: "We’re confirming your payment." }, { headers: privateResponseHeaders })
-      }
-      if (!sameBinding(result, after)) return reply()
-      result = {
-        ...result,
-        ...after,
-        providerOperationId: replaced.providerOperationId,
-        idempotencyKey: replaced.idempotencyKey,
-        attemptId: replaced.attemptId || after.attemptId,
-        checkoutSessionId: replaced.checkoutSessionId || after.checkoutSessionId,
-      }
-      const successor = result.checkoutSessionId
-        ? reuseOpen(await provider.retrieveCheckout(result.checkoutSessionId))
-        : null
-      if (successor) return successor
+    } else if (existing && existing.status !== "open") {
+      return reply()
     }
   }
   const stripeCustomer = await ensureMappedStripeCustomer({

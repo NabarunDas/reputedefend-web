@@ -1677,7 +1677,7 @@ export const environmentContract: readonly EnvVariable[] = [
     scope: "PRODUCTION_AND_PREVIEW",
     atAdminCutover: "OPTIONAL",
     controls: "Database-backed /start-monitoring requests. A monitoring request is not paid Guard coverage.",
-    whenAbsent: "The monitoring form reports itself temporarily unavailable. Production value is UNVERIFIED (27 visible Vercel names; hidden Production entries possible; secrets not read). Do not enable it before overlay 20270101200000 is applied.",
+    whenAbsent: "The monitoring form reports itself temporarily unavailable. Production value is UNVERIFIED (27 visible Vercel names; hidden Production entries possible; secrets not read). Overlay 20270101200000 is applied once on canonical DEV. Do not enable monitoring persistence.",
     blocksAdminLaunch: false,
     blocksOptionalCapabilityOnly: true,
     readBy: ["lib/monitoring/persistence-config.ts"],
